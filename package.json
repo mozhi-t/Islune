@@ -1,24 +1,36 @@
 {
   "name": "islune",
   "private": true,
+  "type": "module",
   "version": "0.1.0",
   "packageManager": "pnpm@12.6.0",
-  "engines": { "node": ">=24.0.0" },
+  "engines": {
+    "node": ">=24.0.0"
+  },
   "scripts": {
-    "dev": "pnpm --filter @islune/desktop tauri dev",
+    "dev": "node scripts/native.mjs dev",
     "dev:web": "pnpm --filter @islune/desktop dev",
     "build": "pnpm --filter @islune/desktop build",
-    "build:desktop": "pnpm --filter @islune/desktop tauri build",
+    "build:desktop": "node scripts/native.mjs build",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "vitest run",
     "test:rust": "cargo test --workspace",
+    "test:e2e": "playwright test --config tests/e2e/playwright.config.ts",
+    "test:desktop": "wdio run tests/e2e/wdio.conf.mjs",
     "check": "pnpm typecheck && pnpm test && pnpm build",
+    "format": "prettier --ignore-path .gitignore --ignore-path .prettierignore --write .",
+    "format:check": "prettier --ignore-path .gitignore --ignore-path .prettierignore --check .",
     "plugin": "pnpm --filter @workspace/plugin-cli start",
     "doctor": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/doctor.ps1"
   },
   "devDependencies": {
-    "@types/node": "^24.0.0",
     "@playwright/test": "1.64.1",
+    "@types/node": "^24.0.0",
+    "@wdio/cli": "10.1.0",
+    "@wdio/local-runner": "10.1.0",
+    "@wdio/mocha-framework": "10.1.0",
+    "@wdio/spec-reporter": "10.1.0",
+    "prettier": "3.9.10",
     "typescript": "7.0.2",
     "vitest": "5.0.5"
   }

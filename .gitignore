@@ -6,6 +6,8 @@ node_modules/
 .build/
 plugins/examples/**/engine.wasm
 apps/desktop/public/excalidraw/
+apps/desktop/src-tauri/icons/android/
+apps/desktop/src-tauri/icons/ios/
 
 # Generated application and Rust output
 dist/

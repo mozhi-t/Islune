@@ -1,0 +1,50 @@
+{
+  "name": "@islune/desktop",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@islune/ui": "workspace:*",
+    "@workspace/plugin-protocol": "workspace:*",
+    "@tauri-apps/api": "2.12.4",
+    "@tauri-apps/plugin-dialog": "^2.0.0",
+    "@tanstack/react-query": "^5.104.5",
+    "@tiptap/react": "3.32.0",
+    "@tiptap/starter-kit": "3.32.0",
+    "@tiptap/extension-image": "3.32.0",
+    "@tiptap/extension-table": "3.32.0",
+    "@tiptap/extension-task-list": "3.32.0",
+    "@tiptap/extension-task-item": "3.32.0",
+    "@tiptap/markdown": "3.32.0",
+    "@excalidraw/excalidraw": "0.18.1",
+    "@date-fns/tz": "^1.4.1",
+    "date-fns": "^4.1.0",
+    "lucide-react": "^1.61.0",
+    "motion": "^14.6.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-grid-layout": "2.3.0",
+    "react-resizable": "^3.0.0",
+    "react-router": "^7.0.0",
+    "recharts": "^3.0.0",
+    "rrule": "^2.8.1",
+    "zustand": "^5.0.16",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.12.4",
+    "@tailwindcss/vite": "4.3.3",
+    "@vitejs/plugin-react": "6.1.2",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "tailwindcss": "4.3.3",
+    "typescript": "7.0.2",
+    "vite": "8.3.5"
+  }
+}

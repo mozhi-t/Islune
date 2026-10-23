@@ -1,0 +1,68 @@
+import { Link } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
+import { ChevronRight, LayoutGrid, Settings2 } from 'lucide-react';
+import { Button } from '@islune/ui';
+import type { PluginContributions } from '@workspace/plugin-protocol';
+import { call } from '../services/core';
+import './PluginContributions.css';
+
+export const pluginPagePath = (pluginId: string, pageId: string) =>
+  `/plugin/${encodeURIComponent(pluginId)}/${encodeURIComponent(pageId)}`;
+
+function ContributionLinks({ kind, pluginId }: { kind: 'settings' | 'pages'; pluginId?: string }) {
+  const query = useQuery({
+    queryKey: ['plugin-contributions'],
+    queryFn: () => call<PluginContributions>('plugin_contributions'),
+    retry: false,
+  });
+  const items = (query.data?.[kind] ?? []).filter(
+    (item) => !item.pluginId.startsWith('official.') && (!pluginId || pluginId === item.pluginId),
+  );
+  const Icon = kind === 'settings' ? Settings2 : LayoutGrid;
+  return (
+    <div className="plugin-contribution-links">
+      <h3>{kind === 'settings' ? '插件设置' : '插件页面'}</h3>
+      {query.isPending && (
+        <p className="muted" role="status">
+          正在读取插件入口…
+        </p>
+      )}
+      {query.error && (
+        <div role="alert">
+          <p className="muted">{query.error.message}</p>
+          <Button variant="ghost" onClick={() => void query.refetch()}>
+            重试
+          </Button>
+        </div>
+      )}
+      {query.isSuccess && !items.length && (
+        <p className="muted">
+          {kind === 'settings'
+            ? '已启用的插件没有提供额外设置。'
+            : '已启用的插件没有提供额外页面。'}
+        </p>
+      )}
+      {items.map((item) => (
+        <Link
+          className="plugin-contribution-link"
+          key={`${item.pluginId}:${item.id}`}
+          to={pluginPagePath(item.pluginId, item.id)}
+        >
+          <Icon size={17} />
+          <span>
+            <strong>{item.name}</strong>
+            <small>{item.description || item.pluginId}</small>
+          </span>
+          <ChevronRight size={16} />
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+export function PluginSettings({ pluginId }: { pluginId?: string }) {
+  return <ContributionLinks kind="settings" pluginId={pluginId} />;
+}
+export function PluginPages({ pluginId }: { pluginId?: string }) {
+  return <ContributionLinks kind="pages" pluginId={pluginId} />;
+}
