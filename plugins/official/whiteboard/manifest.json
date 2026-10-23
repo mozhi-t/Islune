@@ -7,11 +7,7 @@
   "author": "Islune",
   "description": "星序官方白板插件",
   "official": true,
-  "permissions": [
-    "storage.own",
-    "resources.read",
-    "resources.write"
-  ],
+  "permissions": ["storage.own", "resources.read", "resources.write"],
   "contributes": {
     "pages": [
       {
@@ -59,10 +55,7 @@
       {
         "type": "boards",
         "table": "boards",
-        "actions": [
-          "read",
-          "create"
-        ]
+        "actions": ["read", "create"]
       }
     ]
   }

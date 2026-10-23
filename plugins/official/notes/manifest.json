@@ -7,11 +7,7 @@
   "author": "Islune",
   "description": "记录、整理和连接你的想法，支持富文本、标签与历史版本。",
   "official": true,
-  "permissions": [
-    "storage.own",
-    "resources.read",
-    "resources.write"
-  ],
+  "permissions": ["storage.own", "resources.read", "resources.write"],
   "contributes": {
     "pages": [
       {
@@ -77,18 +73,12 @@
       {
         "type": "documents",
         "table": "documents",
-        "actions": [
-          "read",
-          "create"
-        ]
+        "actions": ["read", "create"]
       },
       {
         "type": "tags",
         "table": "tags",
-        "actions": [
-          "read",
-          "create"
-        ]
+        "actions": ["read", "create"]
       }
     ]
   }

@@ -7,11 +7,7 @@
   "author": "Islune",
   "description": "接住一闪而过的灵感，稍后整理为笔记、任务和白板引用。",
   "official": true,
-  "permissions": [
-    "storage.own",
-    "resources.read",
-    "resources.write"
-  ],
+  "permissions": ["storage.own", "resources.read", "resources.write"],
   "contributes": {
     "pages": [
       {
@@ -73,18 +69,12 @@
       {
         "type": "items",
         "table": "items",
-        "actions": [
-          "read",
-          "create"
-        ]
+        "actions": ["read", "create"]
       },
       {
         "type": "tags",
         "table": "tags",
-        "actions": [
-          "read",
-          "create"
-        ]
+        "actions": ["read", "create"]
       }
     ]
   }

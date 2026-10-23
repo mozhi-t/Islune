@@ -7,12 +7,7 @@
   "author": "Islune",
   "description": "星序官方日程与任务插件",
   "official": true,
-  "permissions": [
-    "storage.own",
-    "resources.read",
-    "resources.write",
-    "notifications.send"
-  ],
+  "permissions": ["storage.own", "resources.read", "resources.write", "notifications.send"],
   "contributes": {
     "pages": [
       {
@@ -76,26 +71,17 @@
       {
         "type": "events",
         "table": "events",
-        "actions": [
-          "read",
-          "create"
-        ]
+        "actions": ["read", "create"]
       },
       {
         "type": "tasks",
         "table": "tasks",
-        "actions": [
-          "read",
-          "create"
-        ]
+        "actions": ["read", "create"]
       },
       {
         "type": "categories",
         "table": "categories",
-        "actions": [
-          "read",
-          "create"
-        ]
+        "actions": ["read", "create"]
       }
     ]
   }
