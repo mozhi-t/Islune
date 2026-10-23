@@ -1,0 +1,12 @@
+{
+  "name": "@islune/plugin-ideas",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./manifest": "./manifest.json"
+  },
+  "dependencies": {
+    "@workspace/plugin-sdk": "workspace:*"
+  }
+}

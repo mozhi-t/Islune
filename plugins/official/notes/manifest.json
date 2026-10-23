@@ -1,0 +1,95 @@
+{
+  "id": "official.notes",
+  "name": "笔记",
+  "version": "1.0.0",
+  "apiVersion": "1.x",
+  "dbNamespace": "notes",
+  "author": "Islune",
+  "description": "记录、整理和连接你的想法，支持富文本、标签与历史版本。",
+  "official": true,
+  "permissions": [
+    "storage.own",
+    "resources.read",
+    "resources.write"
+  ],
+  "contributes": {
+    "pages": [
+      {
+        "id": "notes",
+        "title": "笔记",
+        "path": "/notes",
+        "icon": "book-open"
+      }
+    ],
+    "sidebar": [
+      {
+        "id": "notes",
+        "pageId": "notes",
+        "title": "笔记",
+        "icon": "book-open"
+      }
+    ],
+    "widgets": [
+      {
+        "id": "recent-notes",
+        "title": "最近笔记",
+        "defaultSize": {
+          "w": 4,
+          "h": 3
+        }
+      },
+      {
+        "id": "favorite-notes",
+        "title": "收藏笔记",
+        "defaultSize": {
+          "w": 4,
+          "h": 3
+        }
+      },
+      {
+        "id": "quick-note",
+        "title": "快速笔记",
+        "defaultSize": {
+          "w": 4,
+          "h": 3
+        }
+      },
+      {
+        "id": "note-preview",
+        "title": "笔记预览",
+        "defaultSize": {
+          "w": 4,
+          "h": 4
+        }
+      }
+    ],
+    "commands": [
+      {
+        "id": "notes.new",
+        "title": "新建笔记"
+      },
+      {
+        "id": "notes.search",
+        "title": "搜索笔记"
+      }
+    ],
+    "resources": [
+      {
+        "type": "documents",
+        "table": "documents",
+        "actions": [
+          "read",
+          "create"
+        ]
+      },
+      {
+        "type": "tags",
+        "table": "tags",
+        "actions": [
+          "read",
+          "create"
+        ]
+      }
+    ]
+  }
+}

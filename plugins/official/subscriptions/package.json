@@ -1,0 +1,16 @@
+{
+  "name": "@islune/plugin-subscriptions",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/calculations.ts",
+    "./manifest": "./manifest.json"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@workspace/plugin-sdk": "workspace:*"
+  }
+}

@@ -1,0 +1,552 @@
+mod official;
+pub(crate) mod query;
+mod records;
+mod schema;
+mod sync;
+
+#[cfg(test)]
+mod tests;
+
+use std::{
+    path::Path,
+    sync::{Mutex, MutexGuard},
+    time::Duration,
+};
+
+use chrono::Utc;
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
+
+use crate::core::error::{CoreError, CoreResult};
+
+pub use official::{official_manifests, official_schemas};
+
+pub struct Database {
+    pub(crate) connection: Mutex<Connection>,
+}
+
+pub(crate) fn now() -> String {
+    Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+
+pub(crate) fn lock_error() -> CoreError {
+    CoreError::new("DATABASE_UNAVAILABLE", "数据库暂时不可用")
+}
+
+pub(super) fn next_version(version: i64) -> CoreResult<i64> {
+    version
+        .checked_add(1)
+        .filter(|version| *version > 0)
+        .ok_or_else(|| CoreError::new("INVALID_RECORD_VERSION", "记录版本无效或已经超出范围"))
+}
+
+impl Database {
+    pub fn open(path: &Path) -> CoreResult<Self> {
+        if let Some(parent) = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+        {
+            std::fs::create_dir_all(parent)?;
+        }
+        let connection = Connection::open(path)?;
+        Self::configure(&connection)?;
+        schema::init_core(&connection)?;
+        connection.execute(
+            "INSERT OR IGNORE INTO core_meta(key,value) VALUES('device_id',?1)",
+            [Uuid::new_v4().to_string()],
+        )?;
+        connection.execute(
+            "INSERT OR IGNORE INTO core_meta(key,value) VALUES('sync_sequence','0')",
+            [],
+        )?;
+        let time = now();
+        connection.execute("INSERT OR IGNORE INTO core_dashboards(id,name,layouts,created_at,updated_at) VALUES('default','主页','{}',?1,?1)", [&time])?;
+        Ok(Self {
+            connection: Mutex::new(connection),
+        })
+    }
+
+    fn configure(connection: &Connection) -> CoreResult<()> {
+        connection.busy_timeout(Duration::from_secs(5))?;
+        connection.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; PRAGMA synchronous=NORMAL;")?;
+        connection.set_limit(
+            rusqlite::limits::Limit::SQLITE_LIMIT_LENGTH,
+            8 * 1024 * 1024,
+        )?;
+        connection.set_limit(rusqlite::limits::Limit::SQLITE_LIMIT_SQL_LENGTH, 256 * 1024)?;
+        Ok(())
+    }
+
+    pub(crate) fn lock(&self) -> CoreResult<MutexGuard<'_, Connection>> {
+        self.connection.lock().map_err(|_| lock_error())
+    }
+
+    pub fn seed_official_plugins(&self) -> CoreResult<()> {
+        let schemas = official_schemas();
+        for manifest in official_manifests() {
+            let id = manifest["id"].as_str().unwrap_or_default();
+            if let Some((_, schema)) = schemas.iter().find(|(key, _)| key == id) {
+                self.register_plugin(&manifest, schema)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn register_plugin(&self, manifest: &Value, schema: &Value) -> CoreResult<()> {
+        self.register_inner(manifest, schema, None)
+    }
+
+    pub fn register_plugin_with_grants(
+        &self,
+        manifest: &Value,
+        schema: &Value,
+        permissions: &[String],
+    ) -> CoreResult<()> {
+        self.register_inner(manifest, schema, Some(permissions))
+    }
+
+    fn register_inner(
+        &self,
+        manifest: &Value,
+        raw_schema: &Value,
+        grants: Option<&[String]>,
+    ) -> CoreResult<()> {
+        let id = manifest["id"]
+            .as_str()
+            .ok_or_else(|| schema::invalid("插件缺少 ID"))?;
+        if id.len() > 128
+            || id.is_empty()
+            || !id.bytes().all(|c| {
+                c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'.' | b'-' | b'_')
+            })
+        {
+            return Err(schema::invalid("插件 ID 无效"));
+        }
+        let namespace = manifest["dbNamespace"]
+            .as_str()
+            .ok_or_else(|| schema::invalid("插件缺少数据库命名空间"))?;
+        schema::identifier(namespace)?;
+        if ["core", "sqlite", "main", "temp"].contains(&namespace) {
+            return Err(schema::invalid("数据库命名空间被保留"));
+        }
+        let official = official_manifests().iter().any(|known| known == manifest);
+        if ["notes", "calendar", "ideas", "subs", "whiteboard"].contains(&namespace) && !official {
+            return Err(CoreError::new(
+                "PERMISSION_DENIED",
+                "官方插件命名空间已保留",
+            ));
+        }
+        if id.starts_with("official.") && !official {
+            return Err(CoreError::new(
+                "PERMISSION_DENIED",
+                "第三方插件不能使用官方 ID",
+            ));
+        }
+        let name = manifest["name"]
+            .as_str()
+            .filter(|value| !value.trim().is_empty() && value.len() <= 256)
+            .ok_or_else(|| schema::invalid("插件名称无效"))?;
+        let version = manifest["version"]
+            .as_str()
+            .filter(|value| !value.is_empty() && value.len() <= 64)
+            .ok_or_else(|| schema::invalid("插件版本无效"))?;
+        let api = manifest["apiVersion"].as_str().unwrap_or("1.x");
+        if !(api == "1" || api.starts_with("1.")) {
+            return Err(CoreError::new("INCOMPATIBLE_API", "插件 API 版本不兼容"));
+        }
+        let requested = declared_permissions(manifest)?;
+        if grants.is_some_and(|permissions| {
+            permissions
+                .iter()
+                .any(|permission| !requested.contains(permission))
+        }) {
+            return Err(CoreError::new(
+                "PERMISSION_DENIED",
+                "不能授予插件未声明的权限",
+            ));
+        }
+        let schema = schema::normalize_schema(raw_schema)?;
+        let encoded = serde_json::to_string(&schema)?;
+        let checksum = hex::encode(Sha256::digest(encoded.as_bytes()));
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let existing: Option<(String, String, i64)> = transaction
+            .query_row(
+                "SELECT db_namespace,schema_json,installed FROM core_plugins WHERE id=?1",
+                [id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()?;
+        if existing
+            .as_ref()
+            .is_some_and(|(previous, _, _)| previous != namespace)
+        {
+            return Err(schema::invalid("已注册插件不能改变数据库命名空间"));
+        }
+        let collision: Option<String> = transaction
+            .query_row(
+                "SELECT id FROM core_plugins WHERE db_namespace=?1 AND id<>?2",
+                params![namespace, id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if collision.is_some() {
+            return Err(schema::invalid("数据库命名空间已被其他插件使用"));
+        }
+        let previous = existing
+            .as_ref()
+            .map(|(_, encoded, _)| serde_json::from_str::<schema::SchemaSpec>(encoded))
+            .transpose()?;
+        if let Some(previous) = &previous
+            && previous.schema_version == schema.schema_version
+            && serde_json::to_string(previous)? != encoded
+        {
+            return Err(schema::invalid("修改 Schema 必须增加 schemaVersion"));
+        }
+        let time = now();
+        transaction.execute("INSERT INTO core_plugins(id,name,version,api_version,db_namespace,manifest,schema_json,schema_version,official,installed_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?10) ON CONFLICT(id) DO UPDATE SET name=excluded.name,version=excluded.version,api_version=excluded.api_version,manifest=excluded.manifest,schema_json=excluded.schema_json,schema_version=excluded.schema_version,enabled=CASE WHEN core_plugins.installed=0 THEN 1 ELSE core_plugins.enabled END,installed=1,updated_at=excluded.updated_at", params![id,name,version,api,namespace,serde_json::to_string(manifest)?,encoded,schema.schema_version,official,time])?;
+        schema::install_schema(&transaction, id, namespace, &schema, previous.as_ref())?;
+        transaction.execute("INSERT OR IGNORE INTO core_plugin_migrations(plugin_id,version,checksum,applied_at) VALUES(?1,?2,?3,?4)",params![id,schema.schema_version,checksum,time])?;
+        transaction.execute("UPDATE core_plugin_permissions SET granted=0,updated_at=?2 WHERE plugin_id=?1 AND permission NOT IN (SELECT value FROM json_each(?3))",params![id,time,serde_json::to_string(&requested)?])?;
+        for permission in &requested {
+            let granted = grants
+                .map(|permissions| permissions.contains(permission))
+                .unwrap_or(existing.is_none());
+            transaction.execute("INSERT OR IGNORE INTO core_plugin_permissions(plugin_id,permission,granted,updated_at) VALUES(?1,?2,?3,?4)",params![id,permission,granted,time])?;
+        }
+        if let Some(grants) = grants {
+            set_grants(&transaction, id, grants, &time)?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    pub fn plugin_list(&self) -> CoreResult<Value> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare("SELECT id,manifest,enabled,schema_version,official FROM core_plugins WHERE installed=1 ORDER BY official DESC,installed_at,id")?;
+        let rows = statement.query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, bool>(2)?,
+                row.get::<_, i64>(3)?,
+                row.get::<_, bool>(4)?,
+            ))
+        })?;
+        let mut result = Vec::new();
+        for row in rows {
+            let (id, manifest, enabled, schema_version, official) = row?;
+            let mut value: Value = serde_json::from_str(&manifest)?;
+            value["manifest"] = serde_json::from_str(&manifest)?;
+            value["enabled"] = json!(enabled);
+            value["installed"] = json!(true);
+            value["official"] = json!(official);
+            value["schemaVersion"] = json!(schema_version);
+            value["grantedPermissions"] = json!(permissions_on(&connection, &id)?);
+            result.push(value);
+        }
+        Ok(Value::Array(result))
+    }
+
+    pub fn set_plugin_enabled(&self, id: &str, enabled: bool) -> CoreResult<()> {
+        let connection = self.lock()?;
+        if connection.execute(
+            "UPDATE core_plugins SET enabled=?2,updated_at=?3 WHERE id=?1 AND installed=1",
+            params![id, enabled, now()],
+        )? == 0
+        {
+            return Err(CoreError::new("PLUGIN_NOT_FOUND", "插件尚未安装"));
+        }
+        Ok(())
+    }
+
+    pub fn plugin_permissions(&self, id: &str) -> CoreResult<Vec<String>> {
+        permissions_on(&*self.lock()?, id)
+    }
+
+    pub fn set_plugin_permissions(&self, id: &str, permissions: &[String]) -> CoreResult<()> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction()?;
+        let manifest: String = transaction
+            .query_row(
+                "SELECT manifest FROM core_plugins WHERE id=?1 AND installed=1",
+                [id],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| CoreError::new("PLUGIN_NOT_FOUND", "插件尚未安装"))?;
+        let requested = declared_permissions(&serde_json::from_str(&manifest)?)?;
+        if permissions
+            .iter()
+            .any(|permission| !requested.contains(permission))
+        {
+            return Err(CoreError::new("PERMISSION_DENIED", "不能授予未声明的权限"));
+        }
+        set_grants(&transaction, id, permissions, &now())?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    pub fn remove_plugin(&self, id: &str, purge: bool) -> CoreResult<()> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let official: bool = transaction
+            .query_row(
+                "SELECT official FROM core_plugins WHERE id=?1 AND installed=1",
+                [id],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| CoreError::new("PLUGIN_NOT_FOUND", "插件尚未安装"))?;
+        if official {
+            return Err(CoreError::new(
+                "OFFICIAL_PLUGIN",
+                "官方插件可以禁用，不能卸载",
+            ));
+        }
+        if purge {
+            let tables = {
+                let mut statement = transaction
+                    .prepare("SELECT logical_name FROM core_plugin_tables WHERE plugin_id=?1")?;
+                statement
+                    .query_map([id], |row| row.get::<_, String>(0))?
+                    .collect::<Result<Vec<_>, _>>()?
+            };
+            for table in tables {
+                query::mutate(
+                    &transaction,
+                    id,
+                    "delete",
+                    json!({"table":table,"where":{}}),
+                    true,
+                )?;
+            }
+            transaction.execute("DELETE FROM core_plugin_storage WHERE plugin_id=?1", [id])?;
+        }
+        transaction.execute(
+            "UPDATE core_plugins SET installed=0,enabled=0,updated_at=?2 WHERE id=?1",
+            params![id, now()],
+        )?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    pub fn get_setting(&self, key: &str) -> CoreResult<Value> {
+        validate_key(key)?;
+        let encoded: Option<String> = self
+            .lock()?
+            .query_row(
+                "SELECT value FROM core_settings WHERE key=?1",
+                [key],
+                |row| row.get(0),
+            )
+            .optional()?;
+        encoded
+            .map(|value| serde_json::from_str(&value).map_err(Into::into))
+            .unwrap_or(Ok(Value::Null))
+    }
+
+    pub fn set_setting(&self, key: &str, value: Value) -> CoreResult<()> {
+        validate_key(key)?;
+        let lowered = key.to_ascii_lowercase();
+        if [
+            "secret_key",
+            "access_key",
+            "recovery_password",
+            "vault_key",
+            "credentials",
+        ]
+        .iter()
+        .any(|part| lowered.contains(part))
+        {
+            return Err(CoreError::new(
+                "SECURE_STORAGE_REQUIRED",
+                "凭据必须保存到系统安全存储",
+            ));
+        }
+        let encoded = serde_json::to_string(&value)?;
+        if encoded.len() > 1024 * 1024 {
+            return Err(CoreError::new("PAYLOAD_TOO_LARGE", "设置内容超过大小限制"));
+        }
+        self.lock()?.execute("INSERT INTO core_settings(key,value,updated_at) VALUES(?1,?2,?3) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",params![key,encoded,now()])?;
+        Ok(())
+    }
+
+    pub fn dispatch(&self, plugin_id: &str, operation: &str, payload: Value) -> CoreResult<Value> {
+        if serde_json::to_vec(&payload)?.len() > 1024 * 1024 {
+            return Err(CoreError::new("PAYLOAD_TOO_LARGE", "请求内容超过大小限制"));
+        }
+        let mut connection = self.lock()?;
+        ensure_active(&connection, plugin_id)?;
+        if operation == "resources.query" || operation == "resource.query" {
+            return query::resource_query(&connection, plugin_id, &payload);
+        }
+        if operation == "resources.create" || operation == "resource.create" {
+            let transaction =
+                connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let result = query::resource_create(&transaction, plugin_id, &payload)?;
+            transaction.commit()?;
+            return Ok(result);
+        }
+        require_permission(&connection, plugin_id, "storage.own")?;
+        match operation {
+            "select" => query::select(&connection, plugin_id, &payload, false),
+            "count" => query::count(&connection, plugin_id, &payload),
+            "insert" | "update" | "delete" | "restore" => {
+                let transaction =
+                    connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+                let result = query::mutate(&transaction, plugin_id, operation, payload, false)?;
+                transaction.commit()?;
+                Ok(result)
+            }
+            "storage.get" | "storage.set" | "storage.delete" | "settings.get" | "settings.set" => {
+                plugin_kv(&connection, plugin_id, operation, &payload)
+            }
+            _ => Err(CoreError::new("UNKNOWN_OPERATION", "数据库操作不受支持")),
+        }
+    }
+
+    pub fn search(&self, query: &str) -> CoreResult<Value> {
+        query::search(&*self.lock()?, query)
+    }
+}
+
+pub(crate) fn ensure_active(connection: &Connection, id: &str) -> CoreResult<()> {
+    let active: Option<(bool, bool)> = connection
+        .query_row(
+            "SELECT installed,enabled FROM core_plugins WHERE id=?1",
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    match active {
+        Some((true, true)) => Ok(()),
+        Some((true, false)) => Err(CoreError::new("PLUGIN_DISABLED", "插件已禁用")),
+        _ => Err(CoreError::new("PLUGIN_NOT_FOUND", "插件尚未安装")),
+    }
+}
+
+pub(crate) fn require_permission(
+    connection: &Connection,
+    id: &str,
+    permission: &str,
+) -> CoreResult<()> {
+    let granted = connection
+        .query_row(
+            "SELECT granted FROM core_plugin_permissions WHERE plugin_id=?1 AND permission=?2",
+            params![id, permission],
+            |row| row.get::<_, bool>(0),
+        )
+        .optional()?
+        .unwrap_or(false);
+    if granted {
+        Ok(())
+    } else {
+        Err(CoreError::new(
+            "PERMISSION_DENIED",
+            format!("插件未获授权：{permission}"),
+        ))
+    }
+}
+
+fn permissions_on(connection: &Connection, id: &str) -> CoreResult<Vec<String>> {
+    let mut statement=connection.prepare("SELECT permission FROM core_plugin_permissions WHERE plugin_id=?1 AND granted=1 ORDER BY permission")?;
+    Ok(statement
+        .query_map([id], |row| row.get(0))?
+        .collect::<Result<Vec<_>, _>>()?)
+}
+
+fn set_grants(
+    connection: &Connection,
+    id: &str,
+    permissions: &[String],
+    time: &str,
+) -> CoreResult<()> {
+    connection.execute(
+        "UPDATE core_plugin_permissions SET granted=0,updated_at=?2 WHERE plugin_id=?1",
+        params![id, time],
+    )?;
+    for permission in permissions {
+        connection.execute(
+            "UPDATE core_plugin_permissions SET granted=1 WHERE plugin_id=?1 AND permission=?2",
+            params![id, permission],
+        )?;
+    }
+    Ok(())
+}
+
+fn declared_permissions(manifest: &Value) -> CoreResult<Vec<String>> {
+    let values = manifest
+        .get("permissions")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    if values.len() > 64 {
+        return Err(schema::invalid("插件权限过多"));
+    }
+    values
+        .into_iter()
+        .map(|value| {
+            value
+                .as_str()
+                .filter(|value| !value.is_empty() && value.len() <= 128)
+                .map(str::to_string)
+                .ok_or_else(|| schema::invalid("插件权限格式无效"))
+        })
+        .collect()
+}
+
+fn validate_key(key: &str) -> CoreResult<()> {
+    if key.is_empty() || key.len() > 256 || key.chars().any(char::is_control) {
+        Err(CoreError::new("INVALID_ARGUMENT", "设置键名无效"))
+    } else {
+        Ok(())
+    }
+}
+
+fn plugin_kv(
+    connection: &Connection,
+    id: &str,
+    operation: &str,
+    payload: &Value,
+) -> CoreResult<Value> {
+    let key = payload["key"]
+        .as_str()
+        .ok_or_else(|| CoreError::new("INVALID_ARGUMENT", "缺少存储键名"))?;
+    validate_key(key)?;
+    let kind = if operation.starts_with("settings.") {
+        "settings"
+    } else {
+        "storage"
+    };
+    match operation.split('.').nth(1).unwrap_or_default() {
+        "get" => {
+            let encoded:Option<String>=connection.query_row("SELECT value FROM core_plugin_storage WHERE plugin_id=?1 AND kind=?2 AND key=?3",params![id,kind,key],|row|row.get(0)).optional()?;
+            encoded
+                .map(|value| serde_json::from_str(&value).map_err(Into::into))
+                .unwrap_or(Ok(Value::Null))
+        }
+        "set" => {
+            let value = payload.get("value").cloned().unwrap_or(Value::Null);
+            let encoded = serde_json::to_string(&value)?;
+            if encoded.len() > 256 * 1024 {
+                return Err(CoreError::new(
+                    "PAYLOAD_TOO_LARGE",
+                    "插件存储值超过大小限制",
+                ));
+            }
+            connection.execute("INSERT INTO core_plugin_storage(plugin_id,kind,key,value,updated_at) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(plugin_id,kind,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",params![id,kind,key,encoded,now()])?;
+            Ok(value)
+        }
+        "delete" => {
+            connection.execute(
+                "DELETE FROM core_plugin_storage WHERE plugin_id=?1 AND kind=?2 AND key=?3",
+                params![id, kind, key],
+            )?;
+            Ok(json!({"deleted":true}))
+        }
+        _ => Err(CoreError::new("UNKNOWN_OPERATION", "存储操作不受支持")),
+    }
+}

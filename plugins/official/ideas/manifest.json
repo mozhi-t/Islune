@@ -1,0 +1,91 @@
+{
+  "id": "official.ideas",
+  "name": "碎片想法",
+  "version": "1.0.0",
+  "apiVersion": "1.x",
+  "dbNamespace": "ideas",
+  "author": "Islune",
+  "description": "接住一闪而过的灵感，稍后整理为笔记、任务和白板引用。",
+  "official": true,
+  "permissions": [
+    "storage.own",
+    "resources.read",
+    "resources.write"
+  ],
+  "contributes": {
+    "pages": [
+      {
+        "id": "ideas",
+        "title": "碎片想法",
+        "path": "/ideas",
+        "icon": "lightbulb"
+      }
+    ],
+    "sidebar": [
+      {
+        "id": "ideas",
+        "pageId": "ideas",
+        "title": "碎片想法",
+        "icon": "lightbulb"
+      }
+    ],
+    "widgets": [
+      {
+        "id": "quick-idea",
+        "title": "快速想法",
+        "defaultSize": {
+          "w": 4,
+          "h": 3
+        }
+      },
+      {
+        "id": "recent-ideas",
+        "title": "最近想法",
+        "defaultSize": {
+          "w": 4,
+          "h": 3
+        }
+      },
+      {
+        "id": "inbox-count",
+        "title": "待整理想法",
+        "defaultSize": {
+          "w": 3,
+          "h": 2
+        }
+      },
+      {
+        "id": "random-idea",
+        "title": "灵感回顾",
+        "defaultSize": {
+          "w": 4,
+          "h": 3
+        }
+      }
+    ],
+    "commands": [
+      {
+        "id": "ideas.capture",
+        "title": "收集想法"
+      }
+    ],
+    "resources": [
+      {
+        "type": "items",
+        "table": "items",
+        "actions": [
+          "read",
+          "create"
+        ]
+      },
+      {
+        "type": "tags",
+        "table": "tags",
+        "actions": [
+          "read",
+          "create"
+        ]
+      }
+    ]
+  }
+}

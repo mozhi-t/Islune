@@ -1,0 +1,102 @@
+{
+  "id": "official.calendar",
+  "name": "日程与任务",
+  "version": "1.0.0",
+  "apiVersion": "1.x",
+  "dbNamespace": "calendar",
+  "author": "Islune",
+  "description": "星序官方日程与任务插件",
+  "official": true,
+  "permissions": [
+    "storage.own",
+    "resources.read",
+    "resources.write",
+    "notifications.send"
+  ],
+  "contributes": {
+    "pages": [
+      {
+        "id": "calendar",
+        "title": "日程与任务",
+        "path": "/calendar",
+        "icon": "calendar-days"
+      }
+    ],
+    "sidebar": [
+      {
+        "id": "calendar",
+        "pageId": "calendar",
+        "title": "日程与任务",
+        "icon": "calendar-days"
+      }
+    ],
+    "widgets": [
+      {
+        "id": "today-events",
+        "title": "今日日程",
+        "defaultSize": {
+          "w": 4,
+          "h": 3
+        }
+      },
+      {
+        "id": "week-calendar",
+        "title": "本周日历",
+        "defaultSize": {
+          "w": 4,
+          "h": 3
+        }
+      },
+      {
+        "id": "today-tasks",
+        "title": "今日待办",
+        "defaultSize": {
+          "w": 4,
+          "h": 3
+        }
+      },
+      {
+        "id": "upcoming-tasks",
+        "title": "即将到期任务",
+        "defaultSize": {
+          "w": 4,
+          "h": 3
+        }
+      },
+      {
+        "id": "task-progress",
+        "title": "任务进度",
+        "defaultSize": {
+          "w": 4,
+          "h": 3
+        }
+      }
+    ],
+    "resources": [
+      {
+        "type": "events",
+        "table": "events",
+        "actions": [
+          "read",
+          "create"
+        ]
+      },
+      {
+        "type": "tasks",
+        "table": "tasks",
+        "actions": [
+          "read",
+          "create"
+        ]
+      },
+      {
+        "type": "categories",
+        "table": "categories",
+        "actions": [
+          "read",
+          "create"
+        ]
+      }
+    ]
+  }
+}

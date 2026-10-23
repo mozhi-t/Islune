@@ -1,0 +1,102 @@
+use serde_json::{Value, json};
+
+fn columns(fields: &[(&str, &str, Value)]) -> Vec<Value> {
+    fields
+        .iter()
+        .map(|(name, kind, default)| {
+            let mut column = json!({"name":name,"type":kind});
+            if !default.is_null() {
+                column["default"] = default.clone();
+                column["notNull"] = json!(true);
+            }
+            column
+        })
+        .collect()
+}
+
+fn table(name: &str, fields: &[(&str, &str, Value)]) -> Value {
+    json!({"name":name,"columns":columns(fields)})
+}
+
+fn text(name: &'static str) -> (&'static str, &'static str, Value) {
+    (name, "TEXT", json!(""))
+}
+fn optional(name: &'static str) -> (&'static str, &'static str, Value) {
+    (name, "TEXT", Value::Null)
+}
+fn integer(name: &'static str, value: i64) -> (&'static str, &'static str, Value) {
+    (name, "INTEGER", json!(value))
+}
+fn array(name: &'static str) -> (&'static str, &'static str, Value) {
+    (name, "JSON", json!([]))
+}
+fn object(name: &'static str) -> (&'static str, &'static str, Value) {
+    (name, "JSON", json!({}))
+}
+
+pub fn official_schemas() -> Vec<(String, Value)> {
+    vec![
+        (
+            "official.notes".into(),
+            json!({"schemaVersion":1,"tables":[
+                table("documents",&[text("title"),object("content"),text("plain_text"),optional("import_markdown"),optional("folder_id"),array("tags"),integer("favorite",0),integer("archived",0),optional("last_opened_at")]),
+                table("folders",&[text("name"),optional("parent_id"),integer("sort_order",0)]),
+                table("tags",&[text("name"),text("color")]),
+                table("revisions",&[text("document_id"),text("title"),object("content"),text("plain_text"),integer("document_version",1)]),
+                table("document_tags",&[text("document_id"),text("tag_id")]),
+                table("links",&[text("source_id"),text("target_plugin_id"),text("target_type"),text("target_id")])
+            ]}),
+        ),
+        (
+            "official.calendar".into(),
+            json!({"schemaVersion":1,"tables":[
+                table("events",&[text("title"),text("description"),text("start_at"),text("end_at"),integer("all_day",0),("timezone","TEXT",json!("Asia/Shanghai")),text("location"),object("recurrence"),text("color"),integer("reminder_minutes",15),("status","TEXT",json!("confirmed")),optional("category_id")]),
+                table("tasks",&[text("title"),text("description"),optional("due_at"),integer("completed",0),integer("priority",0),optional("event_id"),optional("parent_id"),optional("project_id"),integer("reminder_minutes",15),array("tags"),object("recurrence"),optional("completed_at")]),
+                table("subtasks",&[text("task_id"),text("title"),integer("completed",0),integer("sort_order",0)]),
+                table("categories",&[text("name"),text("color"),text("description")]),
+                table("reminders",&[text("resource_type"),text("resource_id"),text("remind_at"),integer("minutes_before",15),("status","TEXT",json!("pending"))]),
+                table("recurrence",&[text("resource_type"),text("resource_id"),text("rule"),array("exceptions"),optional("until_at")])
+            ]}),
+        ),
+        (
+            "official.ideas".into(),
+            json!({"schemaVersion":1,"tables":[
+                table("items",&[text("title"),text("content"),text("url"),text("category"),("status","TEXT",json!("inbox")),integer("favorite",0),array("tags"),array("attachment_ids"),object("converted_to")]),
+                table("tags",&[text("name"),text("color")]),
+                table("item_tags",&[text("item_id"),text("tag_id")])
+            ]}),
+        ),
+        (
+            "official.subscriptions".into(),
+            json!({"schemaVersion":1,"tables":[
+                table("services",&[text("name"),text("category"),text("description"),integer("price_minor",0),("currency","TEXT",json!("CNY")),("billing_cycle","TEXT",json!("month")),integer("billing_interval",1),text("start_date"),text("next_billing_date"),optional("trial_end_date"),optional("cancel_before_date"),integer("auto_renew",1),text("payment_method"),("status","TEXT",json!("active")),object("reminder_policy"),text("url"),text("notes"),integer("reminder_days",3)]),
+                table("payments",&[text("service_id"),integer("amount_minor",0),("currency","TEXT",json!("CNY")),text("paid_at"),text("notes")]),
+                table("categories",&[text("name"),text("color"),text("icon")]),
+                table("reminders",&[text("service_id"),text("remind_at"),("kind","TEXT",json!("billing")),("status","TEXT",json!("pending"))])
+            ]}),
+        ),
+        (
+            "official.whiteboard".into(),
+            json!({"schemaVersion":1,"tables":[
+                table("boards",&[text("title"),array("elements"),object("app_state"),object("files"),integer("favorite",0)]),
+                table("revisions",&[text("board_id"),array("elements"),object("app_state"),object("files"),integer("board_version",1)]),
+                table("resources",&[text("board_id"),text("element_id"),text("plugin_id"),text("resource_type"),text("resource_id")])
+            ]}),
+        ),
+    ]
+}
+
+pub fn official_manifests() -> Vec<Value> {
+    [
+        include_str!("../../../../../../plugins/official/notes/manifest.json"),
+        include_str!("../../../../../../plugins/official/calendar/manifest.json"),
+        include_str!("../../../../../../plugins/official/ideas/manifest.json"),
+        include_str!("../../../../../../plugins/official/subscriptions/manifest.json"),
+        include_str!("../../../../../../plugins/official/whiteboard/manifest.json"),
+    ]
+    .into_iter()
+    .map(|source| {
+        serde_json::from_str(source).expect("bundled official manifest must be valid JSON")
+    })
+    .collect()
+}
