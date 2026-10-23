@@ -1,0 +1,228 @@
+use super::{
+    super::error::{CoreError, CoreResult},
+    CoreServices, database, unavailable,
+};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use rusqlite::{OptionalExtension, params};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    fs::{self, File},
+    io::{Read, Write},
+    path::{Component, Path, PathBuf},
+};
+
+const MAX_IMPORT: u64 = 256 * 1024 * 1024;
+const MAX_PREVIEW: u64 = 20 * 1024 * 1024;
+
+fn safe_stored_path(root: &Path, value: &str) -> CoreResult<PathBuf> {
+    let relative = Path::new(value);
+    if value.contains('\\')
+        || value.contains(':')
+        || relative
+            .components()
+            .any(|c| !matches!(c, Component::Normal(_)))
+    {
+        return Err(CoreError::new("INVALID_ATTACHMENT", "附件路径不安全"));
+    }
+    let path = root.join(relative);
+    let real_root = root.canonicalize()?;
+    let canonical = path.canonicalize()?;
+    if !canonical.starts_with(real_root) || !canonical.is_file() {
+        return Err(CoreError::new(
+            "INVALID_ATTACHMENT",
+            "附件文件不在应用存储目录内",
+        ));
+    }
+    Ok(canonical)
+}
+
+fn media_type(bytes: &[u8]) -> &'static str {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        "image/png"
+    } else if bytes.starts_with(b"\xff\xd8\xff") {
+        "image/jpeg"
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        "image/gif"
+    } else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        "image/webp"
+    } else if bytes.starts_with(b"%PDF-") {
+        "application/pdf"
+    } else {
+        "application/octet-stream"
+    }
+}
+
+impl CoreServices {
+    pub(super) fn create_attachment(&self, plugin_id: &str, payload: &Value) -> CoreResult<Value> {
+        let name = payload["name"].as_str().unwrap_or("attachment");
+        let data_url = payload["dataUrl"]
+            .as_str()
+            .ok_or_else(|| CoreError::new("INVALID_ATTACHMENT", "缺少附件 data URL"))?;
+        if !data_url.starts_with("data:") || data_url.len() > 28 * 1024 * 1024 {
+            return Err(CoreError::new(
+                "INVALID_ATTACHMENT",
+                "附件 data URL 格式或大小无效",
+            ));
+        }
+        let (header, encoded) = data_url
+            .split_once(',')
+            .ok_or_else(|| CoreError::new("INVALID_ATTACHMENT", "附件 data URL 格式无效"))?;
+        if !header.ends_with(";base64") {
+            return Err(CoreError::new(
+                "INVALID_ATTACHMENT",
+                "附件必须使用 base64 编码",
+            ));
+        }
+        let bytes = STANDARD
+            .decode(encoded)
+            .map_err(|_| CoreError::new("INVALID_ATTACHMENT", "附件 base64 编码无效"))?;
+        if bytes.len() as u64 > MAX_PREVIEW {
+            return Err(CoreError::new(
+                "ATTACHMENT_TOO_LARGE",
+                "data URL 附件最多 20 MiB",
+            ));
+        }
+        self.import_attachment_bytes(plugin_id, name, &bytes)
+    }
+    pub fn import_attachment(&self, plugin_id: &str, path: String) -> CoreResult<Value> {
+        let source = Path::new(&path);
+        let metadata = fs::symlink_metadata(source)?;
+        if !metadata.is_file() || metadata.file_type().is_symlink() {
+            return Err(CoreError::new("INVALID_ATTACHMENT", "只能导入普通文件"));
+        }
+        if metadata.len() > MAX_IMPORT {
+            return Err(CoreError::new(
+                "ATTACHMENT_TOO_LARGE",
+                "单个附件最多 256 MiB",
+            ));
+        }
+        let name = source
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("attachment")
+            .chars()
+            .take(255)
+            .collect::<String>();
+        let mut input = File::open(source)?;
+        self.import_reader(plugin_id, &name, &mut input)
+    }
+
+    /// A plugin host can accept bounded bytes, never a caller-supplied native path.
+    pub fn import_attachment_bytes(
+        &self,
+        plugin_id: &str,
+        name: &str,
+        bytes: &[u8],
+    ) -> CoreResult<Value> {
+        if bytes.len() as u64 > MAX_IMPORT {
+            return Err(CoreError::new(
+                "ATTACHMENT_TOO_LARGE",
+                "单个附件最多 256 MiB",
+            ));
+        }
+        self.import_reader(plugin_id, name, &mut std::io::Cursor::new(bytes))
+    }
+
+    fn import_reader(
+        &self,
+        plugin_id: &str,
+        name: &str,
+        reader: &mut impl Read,
+    ) -> CoreResult<Value> {
+        {
+            let connection = self.db.connection.lock().map_err(|_| unavailable())?;
+            database::ensure_active(&connection, plugin_id)?;
+            database::require_permission(&connection, plugin_id, "storage.own")?;
+        }
+        let root = self.data_dir.join("attachments");
+        let mut temporary = tempfile::NamedTempFile::new_in(self.data_dir.join("cache/imports"))?;
+        let mut hash = Sha256::new();
+        let mut buffer = vec![0u8; 1024 * 1024];
+        let mut prefix = Vec::new();
+        let mut size = 0u64;
+        loop {
+            let count = reader.read(&mut buffer)?;
+            if count == 0 {
+                break;
+            }
+            size += count as u64;
+            if size > MAX_IMPORT {
+                return Err(CoreError::new(
+                    "ATTACHMENT_TOO_LARGE",
+                    "单个附件最多 256 MiB",
+                ));
+            }
+            if prefix.len() < 32 {
+                prefix.extend_from_slice(&buffer[..count.min(32 - prefix.len())]);
+            }
+            hash.update(&buffer[..count]);
+            temporary.write_all(&buffer[..count])?;
+        }
+        temporary.as_file().sync_all()?;
+        let digest = hex::encode(hash.finalize());
+        let relative = format!("{}/{}", &digest[..2], digest);
+        let destination = root.join(&relative);
+        fs::create_dir_all(destination.parent().unwrap())?;
+        if !destination.exists() {
+            temporary
+                .persist_noclobber(&destination)
+                .map_err(|e| CoreError::from(e.error))?;
+        }
+        let mime = media_type(&prefix);
+        let id = uuid::Uuid::new_v4().to_string();
+        let time = chrono::Utc::now().to_rfc3339();
+        let mut connection = self.db.connection.lock().map_err(|_| unavailable())?;
+        let tx = connection.transaction()?;
+        database::ensure_active(&tx, plugin_id)?;
+        database::require_permission(&tx, plugin_id, "storage.own")?;
+        tx.execute("INSERT INTO core_attachments(id,plugin_id,name,path,mime_type,size,sha256,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",params![id,plugin_id,name,relative,mime,size as i64,digest,time])?;
+        tx.commit()?;
+        Ok(
+            json!({"id":id,"name":name,"mimeType":mime,"size":size,"sha256":digest,"createdAt":time}),
+        )
+    }
+
+    pub fn read_attachment(&self, plugin_id: &str, id: &str) -> CoreResult<Value> {
+        let (name, path, mime, size, hash) = {
+            let connection = self.db.connection.lock().map_err(|_| unavailable())?;
+            database::ensure_active(&connection, plugin_id)?;
+            database::require_permission(&connection, plugin_id, "storage.own")?;
+            connection.query_row("SELECT name,path,mime_type,size,sha256 FROM core_attachments WHERE id=?1 AND plugin_id=?2 AND deleted_at IS NULL",params![id,plugin_id],|row|Ok((row.get::<_,String>(0)?,row.get::<_,String>(1)?,row.get::<_,Option<String>>(2)?,row.get::<_,i64>(3)?,row.get::<_,String>(4)?))).optional()?.ok_or_else(||CoreError::new("ATTACHMENT_NOT_FOUND", "附件不存在或没有访问权限"))?
+        };
+        if size < 0 || size as u64 > MAX_PREVIEW {
+            return Err(CoreError::new(
+                "ATTACHMENT_PREVIEW_TOO_LARGE",
+                "超过 20 MiB 的附件不能以 data URL 读取",
+            ));
+        }
+        let stored = safe_stored_path(&self.data_dir.join("attachments"), &path)?;
+        let mut input = File::open(stored)?;
+        let mut bytes = Vec::new();
+        std::io::Read::by_ref(&mut input)
+            .take(MAX_PREVIEW + 1)
+            .read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > MAX_PREVIEW || hex::encode(Sha256::digest(&bytes)) != hash {
+            return Err(CoreError::new("ATTACHMENT_INTEGRITY_ERROR", "附件校验失败"));
+        }
+        let detected = media_type(&bytes);
+        let _ = mime;
+        Ok(
+            json!({"id":id,"name":name,"mimeType":detected,"size":bytes.len(),"dataUrl":format!("data:{detected};base64,{}",STANDARD.encode(bytes))}),
+        )
+    }
+
+    pub(super) fn delete_attachment(&self, plugin_id: &str, id: &str) -> CoreResult<Value> {
+        let connection = self.db.connection.lock().map_err(|_| unavailable())?;
+        database::ensure_active(&connection, plugin_id)?;
+        database::require_permission(&connection, plugin_id, "storage.own")?;
+        let count=connection.execute("UPDATE core_attachments SET deleted_at=?3 WHERE id=?1 AND plugin_id=?2 AND deleted_at IS NULL",params![id,plugin_id,chrono::Utc::now().to_rfc3339()])?;
+        if count == 0 {
+            return Err(CoreError::new(
+                "ATTACHMENT_NOT_FOUND",
+                "附件不存在或没有访问权限",
+            ));
+        }
+        Ok(json!({"deleted":true}))
+    }
+}
