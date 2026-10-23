@@ -1,0 +1,10 @@
+packages:
+  - apps/*
+  - packages/*
+  - plugins/official/*
+  - plugins/examples/*
+allowBuilds:
+  esbuild: true
+  '@tailwindcss/oxide': true
+overrides:
+  '@radix-ui/react-tabs': '^1.1.0'

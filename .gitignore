@@ -1,0 +1,44 @@
+# Dependencies and local toolchains
+node_modules/
+.pnpm-store/
+.tools/
+.cache/
+.build/
+plugins/examples/**/engine.wasm
+apps/desktop/public/excalidraw/
+
+# Generated application and Rust output
+dist/
+target/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+apps/desktop/src-tauri/gen/
+
+# Local application data (fixtures remain versioned)
+.runtime/
+.test-runtime/
+logs/
+*.log
+
+# Credentials and local configuration
+.env
+.env.*
+!.env.example
+!**/.env.example
+.secrets/
+*.pfx
+*.p12
+*.key
+*.pem
+!tests/fixtures/**
+
+# Editor and operating system state
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
