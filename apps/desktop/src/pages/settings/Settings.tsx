@@ -1,0 +1,506 @@
+import { useState } from 'react';
+import { useSearchParams } from 'react-router';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { open, save } from '@tauri-apps/plugin-dialog';
+import {
+  CheckCircle2,
+  Download,
+  FolderOpen,
+  HardDrive,
+  Moon,
+  Shield,
+  Sun,
+  Upload,
+} from 'lucide-react';
+import { Badge, Button, Empty, Input } from '@islune/ui';
+import { PageHeader } from '../../components/PageHeader';
+import { QueryError } from '../../components/QueryState';
+import { call, settings } from '../../services/core';
+import { useAppStore } from '../../stores/app';
+import { SyncSettings } from './SyncSettings';
+import { ShortcutSettings } from '../../components/ShortcutSettings';
+import { PluginSettings } from '../../components/PluginContributions';
+
+const sections = [
+  ['general', '通用'],
+  ['appearance', '外观'],
+  ['sidebar', '侧边栏'],
+  ['shortcuts', '快捷键'],
+  ['notifications', '通知'],
+  ['data', '数据管理'],
+  ['sync', '备份与同步'],
+  ['plugins', '插件设置'],
+  ['permissions', '插件权限'],
+  ['privacy', '隐私与安全'],
+  ['about', '关于'],
+];
+const tools = [
+  ['/notes', '笔记'],
+  ['/calendar', '日程与任务'],
+  ['/ideas', '碎片想法'],
+  ['/subscriptions', '订阅与开销'],
+  ['/whiteboard', '白板'],
+];
+interface Preferences {
+  theme?: string;
+  collapsed?: boolean;
+  reduceMotion?: boolean;
+  reduceTransparency?: boolean;
+  highContrast?: boolean;
+  hiddenNavigation?: string[];
+  navigationOrder?: string[];
+}
+export default function SettingsPage() {
+  const [params, setParams] = useSearchParams();
+  const section = params.get('section') || 'general';
+  const client = useQueryClient();
+  const store = useAppStore();
+  const [busy, setBusy] = useState(false);
+  const [integrity, setIntegrity] = useState<{ ok: boolean; checkedAt?: string } | null>(null);
+  const preferences = useQuery({
+    queryKey: ['preferences'],
+    queryFn: () => settings.get<Preferences>('ui.preferences'),
+  });
+  const general = useQuery({
+    queryKey: ['general'],
+    queryFn: () => settings.get<Record<string, unknown>>('general.preferences'),
+  });
+  const notifications = useQuery({
+    queryKey: ['notification.preferences'],
+    queryFn: () => settings.get<Record<string, unknown>>('notifications.preferences'),
+  });
+  const info = useQuery({
+    queryKey: ['data.info'],
+    queryFn: () =>
+      call<{
+        databasePath: string;
+        databaseSize: number;
+        attachmentCount: number;
+        attachmentBytes: number;
+        dataDirectory: string;
+        pluginCount: number;
+      }>('data_info'),
+    enabled: section === 'data',
+  });
+  async function setPreference(values: Partial<Preferences>) {
+    try {
+      await settings.set('ui.preferences', {
+        ...preferences.data,
+        theme: store.theme,
+        collapsed: store.collapsed,
+        ...values,
+      });
+      await client.invalidateQueries({ queryKey: ['preferences'] });
+      if (values.theme) store.setTheme(values.theme as 'light' | 'dark' | 'system');
+      if (values.collapsed !== undefined) store.setCollapsed(values.collapsed);
+    } catch (e) {
+      store.notify((e as Error).message, 'error');
+    }
+  }
+  async function setGeneral(key: string, value: unknown) {
+    try {
+      await settings.set('general.preferences', { ...general.data, [key]: value });
+      await client.invalidateQueries({ queryKey: ['general'] });
+    } catch (e) {
+      store.notify((e as Error).message, 'error');
+    }
+  }
+  const order = [
+    ...new Set([...(preferences.data?.navigationOrder || []), ...tools.map(([path]) => path)]),
+  ].filter((path) => tools.some(([id]) => id === path));
+  async function moveTool(path: string, direction: number) {
+    const next = [...order];
+    const at = next.indexOf(path),
+      target = at + direction;
+    if (at < 0 || target < 0 || target >= next.length) return;
+    [next[at], next[target]] = [next[target], next[at]];
+    await setPreference({ navigationOrder: next });
+  }
+  async function backupExport() {
+    const path = await save({
+      defaultPath: `Islune-${new Date().toLocaleDateString('en-CA')}.islune-backup`,
+      filters: [{ name: 'Islune 加密备份', extensions: ['islune-backup'] }],
+    });
+    if (!path) return;
+    setBusy(true);
+    try {
+      await call('backup_export', { path });
+      store.notify('加密备份已导出，请同时保管恢复密钥');
+    } catch (e) {
+      store.notify((e as Error).message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function restore() {
+    const path = await open({
+      multiple: false,
+      filters: [{ name: 'Islune 加密备份', extensions: ['islune-backup', 'enc'] }],
+    });
+    if (
+      typeof path !== 'string' ||
+      !window.confirm(
+        '恢复前将先备份当前数据，再替换当前内容。重新同步后会接收远端后续变更。继续恢复？',
+      )
+    )
+      return;
+    setBusy(true);
+    try {
+      await call('backup_restore', { path });
+      await client.invalidateQueries();
+      store.notify('恢复完成，原当前数据已保留安全备份');
+    } catch (e) {
+      store.notify((e as Error).message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <PageHeader
+        eyebrow="MAKE IT YOURS"
+        title="设置"
+        description="按照自己的习惯，安排每一个细节。"
+      />
+      <div className="settings-layout">
+        <nav className="settings-nav" aria-label="设置分类">
+          {sections.map(([id, title]) => (
+            <button
+              className={section === id ? 'active' : ''}
+              key={id}
+              onClick={() => setParams({ section: id })}
+            >
+              {title}
+            </button>
+          ))}
+        </nav>
+        <div>
+          {section === 'sync' ? (
+            <SyncSettings />
+          ) : (
+            <section className="settings-panel surface">
+              <h2>{sections.find((s) => s[0] === section)?.[1] || '通用'}</h2>
+              <p>
+                {section === 'appearance'
+                  ? '保持清晰，也保留一点柔和。'
+                  : section === 'data'
+                    ? '你的数据始终保存在本机，可随时检查、导出与恢复。'
+                    : '所有更改会自动保存。'}
+              </p>
+              {section === 'general' && (
+                <>
+                  <SettingRow title="界面语言" description="当前提供简体中文界面">
+                    <Badge color="gray">简体中文</Badge>
+                  </SettingRow>
+                  <SettingRow
+                    title="关闭主窗口后留在托盘"
+                    description="继续接收提醒与执行同步；托盘菜单可完全退出"
+                  >
+                    <Toggle
+                      checked={general.data?.closeToTray !== false}
+                      onChange={(v) => setGeneral('closeToTray', v)}
+                    />
+                  </SettingRow>
+                  <SettingRow title="启动时恢复标签" description="回到上一次打开的工具">
+                    <Toggle
+                      checked={general.data?.restoreSession !== false}
+                      onChange={(v) => setGeneral('restoreSession', v)}
+                    />
+                  </SettingRow>
+                </>
+              )}
+              {section === 'appearance' && (
+                <>
+                  <SettingRow title="主题" description="浅色、深色，或跟随系统">
+                    <select
+                      value={store.theme}
+                      onChange={(e) => setPreference({ theme: e.target.value })}
+                    >
+                      <option value="system">跟随系统</option>
+                      <option value="light">浅色</option>
+                      <option value="dark">深色</option>
+                    </select>
+                  </SettingRow>
+                  <SettingRow title="减少动态效果" description="关闭复杂动画，保留即时操作反馈">
+                    <Toggle
+                      checked={!!preferences.data?.reduceMotion}
+                      onChange={(v) => setPreference({ reduceMotion: v })}
+                    />
+                  </SettingRow>
+                  <SettingRow title="减少透明效果" description="为玻璃面板使用实色背景">
+                    <Toggle
+                      checked={!!preferences.data?.reduceTransparency}
+                      onChange={(v) => setPreference({ reduceTransparency: v })}
+                    />
+                  </SettingRow>
+                  <SettingRow title="高对比度" description="增强边界与辅助文字的可读性">
+                    <Toggle
+                      checked={!!preferences.data?.highContrast}
+                      onChange={(v) => setPreference({ highContrast: v })}
+                    />
+                  </SettingRow>
+                </>
+              )}
+              {section === 'sidebar' && (
+                <>
+                  <SettingRow title="折叠侧边栏" description="为内容留出更多空间">
+                    <Toggle
+                      checked={store.collapsed}
+                      onChange={(v) => setPreference({ collapsed: v })}
+                    />
+                  </SettingRow>
+                  {order
+                    .map((path) => [path, tools.find(([id]) => id === path)![1]])
+                    .map(([path, title]) => (
+                      <SettingRow
+                        key={path}
+                        title={`显示${title}`}
+                        description="隐藏入口不会删除插件或数据"
+                      >
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                          <Button
+                            aria-label={`上移${title}`}
+                            disabled={order.indexOf(path) === 0}
+                            onClick={() => moveTool(path, -1)}
+                          >
+                            ↑
+                          </Button>
+                          <Button
+                            aria-label={`下移${title}`}
+                            disabled={order.indexOf(path) === order.length - 1}
+                            onClick={() => moveTool(path, 1)}
+                          >
+                            ↓
+                          </Button>
+                          <Toggle
+                            checked={!preferences.data?.hiddenNavigation?.includes(path)}
+                            onChange={(v) =>
+                              setPreference({
+                                hiddenNavigation: v
+                                  ? (preferences.data?.hiddenNavigation || []).filter(
+                                      (p) => p !== path,
+                                    )
+                                  : [...(preferences.data?.hiddenNavigation || []), path],
+                              })
+                            }
+                          />
+                        </div>
+                      </SettingRow>
+                    ))}
+                </>
+              )}
+              {section === 'plugins' && <PluginSettings />}
+              {section === 'shortcuts' && <ShortcutSettings />}
+              {section === 'notifications' && (
+                <>
+                  <SettingRow title="系统通知" description="向操作系统发送日程、订阅和插件提醒">
+                    <Toggle
+                      checked={notifications.data?.enabled !== false}
+                      onChange={async (v) => {
+                        await settings.set('notifications.preferences', {
+                          ...notifications.data,
+                          enabled: v,
+                        });
+                        await notifications.refetch();
+                      }}
+                    />
+                  </SettingRow>
+                  <SettingRow title="勿扰模式" description="暂缓系统通知，应用内通知仍会保留">
+                    <Toggle
+                      checked={!!notifications.data?.doNotDisturb}
+                      onChange={async (v) => {
+                        await settings.set('notifications.preferences', {
+                          ...notifications.data,
+                          doNotDisturb: v,
+                        });
+                        await notifications.refetch();
+                      }}
+                    />
+                  </SettingRow>
+                  <p className="muted" style={{ marginTop: 20 }}>
+                    完全退出程序后将停止提醒，下一次启动时会检查错过的通知。
+                  </p>
+                </>
+              )}
+              {section === 'data' && (
+                <>
+                  <QueryError error={info.error} retry={info.refetch} />
+                  <SettingRow
+                    title="数据库位置"
+                    description={info.data?.databasePath || '正在读取…'}
+                  >
+                    <Button
+                      onClick={() =>
+                        call('open_data_directory').catch((e) => store.notify(e.message, 'error'))
+                      }
+                    >
+                      <FolderOpen size={14} />
+                      打开目录
+                    </Button>
+                  </SettingRow>
+                  <SettingRow
+                    title="数据库大小"
+                    description={`${((info.data?.databaseSize || 0) / 1024 / 1024).toFixed(2)} MB`}
+                  />
+                  <SettingRow
+                    title="附件"
+                    description={`${info.data?.attachmentCount || 0} 个 · ${((info.data?.attachmentBytes || 0) / 1024 / 1024).toFixed(2)} MB`}
+                  />
+                  <SettingRow
+                    title="数据完整性检查"
+                    description={
+                      integrity
+                        ? integrity.ok
+                          ? '检查通过，数据完整'
+                          : '检查发现问题，请保留备份并检查日志'
+                        : '检查 SQLite 数据库及外键关系'
+                    }
+                  >
+                    <Button
+                      busy={busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        try {
+                          setIntegrity(await call('data_integrity'));
+                        } catch (e) {
+                          store.notify((e as Error).message, 'error');
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      立即检查
+                    </Button>
+                  </SettingRow>
+                  <SettingRow
+                    title="清理缓存"
+                    description="仅清理当前应用缓存，不删除个人数据和附件"
+                  >
+                    <Button
+                      onClick={async () => {
+                        await call('cache_clear');
+                        store.notify('缓存已清理');
+                      }}
+                    >
+                      清理缓存
+                    </Button>
+                  </SettingRow>
+                  <SettingRow
+                    title="导出完整加密备份"
+                    description="包含数据库、附件、主页布局与插件 Schema"
+                  >
+                    <Button busy={busy} onClick={backupExport}>
+                      <Download size={14} />
+                      导出
+                    </Button>
+                  </SettingRow>
+                  <SettingRow
+                    title="恢复备份"
+                    description="先保存当前数据的安全快照，再恢复；需要对应恢复密钥"
+                  >
+                    <Button busy={busy} onClick={restore}>
+                      <Upload size={14} />
+                      选择备份
+                    </Button>
+                  </SettingRow>
+                </>
+              )}
+              {section === 'permissions' && (
+                <Empty
+                  title="按插件管理授权"
+                  description="可以查看插件声明的权限，并随时撤销授权。"
+                  action={
+                    <Button
+                      onClick={() => {
+                        window.history.pushState({}, '', '/plugins');
+                        window.dispatchEvent(new PopStateEvent('popstate'));
+                      }}
+                    >
+                      打开插件管理
+                    </Button>
+                  }
+                />
+              )}
+              {section === 'privacy' && (
+                <>
+                  <SettingRow title="本地优先" description="离线时笔记、日程和其他本地功能继续可用">
+                    <CheckCircle2 color="#62a07a" size={18} />
+                  </SettingRow>
+                  <SettingRow
+                    title="云端数据加密"
+                    description="上传前完成客户端认证加密，S3 凭据和加密密钥独立保存"
+                  >
+                    <Shield size={18} />
+                  </SettingRow>
+                  <SettingRow
+                    title="第三方插件权限"
+                    description="插件代码隔离运行，不能直接访问数据库文件或其他插件表"
+                  >
+                    <Shield size={18} />
+                  </SettingRow>
+                  <p className="muted" style={{ marginTop: 20 }}>
+                    本机数据库采用
+                    SQLite，由当前操作系统用户权限保护。请妥善保管设备和导出的恢复密钥。
+                  </p>
+                </>
+              )}
+              {section === 'about' && (
+                <>
+                  <div className="brand" style={{ padding: '15px 0 24px' }}>
+                    <div className="brand-symbol">✦</div>
+                    <div className="brand-name">
+                      Islune - 星序<small>0.1.0 · LOCAL FIRST</small>
+                    </div>
+                  </div>
+                  <p className="muted">一个属于自己的、有序而自由的个人桌面工具。</p>
+                  <SettingRow title="技术栈" description="Tauri 2 · React · Rust · SQLite" />
+                  <SettingRow
+                    title="插件生态"
+                    description="官方功能可自由启用，第三方插件通过受控 API 扩展"
+                  />
+                </>
+              )}
+            </section>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+export function SettingRow({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="setting-row">
+      <div>
+        <strong>{title}</strong>
+        {description && <p style={{ overflowWrap: 'anywhere' }}>{description}</p>}
+      </div>
+      {children}
+    </div>
+  );
+}
+export function Toggle({
+  checked,
+  onChange,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => unknown;
+}) {
+  return (
+    <input
+      type="checkbox"
+      className="toggle"
+      checked={checked}
+      onChange={(e) => {
+        void onChange(e.target.checked);
+      }}
+    />
+  );
+}

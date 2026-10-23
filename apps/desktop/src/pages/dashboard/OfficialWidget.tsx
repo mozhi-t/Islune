@@ -671,6 +671,8 @@ function asService(row: Row): Service {
     start_date: text(row, 'start_date'),
     next_billing_date: text(row, 'next_billing_date'),
     status: text(row, 'status', 'active'),
+    auto_renew: number(row, 'auto_renew', 1),
+    trial_end_date: text(row, 'trial_end_date'),
   };
 }
 function SubscriptionsWidget({ id, settings }: { id: string; settings: Record<string, unknown> }) {
@@ -678,26 +680,30 @@ function SubscriptionsWidget({ id, settings }: { id: string; settings: Record<st
   const payments = useRecords('official.subscriptions', 'payments');
   const count = useCount('official.subscriptions', 'services');
   const active = useCount('official.subscriptions', 'services', { status: 'active' });
-  const trial = useCount('official.subscriptions', 'services', { status: 'trial' });
+  const trialCount = records.rows.filter(
+    (row) =>
+      text(row, 'status') === 'trial' ||
+      (text(row, 'status', 'active') === 'active' &&
+        text(row, 'trial_end_date') >= format(new Date(), 'yyyy-MM-dd')),
+  ).length;
   if (
     records.error ||
     (id === 'monthly-cost' && payments.error) ||
-    (id === 'subscription-count' && (count.error || active.error || trial.error))
+    (id === 'subscription-count' && (count.error || active.error))
   )
     return (
       <WidgetError
-        error={(records.error || payments.error || count.error || active.error || trial.error)!}
+        error={(records.error || payments.error || count.error || active.error)!}
         retry={() => {
           void records.refetch();
           void payments.refetch();
           void count.refetch();
           void active.refetch();
-          void trial.refetch();
         }}
       />
     );
   if (records.isPending) return <div className="widget-empty">正在读取订阅…</div>;
-  if (id === 'subscription-count' && (count.isPending || active.isPending || trial.isPending))
+  if (id === 'subscription-count' && (count.isPending || active.isPending))
     return <div className="widget-empty">正在统计订阅…</div>;
   if (id === 'subscription-count')
     return (
@@ -707,7 +713,7 @@ function SubscriptionsWidget({ id, settings }: { id: string; settings: Record<st
           <small> 项</small>
         </div>
         <p className="metric-caption">
-          {active.data?.count ?? 0} 项有效 · {trial.data?.count ?? 0} 项试用
+          {active.data?.count ?? 0} 项有效 · {trialCount} 项试用
         </p>
         <WidgetFooter to="/subscriptions">管理订阅</WidgetFooter>
       </>
