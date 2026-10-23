@@ -1,0 +1,17 @@
+{
+  "name": "@islune-example/focus-timer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "workspace-plugin build .",
+    "pack": "workspace-plugin pack .",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@workspace/plugin-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@workspace/plugin-cli": "workspace:*"
+  }
+}

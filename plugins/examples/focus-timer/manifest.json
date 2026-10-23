@@ -1,0 +1,48 @@
+{
+  "id": "com.example.focus",
+  "name": "专注计时器",
+  "version": "1.0.0",
+  "apiVersion": "1.x",
+  "dbNamespace": "focus",
+  "description": "离线番茄计时器。状态与专注记录由星序保存，定时提醒由 Core 调度。",
+  "author": "Islune Examples",
+  "entrypoints": { "wasm": "engine.wasm" },
+  "permissions": ["storage.own", "notifications.send", "scheduler.own"],
+  "contributes": {
+    "pages": [
+      {
+        "id": "focus-history",
+        "name": "专注记录",
+        "description": "查看已完成的专注时段",
+        "entrypoint": "render_history"
+      }
+    ],
+    "sidebar": [{ "id": "focus-sidebar", "name": "专注记录", "pageId": "focus-history" }],
+    "settings": [
+      {
+        "id": "focus-settings",
+        "name": "专注偏好",
+        "description": "设置默认专注时长",
+        "entrypoint": "render_settings"
+      }
+    ],
+    "search": [{ "id": "focus-search", "name": "专注记录搜索", "entrypoint": "search_sessions" }],
+    "widgets": [
+      {
+        "id": "focus-timer",
+        "name": "专注计时器",
+        "description": "开始、暂停并记录一段专注时间",
+        "icon": "timer",
+        "entrypoint": "render",
+        "defaultSize": { "w": 4, "h": 4 },
+        "minSize": { "w": 3, "h": 3 }
+      }
+    ],
+    "commands": [
+      { "id": "focus-start", "name": "开始专注", "entrypoint": "start" },
+      { "id": "focus-pause", "name": "暂停专注", "entrypoint": "pause" },
+      { "id": "focus-reset", "name": "重置专注", "entrypoint": "reset" },
+      { "id": "focus-complete", "name": "完成专注", "entrypoint": "complete" }
+    ]
+  }
+}

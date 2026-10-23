@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "tables": [
+    {
+      "name": "sessions",
+      "columns": [
+        { "name": "started_at", "type": "TEXT", "notNull": true, "default": "" },
+        { "name": "completed_at", "type": "TEXT", "notNull": true, "default": "" },
+        { "name": "duration_seconds", "type": "INTEGER", "notNull": true, "default": 1500 }
+      ]
+    }
+  ]
+}

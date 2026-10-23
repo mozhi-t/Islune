@@ -1,0 +1,18 @@
+{
+  "name": "@workspace/plugin-cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "workspace-plugin": "./src/cli.mjs"
+  },
+  "scripts": {
+    "start": "node src/cli.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@workspace/plugin-protocol": "workspace:*",
+    "esbuild": "^0.27.4",
+    "fflate": "^0.8.2"
+  }
+}

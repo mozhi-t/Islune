@@ -1,0 +1,225 @@
+use super::manifest::{PluginManifest, invalid};
+use crate::core::error::CoreResult;
+use serde_json::{Value, json};
+use std::collections::HashMap;
+
+#[derive(Default)]
+pub struct ContributionRegistry {
+    manifests: HashMap<String, PluginManifest>,
+}
+
+impl ContributionRegistry {
+    pub fn register(&mut self, manifest: PluginManifest) {
+        self.manifests.insert(manifest.id.clone(), manifest);
+    }
+    pub fn unregister(&mut self, id: &str) {
+        self.manifests.remove(id);
+    }
+    pub fn contributions(&self) -> Value {
+        let mut output = serde_json::Map::new();
+        for (id, manifest) in &self.manifests {
+            if let Some(groups) = manifest.contributes.as_object() {
+                for (kind, items) in groups {
+                    if let Some(items) = items.as_array() {
+                        let target = output.entry(kind.clone()).or_insert_with(|| json!([]));
+                        if let Some(array) = target.as_array_mut() {
+                            array.extend(items.iter().map(|item| {
+                                let mut item = item.clone();
+                                item["pluginId"] = json!(id);
+                                item
+                            }));
+                        }
+                    }
+                }
+            }
+        }
+        Value::Object(output)
+    }
+    pub fn validate_registration(
+        &self,
+        plugin: &str,
+        kind: &str,
+        payload: &Value,
+    ) -> CoreResult<Value> {
+        let manifest = self
+            .manifests
+            .get(plugin)
+            .ok_or_else(|| invalid("插件未注册"))?;
+        let id = payload["id"]
+            .as_str()
+            .ok_or_else(|| invalid("扩展注册缺少 ID"))?;
+        if manifest.contributes[kind]
+            .as_array()
+            .is_some_and(|items| items.iter().any(|item| item["id"] == id))
+        {
+            Ok(json!({ "id": id, "registered": true }))
+        } else {
+            Err(invalid("插件只能注册清单中已声明的扩展项"))
+        }
+    }
+}
+
+pub fn validate_ui(value: &Value) -> CoreResult<()> {
+    let mut remaining = 512usize;
+    validate_node(value, 0, &mut remaining)
+}
+
+fn validate_node(node: &Value, depth: usize, remaining: &mut usize) -> CoreResult<()> {
+    if depth > 16 || *remaining == 0 {
+        return Err(invalid("插件界面超过层级或节点限制"));
+    }
+    *remaining -= 1;
+    let object = node
+        .as_object()
+        .ok_or_else(|| invalid("插件界面节点必须是对象"))?;
+    if object
+        .keys()
+        .any(|k| !["type", "id", "props", "children", "action"].contains(&k.as_str()))
+    {
+        return Err(invalid("插件界面节点包含不支持的属性"));
+    }
+    let component = node["type"]
+        .as_str()
+        .ok_or_else(|| invalid("插件界面缺少组件类型"))?;
+    let allowed: &[&str] = match component {
+        "Text" => &["text", "variant", "muted"],
+        "Icon" => &["name", "label"],
+        "Button" => &["text", "variant", "disabled"],
+        "Badge" => &["text", "tone"],
+        "Card" => &["title", "description"],
+        "List" => &["emptyText"],
+        "Progress" => &["value", "max", "label"],
+        "Input" => &["label", "value", "placeholder", "inputType"],
+        "Select" => &["label", "value", "options"],
+        "Checkbox" => &["label", "checked"],
+        "Chart" => &["labels", "values", "chartType"],
+        "Layout" => &["direction", "gap", "align"],
+        _ => return Err(invalid("插件使用了未允许的界面组件")),
+    };
+    if let Some(props) = node.get("props") {
+        let props = props
+            .as_object()
+            .ok_or_else(|| invalid("组件属性必须是对象"))?;
+        if props.keys().any(|key| !allowed.contains(&key.as_str())) {
+            return Err(invalid("组件包含未允许的属性"));
+        }
+        for (key, val) in props {
+            if serde_json::to_vec(val)?.len() > 8192 || !valid_prop(component, key, val) {
+                return Err(invalid("组件属性类型、值或大小无效"));
+            }
+        }
+    }
+    if let Some(id) = node.get("id") {
+        if !id.as_str().is_some_and(|s| s.len() <= 128) {
+            return Err(invalid("界面 ID 无效"));
+        }
+    }
+    if let Some(action) = node.get("action") {
+        let action = action
+            .as_object()
+            .ok_or_else(|| invalid("组件事件格式无效"))?;
+        if action
+            .keys()
+            .any(|key| !["entrypoint", "payload"].contains(&key.as_str()))
+            || !action
+                .get("entrypoint")
+                .and_then(Value::as_str)
+                .is_some_and(|s| {
+                    !s.is_empty()
+                        && s.len() <= 64
+                        && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                })
+        {
+            return Err(invalid("组件事件入口无效"));
+        }
+    }
+    if let Some(children) = node.get("children") {
+        for child in children
+            .as_array()
+            .ok_or_else(|| invalid("组件子节点格式无效"))?
+        {
+            validate_node(child, depth + 1, remaining)?;
+        }
+    }
+    Ok(())
+}
+
+fn valid_prop(component: &str, key: &str, value: &Value) -> bool {
+    match key {
+        "muted" | "disabled" | "checked" => value.is_boolean(),
+        "value" if component == "Progress" => {
+            value.as_f64().is_some_and(|v| v.is_finite() && v >= 0.0)
+        }
+        "max" => value.as_f64().is_some_and(|v| v.is_finite() && v > 0.0),
+        "gap" => value.as_u64().is_some_and(|v| v <= 48),
+        "values" => value.as_array().is_some_and(|items| {
+            items.len() <= 256
+                && items
+                    .iter()
+                    .all(|item| item.as_f64().is_some_and(f64::is_finite))
+        }),
+        "labels" => value.as_array().is_some_and(|items| {
+            items.len() <= 256
+                && items
+                    .iter()
+                    .all(|item| item.as_str().is_some_and(|s| s.len() <= 200))
+        }),
+        "options" => value.as_array().is_some_and(|items| {
+            items.len() <= 100
+                && items.iter().all(|item| {
+                    item.as_object().is_some_and(|object| {
+                        object.len() == 2
+                            && object
+                                .get("label")
+                                .and_then(Value::as_str)
+                                .is_some_and(|s| s.len() <= 200)
+                            && object
+                                .get("value")
+                                .and_then(Value::as_str)
+                                .is_some_and(|s| s.len() <= 200)
+                    })
+                })
+        }),
+        "direction" => matches!(value.as_str(), Some("row" | "column")),
+        "align" => matches!(value.as_str(), Some("start" | "center" | "end" | "stretch")),
+        "chartType" => matches!(value.as_str(), Some("bar" | "line" | "donut")),
+        "inputType" => matches!(value.as_str(), Some("text" | "number" | "search")),
+        "variant" if component == "Text" => matches!(
+            value.as_str(),
+            Some("body" | "caption" | "heading" | "display")
+        ),
+        "variant" if component == "Button" => matches!(
+            value.as_str(),
+            Some("primary" | "secondary" | "default" | "ghost" | "danger")
+        ),
+        "tone" => matches!(
+            value.as_str(),
+            Some("neutral" | "blue" | "green" | "orange" | "red")
+        ),
+        _ => value.as_str().is_some_and(|s| s.len() <= 8192),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn ui_cannot_inject_html_or_events() {
+        assert!(
+            validate_ui(&json!({"type":"Text","props":{"text":"<script>alert(1)</script>"}}))
+                .is_ok()
+        );
+        assert!(validate_ui(&json!({"type":"script"})).is_err());
+        assert!(
+            validate_ui(&json!({"type":"Text","props":{"dangerouslySetInnerHTML":"evil"}}))
+                .is_err()
+        );
+        assert!(validate_ui(&json!({"type":"Button","props":{"onClick":"eval()"}})).is_err());
+        assert!(validate_ui(&json!({"type":"Progress","props":{"value":{}}})).is_err());
+        assert!(validate_ui(&json!({"type":"Chart","props":{"values":["NaN"]}})).is_err());
+        assert!(
+            validate_ui(&json!({"type":"Layout","children":vec![json!({"type":"Text"});513]}))
+                .is_err()
+        );
+    }
+}
