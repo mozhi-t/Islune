@@ -542,10 +542,21 @@ pub(crate) fn index_record(
     row: &Value,
 ) -> CoreResult<()> {
     let id = row["id"].as_str().unwrap_or_default();
-    connection.execute(
-        "DELETE FROM core_search WHERE plugin_id=?1 AND table_name=?2 AND record_id=?3",
-        params![plugin_id, table.spec.name, id],
-    )?;
+    let search_rowid: Option<i64> = connection
+        .query_row(
+            "SELECT search_rowid FROM core_search_keys WHERE plugin_id=?1 AND table_name=?2 AND record_id=?3",
+            params![plugin_id, table.spec.name, id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(search_rowid) = search_rowid {
+        // rowid is the FTS lookup key. The identity predicates additionally protect another
+        // record if a damaged imported mapping ever points at its row.
+        connection.execute(
+            "DELETE FROM core_search WHERE rowid=?1 AND plugin_id=?2 AND table_name=?3 AND record_id=?4",
+            params![search_rowid, plugin_id, table.spec.name, id],
+        )?;
+    }
     if !row["deleted_at"].is_null() {
         return Ok(());
     }
@@ -582,9 +593,19 @@ pub(crate) fn index_record(
         })
         .collect::<Vec<_>>()
         .join(" ");
+    let search_rowid = match search_rowid {
+        Some(search_rowid) => search_rowid,
+        None => {
+            connection.execute(
+                "INSERT INTO core_search_keys(plugin_id,table_name,record_id) VALUES(?1,?2,?3)",
+                params![plugin_id, table.spec.name, id],
+            )?;
+            connection.last_insert_rowid()
+        }
+    };
     connection.execute(
-        "INSERT INTO core_search(plugin_id,table_name,record_id,title,body) VALUES(?1,?2,?3,?4,?5)",
-        params![plugin_id, table.spec.name, id, title, body],
+        "INSERT INTO core_search(rowid,plugin_id,table_name,record_id,title,body) VALUES(?1,?2,?3,?4,?5,?6)",
+        params![search_rowid, plugin_id, table.spec.name, id, title, body],
     )?;
     Ok(())
 }
@@ -724,4 +745,256 @@ pub(crate) fn resource_create(
     let mut request = payload.clone();
     request["table"] = definition["table"].clone();
     mutate(connection, &provider, "insert", request, false)
+}
+
+#[cfg(test)]
+mod search_index_tests {
+    use crate::core::database::{Database, schema};
+    use serde_json::{Value, json};
+    use std::path::Path;
+
+    fn seeded(path: &Path) -> Database {
+        let database = Database::open(path).unwrap();
+        database.seed_official_plugins().unwrap();
+        database
+    }
+
+    fn insert_note(database: &Database, id: &str, title: &str) -> Value {
+        database.dispatch(
+            "official.notes", "insert",
+            json!({"table":"documents","values":{"id":id,"title":title,"plain_text":"迁移前正文"}}),
+        ).unwrap()
+    }
+
+    fn document_index_rows(database: &Database, id: &str) -> Vec<(i64, String)> {
+        let connection = database.connection.lock().unwrap();
+        let mut statement = connection.prepare(
+            "SELECT rowid,title FROM core_search WHERE plugin_id='official.notes' AND table_name='documents' AND record_id=?1 ORDER BY rowid"
+        ).unwrap();
+        statement
+            .query_map([id], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .unwrap()
+    }
+
+    fn document_search_matches(database: &Database, term: &str, id: &str) -> usize {
+        database
+            .search(term)
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["resourceType"] == "documents" && row["id"] == id)
+            .count()
+    }
+
+    fn legacy_fixture(path: &Path) -> Database {
+        let database = seeded(path);
+        insert_note(&database, "legacy-note", "迁移前旧标题");
+        {
+            let connection = database.connection.lock().unwrap();
+            // Reproduce the original on-disk schema: FTS exists, but there is no rowid map.
+            // Also include a duplicate legacy FTS row to exercise deterministic migration.
+            connection.execute_batch(
+                "DROP TABLE core_search_keys;
+                 DELETE FROM core_meta WHERE key='search_rowid_version';
+                 INSERT INTO core_search(plugin_id,table_name,record_id,title,body)
+                 SELECT plugin_id,table_name,record_id,title,body FROM core_search WHERE record_id='legacy-note';"
+            ).unwrap();
+        }
+        database
+    }
+
+    #[test]
+    fn legacy_fts_rowid_migration_deduplicates_and_preserves_update_delete_restore() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("legacy.db");
+        let legacy = legacy_fixture(&path);
+        assert_eq!(document_index_rows(&legacy, "legacy-note").len(), 2);
+        drop(legacy);
+        let database = Database::open(&path).unwrap();
+        let initial = document_index_rows(&database, "legacy-note");
+        assert_eq!(initial.len(), 1);
+        assert_eq!(
+            document_search_matches(&database, "旧标题", "legacy-note"),
+            1
+        );
+        database.dispatch(
+            "official.notes", "update",
+            json!({"table":"documents","where":{"id":"legacy-note"},"values":{"title":"迁移后新标题"}}),
+        ).unwrap();
+        let updated = document_index_rows(&database, "legacy-note");
+        assert_eq!(updated, vec![(initial[0].0, "迁移后新标题".into())]);
+        assert_eq!(
+            document_search_matches(&database, "旧标题", "legacy-note"),
+            0
+        );
+        assert_eq!(
+            document_search_matches(&database, "新标题", "legacy-note"),
+            1
+        );
+        database
+            .dispatch(
+                "official.notes",
+                "delete",
+                json!({"table":"documents","where":{"id":"legacy-note"}}),
+            )
+            .unwrap();
+        assert!(document_index_rows(&database, "legacy-note").is_empty());
+        assert_eq!(
+            document_search_matches(&database, "新标题", "legacy-note"),
+            0
+        );
+        database
+            .dispatch(
+                "official.notes",
+                "restore",
+                json!({"table":"documents","where":{"id":"legacy-note"}}),
+            )
+            .unwrap();
+        assert_eq!(document_index_rows(&database, "legacy-note"), updated);
+        drop(database);
+        let reopened = Database::open(&path).unwrap();
+        assert_eq!(document_index_rows(&reopened, "legacy-note"), updated);
+        assert_eq!(
+            document_search_matches(&reopened, "新标题", "legacy-note"),
+            1
+        );
+    }
+
+    #[test]
+    fn fts_rowid_and_business_changes_roll_back_together_on_commit_failure() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = seeded(&directory.path().join("rollback.db"));
+        let before = insert_note(&database, "rollback-note", "应当保留的标题");
+        let index_before = document_index_rows(&database, "rollback-note");
+        let pending_before = database.pending_sync_changes().unwrap().len();
+        {
+            database
+                .connection
+                .lock()
+                .unwrap()
+                .commit_hook(Some(|| true))
+                .unwrap();
+        }
+        let failure = database.dispatch(
+            "official.notes", "update",
+            json!({"table":"documents","where":{"id":"rollback-note"},"values":{"title":"必须回滚的新标题"}}),
+        );
+        database
+            .connection
+            .lock()
+            .unwrap()
+            .commit_hook(None::<fn() -> bool>)
+            .unwrap();
+        assert!(failure.is_err());
+        let actual = database
+            .dispatch(
+                "official.notes",
+                "select",
+                json!({"table":"documents","where":{"id":"rollback-note"}}),
+            )
+            .unwrap();
+        assert_eq!(actual[0], before);
+        assert_eq!(
+            document_index_rows(&database, "rollback-note"),
+            index_before
+        );
+        assert_eq!(
+            document_search_matches(&database, "应当保留", "rollback-note"),
+            1
+        );
+        assert_eq!(
+            document_search_matches(&database, "必须回滚", "rollback-note"),
+            0
+        );
+        assert_eq!(
+            database.pending_sync_changes().unwrap().len(),
+            pending_before
+        );
+        assert_eq!(
+            database
+                .dispatch("official.notes", "count", json!({"table":"revisions"}))
+                .unwrap()["count"],
+            0
+        );
+        let key_count: i64 = database
+            .connection
+            .lock()
+            .unwrap()
+            .query_row("SELECT count(*) FROM core_search_keys", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(key_count, 1);
+    }
+
+    #[test]
+    fn legacy_backup_restore_rebuilds_fts_rowid_mapping() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = legacy_fixture(&directory.path().join("legacy-source.db"));
+        let snapshot = directory.path().join("legacy-snapshot.db");
+        source.create_backup(&snapshot).unwrap();
+        let database = seeded(&directory.path().join("current.db"));
+        insert_note(&database, "before-restore", "恢复前数据");
+        database.restore_from_backup(&snapshot).unwrap();
+        assert!(document_index_rows(&database, "before-restore").is_empty());
+        assert_eq!(document_index_rows(&database, "legacy-note").len(), 1);
+        database.dispatch(
+            "official.notes", "update",
+            json!({"table":"documents","where":{"id":"legacy-note"},"values":{"title":"旧备份恢复后更新"}}),
+        ).unwrap();
+        assert_eq!(document_index_rows(&database, "legacy-note").len(), 1);
+        assert_eq!(
+            document_search_matches(&database, "恢复后", "legacy-note"),
+            1
+        );
+        database
+            .dispatch(
+                "official.notes",
+                "delete",
+                json!({"table":"documents","where":{"id":"legacy-note"}}),
+            )
+            .unwrap();
+        assert!(document_index_rows(&database, "legacy-note").is_empty());
+        assert_eq!(
+            document_search_matches(&database, "恢复后", "legacy-note"),
+            0
+        );
+    }
+
+    #[test]
+    fn fts_mapping_migration_failure_leaves_legacy_index_intact_for_retry() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = legacy_fixture(&directory.path().join("migration-failure.db"));
+        let connection = database.connection.lock().unwrap();
+        connection.commit_hook(Some(|| true)).unwrap();
+        let failure = schema::init_core(&connection);
+        connection.commit_hook(None::<fn() -> bool>).unwrap();
+        assert!(failure.is_err());
+        let fts_rows: i64 = connection
+            .query_row("SELECT count(*) FROM core_search", [], |row| row.get(0))
+            .unwrap();
+        let marker_count: i64 = connection
+            .query_row(
+                "SELECT count(*) FROM core_meta WHERE key='search_rowid_version'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(fts_rows, 2);
+        assert_eq!(marker_count, 0);
+        schema::init_core(&connection).unwrap();
+        let migrated_rows: i64 = connection
+            .query_row("SELECT count(*) FROM core_search", [], |row| row.get(0))
+            .unwrap();
+        let key_count: i64 = connection
+            .query_row("SELECT count(*) FROM core_search_keys", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(migrated_rows, 1);
+        assert_eq!(key_count, 1);
+    }
 }

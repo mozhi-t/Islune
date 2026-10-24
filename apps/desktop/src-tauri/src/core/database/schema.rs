@@ -253,7 +253,39 @@ pub fn install_schema(
 }
 
 pub fn init_core(connection: &Connection) -> CoreResult<()> {
-    connection.execute_batch(CORE_SCHEMA)?;
+    let transaction = connection.unchecked_transaction()?;
+    transaction.execute_batch(CORE_SCHEMA)?;
+    let search_version: Option<String> = transaction
+        .query_row(
+            "SELECT value FROM core_meta WHERE key='search_rowid_version'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match search_version.as_deref() {
+        Some("1") => {}
+        None => {
+            // Upgrade existing v1 databases and restored v1 snapshots once. The FTS identity
+            // columns are UNINDEXED; an ordinary keyed table makes later lookups logarithmic.
+            // Preserve the newest legacy row for each identity and remove any old duplicates
+            // in the same transaction as the mapping and its migration marker.
+            transaction.execute_batch(
+                "DELETE FROM core_search_keys;
+                 INSERT INTO core_search_keys(search_rowid,plugin_id,table_name,record_id)
+                 SELECT max(rowid),plugin_id,table_name,record_id FROM core_search
+                 GROUP BY plugin_id,table_name,record_id;
+                 DELETE FROM core_search WHERE rowid NOT IN (SELECT search_rowid FROM core_search_keys);
+                 INSERT INTO core_meta(key,value) VALUES('search_rowid_version','1');",
+            )?;
+        }
+        Some(_) => {
+            return Err(CoreError::new(
+                "UNSUPPORTED_SEARCH_INDEX",
+                "搜索索引版本较新，请升级应用后再打开数据",
+            ));
+        }
+    }
+    transaction.commit()?;
     Ok(())
 }
 
@@ -283,5 +315,6 @@ CREATE TABLE IF NOT EXISTS core_sync_conflicts(id TEXT PRIMARY KEY,operation_id 
 CREATE TABLE IF NOT EXISTS core_sync_inbox(operation_id TEXT PRIMARY KEY,payload TEXT NOT NULL,reason TEXT NOT NULL,received_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS core_backup_records(id TEXT PRIMARY KEY,path TEXT NOT NULL,provider TEXT NOT NULL DEFAULT 'local',size INTEGER NOT NULL DEFAULT 0,checksum TEXT,created_at TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'complete');
 CREATE VIRTUAL TABLE IF NOT EXISTS core_search USING fts5(plugin_id UNINDEXED,table_name UNINDEXED,record_id UNINDEXED,title,body);
+CREATE TABLE IF NOT EXISTS core_search_keys(search_rowid INTEGER PRIMARY KEY,plugin_id TEXT NOT NULL,table_name TEXT NOT NULL,record_id TEXT NOT NULL,UNIQUE(plugin_id,table_name,record_id));
 INSERT OR IGNORE INTO core_meta(key,value) VALUES('core_schema_version','1');
 "#;

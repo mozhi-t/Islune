@@ -5,6 +5,8 @@ mod schema;
 mod sync;
 
 #[cfg(test)]
+mod performance;
+#[cfg(test)]
 mod tests;
 
 use std::{
