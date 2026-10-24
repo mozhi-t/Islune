@@ -48,6 +48,7 @@ test('home exposes one writing action and separates its editing tools into space
 }) => {
   await page.goto('/');
   await expect(edit(page)).toHaveAttribute('aria-expanded', 'false');
+  await expect(edit(page)).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
   await expect(toolbar(page).getByRole('button')).toHaveCount(1);
   await expect(toolbar(page).getByRole('button', { name: '添加组件', exact: true })).toHaveCount(0);
   await expect(toolbar(page)).toHaveCSS('backdrop-filter', 'none');
@@ -194,6 +195,63 @@ test('dragging an expanded circle bends the lens and returns it without activati
   await expect(page.getByRole('dialog', { name: '添加小组件', exact: true })).toHaveCount(0);
   await add.click();
   await expect(page.getByRole('dialog', { name: '添加小组件', exact: true })).toBeVisible();
+});
+
+test('the first press while opening starts a drag and keeps it alive when the fan settles', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(edit(page)).toBeVisible();
+  await page.evaluate(() => {
+    document.addEventListener('pointerdown', (event) => {
+      const button = (event.target as Element).closest('button[aria-label="添加组件"]');
+      if (button)
+        button.setAttribute(
+          'data-press-phase',
+          button.closest('[data-action-island]')!.getAttribute('data-action-phase')!,
+        );
+    });
+  });
+  await edit(page).click();
+  const add = toolbar(page).getByRole('button', { name: '添加组件', exact: true });
+  await expect
+    .poll(() =>
+      add.evaluate((element) => {
+        const phase = element.closest('[data-action-island]')!.getAttribute('data-action-phase');
+        const slot = element.closest('[data-action-slot]')!;
+        const progress = -new DOMMatrixReadOnly(getComputedStyle(slot).transform).f / 140;
+        const box = element.getBoundingClientRect();
+        const hit = document
+          .elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+          ?.closest('button');
+        return phase === 'opening' && progress > 0.95 && progress < 1.1 && hit === element;
+      }),
+    )
+    .toBe(true);
+  const from = await origin(add);
+  try {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await expect(add).toHaveAttribute('data-press-phase', 'opening');
+    await page.mouse.move(from.x - 20, from.y - 8, { steps: 2 });
+    await expect(add).toHaveAttribute('data-dragging', 'true', { timeout: 500 });
+    await settleFan(page, true);
+    // Finishing the entrance must not replace listeners or drop pointer capture.
+    await expect(add).toHaveAttribute('data-dragging', 'true');
+    await page.mouse.move(from.x - 30, from.y - 12, { steps: 2 });
+    await expect
+      .poll(() =>
+        add.locator('..').evaluate((element) => {
+          const matrix = new DOMMatrixReadOnly(getComputedStyle(element).transform);
+          return Math.hypot(matrix.e, matrix.f);
+        }),
+      )
+      .toBeGreaterThan(1);
+  } finally {
+    await page.mouse.up();
+  }
+  await expect(add).not.toHaveAttribute('data-dragging');
+  await expect(page.getByRole('dialog', { name: '添加小组件', exact: true })).toHaveCount(0);
 });
 
 test('the close button retains its red material while its internal press light follows a small drag', async ({

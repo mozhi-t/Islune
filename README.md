@@ -40,7 +40,7 @@ pnpm test:desktop:windows
 ./scripts/test-sync.ps1
 ```
 
-最新按钮位移收敛与红叉号材质修复通过17项相关Chromium、3项Windows原生回归及调试构建。此前46项Vitest、40项独立Chromium及7项相关原生用例通过，涵盖真实设置页、快按、按住光晕和退出编辑；更早的25项Windows原生全量、86项Rust常规、2项真实Focus WASM和6项MinIO保留历史证据。一万条笔记性能与备份完整性已实测，分轮结果见PROGRESS.md。Windows测试入口能从管理员终端安全降至Medium，不改系统策略；Rust中9个ignored须显式运行，不能算作默认通过。
+最新圆按钮无深色描边与展开中首次拖动修复，通过18项相关Chromium、4项Windows原生回归及调试构建；首次拖动浏览器回归另连续8次通过。此前按钮幅度/红底17项浏览器及3项原生、46项Vitest、40项独立Chromium及7项相关原生用例保留分轮证据；更早的25项Windows原生全量、86项Rust常规、2项真实Focus WASM和6项MinIO也保留历史结果。一万条笔记性能与备份完整性已实测，详情见PROGRESS.md。Windows测试入口能从管理员终端安全降至Medium，不改系统策略；Rust中9个ignored须显式运行，不能算作默认通过。
 
 仍未完成macOS/Linux实际构建、AWS/七牛账号验证和完整异常/性能矩阵；GitHub Actions尚未触发。Excalidraw相关chunk仍有体积提示。各项证据与剩余事项见下列文档。
 

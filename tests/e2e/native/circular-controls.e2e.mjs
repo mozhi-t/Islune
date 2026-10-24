@@ -343,6 +343,107 @@ describe('real circular page actions and glass setting controls', () => {
     }
   });
 
+  it('catches the first drag during entrance and retains capture through the open transition', async () => {
+    await navigate('/');
+    const trigger = action('编辑主页');
+    await trigger.waitForClickable();
+    assert.match(
+      await browser.execute(
+        () =>
+          getComputedStyle(document.querySelector('button[aria-label="编辑主页"]')).borderTopColor,
+      ),
+      /^rgba\(0,\s*0,\s*0,\s*0\)$/,
+    );
+    const origin = await center(trigger);
+    await browser.execute(() => {
+      const button = document.querySelector('button[aria-label="添加组件"]');
+      const toolbar = button.closest('[data-action-island]');
+      button.addEventListener(
+        'pointerdown',
+        (event) => {
+          window.__firstNativeDrag = {
+            phase: toolbar.getAttribute('data-action-phase'),
+            id: event.pointerId,
+            trusted: event.isTrusted,
+          };
+        },
+        { once: true },
+      );
+    });
+    const id = 'first-opening-drag';
+    try {
+      // One native input sequence starts the entrance, then grabs a visible
+      // circle before the spring settles. No synthetic DOM pointer events.
+      await browser.performActions([
+        {
+          type: 'pointer',
+          id,
+          parameters: { pointerType: 'mouse' },
+          actions: [
+            { type: 'pointerMove', duration: 0, origin: 'viewport', x: origin.x, y: origin.y },
+            { type: 'pointerDown', button: 0 },
+            { type: 'pointerUp', button: 0 },
+            { type: 'pause', duration: 280 },
+            {
+              type: 'pointerMove',
+              duration: 0,
+              origin: 'viewport',
+              x: origin.x,
+              y: origin.y - 140,
+            },
+            { type: 'pointerDown', button: 0 },
+            {
+              type: 'pointerMove',
+              duration: 80,
+              origin: 'viewport',
+              x: origin.x - 20,
+              y: origin.y - 148,
+            },
+            { type: 'pause', duration: 500 },
+            {
+              type: 'pointerMove',
+              duration: 80,
+              origin: 'viewport',
+              x: origin.x - 30,
+              y: origin.y - 152,
+            },
+          ],
+        },
+      ]);
+      await phase('open');
+      const evidence = await browser.execute(() => {
+        const button = document.querySelector('button[aria-label="添加组件"]');
+        const matrix = new DOMMatrixReadOnly(getComputedStyle(button.parentElement).transform);
+        return {
+          ...window.__firstNativeDrag,
+          phaseNow: button.closest('[data-action-island]').getAttribute('data-action-phase'),
+          dragging: button.getAttribute('data-dragging'),
+          captured: button.hasPointerCapture(window.__firstNativeDrag?.id),
+          travel: Math.hypot(matrix.e, matrix.f),
+        };
+      });
+      await mkdir(join(root, 'test-results/native'), { recursive: true });
+      await writeFile(
+        join(root, 'test-results/native/first-opening-drag.json'),
+        JSON.stringify(evidence, null, 2),
+      );
+      assert.equal(evidence.trusted, true);
+      assert.equal(evidence.phase, 'opening');
+      assert.equal(evidence.phaseNow, 'open');
+      assert.equal(evidence.dragging, 'true');
+      assert.equal(evidence.captured, true);
+      assert.ok(evidence.travel > 1 && evidence.travel < 6.3);
+    } finally {
+      await release(id);
+    }
+    assert.equal(await $('[role="dialog"]').isExisting(), false);
+    await action('收起主页操作').click();
+    await phase('closed');
+    await browser.saveScreenshot(
+      join(root, 'test-results/native/circular-borderless-rest-real.png'),
+    );
+  });
+
   it('uses keyboard and real pointer input for the glass range and stores its final value across restart', async () => {
     const previous = await invoke('setting_get', { key: 'ui.preferences' });
     try {

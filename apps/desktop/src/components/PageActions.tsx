@@ -76,7 +76,9 @@ function DraggableCircle({
   reduced: boolean;
 }) {
   const wrapper = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  // Bind before the first visible frame. Animation phase changes must not
+  // replace listeners or drop a pointer already held on a visible action.
+  useLayoutEffect(() => {
     const node = wrapper.current!;
     const button = node.querySelector('button')!;
     const x = new FloatingSpring();
@@ -356,7 +358,7 @@ export function PageActions({
           });
           return (
             <div className="floating-action-slot" data-action-slot="" key={action.key ?? index}>
-              <DraggableCircle action={circle} enabled={phase === 'open'} reduced={reduced} />
+              <DraggableCircle action={circle} enabled={open} reduced={reduced} />
             </div>
           );
         })}
@@ -364,7 +366,7 @@ export function PageActions({
       {menu && (
         <div className="floating-action-anchor" ref={trigger}>
           <DraggableCircle
-            enabled={phase === 'open' || phase === 'closed'}
+            enabled
             reduced={reduced}
             action={
               <Button

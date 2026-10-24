@@ -7,7 +7,7 @@ pnpm exec playwright install chromium
 pnpm test:e2e
 ```
 
-41项Chromium测试启动真实Vite前端，验证图标侧栏、独立圆形页面操作与键盘导航、命令面板、快速收集表单、Dashboard编辑历史、插件本地来源、五官方页和设置路由。没有Mock SQLite/IPC；浏览器不执行数据库写入，结果不代表桌面持久化。
+42项Chromium测试启动真实Vite前端，验证图标侧栏、独立圆形页面操作与键盘导航、命令面板、快速收集表单、Dashboard编辑历史、插件本地来源、五官方页和设置路由。没有Mock SQLite/IPC；浏览器不执行数据库写入，结果不代表桌面持久化。
 
 界面固定纯白背景；浅色和深色系统偏好下均检查这一行为，不恢复旧深色外观。1440与780像素视口下验证白色画布、无页面横向溢出、鼠标悬停时按钮周围没有蓝色边框；蓝框回归检查实际截图周边像素。主操作小号文字在白底的对比度至少4.5，保留减少透明度及高对比降级。
 
@@ -30,6 +30,8 @@ pnpm test:e2e --output=.test-runtime/browser-personal-run --reporter=list
 ```
 
 最新按钮幅度收敛验证：圆形动作与光学两个文件17项全部通过（24秒），新用例检查长斜向拉动仍在约6px半径内、叉号按住/拖动/释放的红底一致，以及固定表面内高光焦点随指针移动。相关原生3项通过（主页19秒、普通按钮光学9秒），包含原生红叉号材质保持与小幅位移。证据为`.test-runtime/drag-restraint-*.log`和`test-results/native/circular-close-red-held-real.png`；本轮未重跑其余用例。
+
+最新首次拖动与描边修复验证：新增用例在按钮实际可命中的opening阶段按下并跨越动画完成，确认拖动、捕获和防误触持续有效。该用例连续8次通过，相关两个浏览器文件18项全部通过（22秒）；无深色描边也有静止态断言。相关原生4个唯一用例分轮通过，真实首次拖动记录为`test-results/native/first-opening-drag.json`，无描边截图为`circular-borderless-rest-real.png`。日志为`.test-runtime/first-drag-*.log`。其余用例未在本轮重跑。
 
 ## Windows真实桌面
 

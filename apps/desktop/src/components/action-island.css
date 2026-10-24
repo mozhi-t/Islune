@@ -27,6 +27,7 @@
   min-height: 56px;
   padding: 0;
   border-radius: 50%;
+  border-color: transparent;
   pointer-events: auto;
   touch-action: none;
   user-select: none;
@@ -38,7 +39,6 @@
 }
 .floating-action-circle[data-dragging='true'] {
   cursor: grabbing;
-  border-color: rgb(0 0 0 / 16%);
   box-shadow:
     var(--glass-shadow-raised, var(--shadow)),
     0 6px 18px rgb(0 0 0 / 8%);
@@ -59,7 +59,6 @@
     rgb(245 170 180 / 18%);
   color: #d56e79;
   background: var(--glass-pressed-background);
-  border-color: color-mix(in srgb, #eaa1ab 35%, var(--glass-control-border));
 }
 :root[data-theme='dark'] .floating-action-toggle.is-open {
   --glass-pressed-background:
@@ -68,6 +67,9 @@
 }
 .floating-action-tools[inert] .floating-action-circle {
   pointer-events: none;
+}
+:root.high-contrast .floating-action-circle.button {
+  border-color: var(--text);
 }
 [data-liquid-bridge] {
   position: absolute;
@@ -117,6 +119,9 @@
   }
 }
 @media (forced-colors: active) {
+  .floating-action-circle.button {
+    border-color: ButtonText;
+  }
   .floating-action-toggle.is-open {
     --glass-pressed-background: ButtonFace;
     color: LinkText;

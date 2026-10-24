@@ -1,6 +1,6 @@
 # Islune - 星序 开发进度
 
-更新日期：2026-10-24。本轮收小按钮拖动位移与形变，修复红色叉号拖动时丢失红底；按要求不生成新安装包。最新结果见下节。历史发行及各轮验证证据见 [验收矩阵](docs/acceptance.md)、[性能基线](docs/performance.md)、[开发说明](DEVELOPMENT.md)。
+更新日期：2026-10-24。本轮移除圆形按钮深色描边，修复展开过程首次拖动被忽略及阶段切换丢失手势；按要求不生成新安装包。最新结果见下节。历史发行及各轮验证证据见 [验收矩阵](docs/acceptance.md)、[性能基线](docs/performance.md)、[开发说明](DEVELOPMENT.md)。
 
 ## 固定约束
 
@@ -10,7 +10,17 @@
 - 根 .gitignore 排除依赖、工具、构建产物、凭据和运行数据；保留锁文件、源码、迁移和必要测试夹具。
 - 继续使用现有 dev 分支；按用户最新要求，后续不再自动提交 Git，也不推送。保留用户自行提交的 Skills 记录。
 
-## 当前按钮拖动收敛与红底修复
+## 当前圆形按钮描边与首次拖动修复
+
+- 圆形操作保留1px透明占位边界，移除闲置、拖动和浅红叉号的深色描边，不改变按钮尺寸、柔和阴影或白色按住光晕；键盘焦点、高对比和强制颜色模式仍有明确边界。
+- 先用真实鼠标在opening阶段复现：按钮已可见、原生pointerdown确实命中，但 `enabled={phase==='open'}` 拒绝首个拖动；opening→open还会清理并重绑监听，丢失正在按住的指针。现按菜单开闭启用工具、主按钮始终接住输入，并在useLayoutEffect绑定。动画阶段变化不再重置拖动，收起或禁用仍清理。
+- 浏览器首次拖动回归连续8次通过（16.9秒）；随后相关18项全部通过（22秒），包含实际命中可见按钮、跨opening→open保持拖动、小幅位移、红底保持、无深色描边、反向展开和停止闲置帧。
+- 调试构建通过（50.08秒，包含TypeScript/前端构建）。相关Windows原生4个唯一用例分轮通过：主页保存/重启1项，真实首次拖动1项，玻璃光学/按住2项。原生记录可信pointerdown处于opening，最终phase为open且仍保留capture和dragging，按钮局部位移3.5219px；已目检无描边原生闲置截图。
+- 新原生用例先误用固定暂停作为动画完成条件，调整为保持按住并等待真实phase=open后通过；未放宽产品手势、位移或光学断言。用户退出后更新调试程序，测试进程已正常清理；未提交Git、未生成安装包或ZIP。其余用例沿用历史，不计为本轮重跑。
+
+证据：`.test-runtime/first-drag-before-ready.log`、`first-drag-after-repeated.log`、`first-drag-browser-final.log`、`first-drag-debug.log`、`first-drag-native-circle.log`、`first-drag-native-capture-final.log`、`first-drag-native-glass.log`，以及 `test-results/native/first-opening-drag.json`、`circular-borderless-rest-real.png`。
+
+## 上一轮按钮拖动收敛与红底修复
 
 - 圆形操作从每轴48px的大幅跟随改为径向 `6*tanh(distance/48)`，斜向也限制在原位周围约6px；方向形变上限18%收至4.5%。普通按钮每轴位移上限8px收至3px，额外形变上限6%收至2.5%。保留阻力、可中断弹簧和拖动防误触。
 - 按住光影改为固定表面内的渐变焦点随指针移动，不再平移整层高光；松手仍熄灭。按压形变和高光焦点分别调度，鼠标在按钮内部滑动时能看到光影移动。
