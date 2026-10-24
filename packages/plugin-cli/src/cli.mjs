@@ -4,7 +4,8 @@ import { resolve, relative, dirname, join, delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash, sign, createPrivateKey } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { build as esbuild } from 'esbuild';
+import { build as esbuild, transform } from 'esbuild';
+import { assertExportContract } from './export-contract.mjs';
 import { zipSync, strToU8 } from 'fflate';
 import { ManifestSchema } from '@workspace/plugin-protocol';
 
@@ -95,16 +96,28 @@ async function compile(dir) {
   const manifest = await validate(dir, false);
   await mkdir(join(dir, '.build'), { recursive: true });
   await mkdir(dirname(join(dir, manifest.entrypoints.wasm)), { recursive: true });
-  await esbuild({
+  // ESM metadata exposes entrypoint exports without executing untrusted JS.
+  // CJS metadata reports no names, so validate first and then transform to CJS.
+  const bundle = await esbuild({
     entryPoints: [join(dir, 'src/index.ts')],
     outfile: join(dir, '.build/plugin.cjs'),
     alias: { '@workspace/plugin-sdk': resolve(packageRoot, 'packages/plugin-sdk/src/index.ts') },
     bundle: true,
     platform: 'neutral',
-    format: 'cjs',
+    format: 'esm',
     target: 'es2020',
     logLevel: 'info',
+    metafile: true,
+    write: false,
   });
+  const exported = Object.values(bundle.metafile.outputs).flatMap((output) => output.exports);
+  assertExportContract(exported, await readFile(join(dir, 'src/plugin.d.ts'), 'utf8'), manifest);
+  const compiled = await transform(bundle.outputFiles[0].text, {
+    format: 'cjs',
+    target: 'es2020',
+    platform: 'neutral',
+  });
+  await writeFile(join(dir, '.build/plugin.cjs'), compiled.code);
   let compiler = process.env.EXTISM_JS;
   if (!compiler) {
     const local = resolve(

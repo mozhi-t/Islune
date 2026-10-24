@@ -214,9 +214,13 @@ fn compiled_focus_timer_runs_without_recompiling_host() {
         .invoke("com.example.focus", "render", Value::Null)
         .unwrap();
     assert_eq!(view["type"], "Card");
-    manager
+    let started = manager
         .invoke("com.example.focus", "start", json!({"minutes":1}))
         .unwrap();
+    assert_eq!(
+        started["running"], true,
+        "start must dispatch to the start export"
+    );
     drop(manager);
     let manager = PluginManager::new(temp.path().join("plugins"), db.clone()).unwrap();
     manager
@@ -271,5 +275,134 @@ fn compiled_focus_timer_runs_without_recompiling_host() {
         manager
             .invoke("com.example.focus", "render", Value::Null)
             .is_err()
+    );
+}
+
+#[test]
+#[ignore = "Build Focus Timer with pnpm plugin build plugins/examples/focus-timer first"]
+fn compiled_focus_timer_scheduler_survives_restart_and_respects_revocation() {
+    use crate::core::services::CoreServices;
+    use chrono::{Duration, Utc};
+
+    let (temp, db, manager) = setup();
+    let grants = vec![
+        "storage.own".into(),
+        "scheduler.own".into(),
+        "notifications.send".into(),
+    ];
+    let package = Path::new(env!("CARGO_MANIFEST_DIR")).join(
+        "../../../plugins/examples/focus-timer/dist/com.example.focus-1.0.0.workspace-plugin",
+    );
+    let services = Arc::new(CoreServices::new(temp.path().to_path_buf(), db.clone()).unwrap());
+    let dispatcher = services.clone();
+    manager
+        .set_service_dispatcher(Arc::new(move |caller, operation, payload| {
+            dispatcher.request(caller, operation, payload)
+        }))
+        .unwrap();
+    manager.install(&package, &grants, true).unwrap();
+    let started = manager
+        .invoke("com.example.focus", "start", json!({"minutes":1}))
+        .unwrap();
+    assert_eq!(started["running"], true);
+    assert!(started["warning"].is_null());
+    let pending: i64 = db
+        .lock()
+        .unwrap()
+        .query_row(
+            "SELECT count(*) FROM core_plugin_jobs WHERE plugin_id='com.example.focus' AND job_id='focus-complete' AND status='pending'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(pending, 1, "The WASM must persist a real Core timer job");
+    assert!(services.due_plugin_jobs().unwrap().is_empty());
+    drop(manager);
+    drop(services);
+
+    // Recreate both services rather than invoking an in-memory browser timer.
+    let services = Arc::new(CoreServices::new(temp.path().to_path_buf(), db.clone()).unwrap());
+    let manager = PluginManager::new(temp.path().join("plugins"), db.clone()).unwrap();
+    let dispatcher = services.clone();
+    manager
+        .set_service_dispatcher(Arc::new(move |caller, operation, payload| {
+            dispatcher.request(caller, operation, payload)
+        }))
+        .unwrap();
+    let mut timer = db
+        .dispatch("com.example.focus", "storage.get", json!({"key":"timer"}))
+        .unwrap();
+    assert_eq!(timer["running"], true);
+    // Move only fixture deadlines into the past to make delivery deterministic and fast.
+    timer["endsAt"] = json!((Utc::now() - Duration::seconds(2)).timestamp_millis());
+    db.dispatch(
+        "com.example.focus",
+        "storage.set",
+        json!({"key":"timer","value":timer}),
+    )
+    .unwrap();
+    services
+        .request(
+            "com.example.focus",
+            "scheduler.schedule",
+            json!({"id":"focus-complete","at":(Utc::now()-Duration::seconds(1)).to_rfc3339(),"entrypoint":"handle_event","payload":{"event":"timer.complete"}}),
+        )
+        .unwrap();
+
+    manager
+        .set_permissions(
+            "com.example.focus",
+            &["storage.own".into(), "notifications.send".into()],
+        )
+        .unwrap();
+    assert!(
+        services.due_plugin_jobs().unwrap().is_empty(),
+        "Revoking scheduling must stop delivery of already queued jobs"
+    );
+    manager
+        .set_permissions("com.example.focus", &grants)
+        .unwrap();
+    manager.set_enabled("com.example.focus", false).unwrap();
+    assert!(services.due_plugin_jobs().unwrap().is_empty());
+    manager.set_enabled("com.example.focus", true).unwrap();
+    let jobs = services.due_plugin_jobs().unwrap();
+    assert_eq!(jobs.len(), 1);
+    assert_eq!(jobs[0]["entrypoint"], "handle_event");
+    let completed = manager
+        .invoke(
+            "com.example.focus",
+            jobs[0]["entrypoint"].as_str().unwrap(),
+            jobs[0]["payload"].clone(),
+        )
+        .unwrap();
+    assert_eq!(completed["completed"], true);
+    services
+        .mark_plugin_job(jobs[0]["id"].as_str().unwrap(), true)
+        .unwrap();
+    assert!(services.due_plugin_jobs().unwrap().is_empty());
+    let sessions = db
+        .dispatch("com.example.focus", "select", json!({"table":"sessions"}))
+        .unwrap();
+    assert_eq!(sessions.as_array().unwrap().len(), 1);
+    let notices = services.due_notifications().unwrap();
+    assert!(
+        notices
+            .iter()
+            .any(|notice| notice["pluginId"] == "com.example.focus")
+    );
+    // A duplicate callback after a crash cannot add a second session or notification.
+    assert_eq!(
+        manager
+            .invoke("com.example.focus", "handle_event", Value::Null)
+            .unwrap()["completed"],
+        false
+    );
+    assert_eq!(
+        db.dispatch("com.example.focus", "select", json!({"table":"sessions"}))
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        1
     );
 }

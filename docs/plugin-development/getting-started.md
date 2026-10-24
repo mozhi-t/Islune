@@ -18,6 +18,8 @@ pnpm plugin pack plugins/examples/my-plugin
 
 CLI 使用 esbuild 输出 **CommonJS + ES2020**，再使用 [Extism JS PDK](https://github.com/extism/js-pdk) 的 `extism-js` 编译器。安装 Binaryen 的 `wasm-merge` 和 `wasm-opt`，将它们加入 PATH；设置 `EXTISM_JS` 可以指定编译器完整路径。仓库不会提交下载的编译工具。
 
+`src/plugin.d.ts` 中 `declare module 'main'` 必须声明 `src/index.ts` 导出的全部入口函数，名字完全一致。CLI 在编译 WASM 前静态比对声明、源码导出和 Manifest 入口，不执行插件代码。遗漏声明可能导致 Extism JS 的索引跳板调用错误函数，因此编译会直接拒绝不一致的插件。
+
 本机验证固定使用 Extism JS PDK 发布包 `v1.7.0` 与 Binaryen `version_133`。下载至 `.tools/` 并验证发布的 SHA-256；可使用本目录的 `install-tools.ps1`。CLI 自动将 `.tools/`、`.tools/binaryen-version_133/bin/` 加入子进程 PATH。官方 v1.7.0 Windows 可执行文件目前报告内部版本 1.6.1，以发布包及校验和作为复现依据。
 
 `dev` 监听 `src/` 并重新编译、打包，不自动获得宿主权限。逻辑没有 DOM、Node.js、文件系统或 setTimeout；后台定时任务使用 Core Scheduler。
