@@ -3,19 +3,69 @@ use crate::{
     state::AppState,
 };
 use serde_json::{Value, json};
+use std::sync::{Arc, Mutex};
 use tauri::State;
 use tauri_plugin_global_shortcut::GlobalShortcutExt;
 
+// The native plugin dispatches to the main loop and waits for its result.
+// Always call it from a worker, serializing initial registration and remaps.
+static SHORTCUT_UPDATE: Mutex<()> = Mutex::new(());
+
 #[tauri::command]
-pub fn shortcut_set(
+pub async fn attachment_cleanup(
+    state: State<'_, AppState>,
+    dry_run: Option<bool>,
+) -> CoreResult<Value> {
+    let sync = state.sync.clone();
+    super::blocking(move || {
+        Ok(serde_json::to_value(
+            sync.cleanup_orphan_attachments(dry_run.unwrap_or(true))?,
+        )?)
+    })
+    .await
+}
+
+pub(crate) fn initialize_shortcut(
     app: tauri::AppHandle,
-    state: State<AppState>,
+    database: Arc<crate::core::database::Database>,
+) -> CoreResult<()> {
+    let _guard = SHORTCUT_UPDATE
+        .lock()
+        .map_err(|_| CoreError::new("SHORTCUT_UNAVAILABLE", "快捷键服务暂不可用"))?;
+    let current = database.get_setting("ui.shortcuts")?;
+    let accelerator = current["capture"]
+        .as_str()
+        .unwrap_or("CommandOrControl+Shift+Space");
+    app.global_shortcut().register(accelerator).map_err(|_| {
+        CoreError::new(
+            "SHORTCUT_CONFLICT",
+            "快速收集快捷键被占用，可在设置中重新绑定",
+        )
+    })
+}
+
+#[tauri::command]
+pub async fn shortcut_set(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
     accelerator: String,
 ) -> CoreResult<()> {
     if accelerator.len() > 100 || !accelerator.starts_with("CommandOrControl+") {
         return Err(CoreError::new("INVALID_SHORTCUT", "快捷键需要包含Ctrl或⌘"));
     }
-    let mut current = state.database.get_setting("ui.shortcuts")?;
+    let database = state.database.clone();
+    super::blocking(move || update_shortcut(app, database, accelerator)).await
+}
+
+fn update_shortcut(
+    app: tauri::AppHandle,
+    database: Arc<crate::core::database::Database>,
+    accelerator: String,
+) -> CoreResult<()> {
+    let _guard = SHORTCUT_UPDATE
+        .lock()
+        .map_err(|_| CoreError::new("SHORTCUT_UNAVAILABLE", "快捷键服务暂不可用"))?;
+    let mut current = database.get_setting("ui.shortcuts")?;
     if !current.is_object() {
         current = json!({})
     }
@@ -23,7 +73,7 @@ pub fn shortcut_set(
         .as_str()
         .unwrap_or("CommandOrControl+Shift+Space")
         .to_owned();
-    if old == accelerator {
+    if old == accelerator && app.global_shortcut().is_registered(accelerator.as_str()) {
         return Ok(());
     }
     app.global_shortcut()
@@ -35,11 +85,13 @@ pub fn shortcut_set(
             )
         })?;
     current["capture"] = json!(accelerator);
-    if let Err(error) = state.database.set_setting("ui.shortcuts", current) {
+    if let Err(error) = database.set_setting("ui.shortcuts", current) {
         let _ = app.global_shortcut().unregister(accelerator.as_str());
         return Err(error);
     }
-    let _ = app.global_shortcut().unregister(old.as_str());
+    if old != accelerator {
+        let _ = app.global_shortcut().unregister(old.as_str());
+    }
     Ok(())
 }
 #[tauri::command]

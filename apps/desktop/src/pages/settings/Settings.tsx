@@ -18,6 +18,7 @@ import { QueryError } from '../../components/QueryState';
 import { call, settings } from '../../services/core';
 import { useAppStore } from '../../stores/app';
 import { SyncSettings } from './SyncSettings';
+import { AttachmentCleanup } from './AttachmentCleanup';
 import { ShortcutSettings } from '../../components/ShortcutSettings';
 import { PluginSettings } from '../../components/PluginContributions';
 
@@ -385,6 +386,7 @@ export default function SettingsPage() {
                       清理缓存
                     </Button>
                   </SettingRow>
+                  <AttachmentCleanup />
                   <SettingRow
                     title="导出完整加密备份"
                     description="包含数据库、附件、主页布局与插件 Schema"

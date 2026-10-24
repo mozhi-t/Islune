@@ -12,7 +12,7 @@ use std::{
     time::Duration,
 };
 use tauri::{Emitter, Manager};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_global_shortcut::ShortcutState;
 use tauri_plugin_notification::NotificationExt;
 
 #[tauri::command]
@@ -103,17 +103,15 @@ pub fn run() {
                 data_dir,
                 plugin_windows: Mutex::new(HashMap::new()),
             });
-            if let Err(error) = app.global_shortcut().register(
-                app.state::<AppState>()
-                    .database
-                    .get_setting("ui.shortcuts")
-                    .ok()
-                    .and_then(|v| v["capture"].as_str().map(str::to_owned))
-                    .unwrap_or_else(|| "CommandOrControl+Shift+Space".into())
-                    .as_str(),
-            ) {
-                log::warn!("Global shortcut unavailable: {error}");
-            }
+            let shortcut_app = app.handle().clone();
+            let shortcut_database = app.state::<AppState>().database.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                if let Err(error) =
+                    commands::application::initialize_shortcut(shortcut_app, shortcut_database)
+                {
+                    log::warn!("Global shortcut unavailable: {}", error.code);
+                }
+            });
             setup_tray(app)?;
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -224,6 +222,7 @@ pub fn run() {
             commands::notes::note_import,
             application_exit,
             commands::application::shortcut_set,
+            commands::application::attachment_cleanup,
             commands::application::open_data_directory,
             commands::application::cache_clear,
             commands::application::external_open,

@@ -163,6 +163,13 @@ impl CoreServices {
         let digest = hex::encode(hash.finalize());
         let relative = format!("{}/{}", &digest[..2], digest);
         let destination = root.join(&relative);
+        // Final publication and its metadata share the same lock as orphan cleanup.
+        // Streaming to cache happens outside this lock; an abandoned import remains
+        // eligible only after the cleanup grace period.
+        let mut connection = self.db.connection.lock().map_err(|_| unavailable())?;
+        let tx = connection.transaction()?;
+        database::ensure_active(&tx, plugin_id)?;
+        database::require_permission(&tx, plugin_id, "storage.own")?;
         fs::create_dir_all(destination.parent().unwrap())?;
         if !destination.exists() {
             temporary
@@ -172,10 +179,6 @@ impl CoreServices {
         let mime = media_type(&prefix);
         let id = uuid::Uuid::new_v4().to_string();
         let time = chrono::Utc::now().to_rfc3339();
-        let mut connection = self.db.connection.lock().map_err(|_| unavailable())?;
-        let tx = connection.transaction()?;
-        database::ensure_active(&tx, plugin_id)?;
-        database::require_permission(&tx, plugin_id, "storage.own")?;
         tx.execute("INSERT INTO core_attachments(id,plugin_id,name,path,mime_type,size,sha256,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",params![id,plugin_id,name,relative,mime,size as i64,digest,time])?;
         tx.commit()?;
         Ok(
@@ -224,5 +227,86 @@ impl CoreServices {
             ));
         }
         Ok(json!({"deleted":true}))
+    }
+}
+
+#[cfg(test)]
+mod cleanup_race_tests {
+    use super::*;
+    use crate::core::database::Database;
+    use std::{
+        sync::{Arc, mpsc},
+        thread,
+        time::Duration,
+    };
+
+    struct PausedReader {
+        bytes: Option<Vec<u8>>,
+        reached_end: mpsc::Sender<()>,
+        resume: mpsc::Receiver<()>,
+    }
+    impl Read for PausedReader {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            if let Some(bytes) = self.bytes.take() {
+                buffer[..bytes.len()].copy_from_slice(&bytes);
+                return Ok(bytes.len());
+            }
+            self.reached_end.send(()).unwrap();
+            self.resume.recv().unwrap();
+            Ok(0)
+        }
+    }
+
+    #[test]
+    fn attachment_cleanup_import_finalization_cannot_publish_without_metadata_lock() {
+        let directory = tempfile::tempdir().unwrap();
+        let db = Arc::new(Database::open(&directory.path().join("data/workspace.db")).unwrap());
+        db.seed_official_plugins().unwrap();
+        let services = CoreServices::new(directory.path().to_owned(), db.clone()).unwrap();
+        let bytes = b"concurrent import";
+        let hash = hex::encode(Sha256::digest(bytes));
+        let destination = directory
+            .path()
+            .join("attachments")
+            .join(&hash[..2])
+            .join(&hash);
+        let (ready_tx, ready_rx) = mpsc::channel();
+        let (resume_tx, resume_rx) = mpsc::channel();
+        let (done_tx, done_rx) = mpsc::channel();
+        let worker = thread::spawn(move || {
+            let mut reader = PausedReader {
+                bytes: Some(bytes.to_vec()),
+                reached_end: ready_tx,
+                resume: resume_rx,
+            };
+            done_tx
+                .send(services.import_reader("official.notes", "file.txt", &mut reader))
+                .unwrap();
+        });
+        // The initial permissions check and all streaming have finished. This
+        // specifically exercises publication, rather than blocking preflight.
+        ready_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        let connection = db.connection.lock().unwrap();
+        resume_tx.send(()).unwrap();
+        assert!(done_rx.recv_timeout(Duration::from_millis(100)).is_err());
+        assert!(!destination.exists());
+        drop(connection);
+        let result = done_rx
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap()
+            .unwrap();
+        worker.join().unwrap();
+        assert_eq!(fs::read(destination).unwrap(), bytes);
+        let stored: String = db
+            .connection
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT path FROM core_attachments WHERE id=?1",
+                [result["id"].as_str().unwrap()],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(stored, format!("{}/{}", &hash[..2], hash));
     }
 }

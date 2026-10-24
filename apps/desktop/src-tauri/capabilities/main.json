@@ -52,6 +52,7 @@
     "allow-recovery-unlock",
     "allow-note-export",
     "allow-shortcut-set",
+    "allow-attachment-cleanup",
     "allow-open-data-directory",
     "allow-cache-clear",
     "allow-external-open",

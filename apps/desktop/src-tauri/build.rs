@@ -13,6 +13,7 @@ fn main() {
             "recovery_unlock",
             "note_export",
             "shortcut_set",
+            "attachment_cleanup",
             "open_data_directory",
             "cache_clear",
             "external_open",

@@ -3,6 +3,7 @@ mod backup;
 mod credentials;
 mod encryption;
 mod engine;
+mod maintenance;
 mod provider;
 mod recovery;
 #[cfg(test)]
@@ -14,6 +15,7 @@ use super::{
     error::{CoreError, CoreResult},
 };
 use credentials::{SecretStore, SystemSecretStore};
+pub use maintenance::AttachmentCleanupReport;
 use rusqlite::{OptionalExtension, params};
 use std::{
     fs,
