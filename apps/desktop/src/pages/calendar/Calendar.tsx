@@ -362,7 +362,6 @@ export default function Calendar() {
   return (
     <div className="page calendar-page">
       <PageHeader
-        eyebrow="TIME, WITH INTENTION"
         title="日程与任务"
         description="为重要的事留出时间，也给生活一点余白。"
         actions={

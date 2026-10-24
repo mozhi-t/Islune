@@ -3,6 +3,8 @@ import { useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import {
+  ArrowDown,
+  ArrowUp,
   CheckCircle2,
   Download,
   FolderOpen,
@@ -158,11 +160,7 @@ export default function SettingsPage() {
   }
   return (
     <>
-      <PageHeader
-        eyebrow="MAKE IT YOURS"
-        title="设置"
-        description="按照自己的习惯，安排每一个细节。"
-      />
+      <PageHeader title="设置" description="按照自己的习惯，安排每一个细节。" />
       <div className="settings-layout">
         <nav className="settings-nav" aria-label="设置分类">
           {sections.map(([id, title]) => (
@@ -202,7 +200,7 @@ export default function SettingsPage() {
                       onChange={(v) => setGeneral('closeToTray', v)}
                     />
                   </SettingRow>
-                  <SettingRow title="启动时恢复标签" description="回到上一次打开的工具">
+                  <SettingRow title="启动时恢复页面" description="回到上一次打开的工具">
                     <Toggle
                       checked={general.data?.restoreSession !== false}
                       onChange={(v) => setGeneral('restoreSession', v)}
@@ -244,12 +242,6 @@ export default function SettingsPage() {
               )}
               {section === 'sidebar' && (
                 <>
-                  <SettingRow title="折叠侧边栏" description="为内容留出更多空间">
-                    <Toggle
-                      checked={store.collapsed}
-                      onChange={(v) => setPreference({ collapsed: v })}
-                    />
-                  </SettingRow>
                   {order
                     .map((path) => [path, tools.find(([id]) => id === path)![1]])
                     .map(([path, title]) => (
@@ -261,17 +253,19 @@ export default function SettingsPage() {
                         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                           <Button
                             aria-label={`上移${title}`}
+                            title={`上移${title}`}
                             disabled={order.indexOf(path) === 0}
                             onClick={() => moveTool(path, -1)}
                           >
-                            ↑
+                            <ArrowUp size={15} />
                           </Button>
                           <Button
                             aria-label={`下移${title}`}
+                            title={`下移${title}`}
                             disabled={order.indexOf(path) === order.length - 1}
                             onClick={() => moveTool(path, 1)}
                           >
-                            ↓
+                            <ArrowDown size={15} />
                           </Button>
                           <Toggle
                             checked={!preferences.data?.hiddenNavigation?.includes(path)}

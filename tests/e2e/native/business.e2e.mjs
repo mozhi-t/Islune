@@ -6,8 +6,7 @@ import { completeOnboarding, invoke, navigate } from './helpers.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const marker = `native-business-${Date.now()}`;
-const button = (name) =>
-  $(`//header[contains(@class,"page-header")]//button[normalize-space(.)="${name}"]`);
+const button = (name) => $(`//div[@role="toolbar"]//button[normalize-space(.)="${name}"]`);
 const dialogButton = (name) => $(`//div[@role="dialog"]//button[normalize-space(.)="${name}"]`);
 const field = (name, tag = 'input') =>
   $(`//div[@role="dialog"]//label[./span[normalize-space(.)="${name}"]]//${tag}`);
@@ -39,6 +38,20 @@ async function screenshot(name) {
 }
 async function closeDialog() {
   await $('[role="dialog"]').waitForDisplayed({ reverse: true });
+}
+const bookmarksDialog = () => $('//div[@role="dialog"][.//h2[normalize-space(.)="我的收藏"]]');
+async function openBookmarks() {
+  if (!(await bookmarksDialog().isDisplayed())) await $('[aria-label="收藏入口"]').click();
+  await bookmarksDialog().waitForDisplayed();
+}
+async function closeBookmarkEditor() {
+  await $(
+    '//div[@role="dialog"][.//h2[normalize-space(.)="收藏当前页面" or normalize-space(.)="编辑收藏"]]',
+  ).waitForDisplayed({ reverse: true });
+}
+async function closeBookmarks() {
+  await bookmarksDialog().$('[aria-label="关闭"]').click();
+  await bookmarksDialog().waitForDisplayed({ reverse: true });
 }
 async function movePointer(element, dx, dy, id) {
   element = await element;
@@ -212,17 +225,21 @@ describe('official application UI backed by real SQLite', () => {
     );
     assert.ok(note.version > 1);
     const notePath = `/notes?id=${encodeURIComponent(note.id)}`;
+    await openBookmarks();
     await $('[aria-label="收藏当前页面"]').click();
     await $('[aria-label="收藏名称"]').setValue(`${marker}-bookmark`);
     await dialogButton('保存收藏').click();
-    await closeDialog();
+    await closeBookmarkEditor();
+    await closeBookmarks();
     assert.ok(
       (await invoke('setting_get', { key: 'ui.bookmarks' })).some(
         (entry) => entry.path === notePath,
       ),
     );
     await navigate('/ideas');
+    await openBookmarks();
     await $(`[aria-label="打开收藏：${marker}-bookmark"]`).click();
+    await bookmarksDialog().waitForDisplayed({ reverse: true });
     await $('[aria-label="笔记标题"]').waitForDisplayed();
     assert.equal(await $('[aria-label="笔记标题"]').getValue(), title);
     const png = Buffer.from(
@@ -296,13 +313,16 @@ describe('official application UI backed by real SQLite', () => {
     await screenshot('notes-real-tiptap-image');
     await browser.reloadSession();
     await completeOnboarding();
+    await openBookmarks();
     await $(`[aria-label="打开收藏：${marker}-bookmark"]`).click();
+    await bookmarksDialog().waitForDisplayed({ reverse: true });
     await preview.waitForDisplayed();
     assert.equal(await $('[aria-label="笔记标题"]').getValue(), title);
+    await openBookmarks();
     await $(`[aria-label="重命名收藏：${marker}-bookmark"]`).click();
     await $('[aria-label="收藏名称"]').setValue(`${marker}-renamed`);
     await dialogButton('保存收藏').click();
-    await closeDialog();
+    await closeBookmarkEditor();
     await $(`[aria-label="移除收藏：${marker}-renamed"]`).click();
     await browser.waitUntil(
       async () =>
@@ -315,6 +335,7 @@ describe('official application UI backed by real SQLite', () => {
       body,
       'Removing a bookmark must retain its note',
     );
+    await closeBookmarks();
   });
 
   it('creates a calendar event and task through forms and persists task completion', async () => {

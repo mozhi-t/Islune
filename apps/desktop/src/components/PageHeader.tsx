@@ -1,23 +1,27 @@
 import type { ReactNode } from 'react';
+import { PageActions } from './PageActions';
+
 export function PageHeader({
-  eyebrow,
   title,
   description,
   actions,
+  meta,
 }: {
-  eyebrow?: string;
   title: string;
   description?: string;
   actions?: ReactNode;
+  meta?: ReactNode;
 }) {
   return (
-    <header className="page-header">
-      <div>
-        {eyebrow && <div className="eyebrow">{eyebrow}</div>}
-        <h1>{title}</h1>
-        {description && <p>{description}</p>}
-      </div>
-      <div className="page-actions">{actions}</div>
-    </header>
+    <>
+      <header className="page-header">
+        <div>
+          <h1>{title}</h1>
+          {description && <p>{description}</p>}
+        </div>
+        {meta && <div className="page-header-meta">{meta}</div>}
+      </header>
+      <PageActions label={`${title}操作`}>{actions}</PageActions>
+    </>
   );
 }

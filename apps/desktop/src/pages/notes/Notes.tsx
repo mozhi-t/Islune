@@ -152,7 +152,6 @@ export default function Notes() {
   return (
     <>
       <PageHeader
-        eyebrow="THOUGHTS, IN ORDER"
         title="笔记"
         description="把想法写下来，让思绪慢慢成形。"
         actions={

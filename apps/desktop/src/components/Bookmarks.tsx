@@ -138,13 +138,14 @@ export function PageBookmarkToggle({ title }: { title: string }) {
   );
 }
 
-export function BookmarksSidebar() {
+export function BookmarksSidebar({ title }: { title: string }) {
   const location = useLocation();
   const query = useBookmarks();
   const client = useQueryClient();
   const notify = useAppStore((s) => s.notify);
   const [editing, setEditing] = useState<Bookmark | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
   const current = bookmarkPath(`${location.pathname}${location.search}`);
   useEffect(() => {
     if (!isTauri()) return;
@@ -167,63 +168,88 @@ export function BookmarksSidebar() {
     }
   }
   return (
-    <section className="sidebar-bookmarks" aria-label="收藏入口">
-      <div className="sidebar-section-label">我的收藏</div>
-      {query.isPending ? (
-        <p className="sidebar-bookmarks-status">正在读取收藏…</p>
-      ) : query.error ? (
-        <button
-          className="sidebar-bookmarks-status bookmark-retry"
-          title={query.error.message}
-          onClick={() => void query.refetch()}
-        >
-          收藏暂时不可用，点击重试
-        </button>
-      ) : query.data?.length ? (
-        query.data.map((bookmark) => (
-          <div className="bookmark-row" key={bookmark.path}>
-            <Link
-              to={bookmark.path}
-              title={bookmark.title}
-              aria-label={`打开收藏：${bookmark.title}`}
-              aria-current={current === bookmark.path ? 'page' : undefined}
-              className={`nav-item bookmark-link${current === bookmark.path ? ' active' : ''}`}
-            >
-              <Star size={16} />
-              <span>{bookmark.title}</span>
-            </Link>
-            <div className="bookmark-row-actions">
-              <button
-                type="button"
-                aria-label={`重命名收藏：${bookmark.title}`}
-                title="重命名"
-                onClick={() => setEditing(bookmark)}
-              >
-                <Pencil size={12} />
-              </button>
-              <button
-                type="button"
-                aria-label={`移除收藏：${bookmark.title}`}
-                title="移除收藏"
-                disabled={Boolean(removing)}
-                onClick={() => void remove(bookmark)}
-              >
-                <X size={13} />
-              </button>
-            </div>
+    <>
+      <Button
+        variant="ghost"
+        className="rail-button"
+        aria-label="收藏入口"
+        title="我的收藏"
+        onClick={() => setOpen(true)}
+      >
+        <Star size={20} />
+      </Button>
+      <Dialog
+        open={open}
+        onOpenChange={setOpen}
+        title="我的收藏"
+        description="常用页面与具体资源，都在这里。"
+      >
+        <div className="bookmarks-current">
+          <div>
+            <strong>当前页面</strong>
+            <p>{title}</p>
           </div>
-        ))
-      ) : (
-        <p className="sidebar-bookmarks-status">点击页面上方的星标，收藏常用入口。</p>
-      )}
-      {editing && (
-        <BookmarkEditor
-          key={editing.path}
-          bookmark={editing}
-          saved
-          close={() => setEditing(null)}
-        />
-      )}
-    </section>
+          <PageBookmarkToggle title={title} />
+        </div>
+        <section className="bookmarks-list" aria-label="已收藏的页面">
+          {query.isPending ? (
+            <p className="sidebar-bookmarks-status">正在读取收藏…</p>
+          ) : query.error ? (
+            <button
+              className="sidebar-bookmarks-status bookmark-retry"
+              title={query.error.message}
+              onClick={() => void query.refetch()}
+            >
+              收藏暂时不可用，点击重试
+            </button>
+          ) : query.data?.length ? (
+            query.data.map((bookmark) => (
+              <div className="bookmark-row" key={bookmark.path}>
+                <Link
+                  to={bookmark.path}
+                  title={bookmark.title}
+                  aria-label={`打开收藏：${bookmark.title}`}
+                  aria-current={current === bookmark.path ? 'page' : undefined}
+                  className={`bookmark-link${current === bookmark.path ? ' active' : ''}`}
+                  onClick={() => setOpen(false)}
+                >
+                  <Star size={16} />
+                  <span>{bookmark.title}</span>
+                </Link>
+                <div className="bookmark-row-actions">
+                  <button
+                    type="button"
+                    aria-label={`重命名收藏：${bookmark.title}`}
+                    title="重命名"
+                    onClick={() => setEditing(bookmark)}
+                  >
+                    <Pencil size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`移除收藏：${bookmark.title}`}
+                    title="移除收藏"
+                    disabled={Boolean(removing)}
+                    onClick={() => void remove(bookmark)}
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              </div>
+            ))
+          ) : (
+            <p className="sidebar-bookmarks-status">还没有收藏，点击上方星标收藏当前页面。</p>
+          )}
+        </section>
+        {editing && (
+          <BookmarkEditor
+            key={editing.path}
+            bookmark={editing}
+            saved
+            close={() => setEditing(null)}
+          />
+        )}
+      </Dialog>
+    </>
   );
 }

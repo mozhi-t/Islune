@@ -12,26 +12,18 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { listen } from '@tauri-apps/api/event';
 import { isTauri } from '@tauri-apps/api/core';
 import {
-  ArrowLeft,
-  ArrowRight,
   Bell,
   CalendarDays,
   ChevronRight,
-  Command,
   FileText,
   Home,
   LayoutGrid,
   Lightbulb,
-  PanelLeftClose,
-  PanelLeftOpen,
-  PanelRight,
   Plus,
   Search,
   Settings,
   Shapes,
-  Sparkles,
   Wallet,
-  X,
 } from 'lucide-react';
 import { Button, Dialog, Empty } from '@islune/ui';
 import { call, db, settings, type PluginInfo } from '../services/core';
@@ -41,7 +33,7 @@ import { CommandPalette, QuickCapture } from '../shell/CommandPalette';
 import { flushAll } from '../services/autosave';
 import { defaultShortcuts, matchesShortcut } from '../services/shortcuts';
 import { PluginWidget } from '../components/DeclarativePlugin';
-import { BookmarksSidebar, PageBookmarkToggle } from '../components/Bookmarks';
+import { BookmarksSidebar } from '../components/Bookmarks';
 import { z } from 'zod';
 
 const Dashboard = lazy(() => import('../pages/dashboard/Dashboard'));
@@ -139,7 +131,7 @@ function DesktopApp() {
   const location = useLocation();
   const navigate = useNavigate();
   const [ready, setReady] = useState(false);
-  const [rightPanel, setRightPanel] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const prefs = useQuery({
     queryKey: ['preferences'],
     queryFn: () => settings.get<Preferences>('ui.preferences'),
@@ -259,42 +251,19 @@ function DesktopApp() {
     store.closeTab(id);
     if (id === location.pathname) navigate(remaining[Math.max(0, index - 1)]?.path || '/');
   }
-  function toggleSidebar() {
-    const collapsed = !store.collapsed;
-    store.setCollapsed(collapsed);
-    void settings
-      .set('ui.preferences', { ...prefs.data, theme: store.theme, collapsed })
-      .catch((e) => store.notify(e.message, 'error'));
-  }
   return (
     <div className="app">
-      <aside className={`sidebar ${store.collapsed ? 'collapsed' : ''}`}>
-        <NavLink className="brand" to="/">
-          <div className="brand-symbol">✦</div>
-          <div className="brand-name">
-            Islune<small>星 序 · PERSONAL SPACE</small>
-          </div>
-        </NavLink>
-        <button
-          className="topbar-search"
-          style={{ margin: '0 5px 12px', minWidth: 0 }}
-          onClick={() => store.setCommand(true)}
-          aria-label="搜索与命令"
-        >
-          <Search size={14} />
-          {!store.collapsed && (
-            <>
-              <span>搜索任何内容</span>
-              <kbd>⌘ K</kbd>
-            </>
-          )}
-        </button>
+      <aside className="sidebar" aria-label="应用侧栏">
         <nav aria-label="主要导航">
-          <NavLink className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`} to="/" end>
-            <Home size={17} />
-            <span>主页</span>
+          <NavLink
+            className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+            to="/"
+            end
+            title="主页"
+            aria-label="主页"
+          >
+            <Home size={20} />
           </NavLink>
-          <div className="sidebar-section-label">我的工具</div>
           {navigation
             .slice(1, 6)
             .sort(
@@ -313,145 +282,122 @@ function DesktopApp() {
                 className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
                 to={item.path}
                 title={item.title}
+                aria-label={item.title}
               >
-                <item.icon size={17} />
-                <span>{item.title}</span>
+                <item.icon size={20} />
               </NavLink>
             ))}
           {contributions.data?.sidebar
             ?.filter((n) => !n.pluginId.startsWith('official.'))
             .map((n) => (
               <button
-                className="nav-item"
-                style={{ width: '100%', border: 0, background: 'transparent', textAlign: 'left' }}
+                className={`nav-item ${location.pathname === `/plugin/${encodeURIComponent(n.pluginId)}/${encodeURIComponent(n.pageId)}` ? 'active' : ''}`}
                 key={`${n.pluginId}:${n.id}`}
+                title={n.name || n.title || n.id}
+                aria-label={n.name || n.title || n.id}
                 onClick={() =>
                   navigate(
                     `/plugin/${encodeURIComponent(n.pluginId)}/${encodeURIComponent(n.pageId)}`,
                   )
                 }
               >
-                <LayoutGrid size={17} />
-                <span>{n.name || n.title || n.id}</span>
+                <LayoutGrid size={20} />
               </button>
             ))}
-          <BookmarksSidebar />
         </nav>
+        <div className="rail-divider" />
+        <BookmarksSidebar title={activePage.title} />
         <div className="sidebar-bottom">
+          <Button
+            variant="ghost"
+            className="rail-button"
+            aria-label="搜索与命令"
+            title="搜索与命令 · Ctrl K"
+            onClick={() => store.setCommand(true)}
+          >
+            <Search size={20} />
+          </Button>
+          <Button
+            variant="ghost"
+            className="rail-button"
+            aria-label="快速新建"
+            title="快速新建 · Ctrl N"
+            onClick={() => store.setCapture(true)}
+          >
+            <Plus size={20} />
+          </Button>
+          <Button
+            variant="ghost"
+            className="rail-button"
+            aria-label="通知中心"
+            title="通知中心"
+            onClick={() => setNotificationsOpen(true)}
+          >
+            <Bell size={20} />
+          </Button>
+          <div className="rail-divider" />
           {navigation.slice(6).map((item) => (
             <NavLink
               key={item.path}
               className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
               to={item.path}
               title={item.title}
+              aria-label={item.title}
             >
-              <item.icon size={17} />
-              <span>{item.title}</span>
+              <item.icon size={20} />
             </NavLink>
           ))}
-          <div className="sidebar-footer">
-            <div className="avatar">
-              <Sparkles size={15} />
-            </div>
-            <div>
-              <strong>我的星序</strong>
-              <small>本地优先 · 自由连接</small>
-            </div>
-          </div>
         </div>
       </aside>
       <div className="main">
-        <header className="topbar">
-          <Button variant="ghost" aria-label="折叠侧边栏" onClick={toggleSidebar}>
-            {store.collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
-          </Button>
-          <div className="topbar-divider" />
-          <Button variant="ghost" aria-label="后退" onClick={() => navigate(-1)}>
-            <ArrowLeft size={15} />
-          </Button>
-          <Button variant="ghost" aria-label="前进" onClick={() => navigate(1)}>
-            <ArrowRight size={15} />
-          </Button>
-          <div className="breadcrumb">
-            <span>Islune</span>
-            <ChevronRight size={12} />
-            <strong>{activePage.title}</strong>
-          </div>
-          <button className="topbar-search" onClick={() => store.setCommand(true)}>
-            <Search size={13} />
-            <span>搜索与命令</span>
-            <kbd>Ctrl K</kbd>
-          </button>
-          <PageBookmarkToggle title={activePage.title} />
-          <Button variant="ghost" aria-label="快速新建" onClick={() => store.setCapture(true)}>
-            <Plus size={18} />
-          </Button>
-          <Button variant="ghost" aria-label="通知中心" onClick={() => setRightPanel((v) => !v)}>
-            <Bell size={16} />
-          </Button>
-          <div className="topbar-divider" />
-          <Button variant="ghost" aria-label="右侧面板" onClick={() => setRightPanel((v) => !v)}>
-            <PanelRight size={16} />
-          </Button>
-        </header>
-        <div className="tabs" role="tablist">
-          {store.tabs.map((tab) => (
-            <div className={`tab ${location.pathname === tab.path ? 'selected' : ''}`} key={tab.id}>
-              <NavLink to={tab.path} role="tab" aria-selected={location.pathname === tab.path}>
-                {tab.title}
-              </NavLink>
-              <button onClick={() => closeTab(tab.id)} aria-label={`关闭${tab.title}标签`}>
-                <X size={11} />
-              </button>
-            </div>
-          ))}
-          <Button variant="ghost" aria-label="新建标签" onClick={() => store.setCommand(true)}>
-            <Plus size={12} />
-          </Button>
-        </div>
         {!isTauri() && (
           <div className="app-notice">
             浏览器正在显示界面预览。使用 pnpm dev 启动桌面应用，即可使用真实本地数据。
           </div>
         )}
-        <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
-          <main className="content">
-            <PageBoundary key={location.pathname}>
-              {unavailable ? (
-                <Empty
-                  title="这个插件已停用"
-                  description="启用后即可继续访问原有数据。"
-                  action={<Button onClick={() => navigate('/plugins')}>管理插件</Button>}
-                />
-              ) : (
-                <Suspense fallback={<Loading />}>
-                  <Routes>
-                    <Route path="/" element={<Dashboard />} />
-                    <Route path="/notes" element={<Notes />} />
-                    <Route path="/calendar" element={<Calendar />} />
-                    <Route path="/ideas" element={<Ideas />} />
-                    <Route path="/subscriptions" element={<Subscriptions />} />
-                    <Route path="/whiteboard" element={<Whiteboard />} />
-                    <Route path="/plugins" element={<Plugins />} />
-                    <Route path="/settings" element={<SettingsPage />} />
-                    <Route path="/plugin/:pluginId/:pageId" element={<PluginPage />} />
-                    <Route
-                      path="*"
-                      element={
-                        <Empty
-                          title="页面不存在"
-                          action={<Button onClick={() => navigate('/')}>返回主页</Button>}
-                        />
-                      }
-                    />
-                  </Routes>
-                </Suspense>
-              )}
-            </PageBoundary>
-          </main>
-          {rightPanel && <NotificationPanel />}
-        </div>
+        <main className="content">
+          <PageBoundary key={location.pathname}>
+            {unavailable ? (
+              <Empty
+                title="这个插件已停用"
+                description="启用后即可继续访问原有数据。"
+                action={<Button onClick={() => navigate('/plugins')}>管理插件</Button>}
+              />
+            ) : (
+              <Suspense fallback={<Loading />}>
+                <Routes>
+                  <Route path="/" element={<Dashboard />} />
+                  <Route path="/notes" element={<Notes />} />
+                  <Route path="/calendar" element={<Calendar />} />
+                  <Route path="/ideas" element={<Ideas />} />
+                  <Route path="/subscriptions" element={<Subscriptions />} />
+                  <Route path="/whiteboard" element={<Whiteboard />} />
+                  <Route path="/plugins" element={<Plugins />} />
+                  <Route path="/settings" element={<SettingsPage />} />
+                  <Route path="/plugin/:pluginId/:pageId" element={<PluginPage />} />
+                  <Route
+                    path="*"
+                    element={
+                      <Empty
+                        title="页面不存在"
+                        action={<Button onClick={() => navigate('/')}>返回主页</Button>}
+                      />
+                    }
+                  />
+                </Routes>
+              </Suspense>
+            )}
+          </PageBoundary>
+        </main>
       </div>
+      <Dialog
+        open={notificationsOpen}
+        onOpenChange={setNotificationsOpen}
+        title="通知中心"
+        description="日程、任务和订阅的相关提醒。"
+      >
+        {notificationsOpen && <NotificationPanel close={() => setNotificationsOpen(false)} />}
+      </Dialog>
       <CommandPalette />
       <QuickCapture />
       <Onboarding ready={ready} />
@@ -465,7 +411,7 @@ function DesktopApp() {
     </div>
   );
 }
-function NotificationPanel() {
+function NotificationPanel({ close }: { close: () => void }) {
   const navigate = useNavigate();
   const notify = useAppStore((s) => s.notify);
   const query = useQuery({
@@ -490,8 +436,7 @@ function NotificationPanel() {
     'official.whiteboard': '/whiteboard',
   };
   return (
-    <aside className="right-panel">
-      <h2>通知中心</h2>
+    <div className="notification-list">
       {query.error ? (
         <p className="muted">{query.error.message}</p>
       ) : query.data?.length ? (
@@ -504,8 +449,10 @@ function NotificationPanel() {
                 await call('notification_read', { id: n.id });
                 await query.refetch();
                 const ref = n.resourceRef;
-                if (ref && paths[ref.pluginId])
+                if (ref && paths[ref.pluginId]) {
                   navigate(`${paths[ref.pluginId]}?id=${encodeURIComponent(ref.resourceId)}`);
+                  close();
+                }
               } catch (e) {
                 notify((e as Error).message, 'error');
               }
@@ -521,7 +468,7 @@ function NotificationPanel() {
       ) : (
         <Empty title="目前没有新通知" description="日程、任务和订阅提醒会在这里汇集。" />
       )}
-    </aside>
+    </div>
   );
 }
 function Onboarding({ ready }: { ready: boolean }) {

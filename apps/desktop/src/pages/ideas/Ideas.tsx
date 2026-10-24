@@ -111,10 +111,9 @@ export default function Ideas() {
   return (
     <>
       <PageHeader
-        eyebrow="CAPTURE THE LITTLE SPARKS"
         title="碎片想法"
         description="无需想清楚，先把灵感留住。"
-        actions={
+        meta={
           <Badge color="orange">
             {records.rows.filter((r) => text(r, 'status', 'inbox') === 'inbox').length} 条待整理
           </Badge>

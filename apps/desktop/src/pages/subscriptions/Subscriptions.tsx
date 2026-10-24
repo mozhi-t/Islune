@@ -104,26 +104,27 @@ export default function Subscriptions() {
   return (
     <>
       <PageHeader
-        eyebrow="MAKE EVERY SUBSCRIPTION COUNT"
         title="订阅与开销"
         description="知道钱花在哪里，把持续投入留给值得的事。"
-        actions={
-          <>
+        meta={
+          <label className="page-header-meta-label">
+            <span>统计币种</span>
             <select
               aria-label="统计币种"
               value={currency}
               onChange={(e) => setCurrency(e.target.value)}
-              style={{ width: 90 }}
             >
               {currencies.map((c) => (
                 <option key={c}>{c}</option>
               ))}
             </select>
-            <Button variant="primary" onClick={() => setEditing('new')}>
-              <Plus size={15} />
-              添加订阅
-            </Button>
-          </>
+          </label>
+        }
+        actions={
+          <Button variant="primary" onClick={() => setEditing('new')}>
+            <Plus size={15} />
+            添加订阅
+          </Button>
         }
       />
       <QueryError

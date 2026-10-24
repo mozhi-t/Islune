@@ -21,7 +21,7 @@ import {
   Undo2,
   Wallet,
 } from 'lucide-react';
-import { Button, Dialog, Input, LiquidButton, LiquidGlassGroup } from '@islune/ui';
+import { Button, Dialog, Input } from '@islune/ui';
 import { PageHeader } from '../../components/PageHeader';
 import { QueryError } from '../../components/QueryState';
 import { useRecords } from '../../hooks/useRecords';
@@ -78,7 +78,7 @@ const makeDefault = (): Widget[] =>
     };
   });
 export default function Dashboard() {
-  const { width, containerRef, mounted } = useContainerWidth();
+  const { width, containerRef, mounted } = useContainerWidth({ measureBeforeMount: true });
   const breakpoint = width >= 1200 ? 'lg' : width >= 900 ? 'md' : width >= 600 ? 'sm' : 'xs';
   const cols = { lg: 12, md: 8, sm: 4, xs: 2 }[breakpoint];
   const [layouts, setLayouts] = useState<Record<string, Widget[]>>({});
@@ -197,7 +197,6 @@ export default function Dashboard() {
   return (
     <>
       <PageHeader
-        eyebrow="YOUR DAILY ORBIT"
         title="主页"
         description={now.toLocaleDateString('zh-CN', {
           year: 'numeric',
@@ -208,10 +207,20 @@ export default function Dashboard() {
         actions={
           editing ? (
             <>
-              <Button aria-label="撤销" disabled={!history.length} onClick={undo}>
+              <Button
+                aria-label="撤销"
+                title="撤销（Ctrl+Z）"
+                disabled={!history.length}
+                onClick={undo}
+              >
                 <Undo2 size={15} />
               </Button>
-              <Button aria-label="重做" disabled={!future.length} onClick={redo}>
+              <Button
+                aria-label="重做"
+                title="重做（Ctrl+Shift+Z）"
+                disabled={!future.length}
+                onClick={redo}
+              >
                 <Redo2 size={15} />
               </Button>
               <Button
@@ -237,8 +246,8 @@ export default function Dashboard() {
               </Button>
             </>
           ) : (
-            <LiquidGlassGroup>
-              <LiquidButton
+            <>
+              <Button
                 onClick={() => {
                   setEditing(true);
                   setPicker(true);
@@ -246,12 +255,12 @@ export default function Dashboard() {
               >
                 <Plus size={15} />
                 添加组件
-              </LiquidButton>
-              <LiquidButton onClick={() => setEditing(true)}>
+              </Button>
+              <Button onClick={() => setEditing(true)}>
                 <Settings2 size={15} />
                 编辑主页
-              </LiquidButton>
-            </LiquidGlassGroup>
+              </Button>
+            </>
           )
         }
       />

@@ -10,8 +10,8 @@ const labels: Record<string, string> = {
   new: '快速新建',
   capture: '全局快捷收集',
   settings: '打开设置',
-  close: '关闭标签',
-  restore: '恢复关闭的标签',
+  close: '关闭当前页面',
+  restore: '恢复关闭的页面',
 };
 export function ShortcutSettings() {
   const query = useQuery({

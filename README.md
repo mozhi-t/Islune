@@ -40,7 +40,7 @@ pnpm test:desktop:windows
 ./scripts/test-sync.ps1
 ```
 
-已通过42项Vitest、6项Chromium、86项Rust常规测试、2项真实Focus WASM、6项真实MinIO和19项Windows原生测试；一万条笔记性能与备份完整性亦已实测。Windows测试入口能从管理员终端安全降至Medium，不改系统策略。默认Rust测试中的9个ignored需要按开发文档显式运行，不能把ignored当成通过。
+已通过42项Vitest、12项Chromium及10次弹窗专项、86项Rust常规测试、2项真实Focus WASM、6项真实MinIO和19项Windows原生测试；一万条笔记性能与备份完整性亦已实测。Windows测试入口能从管理员终端安全降至Medium，不改系统策略。默认Rust测试中的9个ignored需要按开发文档显式运行，不能把ignored当成通过。
 
 仍未完成macOS/Linux实际构建、AWS/七牛账号验证和完整异常/性能矩阵；GitHub Actions尚未触发。Excalidraw相关chunk仍有体积提示。各项证据与剩余事项见下列文档。
 

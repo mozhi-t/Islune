@@ -136,7 +136,6 @@ export default function Whiteboard() {
   return (
     <div className="whiteboard-page">
       <PageHeader
-        eyebrow="ROOM TO THINK"
         title="白板"
         description="让想法自由展开，再把它们连接起来。"
         actions={
