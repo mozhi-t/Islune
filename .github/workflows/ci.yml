@@ -91,10 +91,19 @@ jobs:
           pnpm plugin pack plugins/examples/focus-timer
       - name: Install and execute a real dynamically compiled plugin
         if: runner.os == 'Windows'
-        run: cargo test -p islune compiled_focus_timer_runs_without_recompiling_host --locked -- --ignored
+        run: cargo test -p islune compiled_focus_timer_ --locked -- --ignored --test-threads=1
       - name: Build Windows installer
         if: runner.os == 'Windows'
         run: pnpm build:desktop
+      - name: Prepare verified Windows drivers and normal integrity test runner
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./scripts/setup-native-driver.ps1
+          ./tests/e2e/native/run-windows.ps1 -WdioArgs --help
+      - name: Install, open and uninstall the real Windows release
+        if: runner.os == 'Windows'
+        run: pnpm test:installer:windows
       - uses: actions/upload-artifact@v7.0.2
         if: runner.os == 'Windows' && success()
         with:

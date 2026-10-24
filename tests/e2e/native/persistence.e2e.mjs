@@ -1,33 +1,5 @@
 import assert from 'node:assert/strict';
-
-async function completeOnboarding() {
-  await browser.waitUntil(
-    async () => (await $('h1').isDisplayed()) || (await $('[role="dialog"]').isDisplayed()),
-    { timeout: 30000 },
-  );
-  const completed = await browser.executeAsync((done) =>
-    window.__TAURI_INTERNALS__
-      .invoke('setting_get', { key: 'onboarding.completed' })
-      .then(done, (error) => done({ error: String(error) })),
-  );
-  assert.equal(
-    typeof completed === 'object' && !!completed?.error,
-    false,
-    'The real native settings request must succeed',
-  );
-  if (!completed) {
-    await $('//div[@role="dialog"]//*[contains(text(),"欢迎来到")]').waitForDisplayed();
-    await $('//div[@role="dialog"]//button[normalize-space(.)="继续"]').click();
-    await $('//div[@role="dialog"]//button[normalize-space(.)="继续"]').click();
-    await $('//div[@role="dialog"]//button[normalize-space(.)="进入主页"]').click();
-    await $('[role="dialog"]').waitForDisplayed({ reverse: true });
-  }
-}
-async function navigate(path) {
-  const link = await $(`nav a[href="${path}"]`);
-  await link.waitForClickable();
-  await link.click();
-}
+import { completeOnboarding, navigate } from './helpers.mjs';
 
 describe('real desktop persistence and plugin lifecycle', () => {
   const marker = `Native persistence ${Date.now()}`;

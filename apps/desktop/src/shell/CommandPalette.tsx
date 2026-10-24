@@ -64,18 +64,16 @@ export function CommandPalette() {
           db.select('official.notes', 'documents', { where: { id: item.id }, limit: 1 }),
         ),
       );
-      return records
-        .flat()
-        .map(
-          (row) =>
-            ({
-              id: row.id,
-              title: text(row, 'title', '未命名笔记'),
-              excerpt: text(row, 'plain_text').slice(0, 90),
-              pluginId: 'official.notes',
-              resourceType: 'documents',
-            }) satisfies SearchResult,
-        );
+      return records.flat().map(
+        (row) =>
+          ({
+            id: row.id,
+            title: text(row, 'title', '未命名笔记'),
+            excerpt: text(row, 'plain_text').slice(0, 90),
+            pluginId: 'official.notes',
+            resourceType: 'documents',
+          }) satisfies SearchResult,
+      );
     },
   });
   const resultGroups = new Map<string, SearchResult[]>();

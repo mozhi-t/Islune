@@ -13,8 +13,8 @@ env:
   CARGO_PROFILE_TEST_DEBUG: 0
 
 jobs:
-  desktop-and-sync:
-    runs-on: ubuntu-24.04
+  windows-desktop-and-sync:
+    runs-on: windows-2022
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v7.0.1
@@ -23,56 +23,29 @@ jobs:
           node-version: '24'
       - run: npm install --global pnpm@12.6.0
       - run: pnpm install --frozen-lockfile
-      - name: Install native UI prerequisites
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libdbus-1-dev libayatana-appindicator3-dev librsvg2-dev patchelf webkit2gtk-driver xvfb
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2.9.3
-      - run: cargo install tauri-driver --locked
-      - name: Build ordinary debug desktop application
-        run: pnpm --filter @islune/desktop tauri build --debug --no-bundle
-      - name: UI creates and reopens real SQLite data
-        run: xvfb-run --auto-servernum pnpm exec wdio run tests/e2e/wdio.conf.mjs
-      - uses: actions/setup-go@v7.0.0
-        with:
-          go-version: '1.24.2'
-          cache: false
       - uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.13'
-      - run: python -m pip install boto3==1.43.118
-      - name: Compile fixed MinIO source for isolated integration tests
+      - name: Install verified local WebView2 drivers and plugin compiler
+        shell: pwsh
         run: |
-          mkdir -p .tools
-          git clone --filter=blob:none --no-checkout https://github.com/minio/minio.git .tools/minio-source
-          git -C .tools/minio-source fetch --depth 1 origin 0d7408fc9969caf07de6a8c3a84f9fbb10a6739e
-          git -C .tools/minio-source checkout --detach 0d7408fc9969caf07de6a8c3a84f9fbb10a6739e
-          go -C .tools/minio-source build -o ../minio .
-      - name: Start disposable local S3 server and create bucket
-        env:
-          MINIO_ROOT_USER: islune-test-access
-          MINIO_ROOT_PASSWORD: islune-test-secret-only
-          ISLUNE_TEST_S3_ACCESS_KEY: islune-test-access
-          ISLUNE_TEST_S3_SECRET_KEY: islune-test-secret-only
-          ISLUNE_TEST_S3_ENDPOINT: http://127.0.0.1:9000
-          ISLUNE_TEST_S3_BUCKET: islune-test
-        run: |
-          mkdir -p .test-runtime/minio
-          .tools/minio server .test-runtime/minio --address 127.0.0.1:9000 --console-address 127.0.0.1:9001 > .test-runtime/minio.log 2>&1 &
-          echo $! > .test-runtime/minio.pid
-          python tests/e2e/minio/create_bucket.py
-      - name: Two-device encrypted sync and remote backup/restore
-        env:
-          ISLUNE_TEST_S3_ACCESS_KEY: islune-test-access
-          ISLUNE_TEST_S3_SECRET_KEY: islune-test-secret-only
-          ISLUNE_TEST_S3_ENDPOINT: http://127.0.0.1:9000
-          ISLUNE_TEST_S3_BUCKET: islune-test
-        run: cargo test -p islune minio_two_device_encrypted_sync_and_remote_backup_restore --locked -- --ignored
-      - name: Stop isolated S3 process
+          ./scripts/setup-native-driver.ps1
+          ./docs/plugin-development/install-tools.ps1
+      - name: Build the standalone installable WASM example
+        run: pnpm plugin pack plugins/examples/focus-timer
+      - name: Build ordinary debug desktop application
+        run: pnpm build:desktop --debug --no-bundle
+      - name: Exercise real Windows IPC, keyring, SQLite and isolated plugin windows
+        run: pnpm test:desktop:windows
+      - name: Real encrypted two-device MinIO sync and backup
+        shell: pwsh
+        run: ./scripts/test-sync.ps1
+      - name: Stop the disposable S3 server after a failed run
         if: always()
-        run: |
-          if test -f .test-runtime/minio.pid; then kill "$(cat .test-runtime/minio.pid)" || true; fi
+        shell: pwsh
+        run: ./scripts/test-sync.ps1 -Action Stop
       - uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:

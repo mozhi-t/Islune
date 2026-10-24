@@ -5,7 +5,8 @@ import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const mode = process.argv[2];
-if (!['dev', 'build'].includes(mode)) throw new Error('Usage: node scripts/native.mjs dev|build');
+if (!['dev', 'build', 'bundle'].includes(mode))
+  throw new Error('Usage: node scripts/native.mjs dev|build|bundle');
 const desktop = fileURLToPath(new URL('../apps/desktop/', import.meta.url));
 const cargoBin = join(process.env.CARGO_HOME || join(homedir(), '.cargo'), 'bin');
 const cli = join(desktop, 'node_modules', '@tauri-apps', 'cli', 'tauri.js');
