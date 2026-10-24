@@ -1,6 +1,7 @@
 use super::credentials::MemorySecretStore;
 use super::*;
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use std::{future::Future, sync::Arc};
 
 fn runtime<F: Future>(future: F) -> F::Output {
@@ -375,11 +376,416 @@ fn minio_two_device_encrypted_sync_and_remote_backup_restore() {
         let record = service_a.backup_now().await.unwrap();
         assert!(record.remote_key.is_some());
         assert!(!service_b.list_remote_backups().await.unwrap().is_empty());
-        service_b
+        a.dispatch(
+            "official.notes",
+            "update",
+            json!({"table":"documents","where":{"id":"n1"},"values":{"title":"later cloud revision after snapshot"}}),
+        )
+        .unwrap();
+        service_a.sync_now().await.unwrap();
+        b.dispatch(
+            "official.notes",
+            "update",
+            json!({"table":"documents","where":{"id":"n1"},"values":{"title":"local edit preserved in safety backup"}}),
+        )
+        .unwrap();
+        let safety = service_b
             .restore_backup(RestoreRequest {
                 path: format!("s3:{}", record.remote_key.unwrap()),
             })
             .await
             .unwrap();
+        assert!(std::path::Path::new(&safety.path).is_file());
+        assert_eq!(note_record(&b, "n1")["title"], "from device A");
+        service_b.sync_now().await.unwrap();
+        assert_eq!(
+            note_record(&b, "n1")["title"],
+            "later cloud revision after snapshot"
+        );
+    });
+}
+
+type MinioDevice = (tempfile::TempDir, Arc<Database>, SyncService);
+
+fn minio_config(service: &SyncService) -> SyncConfig {
+    let mut config = service.status().unwrap().config;
+    config.endpoint = std::env::var("ISLUNE_TEST_S3_ENDPOINT").expect("MinIO endpoint");
+    assert!(
+        config.endpoint.starts_with("http://127.0.0.1:")
+            || config.endpoint.starts_with("http://localhost:")
+            || config.endpoint.starts_with("http://[::1]:"),
+        "These fault-injection tests only target an isolated loopback MinIO instance"
+    );
+    config.bucket = std::env::var("ISLUNE_TEST_S3_BUCKET").expect("MinIO bucket");
+    config.prefix = format!("islune-tests/{}", uuid::Uuid::new_v4());
+    config.enabled = true;
+    config.backup_enabled = true;
+    config
+}
+
+fn configure_minio(service: &SyncService, config: SyncConfig) {
+    service
+        .configure(ConfigureSync {
+            config,
+            access_key: Some(std::env::var("ISLUNE_TEST_S3_ACCESS_KEY").expect("MinIO access key")),
+            secret_key: Some(std::env::var("ISLUNE_TEST_S3_SECRET_KEY").expect("MinIO secret key")),
+        })
+        .unwrap();
+}
+
+fn minio_pair() -> (MinioDevice, MinioDevice, SyncConfig) {
+    let first = workspace();
+    let second = workspace();
+    let config = minio_config(&first.2);
+    configure_minio(&first.2, config.clone());
+    second
+        .2
+        .import_recovery_key(first.2.export_recovery_key(None).unwrap(), None)
+        .unwrap();
+    configure_minio(&second.2, config.clone());
+    (first, second, config)
+}
+
+fn note_record(db: &Database, id: &str) -> serde_json::Value {
+    db.dispatch(
+        "official.notes",
+        "select",
+        json!({"table":"documents","where":{"id":id},"includeDeleted":true}),
+    )
+    .unwrap()[0]
+        .clone()
+}
+
+fn record_conflict(db: &Database, id: &str) -> serde_json::Value {
+    db.sync_conflicts()
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|value| value["recordId"] == id)
+        .unwrap_or_else(|| panic!("Expected an unresolved conflict for record {id}"))
+        .clone()
+}
+
+fn sync_log_count(db: &Database) -> i64 {
+    db.connection
+        .lock()
+        .unwrap()
+        .query_row("SELECT count(*) FROM core_sync_changes", [], |row| {
+            row.get(0)
+        })
+        .unwrap()
+}
+
+#[test]
+#[ignore = "Requires the isolated loopback MinIO test server and ISLUNE_TEST_S3_* variables"]
+fn minio_offline_conflicts_deletion_and_replay_are_lossless() {
+    runtime(async {
+        let ((_one, a, service_a), (_two, b, service_b), _config) = minio_pair();
+        create_note(&a, "shared initial revision");
+        service_a.sync_now().await.unwrap();
+        service_b.sync_now().await.unwrap();
+
+        // Both commits descend from the same received revision while neither sees the other.
+        for (db, title) in [(&a, "offline edit A"), (&b, "offline edit B")] {
+            db.dispatch(
+                "official.notes",
+                "update",
+                json!({"table":"documents","where":{"id":"n1"},"values":{"title":title}}),
+            )
+            .unwrap();
+        }
+        b.dispatch(
+            "official.notes",
+            "insert",
+            json!({"table":"documents","values":{"id":"from-b","title":"independent B note"}}),
+        )
+        .unwrap();
+        service_a.sync_now().await.unwrap();
+        service_b.sync_now().await.unwrap();
+        service_a.sync_now().await.unwrap();
+        assert_eq!(note_record(&a, "from-b")["title"], "independent B note");
+        assert_eq!(note_record(&a, "n1")["title"], "offline edit A");
+        assert_eq!(note_record(&b, "n1")["title"], "offline edit B");
+        assert_eq!(
+            record_conflict(&a, "n1")["remote"]["title"],
+            "offline edit B"
+        );
+        let conflict_b = record_conflict(&b, "n1");
+        assert_eq!(conflict_b["remote"]["title"], "offline edit A");
+
+        b.resolve_sync_conflict(conflict_b["id"].as_str().unwrap(), true)
+            .unwrap();
+        service_b.sync_now().await.unwrap();
+        service_a.sync_now().await.unwrap();
+        service_b.sync_now().await.unwrap();
+        assert_eq!(note_record(&a, "n1")["title"], "offline edit A");
+        assert_eq!(note_record(&b, "n1")["title"], "offline edit A");
+        assert!(a.sync_conflicts().unwrap().as_array().unwrap().is_empty());
+        assert!(b.sync_conflicts().unwrap().as_array().unwrap().is_empty());
+
+        // Replay the immutable objects as after a crash before cursor checkpointing.
+        let row_before = note_record(&b, "n1");
+        let logs_before = sync_log_count(&b);
+        b.connection
+            .lock()
+            .unwrap()
+            .execute("DELETE FROM core_sync_cursors", [])
+            .unwrap();
+        let replay = service_b.sync_now().await.unwrap();
+        assert!(replay.downloaded > 0);
+        assert!(replay.duplicates > 0);
+        assert_eq!(note_record(&b, "n1"), row_before);
+        assert_eq!(sync_log_count(&b), logs_before);
+        let repeated = service_b.sync_now().await.unwrap();
+        assert_eq!(repeated.uploaded, 0);
+        assert_eq!(repeated.downloaded, 0);
+        assert_eq!(service_b.status().unwrap().pending_changes, 0);
+
+        a.dispatch(
+            "official.notes",
+            "insert",
+            json!({"table":"documents","values":{"id":"delete-race","title":"before deletion"}}),
+        )
+        .unwrap();
+        service_a.sync_now().await.unwrap();
+        service_b.sync_now().await.unwrap();
+        a.dispatch(
+            "official.notes",
+            "delete",
+            json!({"table":"documents","where":{"id":"delete-race"}}),
+        )
+        .unwrap();
+        b.dispatch(
+            "official.notes",
+            "update",
+            json!({"table":"documents","where":{"id":"delete-race"},"values":{"title":"concurrent edit after offline delete"}}),
+        )
+        .unwrap();
+        service_a.sync_now().await.unwrap();
+        service_b.sync_now().await.unwrap();
+        service_a.sync_now().await.unwrap();
+        assert!(note_record(&a, "delete-race")["deleted_at"].is_string());
+        assert!(note_record(&b, "delete-race")["deleted_at"].is_null());
+        assert_eq!(
+            record_conflict(&a, "delete-race")["remote"]["title"],
+            "concurrent edit after offline delete"
+        );
+        let deletion = record_conflict(&b, "delete-race");
+        assert!(deletion["remote"]["deleted_at"].is_string());
+        b.resolve_sync_conflict(deletion["id"].as_str().unwrap(), true)
+            .unwrap();
+        service_b.sync_now().await.unwrap();
+        service_a.sync_now().await.unwrap();
+        for db in [&a, &b] {
+            assert!(note_record(db, "delete-race")["deleted_at"].is_string());
+            assert!(
+                db.dispatch(
+                    "official.notes",
+                    "select",
+                    json!({"table":"documents","where":{"id":"delete-race"}}),
+                )
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .is_empty()
+            );
+            assert!(db.sync_conflicts().unwrap().as_array().unwrap().is_empty());
+        }
+    });
+}
+
+#[test]
+#[ignore = "Requires the isolated loopback MinIO test server and ISLUNE_TEST_S3_* variables"]
+fn minio_real_attachments_tampering_and_wrong_key_preserve_data() {
+    use crate::core::services::CoreServices;
+    use base64::{Engine, engine::general_purpose::STANDARD};
+
+    runtime(async {
+        let ((one, a, service_a), (two, b, service_b), config) = minio_pair();
+        let services_a = CoreServices::new(one.path().to_path_buf(), a.clone()).unwrap();
+        let services_b = CoreServices::new(two.path().to_path_buf(), b.clone()).unwrap();
+        // Cross the 4 MiB chunk boundary through the public Core attachment service.
+        let bytes: Vec<u8> = (0..4 * 1024 * 1024 + 37).map(|i| (i % 251) as u8).collect();
+        let digest = hex::encode(Sha256::digest(&bytes));
+        let attachment = services_a
+            .import_attachment_bytes("official.notes", "跨设备附件.bin", &bytes)
+            .unwrap();
+        let attachment_id = attachment["id"].as_str().unwrap();
+        assert_eq!(attachment["sha256"], digest);
+        assert_eq!(service_a.sync_now().await.unwrap().attachments_uploaded, 1);
+        assert_eq!(
+            service_b.sync_now().await.unwrap().attachments_downloaded,
+            1
+        );
+        let received = services_b
+            .read_attachment("official.notes", attachment_id)
+            .unwrap();
+        let received_bytes = STANDARD
+            .decode(
+                received["dataUrl"]
+                    .as_str()
+                    .unwrap()
+                    .split_once(',')
+                    .unwrap()
+                    .1,
+            )
+            .unwrap();
+        assert_eq!(received_bytes, bytes);
+        assert_eq!(hex::encode(Sha256::digest(&received_bytes)), digest);
+
+        let duplicate = services_a
+            .import_attachment_bytes("official.notes", "同内容不同引用.bin", &bytes)
+            .unwrap();
+        assert_ne!(duplicate["id"], attachment["id"]);
+        service_a.sync_now().await.unwrap();
+        assert_eq!(
+            service_b.sync_now().await.unwrap().attachments_downloaded,
+            0
+        );
+        services_b
+            .read_attachment("official.notes", duplicate["id"].as_str().unwrap())
+            .unwrap();
+        let distinct_blobs: i64 = b
+            .connection
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT count(DISTINCT path) FROM core_attachments",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(distinct_blobs, 1);
+        let reverse = services_b
+            .import_attachment_bytes(
+                "official.notes",
+                "from-b.txt",
+                b"real attachment from device B",
+            )
+            .unwrap();
+        service_b.sync_now().await.unwrap();
+        service_a.sync_now().await.unwrap();
+        let returned = services_a
+            .read_attachment("official.notes", reverse["id"].as_str().unwrap())
+            .unwrap();
+        assert_eq!(
+            STANDARD
+                .decode(
+                    returned["dataUrl"]
+                        .as_str()
+                        .unwrap()
+                        .split_once(',')
+                        .unwrap()
+                        .1
+                )
+                .unwrap(),
+            b"real attachment from device B"
+        );
+
+        let provider = service_a.provider(&config).await.unwrap();
+        let key = service_a.vault_key(&config.vault_id).unwrap();
+        let prefix = vault_prefix(&config);
+        let relative_path = format!("{}/{}", &digest[..2], digest);
+        let mut damaged_chunks = std::collections::BTreeMap::new();
+        for object in provider
+            .list(&format!("{prefix}/attachments/manifests/"))
+            .await
+            .unwrap()
+        {
+            let ciphertext = provider.get(&object, 16 * 1024 * 1024).await.unwrap();
+            let manifest: serde_json::Value = serde_json::from_slice(
+                &encryption::open(&key, &ciphertext, object.as_bytes()).unwrap(),
+            )
+            .unwrap();
+            if manifest["path"] != relative_path {
+                continue;
+            }
+            for chunk in manifest["chunks"].as_array().unwrap() {
+                let chunk_key = chunk.as_str().unwrap().to_owned();
+                let original = provider
+                    .get(&chunk_key, 4 * 1024 * 1024 + 40)
+                    .await
+                    .unwrap();
+                let mut corrupt = original.clone();
+                corrupt[24] ^= 1;
+                provider.put(&chunk_key, corrupt).await.unwrap();
+                damaged_chunks.insert(chunk_key, original);
+            }
+        }
+        assert!(damaged_chunks.len() >= 2);
+        // Force a manifest replay while a valid local blob already exists: remote bytes must
+        // never replace that verified file, even when their authentication would fail.
+        b.connection
+            .lock()
+            .unwrap()
+            .execute("DELETE FROM core_sync_attachment_receipts", [])
+            .unwrap();
+        service_b.sync_now().await.unwrap();
+        let existing_path = two.path().join("attachments").join(&relative_path);
+        assert_eq!(fs::read(&existing_path).unwrap(), bytes);
+
+        // A clean receiver must reject the corrupt ciphertext before committing a blob or ID.
+        let (three, c, service_c) = workspace();
+        service_c
+            .import_recovery_key(service_a.export_recovery_key(None).unwrap(), None)
+            .unwrap();
+        configure_minio(&service_c, config.clone());
+        let error = service_c.sync_now().await.unwrap_err();
+        assert_eq!(error.code, "INVALID_KEY_OR_CORRUPT_DATA");
+        assert!(
+            !three
+                .path()
+                .join("attachments")
+                .join(&relative_path)
+                .exists()
+        );
+        let committed: i64 = c
+            .connection
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT count(*) FROM core_attachments WHERE id=?1",
+                [attachment_id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(committed, 0);
+        // Retry after repairing only the test objects; partial downloads must not block recovery.
+        for (object, original) in damaged_chunks {
+            provider.put(&object, original).await.unwrap();
+        }
+        service_c.sync_now().await.unwrap();
+        let services_c = CoreServices::new(three.path().to_path_buf(), c.clone()).unwrap();
+        services_c
+            .read_attachment("official.notes", attachment_id)
+            .unwrap();
+
+        // A syntactically valid key for the same Vault ID is still rejected before any upload.
+        let (four, d, service_d) = workspace();
+        let wrong_key = encryption::random_key();
+        let wrong_export = encryption::export_key(&config.vault_id, &wrong_key, None).unwrap();
+        service_d.import_recovery_key(wrong_export, None).unwrap();
+        configure_minio(&service_d, config.clone());
+        create_note(&d, "must stay queued on the wrong-key device");
+        CoreServices::new(four.path().to_path_buf(), d.clone())
+            .unwrap()
+            .import_attachment_bytes(
+                "official.notes",
+                "wrong-key-local.txt",
+                b"must never upload",
+            )
+            .unwrap();
+        let queued = d.pending_sync_changes().unwrap().len();
+        let before = provider.list(&format!("{prefix}/")).await.unwrap();
+        let error = service_d.sync_now().await.unwrap_err();
+        assert_eq!(error.code, "INVALID_KEY_OR_CORRUPT_DATA");
+        assert_eq!(provider.list(&format!("{prefix}/")).await.unwrap(), before);
+        assert_eq!(d.pending_sync_changes().unwrap().len(), queued);
+        assert_eq!(
+            note_record(&d, "n1")["title"],
+            "must stay queued on the wrong-key device"
+        );
+        assert_eq!(fs::read(existing_path).unwrap(), bytes);
     });
 }
