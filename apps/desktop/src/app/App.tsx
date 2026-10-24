@@ -25,7 +25,7 @@ import {
   Shapes,
   Wallet,
 } from 'lucide-react';
-import { Button, Dialog, Empty } from '@islune/ui';
+import { Button, Dialog, Empty, GlassSwitch } from '@islune/ui';
 import { call, db, settings, type PluginInfo } from '../services/core';
 import { useAppStore, type Tab } from '../stores/app';
 import { Loading } from '../components/QueryState';
@@ -80,6 +80,7 @@ interface Preferences {
   collapsed: boolean;
   reduceMotion?: boolean;
   reduceTransparency?: boolean;
+  glassBlur?: number;
   highContrast?: boolean;
   hiddenNavigation?: string[];
   navigationOrder?: string[];
@@ -199,15 +200,8 @@ function DesktopApp() {
       void settings.set('ui.session', store.tabs).catch((e) => store.notify(e.message, 'error'));
   }, [store.tabs, ready]);
   useEffect(() => {
-    const system = window.matchMedia('(prefers-color-scheme: dark)');
-    const update = () => {
-      document.documentElement.dataset.theme =
-        store.theme === 'system' ? (system.matches ? 'dark' : 'light') : store.theme;
-    };
-    update();
-    system.addEventListener('change', update);
-    return () => system.removeEventListener('change', update);
-  }, [store.theme]);
+    document.documentElement.dataset.theme = 'light';
+  }, []);
   useEffect(() => {
     document.documentElement.classList.toggle('reduce-motion', !!prefs.data?.reduceMotion);
     document.documentElement.classList.toggle(
@@ -215,6 +209,10 @@ function DesktopApp() {
       !!prefs.data?.reduceTransparency,
     );
     document.documentElement.classList.toggle('high-contrast', !!prefs.data?.highContrast);
+    document.documentElement.style.setProperty(
+      '--glass-blur',
+      `${Math.max(0, Math.min(20, prefs.data?.glassBlur ?? 10))}px`,
+    );
   }, [prefs.data]);
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {
@@ -520,23 +518,11 @@ function Onboarding({ ready }: { ready: boolean }) {
         </div>
       ) : step === 1 ? (
         <>
-          <div className="onboarding-choices">
-            {(['light', 'dark', 'system'] as const).map((t, i) => (
-              <button
-                key={t}
-                className={`theme-option ${store.theme === t ? 'selected' : ''}`}
-                onClick={() => store.setTheme(t)}
-              >
-                {['浅色', '深色', '跟随系统'][i]}
-              </button>
-            ))}
-          </div>
+          <p className="muted">纯白界面 · 选择常用工具</p>
           {navigation.slice(1, 6).map((n) => (
             <label className="setting-row" key={n.path}>
               <span>{n.title}</span>
-              <input
-                type="checkbox"
-                className="toggle"
+              <GlassSwitch
                 checked={!disabled.includes(n.plugin!)}
                 onChange={(e) =>
                   setDisabled((v) =>

@@ -1,0 +1,216 @@
+---
+name: Islune - 星序
+description: 纯白背景上的液态控件
+colors:
+  primary: '#086ad8'
+  slider-blue: '#0088ff'
+  switch-green: '#29c64f'
+  paper: '#fff'
+  ink: '#202124'
+  muted: '#686b70'
+  line: '#ebebec'
+  hover: '#f5f5f5'
+  selection: '#f1f2f3'
+  danger: '#c84650'
+typography:
+  headline:
+    fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif'
+    fontSize: '28px'
+    fontWeight: 650
+    letterSpacing: '-0.8px'
+  title:
+    fontSize: '19px'
+    fontWeight: 630
+  body:
+    fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif'
+    fontSize: '14px'
+    fontWeight: 400
+  button:
+    fontSize: '13px'
+    fontWeight: 550
+    lineHeight: 1.4
+rounded:
+  badge: '6px'
+  control: '12px'
+  surface: '14px'
+  dialog: '22px'
+  pill: '999px'
+  circle: '50%'
+spacing:
+  control-gap: '7px'
+  floating-gap: '14px'
+  form-gap: '16px'
+  section: '24px'
+  page-block: '32px'
+  page-inline: '40px'
+components:
+  button-default:
+    backgroundColor: 'rgb(255 255 255 / 72%)'
+    textColor: '{colors.ink}'
+    typography: '{typography.button}'
+    rounded: '{rounded.control}'
+    padding: '8px 14px'
+  button-primary:
+    backgroundColor: 'rgb(255 255 255 / 78%)'
+    textColor: '{colors.primary}'
+    rounded: '{rounded.control}'
+    padding: '8px 14px'
+  button-ghost:
+    backgroundColor: 'transparent'
+    textColor: '{colors.ink}'
+    rounded: '{rounded.control}'
+    padding: '8px 14px'
+  button-danger:
+    backgroundColor: '#fff6f6'
+    textColor: '{colors.danger}'
+    rounded: '{rounded.control}'
+    padding: '8px 14px'
+  input:
+    backgroundColor: '{colors.paper}'
+    textColor: '{colors.ink}'
+    rounded: '{rounded.control}'
+    padding: '10px 12px'
+  navigation-item:
+    backgroundColor: 'transparent'
+    textColor: '#72757a'
+    rounded: '{rounded.control}'
+    width: '42px'
+    height: '42px'
+  badge:
+    backgroundColor: '#f2f5f8'
+    textColor: '{colors.primary}'
+    rounded: '{rounded.badge}'
+    padding: '4px 8px'
+  content-surface:
+    backgroundColor: '{colors.paper}'
+    textColor: '{colors.ink}'
+    rounded: '{rounded.control}'
+  floating-action:
+    rounded: '{rounded.circle}'
+    width: '56px'
+    height: '56px'
+  control-thumb:
+    backgroundColor: '{colors.paper}'
+    rounded: '{rounded.pill}'
+    width: '40px'
+    height: '24px'
+---
+
+# Design System: Islune - 星序
+
+## Overview
+
+**Creative North Star: "纯白背景上的液态控件"**
+
+这是供单个当前用户持续操作的桌面工具。页面、侧栏与普通内容保持纯白，用文字层级、间距和极浅边界组织记录。背景不使用旧蓝粉渐变、轨道装饰或整页磨砂；导航只显示图标，右侧直接呈现当前工具。
+
+液态表现集中在可操作的局部。按钮通过背景折射、按压膨胀和独立光效反馈操作；开关与滑条的滑块静止时是没有玻璃高光的白色实体，只有实际抓住滑块才显露折射与弹性变形。按钮悬停不改变底色或高光，按住才出现局部光晕；键盘焦点继续清晰可见。
+
+**Key Characteristics:**
+
+- 纯白内容背景与中性导航状态。
+- 静止白色滑块，抓取后才显露液态光学。
+- 独立圆形页面操作与可中断弹性反馈。
+- 清晰文字、真实输入语义与即时业务提交。
+
+## Colors
+
+白色占据主要面积；蓝色表达动作或数值，绿色表达开关状态，危险色只用于相应操作与反馈。
+
+### Primary
+
+- **动作蓝**：主要按钮文字、输入光标与选中文字。滑条填充使用独立的轨道蓝。
+- **状态绿**：只承担开关选中与切换进度。
+- **危险红**：危险操作与错误。主页展开后的浅红叉号属于局部状态，不作为背景色铺满页面。
+
+### Neutral
+
+- **纸白**：应用、侧栏、页面、普通卡片与静止滑块。
+- **墨色**：标题、正文与图标。
+- **辅助灰**：说明和元信息。
+- **分隔灰**：输入边框与内容分隔。
+- **选中灰**：侧栏当前入口、筛选与设置分类。
+
+**The White Ground Rule.** 页面背景始终保持纯白；系统深色偏好不重新引入旧暗色或彩色背景。
+
+## Typography
+
+正文与工具标题使用现有系统字体栈，中文回退为 PingFang SC 或 Microsoft YaHei。没有单独的营销展示字体。一级标题提供页面定位，正文和组件标签承担长时间操作的阅读。
+
+- **Headline**：页面一级标题，使用 frontmatter 的 headline 角色。
+- **Title**：章节标题；列表、设置和 Widget 的标题根据密度使用较小字号。
+- **Body**：应用正文；说明通常为 12–13px，段落行高为 1.7。
+- **Button**：共享按钮文字，不使用全大写装饰或额外眉题。
+- 金额、统计与滑条数值使用等宽数字特性，避免更新时横向跳动。
+
+## Layout
+
+应用采用固定左侧图标轨道与一个可滚动主内容区。轨道宽度为 64px；没有品牌文字、侧栏搜索输入、顶部导航栏或标签栏。主内容常规内边距为纵向 32px、横向 40px，底部预留 116px，便于将内容滚动到浮动操作上方。
+
+宽度不超过 1100px 时内容边距收为 28px，日历切为单列；不超过 800px 时边距为 24px/22px，设置分类改为可横向滚动的一行。高度不超过 740px 时轨道入口从 42px 缩为 38px，并收紧间隔。
+
+页面动作固定在右下方，逐个独立的 56px 圆按钮纵向排列，间隔 14px。布局容器没有胶囊底板。筛选、币种、行操作和编辑器格式操作留在其影响的内容附近。主页编辑网格只在编辑状态出现；白板真实画布由 Excalidraw 自行管理。
+
+## Elevation & Depth
+
+普通内容采用平面白底与细边线，没有大面积背景滤镜或卡片投影。按钮、右下圆形操作和 Dialog 才使用局部层级。按钮与 Dialog 采样实际 DOM 背景；开关和滑条在按压时折射随值变化的私有轨道场景，避免白底上只剩一圈装饰高光。
+
+**The Local Optics Rule.** 光学只作用于操作表面或浮层；侧栏入口、整张日历和普通内容容器不自动注册为镜片。
+
+浮动操作与 Dialog 使用共享 raised 阴影；普通按钮仅有轻投影。弹窗内部按钮避免对同一片背景重复折射。光学和材质细节以 [Liquid Glass](docs/design-system/liquid-glass.md) 为准。
+
+## Shapes
+
+普通按钮、输入和内容卡片采用适度圆角，徽标更紧凑；Dialog 保持更大的浮层圆角。页面动作是完整圆形，开关和滑条滑块是短胶囊。开关轨道为 64×28px，滑条轨道高 6px；两者静止滑块均为 40×24px，交互命中高度为 44px。
+
+按压滑块时基础形状向 1.5 倍扩张，横纵方向与速度有独立弹簧，因此拖动会产生变形而非整块匀速平移。材质装饰裁切在宿主边界中，不增加滚动区域。
+
+## Components
+
+### Buttons
+
+default、primary、ghost、danger 共享按钮结构，区别在底色、文字及危险语义。悬停不改变按钮底色、边界或高光；指针按住才出现局部白色光晕和透亮边缘。按下时目标比例为 `1 + 4 / max(38, 实际高度)`，使用 response 0.3s 的临界阻尼弹簧；普通按钮随拉动产生有界位移和方向形变，圆形操作由外层独立处理拖拽阻尼。文字和图标保持清晰，激活不等待回弹。键盘使用中性色 `focus-visible` 焦点环。
+
+### Inputs / Fields
+
+输入框使用白底、浅边框和共享圆角；占位符使用辅助灰。错误、禁用、busy 与值由真实组件状态表达。开关保留 checkbox 事件及 `role="switch"`，滑条保留 range 的值域、步长与键盘语义。
+
+### Navigation
+
+左侧入口只显示图标，名称通过 `aria-label` 和提示提供。当前入口使用中性浅灰选中面，无玻璃透镜和蓝色边圈。设置分类与内容筛选沿用中性状态，不增加顶部导航。
+
+### Cards / Containers
+
+普通内容白底、极浅边线，无玻璃滤镜或套叠投影。设置正文直接排版并以横线分隔；日历任务是连续列表。空状态使用现有图标与真实下一步操作，不新增装饰轨道。
+
+### Chips
+
+紧凑徽标表达数量、来源或业务状态，筛选的选中态为中性灰。状态颜色按内容语义使用，不作为整个页面氛围。
+
+### Floating Actions
+
+主页默认只有书写图标的“编辑主页”。激活后向上弹性分离五个编辑操作，原按钮变为浅红叉号；短时液桥只连接分离过程。展开停稳后可以按住拖动，超过 6px 才进入带方向形变的阻力位移；松开归位并抑制该次拖拽的误点击。叉号与 Escape 收起时立即退出所有 Widget 的拖动、缩放和编辑把手状态，保留未保存的布局草稿与撤销记录；再次展开继续编辑，保存成功才写入布局。Escape 同时返回触发焦点。
+
+### GlassSwitch / GlassSlider
+
+静止时显示实白滑块，不显示高光、色散或轨道折射。只有指针抓住当前滑块才进入 pressure 状态；轨道点击和键盘直接完成原生操作，不伪造抓取动效。压力、横纵形变和速度分别驱动弹簧；光学采用七波段、随位置变化的双轴采样，轨道场景反向抵消外层缩放以维持正确尺寸。快速点击仍有有限可见反馈；值与提交立即发生，光学回退不延迟业务。减少动态时停止弹簧、形变与惯性，按住仍立即显露静态镜片和光晕，松手立即回白；减少透明或高对比仍使用实色可读反馈。
+
+### Dialog
+
+固定外壳包含标题、描述与关闭按钮，正文是唯一纵向滚动区。外壳不超过 85dvh，装饰不扩大宽高；嵌套弹窗的 Escape 只处理最上层。关闭后恢复仍存在的触发焦点。
+
+## Do's and Don'ts
+
+### Do:
+
+- **Do** 保持页面纯白，让液态光学集中在操作与浮层。
+- **Do** 在滑块实际被抓住时才启动 pressure，并保留原生键盘和表单行为。
+- **Do** 保持按钮悬停表面不变，按住才显露光晕，给键盘保留清晰焦点。
+- **Do** 在失败时保留草稿与实际错误，在停稳后停止动画调度。
+
+### Don't:
+
+- **Don't** 恢复旧蓝粉背景、顶部导航、文字侧栏或整页玻璃卡片。
+- **Don't** 给静止滑块加玻璃高光，或用彩色边圈代替真实折射。
+- **Don't** 将轨道点击、键盘调整伪装成滑块抓取。
+- **Don't** 为动效延迟值变更、提交或原生按钮激活。

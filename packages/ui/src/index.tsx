@@ -1,7 +1,14 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X, LoaderCircle, Sparkles } from 'lucide-react';
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react';
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
+import { installGlassRenderer } from './glass-renderer';
+export { GlassSwitch, GlassSlider, type GlassSliderProps } from './controls';
+
+export function GlassEffects() {
+  useEffect(() => installGlassRenderer(document), []);
+  return null;
+}
 
 const dialogDismissers = new WeakMap<HTMLElement, () => void>();
 
@@ -141,18 +148,20 @@ export function Dialog({
             }
           }}
         >
-          <div className="dialog-heading">
-            <DialogPrimitive.Title>{title}</DialogPrimitive.Title>
-            <DialogPrimitive.Close asChild>
-              <Button variant="ghost" aria-label="关闭">
-                <X size={18} />
-              </Button>
-            </DialogPrimitive.Close>
+          <div className="dialog-header">
+            <div className="dialog-heading">
+              <DialogPrimitive.Title>{title}</DialogPrimitive.Title>
+              <DialogPrimitive.Close asChild>
+                <Button variant="ghost" className="dialog-close" aria-label="关闭">
+                  <X size={18} />
+                </Button>
+              </DialogPrimitive.Close>
+            </div>
+            <DialogPrimitive.Description className={description ? 'dialog-description' : 'sr-only'}>
+              {description || title}
+            </DialogPrimitive.Description>
           </div>
-          <DialogPrimitive.Description className={description ? 'muted' : 'sr-only'}>
-            {description || title}
-          </DialogPrimitive.Description>
-          {children}
+          <div className="dialog-body">{children}</div>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

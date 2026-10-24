@@ -14,16 +14,9 @@
 .whiteboard-card {
   position: relative;
   border: 1px solid var(--border);
-  background: var(--surface);
-  border-radius: 18px;
+  background: #fff;
+  border-radius: 12px;
   overflow: hidden;
-  transition:
-    transform 0.2s,
-    box-shadow 0.2s;
-}
-.whiteboard-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 26px #23324c08;
 }
 .whiteboard-card-open {
   display: flex;
@@ -47,11 +40,10 @@
   width: 100%;
   border-radius: 10px;
   color: var(--muted);
-  background: radial-gradient(var(--border) 1px, transparent 1px);
-  background-size: 13px 13px;
+  background: #f7f7f8;
 }
 .whiteboard-card-preview span {
-  font-size: 10px;
+  font-size: 11px;
 }
 .whiteboard-card-open strong {
   font-size: 14px;
@@ -59,7 +51,7 @@
   margin-top: 6px;
 }
 .whiteboard-card-open small {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
 }
 .whiteboard-card-actions {
@@ -169,7 +161,7 @@
   cursor: pointer;
 }
 .whiteboard-resource-list > button:hover {
-  background: var(--accent-soft);
+  background: #f4f4f5;
 }
 .whiteboard-resource-list > button span {
   flex: 1;
@@ -189,9 +181,6 @@
     display: none;
   }
 }
-.reduce-motion .whiteboard-card {
-  transition: none;
-}
 .whiteboard-conflict {
   display: flex;
   align-items: center;
@@ -204,6 +193,16 @@
   border-radius: 12px;
   background: var(--surface);
   font-size: 12px;
+}
+.whiteboard-card-open:focus-visible,
+.whiteboard-resource-list > button:focus-visible {
+  outline: 2px solid #6c7077;
+  outline-offset: -3px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .whiteboard-card-open:hover {
+    background: #fafafa;
+  }
 }
 .whiteboard-conflict strong {
   font-size: 12px;

@@ -20,9 +20,8 @@
   cursor: pointer;
 }
 .plugin-tabs button.selected {
-  background: var(--surface);
+  background: #f1f2f3;
   color: var(--text);
-  box-shadow: var(--shadow);
   font-weight: 600;
 }
 .plugin-tabs button span {
@@ -66,7 +65,7 @@
   align-items: center;
   gap: 8px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   margin-top: 7px;
 }
 .plugin-card footer .button {
@@ -106,7 +105,7 @@
   align-items: center;
   padding: 12px 14px;
   border-radius: 10px;
-  background: var(--accent-soft);
+  background: #f3f4f5;
   font-size: 12px;
   margin: 18px 0;
 }
@@ -231,7 +230,7 @@
   margin-top: 9px;
 }
 .plugin-source-hint {
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.8;
   color: var(--muted);
   margin: 0 0 17px;
@@ -239,7 +238,7 @@
 }
 .plugin-tabs button:focus-visible,
 .plugin-permission:focus-within {
-  outline: 2px solid var(--accent);
+  outline: 2px solid #6c7077;
   outline-offset: 3px;
 }
 @media (max-width: 700px) {

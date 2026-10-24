@@ -10,7 +10,6 @@ import {
   ExternalLink,
   Lightbulb,
   Package,
-  Power,
   Search,
   Settings2,
   Shapes,
@@ -21,7 +20,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { Badge, Button, Dialog, Empty, Input } from '@islune/ui';
+import { Badge, Button, Dialog, Empty, GlassSwitch, Input } from '@islune/ui';
 import { PageHeader } from '../../components/PageHeader';
 import { Loading, QueryError } from '../../components/QueryState';
 import { PluginPages, PluginSettings } from '../../components/PluginContributions';
@@ -330,21 +329,20 @@ export default function Plugins() {
                     <Settings2 size={14} />
                     管理
                   </Button>
-                  <Button
-                    variant={plugin.enabled ? 'ghost' : 'default'}
+                  <GlassSwitch
+                    aria-label={`启用${plugin.name}`}
+                    aria-busy={busy === `enable-${plugin.id}`}
+                    checked={Boolean(plugin.enabled)}
                     disabled={busy !== null}
-                    busy={busy === `enable-${plugin.id}`}
-                    onClick={() =>
+                    onChange={(event) => {
+                      const enabled = event.target.checked;
                       void perform(
                         `enable-${plugin.id}`,
-                        () => call('plugin_enable', { id: plugin.id, enabled: !plugin.enabled }),
-                        `${plugin.name}${plugin.enabled ? '已停用' : '已启用'}`,
-                      )
-                    }
-                  >
-                    <Power size={14} />
-                    {plugin.enabled ? '停用' : '启用'}
-                  </Button>
+                        () => call('plugin_enable', { id: plugin.id, enabled }),
+                        `${plugin.name}${enabled ? '已启用' : '已停用'}`,
+                      );
+                    }}
+                  />
                 </footer>
               </article>
             ))}

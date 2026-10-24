@@ -15,6 +15,7 @@ import {
   Plus,
   Redo2,
   RotateCcw,
+  Save,
   Settings2,
   Shapes,
   Trash2,
@@ -82,7 +83,10 @@ export default function Dashboard() {
   const breakpoint = width >= 1200 ? 'lg' : width >= 900 ? 'md' : width >= 600 ? 'sm' : 'xs';
   const cols = { lg: 12, md: 8, sm: 4, xs: 2 }[breakpoint];
   const [layouts, setLayouts] = useState<Record<string, Widget[]>>({});
-  const [editing, setEditing] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  // The fan is the editing affordance: closing it must also disable every grid
+  // handle. Layout/history stay in memory so reopening resumes the same draft.
+  const editing = toolsOpen;
   const [picker, setPicker] = useState(false);
   const [busy, setBusy] = useState(false);
   const [configured, setConfigured] = useState<Widget | null>(null);
@@ -158,7 +162,7 @@ export default function Dashboard() {
     setBusy(true);
     try {
       await call('dashboard_save', { layouts: { ...layouts, [breakpoint]: widgets } });
-      setEditing(false);
+      setToolsOpen(false);
       notify('主页布局已保存');
     } catch (e) {
       notify((e as Error).message, 'error');
@@ -204,64 +208,52 @@ export default function Dashboard() {
           day: 'numeric',
           weekday: 'long',
         })}
+        actionMenu={{
+          label: '主页',
+          open: toolsOpen,
+          onOpenChange: setToolsOpen,
+        }}
         actions={
-          editing ? (
-            <>
-              <Button
-                aria-label="撤销"
-                title="撤销（Ctrl+Z）"
-                disabled={!history.length}
-                onClick={undo}
-              >
-                <Undo2 size={15} />
-              </Button>
-              <Button
-                aria-label="重做"
-                title="重做（Ctrl+Shift+Z）"
-                disabled={!future.length}
-                onClick={redo}
-              >
-                <Redo2 size={15} />
-              </Button>
-              <Button
-                onClick={() => {
-                  change(
-                    makeDefault().map((w) => ({
-                      ...w,
-                      w: Math.min(w.w, cols),
-                      x: Math.min(w.x, Math.max(0, cols - Math.min(w.w, cols))),
-                    })),
-                  );
-                }}
-              >
-                <RotateCcw size={14} />
-                重置
-              </Button>
-              <Button onClick={() => setPicker(true)}>
-                <Plus size={15} />
-                添加组件
-              </Button>
-              <Button variant="primary" busy={busy} onClick={save}>
-                保存布局
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button
-                onClick={() => {
-                  setEditing(true);
-                  setPicker(true);
-                }}
-              >
-                <Plus size={15} />
-                添加组件
-              </Button>
-              <Button onClick={() => setEditing(true)}>
-                <Settings2 size={15} />
-                编辑主页
-              </Button>
-            </>
-          )
+          <>
+            <Button
+              aria-label="撤销"
+              title="撤销（Ctrl+Z）"
+              disabled={!history.length}
+              onClick={undo}
+            >
+              <Undo2 size={15} />
+            </Button>
+            <Button
+              aria-label="重做"
+              title="重做（Ctrl+Shift+Z）"
+              disabled={!future.length}
+              onClick={redo}
+            >
+              <Redo2 size={15} />
+            </Button>
+            <Button
+              onClick={() => {
+                change(
+                  makeDefault().map((w) => ({
+                    ...w,
+                    w: Math.min(w.w, cols),
+                    x: Math.min(w.x, Math.max(0, cols - Math.min(w.w, cols))),
+                  })),
+                );
+              }}
+            >
+              <RotateCcw size={14} />
+              重置
+            </Button>
+            <Button onClick={() => setPicker(true)}>
+              <Plus size={15} />
+              添加组件
+            </Button>
+            <Button variant="primary" busy={busy} onClick={save}>
+              <Save size={16} />
+              保存布局
+            </Button>
+          </>
         }
       />
       <div className="welcome-banner">
@@ -271,12 +263,6 @@ export default function Dashboard() {
             ，今天也井然有序。
           </h2>
           <p>留一点时间给重要的事，也留一点空间给新的想法。</p>
-        </div>
-        <div className="orbit-art" aria-hidden>
-          <span />
-          <span />
-          <span />
-          <i />
         </div>
       </div>
       <QueryError error={query.error} retry={query.refetch} />
@@ -384,7 +370,7 @@ export default function Dashboard() {
             主页由你定义
             <Button
               onClick={() => {
-                setEditing(true);
+                setToolsOpen(true);
                 setPicker(true);
               }}
             >

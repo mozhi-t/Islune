@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { CreditCard, History, Pause, Pencil, Plus, Trash2, Wallet } from 'lucide-react';
-import { Badge, Button, Dialog, Empty, Field, Input } from '@islune/ui';
+import { Badge, Button, Dialog, Empty, Field, GlassSwitch, Input } from '@islune/ui';
 import { PageHeader } from '../../components/PageHeader';
 import { QueryError } from '../../components/QueryState';
 import { useRecords } from '../../hooks/useRecords';
@@ -552,12 +552,7 @@ function ServiceForm({
             </select>
           </Field>
           <Field label="自动续费">
-            <input
-              type="checkbox"
-              className="toggle"
-              checked={renew}
-              onChange={(e) => setRenew(e.target.checked)}
-            />
+            <GlassSwitch checked={renew} onChange={(e) => setRenew(e.target.checked)} />
           </Field>
         </div>
         {error && <p style={{ color: '#d54d54', marginTop: 15 }}>{error}</p>}

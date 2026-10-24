@@ -1,0 +1,364 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-24T11:31:22.921Z",
+  "title": "Design System: Islune - 星序",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "动作蓝",
+        "canonical": "#086ad8",
+        "tonalRamp": [
+          "oklch(15.00% 0.186941 256.907)",
+          "oklch(26.43% 0.186941 256.907)",
+          "oklch(37.86% 0.186941 256.907)",
+          "oklch(49.29% 0.186941 256.907)",
+          "oklch(60.71% 0.186941 256.907)",
+          "oklch(72.14% 0.186941 256.907)",
+          "oklch(83.57% 0.186941 256.907)",
+          "oklch(95.00% 0.186941 256.907)"
+        ]
+      },
+      "slider-blue": {
+        "role": "primary",
+        "displayName": "滑条蓝",
+        "canonical": "#0088ff",
+        "tonalRamp": [
+          "oklch(15.00% 0.18 250)",
+          "oklch(26.43% 0.18 250)",
+          "oklch(37.86% 0.18 250)",
+          "oklch(49.29% 0.18 250)",
+          "oklch(60.71% 0.18 250)",
+          "oklch(72.14% 0.18 250)",
+          "oklch(83.57% 0.18 250)",
+          "oklch(95.00% 0.18 250)"
+        ]
+      },
+      "switch-green": {
+        "role": "secondary",
+        "displayName": "状态绿",
+        "canonical": "#29c64f",
+        "tonalRamp": [
+          "oklch(15.00% 0.16 145)",
+          "oklch(26.43% 0.16 145)",
+          "oklch(37.86% 0.16 145)",
+          "oklch(49.29% 0.16 145)",
+          "oklch(60.71% 0.16 145)",
+          "oklch(72.14% 0.16 145)",
+          "oklch(83.57% 0.16 145)",
+          "oklch(95.00% 0.16 145)"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "纸白",
+        "canonical": "#fff",
+        "tonalRamp": [
+          "oklch(15.00% 0 0)",
+          "oklch(26.43% 0 0)",
+          "oklch(37.86% 0 0)",
+          "oklch(49.29% 0 0)",
+          "oklch(60.71% 0 0)",
+          "oklch(72.14% 0 0)",
+          "oklch(83.57% 0 0)",
+          "oklch(95.00% 0 0)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "墨色",
+        "canonical": "#202124",
+        "tonalRamp": [
+          "oklch(15.00% 0 0)",
+          "oklch(26.43% 0 0)",
+          "oklch(37.86% 0 0)",
+          "oklch(49.29% 0 0)",
+          "oklch(60.71% 0 0)",
+          "oklch(72.14% 0 0)",
+          "oklch(83.57% 0 0)",
+          "oklch(95.00% 0 0)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "辅助灰",
+        "canonical": "#686b70",
+        "tonalRamp": [
+          "oklch(15.00% 0.008 260)",
+          "oklch(26.43% 0.008 260)",
+          "oklch(37.86% 0.008 260)",
+          "oklch(49.29% 0.008 260)",
+          "oklch(60.71% 0.008 260)",
+          "oklch(72.14% 0.008 260)",
+          "oklch(83.57% 0.008 260)",
+          "oklch(95.00% 0.008 260)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "分隔灰",
+        "canonical": "#ebebec",
+        "tonalRamp": [
+          "oklch(15.00% 0.002 260)",
+          "oklch(26.43% 0.002 260)",
+          "oklch(37.86% 0.002 260)",
+          "oklch(49.29% 0.002 260)",
+          "oklch(60.71% 0.002 260)",
+          "oklch(72.14% 0.002 260)",
+          "oklch(83.57% 0.002 260)",
+          "oklch(95.00% 0.002 260)"
+        ]
+      },
+      "hover": {
+        "role": "neutral",
+        "displayName": "悬停灰",
+        "canonical": "#f5f5f5",
+        "tonalRamp": [
+          "oklch(15.00% 0 0)",
+          "oklch(26.43% 0 0)",
+          "oklch(37.86% 0 0)",
+          "oklch(49.29% 0 0)",
+          "oklch(60.71% 0 0)",
+          "oklch(72.14% 0 0)",
+          "oklch(83.57% 0 0)",
+          "oklch(95.00% 0 0)"
+        ]
+      },
+      "selection": {
+        "role": "neutral",
+        "displayName": "选中灰",
+        "canonical": "#f1f2f3",
+        "tonalRamp": [
+          "oklch(15.00% 0.002 260)",
+          "oklch(26.43% 0.002 260)",
+          "oklch(37.86% 0.002 260)",
+          "oklch(49.29% 0.002 260)",
+          "oklch(60.71% 0.002 260)",
+          "oklch(72.14% 0.002 260)",
+          "oklch(83.57% 0.002 260)",
+          "oklch(95.00% 0.002 260)"
+        ]
+      },
+      "danger": {
+        "role": "secondary",
+        "displayName": "危险红",
+        "canonical": "#c84650",
+        "tonalRamp": [
+          "oklch(15.00% 0.17 20)",
+          "oklch(26.43% 0.17 20)",
+          "oklch(37.86% 0.17 20)",
+          "oklch(49.29% 0.17 20)",
+          "oklch(60.71% 0.17 20)",
+          "oklch(72.14% 0.17 20)",
+          "oklch(83.57% 0.17 20)",
+          "oklch(95.00% 0.17 20)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "页面标题",
+        "purpose": "当前工具定位，无营销展示字体。"
+      },
+      "title": {
+        "displayName": "章节标题",
+        "purpose": "内容分节和弹窗层级。"
+      },
+      "body": {
+        "displayName": "正文",
+        "purpose": "持续操作中的记录与说明。"
+      },
+      "button": {
+        "displayName": "按钮",
+        "purpose": "简洁动作文字。"
+      }
+    },
+    "shadows": [
+      {
+        "name": "button-low",
+        "value": "0 2px 7px rgb(0 0 0 / 4%)",
+        "purpose": "普通按钮的轻投影；普通内容面无投影。"
+      },
+      {
+        "name": "raised",
+        "value": "0 8px 28px rgb(0 0 0 / 9%), 0 1px 4px rgb(0 0 0 / 4%)",
+        "purpose": "浮动圆形操作与 Dialog。"
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "purpose": "短状态过渡。"
+      },
+      {
+        "name": "button-press",
+        "value": "response 0.3s; damping ratio 1; target 1 + 4 / max(38, height)",
+        "purpose": "按住才显露光晕并膨胀，保留速度，原生激活不等待回弹；减少动态保留即时静态反馈。"
+      },
+      {
+        "name": "control-pressure",
+        "value": "stiffness 1000; damping 63.2456; mass 1",
+        "purpose": "滑块压力，独立驱动材质显露与光学参数。"
+      },
+      {
+        "name": "control-shape-x",
+        "value": "stiffness 250; damping 18.9737; mass 1; target 1.5",
+        "purpose": "滑块横向膨胀。"
+      },
+      {
+        "name": "control-shape-y",
+        "value": "stiffness 250; damping 22.1359; mass 1; target 1.5",
+        "purpose": "滑块纵向膨胀。"
+      },
+      {
+        "name": "control-velocity",
+        "value": "stiffness 300; damping 17.3205; mass 1",
+        "purpose": "指针速度造成的有界形变。"
+      },
+      {
+        "name": "action-separation",
+        "value": "response 0.42s; damping ratio 0.74",
+        "purpose": "圆形动作向上分离与短时液桥。"
+      },
+      {
+        "name": "action-return",
+        "value": "response 0.36s; damping ratio 0.8",
+        "purpose": "圆形操作拖动释放后带形变归位。"
+      },
+      {
+        "name": "button-pull",
+        "value": "8 * tanh(delta / 48) per axis; directional stretch up to 6%; response 0.3s; damping ratio 1",
+        "purpose": "普通按钮按住拉动的有界位移与方向形变；浮动圆按钮使用独立外层。"
+      },
+      {
+        "name": "action-follow",
+        "value": "response 0.24s; damping ratio 0.9; displacement 48 * tanh(delta / 48)",
+        "purpose": "圆形操作拖动过程的阻力跟随。"
+      },
+      {
+        "name": "action-strain",
+        "value": "response 0.3s; damping ratio 0.8; directional strain up to 18%",
+        "purpose": "沿拉动方向伸长并横向压缩，释放后恢复。"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "page-wide",
+        "value": "1600px"
+      },
+      {
+        "name": "calendar-stack",
+        "value": "1100px"
+      },
+      {
+        "name": "page-compact",
+        "value": "800px"
+      },
+      {
+        "name": "rail-compact-height",
+        "value": "740px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "普通按钮",
+      "kind": "button",
+      "refersTo": "button-default",
+      "description": "共享 Button 的静态材质原语；悬停不变，按住才出现光晕。生产 renderer 提供真实折射、随高度计算的按压弹簧和阻力形变。",
+      "html": "<button class=\"ds-button\">保存更改</button>",
+      "css": ".ds-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:8px 14px;border:1px solid rgb(0 0 0 / 8%);border-radius:12px;background:var(--glass-control-background,rgb(255 255 255 / 72%));color:var(--text,#202124);font:550 13px/1.4 system-ui,sans-serif;box-shadow:var(--glass-control-shadow,0 2px 7px rgb(0 0 0 / 4%));cursor:pointer}.ds-button:focus-visible{outline:2px solid #55585d;outline-offset:3px}.ds-button:disabled{opacity:.5;cursor:default}.ds-button:is(:active,[data-glass-pressed=\"true\"]):not(:disabled){background:rgb(255 255 255 / 16%);border-color:rgb(255 255 255 / 88%);box-shadow:inset 0 0 0 .5px rgb(255 255 255 / 80%),inset 0 0 10px rgb(255 255 255 / 36%),var(--glass-control-shadow,0 2px 7px rgb(0 0 0 / 4%))}"
+    },
+    {
+      "name": "主要按钮",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "白色操作面与动作蓝文字；悬停不变，按住显露光晕，键盘保留中性焦点。",
+      "html": "<button class=\"ds-button ds-button-primary\">添加记录</button>",
+      "css": ".ds-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:8px 14px;border:1px solid rgb(0 0 0 / 8%);border-radius:12px;background:var(--glass-control-background,rgb(255 255 255 / 72%));color:var(--text,#202124);font:550 13px/1.4 system-ui,sans-serif;box-shadow:var(--glass-control-shadow,0 2px 7px rgb(0 0 0 / 4%));cursor:pointer}.ds-button:focus-visible{outline:2px solid #55585d;outline-offset:3px}.ds-button:disabled{opacity:.5;cursor:default}.ds-button-primary{background:var(--glass-primary-background,rgb(255 255 255 / 78%));color:var(--accent,#086ad8);font-weight:650}.ds-button:is(:active,[data-glass-pressed=\"true\"]):not(:disabled){background:rgb(255 255 255 / 16%);border-color:rgb(255 255 255 / 88%);box-shadow:inset 0 0 0 .5px rgb(255 255 255 / 80%),inset 0 0 10px rgb(255 255 255 / 36%),var(--glass-control-shadow,0 2px 7px rgb(0 0 0 / 4%))}"
+    },
+    {
+      "name": "轻量按钮",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "内容内的次要操作，静止与悬停均无底板和投影；仅按住显露局部光晕。",
+      "html": "<button class=\"ds-button ds-button-ghost\">取消</button>",
+      "css": ".ds-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:8px 14px;border:1px solid rgb(0 0 0 / 8%);border-radius:12px;background:var(--glass-control-background,rgb(255 255 255 / 72%));color:var(--text,#202124);font:550 13px/1.4 system-ui,sans-serif;box-shadow:var(--glass-control-shadow,0 2px 7px rgb(0 0 0 / 4%));cursor:pointer}.ds-button:focus-visible{outline:2px solid #55585d;outline-offset:3px}.ds-button:disabled{opacity:.5;cursor:default}.ds-button-ghost{background:transparent;border-color:transparent;box-shadow:none}.ds-button:is(:active,[data-glass-pressed=\"true\"]):not(:disabled){background:rgb(255 255 255 / 16%);border-color:rgb(255 255 255 / 88%);box-shadow:inset 0 0 0 .5px rgb(255 255 255 / 80%),inset 0 0 10px rgb(255 255 255 / 36%),var(--glass-control-shadow,0 2px 7px rgb(0 0 0 / 4%))}"
+    },
+    {
+      "name": "危险按钮",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "危险语义使用浅红底与危险红文字；悬停不变，按住显露光晕；实际确认、busy 和错误仍由业务控制。",
+      "html": "<button class=\"ds-button ds-button-danger\">删除</button>",
+      "css": ".ds-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:8px 14px;border:1px solid rgb(0 0 0 / 8%);border-radius:12px;background:var(--glass-control-background,rgb(255 255 255 / 72%));color:var(--text,#202124);font:550 13px/1.4 system-ui,sans-serif;box-shadow:var(--glass-control-shadow,0 2px 7px rgb(0 0 0 / 4%));cursor:pointer}.ds-button:focus-visible{outline:2px solid #55585d;outline-offset:3px}.ds-button:disabled{opacity:.5;cursor:default}.ds-button-danger{background:var(--glass-danger-background,#fff6f6);color:var(--danger,#c84650);border-color:color-mix(in srgb,var(--danger,#c84650) 20%,rgb(0 0 0 / 8%))}.ds-button:is(:active,[data-glass-pressed=\"true\"]):not(:disabled){background:rgb(255 255 255 / 16%);border-color:rgb(255 255 255 / 88%);box-shadow:inset 0 0 0 .5px rgb(255 255 255 / 80%),inset 0 0 10px rgb(255 255 255 / 36%),var(--glass-control-shadow,0 2px 7px rgb(0 0 0 / 4%))}"
+    },
+    {
+      "name": "文本输入",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "白底、极浅边线与可见中性键盘焦点。",
+      "html": "<input class=\"ds-input\" aria-label=\"搜索笔记\" placeholder=\"搜索笔记…\" />",
+      "css": ".ds-input{min-height:39px;width:240px;padding:10px 12px;background:var(--input-background,#fff);border:1px solid var(--border,#ebebec);border-radius:12px;color:var(--text,#202124);font:13px system-ui,sans-serif;caret-color:var(--accent,#086ad8);box-shadow:inset 0 1px 2px rgba(28,49,78,.025)}.ds-input::placeholder{color:var(--muted,#686b70);opacity:1}.ds-input:focus-visible{outline:2px solid #55585d;outline-offset:3px}.ds-input:disabled{opacity:.5}"
+    },
+    {
+      "name": "图标导航",
+      "kind": "nav",
+      "refersTo": "navigation-item",
+      "description": "图标与可访问名称，当前入口采用中性浅灰，不注册玻璃镜片。",
+      "html": "<nav aria-label=\"主要导航\"><a class=\"ds-nav ds-nav-current\" href=\"#home\" aria-label=\"主页\" aria-current=\"page\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z\"/></svg></a></nav>",
+      "css": ".ds-nav{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border:0;border-radius:12px;background:transparent;color:#72757a;text-decoration:none;transition:color 140ms ease-out}.ds-nav-current{background:#f1f2f3;color:#25272b}.ds-nav:hover{background:#f4f4f5;color:var(--text,#202124)}.ds-nav:focus-visible{outline:2px solid #6c7077;outline-offset:2px}.ds-nav:active{transform:scale(.96)}@media(prefers-reduced-motion:reduce){.ds-nav{transition:none}}"
+    },
+    {
+      "name": "状态徽标",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "业务元信息，静态状态而非伪按钮。",
+      "html": "<span class=\"ds-badge\">已保存</span>",
+      "css": ".ds-badge{display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-radius:6px;background:var(--accent-soft,#f2f5f8);color:var(--accent,#086ad8);font:550 11px system-ui,sans-serif}"
+    },
+    {
+      "name": "普通内容面",
+      "kind": "card",
+      "refersTo": "content-surface",
+      "description": "纯白实色与浅边线，没有背景滤镜或卡片投影。",
+      "html": "<section class=\"ds-surface\"><h3>最近笔记</h3><p>你的记录保存在当前设备。</p></section>",
+      "css": ".ds-surface{padding:20px;background:#fff;border:1px solid #e9eaec;border-radius:12px;color:var(--text,#202124);font:14px system-ui,sans-serif}.ds-surface h3{margin:0;font-size:13px;font-weight:600}.ds-surface p{margin:12px 0 0;color:var(--muted,#686b70);font-size:12px;line-height:1.7}"
+    }
+  ],
+  "narrative": {
+    "northStar": "纯白背景上的液态控件",
+    "overview": "这是供单个当前用户持续操作的桌面工具。页面、侧栏与普通内容保持纯白，用文字层级、间距和极浅边界组织记录。背景不使用旧蓝粉渐变、轨道装饰或整页磨砂；导航只显示图标，右侧直接呈现当前工具。\n\n液态表现集中在可操作的局部。按钮通过背景折射、按压膨胀和独立光效反馈操作；开关与滑条的滑块静止时是没有玻璃高光的白色实体，只有实际抓住滑块才显露折射与弹性变形。按钮悬停不改变底色或高光，按住才出现局部光晕；键盘焦点继续清晰可见。",
+    "keyCharacteristics": [
+      "纯白内容背景与中性导航状态。",
+      "静止白色滑块，抓取后才显露液态光学。",
+      "独立圆形页面操作与可中断弹性反馈。",
+      "清晰文字、真实输入语义与即时业务提交。"
+    ],
+    "rules": [
+      {
+        "name": "The White Ground Rule",
+        "body": "页面背景始终保持纯白；系统深色偏好不重新引入旧暗色或彩色背景。",
+        "section": "colors"
+      },
+      {
+        "name": "The Local Optics Rule",
+        "body": "光学只作用于操作表面或浮层；侧栏入口、整张日历和普通内容容器不自动注册为镜片。",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do 保持页面纯白，让液态光学集中在操作与浮层。",
+      "Do 在滑块实际被抓住时才启动 pressure，并保留原生键盘和表单行为。",
+      "Do 保持按钮悬停表面不变，按住才显露光晕，给键盘保留清晰焦点。",
+      "Do 在失败时保留草稿与实际错误，在停稳后停止动画调度。"
+    ],
+    "donts": [
+      "Don't 恢复旧蓝粉背景、顶部导航、文字侧栏或整页玻璃卡片。",
+      "Don't 给静止滑块加玻璃高光，或用彩色边圈代替真实折射。",
+      "Don't 将轨道点击、键盘调整伪装成滑块抓取。",
+      "Don't 为动效延迟值变更、提交或原生按钮激活。"
+    ]
+  }
+}

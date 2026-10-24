@@ -1,0 +1,329 @@
+type Spring = { value: number; velocity: number; target: number };
+type MotionControl = {
+  tick: (seconds: number) => boolean;
+  reset: () => void;
+  release: (pointerId: number, cancel: boolean) => void;
+  move: (event: PointerEvent) => void;
+  preferences: () => void;
+};
+
+/** Exact critically damped spring: re-targeting retains presentation and velocity. */
+function step(spring: Spring, seconds: number, response: number, precision: number) {
+  const omega = (2 * Math.PI) / response;
+  const distance = spring.value - spring.target;
+  const blend = spring.velocity + omega * distance;
+  const decay = Math.exp(-omega * seconds);
+  spring.value = spring.target + (distance + blend * seconds) * decay;
+  spring.velocity = (spring.velocity - omega * blend * seconds) * decay;
+  if (
+    Math.abs(spring.value - spring.target) < precision &&
+    Math.abs(spring.velocity) < precision * omega
+  ) {
+    spring.value = spring.target;
+    spring.velocity = 0;
+    return false;
+  }
+  return true;
+}
+
+/** One scheduler per document, including when a pointer crosses several controls. */
+class MotionScheduler {
+  readonly controls = new Set<MotionControl>();
+  private readonly active = new Set<MotionControl>();
+  private frame = 0;
+  private lastTime = 0;
+  private readonly media: MediaQueryList[];
+  private readonly observer: MutationObserver;
+  reduceMotion = false;
+  reduceOptics = false;
+
+  constructor(
+    readonly document: Document,
+    readonly window: Window,
+  ) {
+    this.media = [
+      window.matchMedia('(prefers-reduced-motion: reduce)'),
+      window.matchMedia('(prefers-reduced-transparency: reduce)'),
+      window.matchMedia('(prefers-contrast: more)'),
+      window.matchMedia('(forced-colors: active)'),
+    ];
+    this.media.forEach((query) => query.addEventListener('change', this.readPreferences));
+    this.observer = new MutationObserver(this.readPreferences);
+    this.observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+    window.addEventListener('blur', this.reset);
+    window.addEventListener('pointerup', this.release, { capture: true, passive: true });
+    window.addEventListener('pointercancel', this.cancel, { capture: true, passive: true });
+    window.addEventListener('pointermove', this.move, { capture: true, passive: true });
+    document.addEventListener('visibilitychange', this.visibility);
+    this.readPreferences();
+  }
+
+  private readPreferences = () => {
+    const classes = this.document.documentElement.classList;
+    this.reduceMotion = this.media[0]!.matches || classes.contains('reduce-motion');
+    this.reduceOptics =
+      this.media[1]!.matches ||
+      this.media[2]!.matches ||
+      this.media[3]!.matches ||
+      classes.contains('reduce-transparency') ||
+      classes.contains('high-contrast');
+    this.controls.forEach((control) => control.preferences());
+  };
+
+  private reset = () => {
+    this.controls.forEach((control) => control.reset());
+  };
+
+  private visibility = () => {
+    if (this.document.hidden) this.reset();
+  };
+
+  private release = (event: PointerEvent) => {
+    this.controls.forEach((control) => control.release(event.pointerId, false));
+  };
+
+  private cancel = (event: PointerEvent) => {
+    this.controls.forEach((control) => control.release(event.pointerId, true));
+  };
+
+  private move = (event: PointerEvent) => {
+    this.controls.forEach((control) => control.move(event));
+  };
+
+  wake(control: MotionControl) {
+    this.active.add(control);
+    if (!this.frame) {
+      this.lastTime = this.window.performance.now();
+      this.frame = this.window.requestAnimationFrame(this.tick);
+    }
+  }
+
+  stop(control: MotionControl) {
+    this.active.delete(control);
+    if (!this.active.size && this.frame) {
+      this.window.cancelAnimationFrame(this.frame);
+      this.frame = 0;
+    }
+  }
+
+  private tick = (time: number) => {
+    this.frame = 0;
+    const seconds = Math.max(0, (time - this.lastTime) / 1000);
+    this.lastTime = time;
+    this.active.forEach((control) => {
+      if (!control.tick(seconds)) this.active.delete(control);
+    });
+    if (this.active.size) this.frame = this.window.requestAnimationFrame(this.tick);
+  };
+
+  dispose() {
+    this.media.forEach((query) => query.removeEventListener('change', this.readPreferences));
+    this.observer.disconnect();
+    this.window.removeEventListener('blur', this.reset);
+    this.window.removeEventListener('pointerup', this.release, true);
+    this.window.removeEventListener('pointercancel', this.cancel, true);
+    this.window.removeEventListener('pointermove', this.move, true);
+    this.document.removeEventListener('visibilitychange', this.visibility);
+    if (this.frame) this.window.cancelAnimationFrame(this.frame);
+  }
+}
+
+const schedulers = new WeakMap<Document, MotionScheduler>();
+
+/**
+ * Pointer feedback only. Native activation, focus, dragging and keyboard behavior
+ * remain untouched. The host owns a direct child [data-glass-sheen] optical layer.
+ */
+export function attachGlassMotion(element: HTMLElement): () => void {
+  const document = element.ownerDocument;
+  const window = document.defaultView;
+  if (!window) return () => {};
+  let scheduler = schedulers.get(document);
+  if (!scheduler) {
+    scheduler = new MotionScheduler(document, window);
+    schedulers.set(document, scheduler);
+  }
+  const driver = scheduler;
+  const sheen = element.querySelector<HTMLElement>(':scope > [data-glass-sheen]');
+  const original = {
+    transform: element.style.transform,
+    sheenTransform: sheen?.style.transform ?? '',
+    sheenOpacity: sheen?.style.opacity ?? '',
+    attribute: element.getAttribute('data-glass-motion'),
+  };
+  const scale: Spring = { value: 1, velocity: 0, target: 1 };
+  const x: Spring = { value: 0, velocity: 0, target: 0 };
+  const y: Spring = { value: 0, velocity: 0, target: 0 };
+  const light: Spring = { value: 0, velocity: 0, target: 0 };
+  const dragX: Spring = { value: 0, velocity: 0, target: 0 };
+  const dragY: Spring = { value: 0, velocity: 0, target: 0 };
+  let pointerId: number | null = null;
+  let originX = 0;
+  let originY = 0;
+  let disposed = false;
+  const disabled = () =>
+    element.matches(':disabled') || element.getAttribute('aria-disabled') === 'true';
+  const permitted = () => !disposed && !document.hidden && !disabled();
+  const optical = () => !!sheen && !driver.reduceOptics;
+
+  function restore() {
+    element.style.transform = original.transform;
+    if (sheen) {
+      sheen.style.transform = original.sheenTransform;
+      sheen.style.opacity = original.sheenOpacity;
+    }
+  }
+
+  function reset() {
+    pointerId = null;
+    delete element.dataset.glassPressed;
+    [scale, x, y, light, dragX, dragY].forEach((spring, index) => {
+      spring.value = spring.target = index === 0 ? 1 : 0;
+      spring.velocity = 0;
+    });
+    restore();
+    driver.stop(control);
+  }
+
+  function paint() {
+    const distance = Math.hypot(dragX.value, dragY.value);
+    const stretch = Math.min(0.06, distance / 100);
+    const horizontal = distance ? Math.abs(dragX.value) / distance : 0;
+    const sx = scale.value * (1 + stretch * horizontal);
+    const sy = scale.value * (1 + stretch * (1 - horizontal));
+    element.style.transform =
+      scale.value === 1 && distance === 0
+        ? original.transform
+        : `${original.transform === 'none' ? '' : original.transform} translate3d(${dragX.value.toFixed(3)}px, ${dragY.value.toFixed(3)}px, 0) scale(${sx.toFixed(5)}, ${sy.toFixed(5)})`.trim();
+    if (sheen) {
+      sheen.style.transform = `translate3d(${x.value.toFixed(2)}px, ${y.value.toFixed(2)}px, 0)`;
+      sheen.style.opacity = optical() ? light.value.toFixed(3) : '0';
+    }
+  }
+
+  function track(event: PointerEvent) {
+    if (!optical()) return;
+    // Geometry is read on input, never inside the animation frame loop.
+    const bounds = element.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    const relativeX = Math.max(
+      -1,
+      Math.min(1, ((event.clientX - bounds.left) / bounds.width - 0.5) * 2),
+    );
+    const relativeY = Math.max(
+      -1,
+      Math.min(1, ((event.clientY - bounds.top) / bounds.height - 0.5) * 2),
+    );
+    x.target = relativeX * Math.min(bounds.width * 0.22, 18);
+    y.target = relativeY * Math.min(bounds.height * 0.28, 14);
+  }
+
+  const control: MotionControl = {
+    reset,
+    release(id, cancel) {
+      if (pointerId !== id) return;
+      if (cancel || !permitted()) return reset();
+      pointerId = null;
+      delete element.dataset.glassPressed;
+      scale.target = 1;
+      light.target = x.target = y.target = dragX.target = dragY.target = 0;
+      if (driver.reduceMotion) return reset();
+      driver.wake(control);
+    },
+    move(event) {
+      if (pointerId !== event.pointerId || !permitted()) return;
+      track(event);
+      // Floating actions own their directional deformation on an outer wrapper.
+      // Ordinary buttons get a small resisted pull without changing native clicks.
+      if (!driver.reduceMotion && !element.classList.contains('floating-action-circle')) {
+        dragX.target = 8 * Math.tanh((event.clientX - originX) / 48);
+        dragY.target = 8 * Math.tanh((event.clientY - originY) / 48);
+      }
+      if (driver.reduceMotion) {
+        x.value = x.target;
+        y.value = y.target;
+        paint();
+      } else driver.wake(control);
+    },
+    preferences() {
+      if (!permitted()) return reset();
+      if (driver.reduceMotion) {
+        driver.stop(control);
+        [scale, x, y, dragX, dragY].forEach((spring, index) => {
+          spring.value = spring.target = index === 0 ? 1 : 0;
+          spring.velocity = 0;
+        });
+        light.value = light.target = pointerId !== null && optical() ? 1 : 0;
+        light.velocity = 0;
+        paint();
+      } else if (pointerId !== null) {
+        scale.target = 1 + 4 / Math.max(38, element.offsetHeight);
+        light.target = optical() ? 1 : 0;
+        driver.wake(control);
+      }
+    },
+    tick(seconds) {
+      if (!element.isConnected || !permitted()) {
+        reset();
+        return false;
+      }
+      const scaleMoving = step(scale, seconds, 0.3, 0.00015);
+      const xMoving = step(x, seconds, 0.3, 0.025);
+      const yMoving = step(y, seconds, 0.3, 0.025);
+      const lightMoving = step(light, seconds, 0.3, 0.003);
+      const dragXMoving = step(dragX, seconds, 0.3, 0.025);
+      const dragYMoving = step(dragY, seconds, 0.3, 0.025);
+      paint();
+      if (!scaleMoving && !xMoving && !yMoving && !lightMoving && !dragXMoving && !dragYMoving) {
+        if (pointerId === null) restore();
+        return false;
+      }
+      return true;
+    },
+  };
+
+  const down = (event: PointerEvent) => {
+    if (!permitted() || event.button !== 0 || !event.isPrimary || pointerId !== null) return;
+    pointerId = event.pointerId;
+    originX = event.clientX;
+    originY = event.clientY;
+    element.dataset.glassPressed = 'true';
+    scale.target = driver.reduceMotion ? 1 : 1 + 4 / Math.max(38, element.offsetHeight);
+    if (optical()) {
+      track(event);
+      light.target = 1;
+    }
+    if (driver.reduceMotion) control.preferences();
+    else driver.wake(control);
+  };
+  const disabledObserver = new MutationObserver(() => {
+    if (disabled()) reset();
+  });
+  disabledObserver.observe(element, {
+    attributes: true,
+    attributeFilter: ['disabled', 'aria-disabled'],
+  });
+  driver.controls.add(control);
+  element.setAttribute('data-glass-motion', '');
+  element.addEventListener('pointerdown', down, { passive: true });
+  element.addEventListener('blur', reset);
+
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    reset();
+    disabledObserver.disconnect();
+    element.removeEventListener('pointerdown', down);
+    element.removeEventListener('blur', reset);
+    if (original.attribute === null) element.removeAttribute('data-glass-motion');
+    else element.setAttribute('data-glass-motion', original.attribute);
+    driver.controls.delete(control);
+    if (!driver.controls.size) {
+      driver.dispose();
+      schedulers.delete(document);
+    }
+  };
+}

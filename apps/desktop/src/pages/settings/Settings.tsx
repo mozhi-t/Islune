@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { open, save } from '@tauri-apps/plugin-dialog';
@@ -14,7 +14,7 @@ import {
   Sun,
   Upload,
 } from 'lucide-react';
-import { Badge, Button, Empty, Input } from '@islune/ui';
+import { Badge, Button, Empty, GlassSlider, GlassSwitch, Input } from '@islune/ui';
 import { PageHeader } from '../../components/PageHeader';
 import { QueryError } from '../../components/QueryState';
 import { call, settings } from '../../services/core';
@@ -50,6 +50,7 @@ interface Preferences {
   reduceMotion?: boolean;
   reduceTransparency?: boolean;
   highContrast?: boolean;
+  glassBlur?: number;
   hiddenNavigation?: string[];
   navigationOrder?: string[];
 }
@@ -58,12 +59,27 @@ export default function SettingsPage() {
   const section = params.get('section') || 'general';
   const client = useQueryClient();
   const store = useAppStore();
+  const settingWrites = useRef(
+    new Map<
+      string,
+      {
+        tail: Promise<void>;
+        saved: Record<string, unknown>;
+        pending: number;
+      }
+    >(),
+  );
   const [busy, setBusy] = useState(false);
+  const [glassBlur, setGlassBlur] = useState(10);
   const [integrity, setIntegrity] = useState<{ ok: boolean; checkedAt?: string } | null>(null);
   const preferences = useQuery({
     queryKey: ['preferences'],
     queryFn: () => settings.get<Preferences>('ui.preferences'),
   });
+  useEffect(() => {
+    const value = preferences.data?.glassBlur;
+    setGlassBlur(typeof value === 'number' ? Math.max(0, Math.min(20, value)) : 10);
+  }, [preferences.data?.glassBlur]);
   const general = useQuery({
     queryKey: ['general'],
     queryFn: () => settings.get<Record<string, unknown>>('general.preferences'),
@@ -85,28 +101,45 @@ export default function SettingsPage() {
       }>('data_info'),
     enabled: section === 'data',
   });
-  async function setPreference(values: Partial<Preferences>) {
+  async function writeSetting(key: string, queryKey: string, values: Record<string, unknown>) {
+    // Reflect the gesture immediately. Serialize full-setting snapshots so rapid
+    // changes cannot overwrite one another while native IPC is still in flight.
+    const current = client.getQueryData<Record<string, unknown>>([queryKey]) || {};
+    let queue = settingWrites.current.get(key);
+    if (!queue) {
+      queue = { tail: Promise.resolve(), saved: current, pending: 0 };
+      settingWrites.current.set(key, queue);
+    }
+    if (!queue.pending) queue.saved = current;
+    void client.cancelQueries({ queryKey: [queryKey] });
+    const next = { ...current, ...values };
+    const optimistic = client.setQueryData([queryKey], next);
+    queue.pending++;
+    const write = queue.tail.then(async () => {
+      await settings.set(key, next);
+    });
+    queue.tail = write.catch(() => {});
     try {
-      await settings.set('ui.preferences', {
-        ...preferences.data,
-        theme: store.theme,
-        collapsed: store.collapsed,
-        ...values,
-      });
-      await client.invalidateQueries({ queryKey: ['preferences'] });
-      if (values.theme) store.setTheme(values.theme as 'light' | 'dark' | 'system');
-      if (values.collapsed !== undefined) store.setCollapsed(values.collapsed);
+      await write;
+      queue.saved = next;
     } catch (e) {
+      if (client.getQueryData([queryKey]) === optimistic)
+        client.setQueryData([queryKey], queue.saved);
       store.notify((e as Error).message, 'error');
+    } finally {
+      queue.pending--;
+      if (!queue.pending) void client.invalidateQueries({ queryKey: [queryKey] });
     }
   }
-  async function setGeneral(key: string, value: unknown) {
-    try {
-      await settings.set('general.preferences', { ...general.data, [key]: value });
-      await client.invalidateQueries({ queryKey: ['general'] });
-    } catch (e) {
-      store.notify((e as Error).message, 'error');
-    }
+  function setPreference(values: Partial<Preferences>) {
+    return writeSetting('ui.preferences', 'preferences', {
+      theme: 'light',
+      collapsed: store.collapsed,
+      ...values,
+    });
+  }
+  function setGeneral(key: string, value: unknown) {
+    return writeSetting('general.preferences', 'general', { [key]: value });
   }
   const order = [
     ...new Set([...(preferences.data?.navigationOrder || []), ...tools.map(([path]) => path)]),
@@ -210,15 +243,24 @@ export default function SettingsPage() {
               )}
               {section === 'appearance' && (
                 <>
-                  <SettingRow title="主题" description="浅色、深色，或跟随系统">
-                    <select
-                      value={store.theme}
-                      onChange={(e) => setPreference({ theme: e.target.value })}
-                    >
-                      <option value="system">跟随系统</option>
-                      <option value="light">浅色</option>
-                      <option value="dark">深色</option>
-                    </select>
+                  <SettingRow title="界面背景" description="页面采用纯白背景">
+                    <Badge color="gray">纯白</Badge>
+                  </SettingRow>
+                  <SettingRow title="背景柔和度" description="调节弹出浮层的背景；页面保持纯白">
+                    <div className="setting-slider-control">
+                      <GlassSlider
+                        aria-label="背景柔和度"
+                        min={0}
+                        max={20}
+                        step={1}
+                        disabled={preferences.isPending}
+                        value={glassBlur}
+                        aria-valuetext={`${glassBlur} 像素`}
+                        onChange={(event) => setGlassBlur(event.currentTarget.valueAsNumber)}
+                        onValueCommit={(value) => void setPreference({ glassBlur: value })}
+                      />
+                      <output aria-hidden="true">{glassBlur} px</output>
+                    </div>
                   </SettingRow>
                   <SettingRow title="减少动态效果" description="关闭复杂动画，保留即时操作反馈">
                     <Toggle
@@ -291,25 +333,21 @@ export default function SettingsPage() {
                   <SettingRow title="系统通知" description="向操作系统发送日程、订阅和插件提醒">
                     <Toggle
                       checked={notifications.data?.enabled !== false}
-                      onChange={async (v) => {
-                        await settings.set('notifications.preferences', {
-                          ...notifications.data,
-                          enabled: v,
-                        });
-                        await notifications.refetch();
-                      }}
+                      onChange={(enabled) =>
+                        writeSetting('notifications.preferences', 'notification.preferences', {
+                          enabled,
+                        })
+                      }
                     />
                   </SettingRow>
                   <SettingRow title="勿扰模式" description="暂缓系统通知，应用内通知仍会保留">
                     <Toggle
                       checked={!!notifications.data?.doNotDisturb}
-                      onChange={async (v) => {
-                        await settings.set('notifications.preferences', {
-                          ...notifications.data,
-                          doNotDisturb: v,
-                        });
-                        await notifications.refetch();
-                      }}
+                      onChange={(doNotDisturb) =>
+                        writeSetting('notifications.preferences', 'notification.preferences', {
+                          doNotDisturb,
+                        })
+                      }
                     />
                   </SettingRow>
                   <p className="muted" style={{ marginTop: 20 }}>
@@ -463,6 +501,8 @@ export default function SettingsPage() {
     </>
   );
 }
+const SettingLabel = createContext<string | undefined>(undefined);
+
 export function SettingRow({
   title,
   description,
@@ -472,13 +512,14 @@ export function SettingRow({
   description?: string;
   children?: React.ReactNode;
 }) {
+  const labelId = useId();
   return (
     <div className="setting-row">
       <div>
-        <strong>{title}</strong>
+        <strong id={labelId}>{title}</strong>
         {description && <p style={{ overflowWrap: 'anywhere' }}>{description}</p>}
       </div>
-      {children}
+      <SettingLabel.Provider value={labelId}>{children}</SettingLabel.Provider>
     </div>
   );
 }
@@ -489,10 +530,10 @@ export function Toggle({
   checked: boolean;
   onChange: (v: boolean) => unknown;
 }) {
+  const labelId = useContext(SettingLabel);
   return (
-    <input
-      type="checkbox"
-      className="toggle"
+    <GlassSwitch
+      aria-labelledby={labelId}
       checked={checked}
       onChange={(e) => {
         void onChange(e.target.checked);

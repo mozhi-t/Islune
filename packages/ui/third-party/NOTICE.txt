@@ -1,0 +1,17 @@
+Islune - 星序: liquid glass optical profile
+
+Portions of the rounded-rectangle lens profile in glass-optics.ts and spectral
+refraction integration in glass-renderer.ts are adapted
+from AndroidLiquidGlass by Kyant, Copyright 2025 Kyant, under Apache-2.0.
+Source: https://github.com/Kyant0/AndroidLiquidGlass
+Reference revision: 65ab177e90e5c1d8c62e70cf7755841982da65f6
+
+Modifications: TypeScript profiles and position-dependent seven-band sampling,
+bounded and supersampled displacement textures, DOM backdrop SVG rendering,
+private pressure uniforms, scaled control-track scenes, gesture spring behavior,
+caching and lifecycle. Control state/gesture design also references the same
+revision's LiquidToggle, LiquidSlider and DampedDragAnimation implementations.
+The complete Apache-2.0 license is provided in AndroidLiquidGlass-LICENSE.txt.
+
+The appearance and interaction design of liquid-glass-webgl was also studied.
+Its source code and runtime are not included in this distribution.

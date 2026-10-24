@@ -1,0 +1,466 @@
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { completeOnboarding, navigate } from './helpers.mjs';
+
+const root = fileURLToPath(new URL('../../../', import.meta.url));
+// Page actions now have separate round lenses. Measure the actual live button,
+// preserving the existing pixel-level rim, center and moving-backdrop assertions.
+const dockSelector =
+  '[role="toolbar"][aria-label="主页操作"] button[aria-label="编辑主页"][data-glass-renderer="refractive"]';
+const homeSelector = '.whiteboard-list-tools .button:last-child';
+
+async function paintFrames() {
+  await browser.execute(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+}
+
+async function opticalMaterial() {
+  await $(dockSelector).waitForDisplayed();
+  return browser.execute(async (selector) => {
+    const element = document.querySelector(selector);
+    const filterId = element?.getAttribute('data-glass-filter-id');
+    const filter = filterId && document.getElementById(filterId);
+    if (!element || !filter) return { failure: 'The live dock has no registered SVG lens' };
+    const maps = [...filter.querySelectorAll('feDisplacementMap[data-refraction]')];
+    const scales = maps.map((map) => Number(map.getAttribute('scale')));
+    const images = [...filter.querySelectorAll('feImage')];
+    const loaded = await Promise.all(
+      images.map(
+        (image) =>
+          new Promise((resolve) => {
+            const bitmap = new Image();
+            const timeout = setTimeout(() => resolve(false), 5000);
+            bitmap.onload = () => {
+              clearTimeout(timeout);
+              resolve(bitmap.naturalWidth > 0 && bitmap.naturalHeight > 0);
+            };
+            bitmap.onerror = () => {
+              clearTimeout(timeout);
+              resolve(false);
+            };
+            bitmap.src = image.getAttribute('href') ?? '';
+          }),
+      ),
+    );
+    const { x, y, width, height } = element.getBoundingClientRect();
+    const corner = getComputedStyle(element).borderTopLeftRadius;
+    return {
+      filterId,
+      scales,
+      images: images.length,
+      loaded: loaded.every(Boolean),
+      bounds: { x, y, width, height },
+      radius: corner.includes('%')
+        ? (Number.parseFloat(corner) / 100) * Math.min(width, height)
+        : Number.parseFloat(corner),
+      viewportWidth: innerWidth,
+      foregroundFilters: [element, ...element.querySelectorAll('button, button svg')].map(
+        (foreground) => getComputedStyle(foreground).filter,
+      ),
+    };
+  }, dockSelector);
+}
+
+async function setRefraction(filterId, scales) {
+  await browser.execute(
+    ({ filterId, scales }) => {
+      const maps = document
+        .getElementById(filterId)
+        ?.querySelectorAll('feDisplacementMap[data-refraction]');
+      maps?.forEach((map, index) => map.setAttribute('scale', String(scales[index])));
+    },
+    { filterId, scales },
+  );
+  await paintFrames();
+}
+
+// WebDriver captures the WebView viewport, rather than the element screenshot
+// Playwright supplies. Decode and crop inside the real WebView without adding a
+// screenshot dependency or reading the application's private database/files.
+async function compareDockPixels(first, second, geometry) {
+  return browser.execute(
+    async ({ first, second, bounds, radius, viewportWidth }) => {
+      async function crop(base64) {
+        const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+        const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+        const scale = bitmap.width / viewportWidth;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(bounds.width * scale);
+        canvas.height = Math.round(bounds.height * scale);
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('A Canvas2D context is required for pixel verification');
+        context.drawImage(
+          bitmap,
+          bounds.x * scale,
+          bounds.y * scale,
+          bounds.width * scale,
+          bounds.height * scale,
+          0,
+          0,
+          canvas.width,
+          canvas.height,
+        );
+        bitmap.close();
+        return { pixels: context.getImageData(0, 0, canvas.width, canvas.height), scale };
+      }
+      const a = await crop(first);
+      const b = await crop(second);
+      if (a.pixels.width !== b.pixels.width || a.pixels.height !== b.pixels.height)
+        throw new Error('The real glass geometry changed between optical samples');
+      const total = { rim: 0, center: 0, all: 0, changed: 0 };
+      const count = { rim: 0, center: 0, all: 0 };
+      for (let y = 0; y < a.pixels.height; y++) {
+        for (let x = 0; x < a.pixels.width; x++) {
+          const cssX = (x + 0.5) / a.scale;
+          const cssY = (y + 0.5) / a.scale;
+          const qx = Math.abs(cssX - bounds.width / 2) - (bounds.width / 2 - radius);
+          const qy = Math.abs(cssY - bounds.height / 2) - (bounds.height / 2 - radius);
+          const distance = -(
+            Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) +
+            Math.min(Math.max(qx, qy), 0) -
+            radius
+          );
+          if (distance < 2) continue;
+          const offset = (y * a.pixels.width + x) * 4;
+          let difference = 0;
+          for (let channel = 0; channel < 3; channel++)
+            difference += Math.abs(
+              a.pixels.data[offset + channel] - b.pixels.data[offset + channel],
+            );
+          difference /= 3;
+          total.all += difference;
+          count.all++;
+          if (distance <= 12) {
+            total.rim += difference;
+            count.rim++;
+            if (difference > 2) total.changed++;
+          } else if (distance >= Math.min(20, bounds.height * 0.35)) {
+            total.center += difference;
+            count.center++;
+          }
+        }
+      }
+      return {
+        rimMean: total.rim / count.rim,
+        centerMean: total.center / count.center,
+        allMean: total.all / count.all,
+        rimChangedFraction: total.changed / count.rim,
+        rimPixels: count.rim,
+        centerPixels: count.center,
+        bitmapScale: a.scale,
+      };
+    },
+    { first, second, ...geometry },
+  );
+}
+
+async function saveEvidence(name, base64) {
+  await mkdir(join(root, 'test-results/native'), { recursive: true });
+  await writeFile(join(root, 'test-results/native', name), Buffer.from(base64, 'base64'));
+}
+
+describe('real WebView2 liquid glass optics and motion', () => {
+  beforeEach(async () => {
+    // This verifies data_info's .test-runtime/native-* path before onboarding
+    // writes or DOM interaction. Never target an installed release application.
+    await completeOnboarding();
+    await navigate('/');
+  });
+
+  it('refracts live DOM at the rim under the desktop CSP while preserving foreground icons', async () => {
+    await browser.performActions([
+      {
+        type: 'pointer',
+        id: 'glass-optics-mouse',
+        parameters: { pointerType: 'mouse' },
+        actions: [{ type: 'pointerMove', duration: 0, origin: 'viewport', x: 140, y: 100 }],
+      },
+    ]);
+    await browser.releaseActions();
+    const material = await opticalMaterial();
+    assert.equal(material.failure, undefined);
+    assert.equal(material.scales.length, 3, 'All three RGB refraction paths must exist');
+    assert.equal(
+      new Set(material.scales).size,
+      3,
+      'RGB paths must have distinct dispersion scales',
+    );
+    assert.ok(material.scales.every((scale) => Number.isFinite(scale) && scale > 0));
+    assert.ok(material.images > 0 && material.loaded, 'The actual lens map must decode under CSP');
+    assert.ok(material.foregroundFilters.every((filter) => filter === 'none'));
+    try {
+      await browser.execute(() => {
+        const backdrop = document.createElement('div');
+        backdrop.dataset.nativeGlassBackdrop = '';
+        Object.assign(backdrop.style, {
+          position: 'fixed',
+          inset: '0',
+          zIndex: '44',
+          pointerEvents: 'none',
+          backgroundImage:
+            'repeating-linear-gradient(90deg, #062b42 0px, #062b42 6px, #f6f8ff 6px, #f6f8ff 12px, #00c9d8 12px, #00c9d8 18px, #e74569 18px, #e74569 24px)',
+          backgroundPosition: '0px 0px',
+        });
+        document.body.append(backdrop);
+      });
+      await paintFrames();
+      const refracted = await browser.takeScreenshot();
+      await saveEvidence('liquid-glass-real.png', refracted);
+      await setRefraction(material.filterId, [0, 0, 0]);
+      const neutral = await browser.takeScreenshot();
+      const optical = await compareDockPixels(refracted, neutral, material);
+      console.log(`Native liquid glass rim difference: ${JSON.stringify(optical)}`);
+      assert.ok(optical.rimPixels > 100 && optical.centerPixels > 100);
+      assert.ok(optical.rimMean > 0.7, 'The actual backdrop must bend when RGB lens scales change');
+      assert.ok(
+        optical.rimChangedFraction > 0.05,
+        'The visible effect must cover a meaningful rim',
+      );
+      assert.ok(
+        optical.rimMean > optical.centerMean * 1.3 + 0.2,
+        'Refraction must primarily change the lens rim rather than blur the foreground',
+      );
+      await setRefraction(material.filterId, material.scales);
+      await browser.execute(() => {
+        document.querySelector('[data-native-glass-backdrop]').style.backgroundPosition = '9px 0px';
+      });
+      await paintFrames();
+      const moved = await browser.takeScreenshot();
+      const live = await compareDockPixels(refracted, moved, material);
+      assert.ok(live.allMean > 2 && live.rimMean > 2, 'The lens must follow current DOM content');
+    } finally {
+      await setRefraction(material.filterId, material.scales);
+      await browser.execute(() => document.querySelector('[data-native-glass-backdrop]')?.remove());
+      await paintFrames();
+    }
+  });
+
+  it('responds to real pointer press and activates before the release spring finishes', async () => {
+    await navigate('/whiteboard');
+    const home = await $(homeSelector);
+    await home.waitForDisplayed();
+    const geometry = await browser.execute((selector) => {
+      const element = document.querySelector(selector);
+      const { x, y, width, height } = element.getBoundingClientRect();
+      const events = [];
+      const listener = (event) => {
+        const transform = getComputedStyle(element).transform;
+        events.push({
+          type: event.type,
+          time: performance.now(),
+          trusted: event.isTrusted,
+          scale: transform === 'none' ? 1 : new DOMMatrixReadOnly(transform).a,
+        });
+      };
+      element.addEventListener('pointerup', listener, true);
+      element.addEventListener('click', listener, true);
+      window.__nativeGlassPressProbe = {
+        events,
+        dispose: () => {
+          element.removeEventListener('pointerup', listener, true);
+          element.removeEventListener('click', listener, true);
+        },
+      };
+      return {
+        x: Math.round(x + width / 2),
+        y: Math.round(y + height / 2),
+        attached: element.hasAttribute('data-glass-motion'),
+        reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+        idleMaterial: {
+          background: getComputedStyle(element).background,
+          border: getComputedStyle(element).borderColor,
+          shadow: getComputedStyle(element).boxShadow,
+        },
+      };
+    }, homeSelector);
+    assert.equal(geometry.attached, true);
+    assert.equal(
+      geometry.reduced,
+      false,
+      'This real-motion case requires ordinary OS motion settings',
+    );
+    try {
+      await browser.performActions([
+        {
+          type: 'pointer',
+          id: 'glass-press-mouse',
+          parameters: { pointerType: 'mouse' },
+          actions: [
+            {
+              type: 'pointerMove',
+              duration: 100,
+              origin: 'viewport',
+              x: geometry.x,
+              y: geometry.y,
+            },
+          ],
+        },
+      ]);
+      const hovered = await browser.execute((selector) => {
+        const element = document.querySelector(selector);
+        const style = getComputedStyle(element);
+        return {
+          material: {
+            background: style.background,
+            border: style.borderColor,
+            shadow: style.boxShadow,
+          },
+          halo: Number(
+            getComputedStyle(element.querySelector(':scope > [data-glass-sheen]')).opacity,
+          ),
+        };
+      }, homeSelector);
+      assert.deepEqual(
+        hovered.material,
+        geometry.idleMaterial,
+        'Hover must preserve the resting button material',
+      );
+      assert.equal(hovered.halo, 0, 'Hover must not illuminate the pressure halo');
+      await browser.performActions([
+        {
+          type: 'pointer',
+          id: 'glass-press-mouse',
+          parameters: { pointerType: 'mouse' },
+          actions: [
+            {
+              type: 'pointerMove',
+              duration: 100,
+              origin: 'viewport',
+              x: geometry.x,
+              y: geometry.y,
+            },
+            { type: 'pointerDown', button: 0 },
+            { type: 'pause', duration: 250 },
+          ],
+        },
+      ]);
+      let pressedScale;
+      await browser.waitUntil(
+        async () => {
+          pressedScale = await browser.execute((selector) => {
+            const transform = getComputedStyle(document.querySelector(selector)).transform;
+            return transform === 'none' ? 1 : new DOMMatrixReadOnly(transform).a;
+          }, homeSelector);
+          return pressedScale > 1.07 && pressedScale < 1.13;
+        },
+        {
+          timeout: 3000,
+          interval: 50,
+          timeoutMsg: 'The live button did not approach its physical inflated press scale',
+        },
+      );
+      const heldHalo = await browser.execute(
+        (selector) =>
+          Number(
+            getComputedStyle(
+              document.querySelector(selector).querySelector(':scope > [data-glass-sheen]'),
+            ).opacity,
+          ),
+        homeSelector,
+      );
+      assert.ok(heldHalo > 0.7, 'A real held press must illuminate the halo');
+      await browser.performActions([
+        {
+          type: 'pointer',
+          id: 'glass-press-mouse',
+          parameters: { pointerType: 'mouse' },
+          actions: [
+            {
+              type: 'pointerMove',
+              duration: 120,
+              origin: 'viewport',
+              x: geometry.x + 12,
+              y: geometry.y - 5,
+            },
+          ],
+        },
+      ]);
+      await browser.waitUntil(
+        async () =>
+          browser.execute((selector) => {
+            const matrix = new DOMMatrixReadOnly(
+              getComputedStyle(document.querySelector(selector)).transform,
+            );
+            return (
+              Math.abs(matrix.a - matrix.d) > 0.005 &&
+              Math.hypot(matrix.e, matrix.f) > 1 &&
+              Math.hypot(matrix.e, matrix.f) < 13
+            );
+          }, homeSelector),
+        {
+          timeout: 3000,
+          timeoutMsg: 'A held button pull must show directional strain and damped travel',
+        },
+      );
+      await saveEvidence('liquid-glass-press-real.png', await browser.takeScreenshot());
+      await browser.performActions([
+        {
+          type: 'pointer',
+          id: 'glass-press-mouse',
+          parameters: { pointerType: 'mouse' },
+          actions: [{ type: 'pointerUp', button: 0 }],
+        },
+      ]);
+      const events = await browser.execute(() => window.__nativeGlassPressProbe.events);
+      const released = events.find((event) => event.type === 'pointerup');
+      const activated = events.find((event) => event.type === 'click');
+      assert.ok(
+        released?.trusted && activated?.trusted,
+        'The test must exercise native input events',
+      );
+      assert.ok(
+        activated.time - released.time < 100,
+        'Activation must not wait for a spring duration',
+      );
+      assert.ok(
+        activated.scale > 1.02,
+        'Click must fire while the release spring is still inflated',
+      );
+      console.log(
+        `Native liquid glass press: scale=${pressedScale.toFixed(5)}, click-after-up=${(activated.time - released.time).toFixed(2)}ms`,
+      );
+      await browser.waitUntil(
+        async () =>
+          browser.execute(
+            (selector) =>
+              Number(
+                getComputedStyle(
+                  document.querySelector(selector).querySelector(':scope > [data-glass-sheen]'),
+                ).opacity,
+              ) === 0,
+            homeSelector,
+          ),
+        {
+          timeout: 5000,
+          timeoutMsg:
+            'The halo must extinguish after release even while the pointer stays over the button',
+        },
+      );
+      await browser.performActions([
+        {
+          type: 'pointer',
+          id: 'glass-press-mouse',
+          parameters: { pointerType: 'mouse' },
+          actions: [{ type: 'pointerMove', duration: 100, origin: 'viewport', x: 140, y: 100 }],
+        },
+      ]);
+      await browser.waitUntil(
+        async () =>
+          browser.execute(
+            (selector) => document.querySelector(selector).style.transform === '',
+            homeSelector,
+          ),
+        { timeout: 5000, timeoutMsg: 'The release spring did not reset its presentation' },
+      );
+    } finally {
+      await browser.releaseActions();
+      await browser.execute(() => {
+        window.__nativeGlassPressProbe?.dispose();
+        delete window.__nativeGlassPressProbe;
+      });
+    }
+  });
+});

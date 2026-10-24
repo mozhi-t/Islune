@@ -99,3 +99,5 @@ React 外壳和五个官方页面位于 `apps/desktop/src`，Rust Core 位于 `a
 `ci.yml` 配有前端检查、Windows/Linux/macOS Rust 检查、真实插件及 Windows NSIS 构建。手动 `native-e2e.yml` 运行 Windows 原生 UI、系统 keyring 和固定源码 MinIO 测试。配置存在不代表远程 CI 已成功，本轮没有推送或触发 GitHub Actions。
 
 在现有 dev 分支开发，独立功能/修复完成后提交，提交消息只写中文标题。提交前检查暂存内容，排除工具、构建产物、运行数据库和凭据；保留源码、锁文件、迁移及必要夹具。
+
+当前Windows自行打包流程、产物位置与常见问题见 [构建与打包说明](docs/build-and-package.md)。按用户要求，本轮不自动生成安装程序。

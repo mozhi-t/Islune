@@ -6,7 +6,8 @@ import { completeOnboarding, invoke, navigate } from './helpers.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const marker = `native-business-${Date.now()}`;
-const button = (name) => $(`//div[@role="toolbar"]//button[normalize-space(.)="${name}"]`);
+const button = (name) =>
+  $(`//div[@role="toolbar"]//button[@aria-label="${name}" or normalize-space(.)="${name}"]`);
 const dialogButton = (name) => $(`//div[@role="dialog"]//button[normalize-space(.)="${name}"]`);
 const field = (name, tag = 'input') =>
   $(`//div[@role="dialog"]//label[./span[normalize-space(.)="${name}"]]//${tag}`);
@@ -185,8 +186,9 @@ describe('official application UI backed by real SQLite', () => {
     assert.deepEqual(await invoke('dashboard_load'), saved);
     try {
       await navigate('/plugins');
-      const card = '//article[contains(@class,"plugin-card")][.//h2[contains(.,"碎片想法")]]';
-      await $(`${card}//button[contains(.,"停用")]`).click();
+      const toggle = await $('[role="switch"][aria-label="启用碎片想法"]');
+      assert.equal(await toggle.isSelected(), true);
+      await toggle.click();
       await browser.waitUntil(
         async () =>
           !(await invoke('plugin_list')).find((plugin) => plugin.id === 'official.ideas').enabled,

@@ -3,9 +3,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 18px 0;
-  margin-top: 8px;
+  min-width: 0;
+  padding: 0 0 18px;
   border-bottom: 1px solid var(--border);
+}
+.bookmarks-current > div {
+  min-width: 0;
 }
 .bookmarks-current strong {
   font-size: 13px;
@@ -16,9 +19,8 @@
   margin-top: 4px;
 }
 .bookmarks-list {
-  max-height: 48vh;
-  overflow: auto;
-  padding: 12px 0;
+  min-width: 0;
+  padding: 12px 0 0;
 }
 .bookmark-row {
   display: flex;
@@ -50,6 +52,7 @@
 }
 .bookmark-row-actions {
   display: flex;
+  flex-shrink: 0;
   gap: 4px;
 }
 .bookmark-row-actions button {

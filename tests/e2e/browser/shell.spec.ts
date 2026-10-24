@@ -67,12 +67,13 @@ test('dashboard editing offers undo and restores its local preview state', async
   await expect(page.locator('.widget')).toHaveCount(before - 1);
 });
 
-test('dark-mode and reduced-motion preferences remain readable in the preview', async ({
+test('the white redesign remains readable with a dark system theme and reduced motion', async ({
   page,
 }) => {
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await page.goto('/plugins');
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('main.content')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(page.getByRole('heading', { name: '插件管理', exact: true })).toBeVisible();
   await page.getByRole('tab', { name: '发现', exact: true }).click();
   await expect(page.getByRole('button', { name: '选择安装包' })).toBeVisible();

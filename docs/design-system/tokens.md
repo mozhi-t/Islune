@@ -1,44 +1,68 @@
 # 设计 Tokens
 
-共享样式源为 `packages/ui/src/styles.css`，应用外壳和浮岛布局分别位于 `apps/desktop/src/styles/app.css`、`apps/desktop/src/components/action-island.css`。Tailwind 4 扫描共享包与桌面源码。主题通过根节点 `data-theme` 切换，Tokens 使用 CSS 自定义属性。
+根 [DESIGN.md](../../DESIGN.md) 是当前视觉规范与机器可读基础 token；`.impeccable/design.json` 保存 motion、shadow、breakpoint 和组件预览扩展。实现源为 `packages/ui/src/styles.css`、`controls.css`、应用 `styles/app.css` 与 `components/action-island.css`。没有第二套独立的深色视觉：App 固定 data-theme=light，设置显示“纯白”。
 
-| Token             | 浅色      | 深色      |
-| ----------------- | --------- | --------- |
-| `--background`    | `#f3f5f7` | `#14181e` |
-| `--sidebar`       | `#edf0f3` | `#1b222b` |
-| `--surface`       | `#ffffff` | `#242c37` |
-| `--surface-hover` | `#e9eef3` | `#313d4b` |
-| `--text`          | `#202832` | `#f1f4f9` |
-| `--muted`         | `#596577` | `#b0bacb` |
-| `--accent`        | `#275fb2` | `#a4c7ff` |
-| `--accent-soft`   | `#e4edf9` | `#293d59` |
-| `--danger`        | `#a52d3b` | `#ffb4bf` |
+## 基础色
 
-## 玻璃材质
+| CSS Token                            | 当前值                     | 用途                     |
+| ------------------------------------ | -------------------------- | ------------------------ |
+| --background / --sidebar / --surface | #fff                       | 页面、侧栏和普通内容     |
+| --text                               | #202124                    | 主文字                   |
+| --muted                              | #686b70                    | 辅助文字                 |
+| --accent                             | #086ad8                    | 主要动作、光标、选中内容 |
+| --accent-soft                        | #f2f5f8                    | 轻量业务元信息           |
+| --surface-hover                      | #f5f5f5                    | 中性表面                 |
+| --border                             | #ebebec                    | 分隔与输入边界           |
+| --danger                             | #c84650                    | 危险操作与错误           |
+| --input-background                   | #fff                       | 输入底色                 |
+| 控件 --control-fill                  | 开关 #29c64f；滑条 #0088ff | 轨道状态与进度           |
+| 控件 --control-track                 | #e5e5e5                    | 未填充轨道               |
 
-| Token                                      | 用途                                                                                 |
-| ------------------------------------------ | ------------------------------------------------------------------------------------ |
-| `--glass-blur`                             | 默认 `24px`                                                                          |
-| `--glass-filter`                           | `blur(var(--glass-blur)) saturate(1.5)`，供 `backdrop-filter` 与 WebKit 前缀版本共用 |
-| `--glass-background`                       | 侧栏、GlassSurface 和普通面板的半透明底色与高光渐变                                  |
-| `--glass-background-strong`                | Dialog、浮岛等浮层更厚的材质                                                         |
-| `--glass-border`、`--glass-highlight`      | 玻璃边缘与内高光，浅深主题分别定义                                                   |
-| `--glass-shadow`、`--glass-shadow-raised`  | 普通表面与浮层的内高光、底边和有偏移的柔和阴影                                       |
-| `--glass-control-background/border/shadow` | 普通按钮材质                                                                         |
-| `--glass-primary-background/border`        | 主要操作使用的蓝色着色玻璃                                                           |
-| `--glass-danger-background`                | 危险操作使用的红色着色玻璃                                                           |
-| `--input-background`                       | 输入框的可读底色                                                                     |
+页面选中面使用 #f1f2f3，中性浅灰用于导航或内容状态。按钮悬停不改变底色、边界或高光，按住才显露局部白色光晕。焦点为中性深灰 2px outline，来自 focus-visible，不能将鼠标悬停误用为键盘焦点。
 
-各材质背景可包含渐变，因此消费者使用 `background`，不能直接将其传给只接受单色的属性。具体透明度和阴影值以共享样式为准；页面不要重新建立一套按钮材质。
+## 局部材质
+
+| Token                      | 当前含义                                              |
+| -------------------------- | ----------------------------------------------------- |
+| --glass-blur               | Dialog 等浮层模糊，默认 10px；外观滑条 0..20px        |
+| --glass-filter             | blur(var(--glass-blur))                               |
+| --glass-background         | #fff，普通内容不透明                                  |
+| --glass-background-strong  | rgb(255 255 255 / 94%)，Dialog 底色                   |
+| --glass-control-background | rgb(255 255 255 / 72%)，普通按钮                      |
+| --glass-control-border     | rgb(0 0 0 / 8%)                                       |
+| --glass-control-shadow     | 0 2px 7px rgb(0 0 0 / 4%)                             |
+| --glass-primary-background | rgb(255 255 255 / 78%)                                |
+| --glass-danger-background  | #fff6f6                                               |
+| --glass-shadow             | none，普通内容面无投影                                |
+| --glass-shadow-raised      | 0 8px 28px rgb(0 0 0 / 9%), 0 1px 4px rgb(0 0 0 / 4%) |
+| --liquid-filter            | renderer 为局部材质分配的 filter 引用                 |
+| 控件 --control-press       | 控件子树私有的压力 0..1；不作为全局继承动效变量       |
+
+背景、输入和普通内容没有旧渐变，不为页面重新定义玻璃。控件静止时用实白层覆盖场景，仅按住时按压力显露折射。具体七波段、纹理与私有参数见 [Liquid Glass](liquid-glass.md)。
+
+按钮 `data-glass-pressed=true` 时表面为 `rgb(255 255 255 / 16%)`、边界为 `rgb(255 255 255 / 88%)`，叠加白色内缘和局部光晕；普通按钮与浮动圆按钮各保留原有层级阴影。ghost 仅在按住或键盘焦点状态进入局部材料路径，悬停不显示底板或高光。
+
+渲染器维护 data-liquid-glass 的 button / control / sheet 用途。data-glass-renderer 的 refractive 表示增强路径，nested 表示 Dialog 内避免重复折射，frosted 表示兼容/偏好降级；滑块 rest 表示当前无压力。声明 refractive 本身不构成像素验收。
 
 ## 尺寸与文字
 
-默认表面圆角为 `--radius: 16px`，普通按钮和输入框为 12 px，Dialog 为 22 px。普通按钮最小高度 38 px、文字 13 px；浮岛圆角 26 px，其中按钮最小高度 42 px、圆角 19 px。应用侧栏的 `--rail-width` 为 64 px，常规图标触控区为 42 × 42 px、圆角 14 px；窗口高度不超过 740 px 时改为 38 × 38 px、圆角 12 px，并压缩图标间距。
+| 对象                       | 当前尺寸                                       |
+| -------------------------- | ---------------------------------------------- |
+| 共享内容圆角 --radius      | 14px                                           |
+| 普通按钮 / 输入 / 应用卡片 | 12px 圆角                                      |
+| Dialog                     | 22px 圆角                                      |
+| 普通按钮                   | 最小高 38px；13px / 550 文字；8px 14px padding |
+| 浮动动作                   | 56×56px；圆形；竖向空隙 14px                   |
+| 图标侧栏                   | 宽 64px；入口 42×42px；小高度时 38×38px        |
+| 开关                       | 64×28px 轨道；44px 命中高度                    |
+| 滑条                       | 6px 轨道；44px 命中高度                        |
+| 两种静止滑块               | 40×24px；基础按压目标 1.5 倍                   |
+| 主内容                     | 常规 32px 40px 116px 内边距                    |
 
-字体优先 `system-ui`，再使用 Segoe UI、PingFang SC、Microsoft YaHei 等系统回退。应用默认文字 13 px，一级标题 28 px、字距 -0.8 px。焦点环为 accent 的 45% 透明混色，宽 3 px。选中文字、光标与细滚动条也跟随主题颜色。
+正文优先系统字体栈，中文回退 PingFang SC / Microsoft YaHei；应用字号 14px，h1 为 28px / 650、字距 -0.8px。金额、统计与控件 output 使用等宽数字特性。滚动条、caret 和 selection 由共享样式定义。
 
-## 无障碍偏好
+## 动效与降级
 
-根节点的 `reduce-transparency` 会将玻璃背景和输入框切为实色，并把 `--glass-filter` 设为 `none`。`high-contrast` 同时使用文字色边界和辅助文字，主要操作保留 accent 边界。`reduce-motion` 停用动画与过渡，并取消按钮缩放。
+--ease-out 为 cubic-bezier(0.23,1,0.32,1)，--ease-in-out 为 cubic-bezier(0.77,0,0.175,1)。普通按钮临界阻尼 response 0.3s，目标比例随高度计算；圆操作展开/回位及控件各 spring 参数见[交互规范](interactions.md)，不再使用旧按钮 0.96 缩小规则。
 
-系统的 `prefers-reduced-motion`、`prefers-reduced-transparency` 和 `prefers-contrast: more` 也有对应降级。浏览器不支持背景模糊时使用实色底；强制颜色模式对共享按钮、GlassSurface 和 Dialog 使用系统颜色。跨 WebView 的视觉、屏幕阅读器和完整对比度审核仍需分别验收。
+reduce-motion、reduce-transparency、high-contrast 以及对应系统媒体查询实时生效。减少动态关闭弹簧、方向形变、位移和惯性，按住仍即时显露静态光晕或滑块镜片，释放即时恢复，不清空当前指针交互；减少透明与高对比关闭装饰折射并保留明确边界，强制颜色使用系统可读色。降级不取消原生输入或键盘行为。

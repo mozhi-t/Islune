@@ -27,10 +27,12 @@ describe('real desktop persistence and plugin lifecycle', () => {
   });
   it('disables and re-enables a plugin without losing its data', async () => {
     await navigate('/plugins');
-    const card = '//article[contains(@class,"plugin-card")][.//h2[contains(. ,"碎片想法")]]';
-    await $(`${card}//button[contains(. ,"停用")]`).click();
+    const toggle = () => $('[role="switch"][aria-label="启用碎片想法"]');
+    assert.equal(await toggle().isSelected(), true);
+    await toggle().click();
     await $('nav a[href="/ideas"]').waitForExist({ reverse: true });
-    await $(`${card}//button[contains(. ,"启用")]`).click();
+    assert.equal(await toggle().isSelected(), false);
+    await toggle().click();
     await navigate('/ideas');
     await $(
       `//article[contains(@class,"idea-card")]//p[normalize-space(.)="${marker}"]`,

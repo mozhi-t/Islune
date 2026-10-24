@@ -29,6 +29,10 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "resources": {
+      "../../../packages/ui/third-party/AndroidLiquidGlass-LICENSE.txt": "licenses/AndroidLiquidGlass-LICENSE.txt",
+      "../../../packages/ui/third-party/NOTICE.txt": "licenses/NOTICE.txt"
+    },
     "shortDescription": "本地优先的模块化个人桌面工具",
     "category": "Productivity",
     "icon": [
