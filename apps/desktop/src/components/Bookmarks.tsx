@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { Pencil, Star, X } from 'lucide-react';
-import { Button, Dialog, Field, Input } from '@islune/ui';
+import { Button, Dialog, DialogFooter, Field, Input } from '@islune/ui';
 import { bookmarks, bookmarkPath, type Bookmark } from '../services/bookmarks';
 import { useAppStore } from '../stores/app';
 import './bookmarks.css';
@@ -75,7 +75,7 @@ function BookmarkEditor({
             {error}
           </p>
         )}
-        <div className="form-actions">
+        <DialogFooter>
           {saved && (
             <Button
               type="button"
@@ -92,7 +92,7 @@ function BookmarkEditor({
           <Button type="submit" variant="primary" busy={busy} disabled={!title.trim()}>
             保存收藏
           </Button>
-        </div>
+        </DialogFooter>
       </form>
     </Dialog>
   );

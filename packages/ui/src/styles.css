@@ -34,6 +34,11 @@
   --glass-border: rgb(0 0 0 / 7%);
   --glass-background: #fff;
   --glass-background-strong: rgb(255 255 255 / 94%);
+  --dialog-background: rgb(255 255 255 / 16%);
+  --dialog-backdrop-blur: 3px;
+  --dialog-edge: rgb(255 255 255 / 92%);
+  --dialog-primary: rgb(0 95 207 / 94%);
+  --dialog-danger: rgb(190 42 56 / 94%);
   --glass-shadow: none;
   --glass-shadow-raised: 0 8px 28px rgb(0 0 0 / 9%), 0 1px 4px rgb(0 0 0 / 4%);
   --glass-control-background: rgb(255 255 255 / 16%);
@@ -150,8 +155,9 @@ svg {
   min-height: 38px;
   border: 1px solid var(--glass-control-border);
   background: var(--glass-control-background);
-  backdrop-filter: saturate(1.15);
+  /* Keep the standard declaration last so production CSS retains it for WebView2. */
   -webkit-backdrop-filter: saturate(1.15);
+  backdrop-filter: saturate(1.15);
   box-shadow: var(--glass-control-shadow);
   border-radius: 12px;
   padding: 8px 14px;
@@ -186,6 +192,16 @@ svg {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+[data-liquid-glass][data-glass-renderer='tiled'] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+[data-glass-tile] {
+  pointer-events: none;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
 .button[data-liquid-glass],
 .sidebar .nav-item[data-liquid-glass] {
   overflow: clip;
@@ -218,13 +234,16 @@ svg {
 [data-glass-sheen] {
   inset: 0;
   opacity: 0;
-  background: radial-gradient(
-    ellipse at calc(50% + var(--glass-light-x, 0px)) calc(50% + var(--glass-light-y, 0px)),
-    rgb(255 255 255 / 58%),
-    rgb(255 255 255 / 8%) 42%,
-    transparent 68%
+  background: transparent;
+  -webkit-backdrop-filter: brightness(1.3) saturate(1.06);
+  backdrop-filter: brightness(1.3) saturate(1.06);
+  mask-image: radial-gradient(
+    circle var(--glass-light-radius, 56px) at calc(50% + var(--glass-light-x, 0px))
+      calc(50% + var(--glass-light-y, 0px)),
+    #000 0%,
+    rgb(0 0 0 / 78%) 30%,
+    transparent 100%
   );
-  box-shadow: inset 0 0 8px rgb(255 255 255 / 46%);
 }
 .button[data-glass-motion],
 .sidebar .nav-item[data-glass-motion] {
@@ -236,8 +255,8 @@ svg {
 }
 .button-ghost[data-liquid-glass]:not([data-glass-pressed='true']):not(:focus-visible),
 .sidebar .nav-item[data-liquid-glass]:not(.active):not(:hover):not(:focus-visible) {
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .button-ghost[data-liquid-glass]:not([data-glass-pressed='true']):not(:focus-visible)
   > [data-glass-rim],
@@ -267,8 +286,8 @@ svg {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .button-danger {
   color: var(--danger);
@@ -366,7 +385,10 @@ textarea {
   inset: 0;
   background: rgb(0 0 0 / 16%);
   z-index: 90;
-  animation: fade-in 0.15s;
+  animation: fade-in 180ms ease-out;
+}
+.dialog-overlay[data-state='closed'] {
+  animation: fade-out 140ms ease-in forwards;
 }
 .dialog-content {
   position: fixed;
@@ -380,20 +402,74 @@ textarea {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  overflow: clip;
-  background: var(--glass-background-strong);
-  backdrop-filter: var(--glass-filter);
-  -webkit-backdrop-filter: var(--glass-filter);
-  border-radius: 22px;
-  border: 1px solid var(--glass-border);
+  overflow: visible;
+  background: transparent;
+  border-radius: 40px;
+  border: 0;
   padding: 0;
-  box-shadow: var(--glass-shadow-raised);
+  isolation: isolate;
+}
+.dialog-lens {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: clip;
+  z-index: 0;
+  border-radius: 40px;
+  background: var(--dialog-background);
+  -webkit-backdrop-filter: saturate(1.15);
+  backdrop-filter: saturate(1.15);
+  box-shadow:
+    0 16px 56px rgb(0 0 0 / 12%),
+    0 2px 8px rgb(0 0 0 / 4%);
+}
+.dialog-lens > [data-glass-rim] {
+  padding: 1.25px;
+}
+.dialog-lens::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  z-index: -3;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(var(--dialog-backdrop-blur));
+  backdrop-filter: blur(var(--dialog-backdrop-blur));
+}
+.dialog-lens[data-glass-renderer='frosted']::before,
+:root.reduce-transparency .dialog-lens::before,
+:root.high-contrast .dialog-lens::before {
+  display: none;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .dialog-lens::before {
+    display: none;
+  }
+}
+.dialog-interior {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: inherit;
+  border-radius: inherit;
+  overflow: clip;
+}
+.dialog-content[data-state='closed'] {
+  /* Radix Presence retains the live surface while its reverse spring exits. */
+  animation: dialog-presence 260ms linear;
+}
+.dialog-compact {
+  width: min(420px, calc(100vw - 32px));
 }
 .dialog-header {
   flex: 0 0 auto;
   min-width: 0;
-  padding: 20px 24px;
+  padding: 24px 28px 20px;
 }
 .dialog-heading {
   display: flex;
@@ -403,8 +479,8 @@ textarea {
   min-width: 0;
 }
 .dialog-heading h2 {
-  font-size: 18px;
-  line-height: 1.5;
+  font-size: 21px;
+  line-height: 1.4;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -417,15 +493,18 @@ textarea {
 }
 .dialog-description {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.7;
-  margin-top: 8px;
+  margin-top: 12px;
   overflow-wrap: anywhere;
+}
+.dialog-compact .dialog-body > .dialog-description {
+  margin-top: 0;
 }
 .dialog-body {
   min-width: 0;
   min-height: 0;
-  padding: 0 24px 24px;
+  padding: 0 28px 24px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -439,8 +518,67 @@ textarea {
 .dialog-body .form-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.dialog-body .form-actions {
+.dialog-body:has(> [hidden]:only-child) {
+  display: none;
+}
+.dialog-footer-slot {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.dialog-content .dialog-footer {
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 4px 28px 26px;
+  min-width: 0;
+}
+.dialog-footer > .button {
+  flex: 1 1 120px;
+  min-width: 0;
+  min-height: 48px;
+  border-radius: 999px;
+  padding: 12px 20px;
+  white-space: normal;
+  font-size: 14px;
+  font-weight: 550;
+  border-color: transparent;
+}
+.dialog-content .button-primary {
+  background: var(--dialog-primary);
+  color: #fff;
+  border-color: transparent;
+  box-shadow: 0 2px 5px rgb(0 75 170 / 8%);
+}
+.dialog-footer > .button-danger {
+  background: var(--dialog-danger);
+  color: #fff;
+  border-color: transparent;
+}
+.dialog-footer > .button[data-glass-pressed='true']:not(:disabled) {
+  border-color: transparent;
+  box-shadow: var(--glass-control-shadow);
+}
+.dialog-footer > .button > [data-glass-rim] {
+  display: none;
+}
+.dialog-footer > select {
+  width: auto;
+  flex: 1 1 140px;
+  border-radius: 999px;
+  min-height: 48px;
+}
+@keyframes dialog-presence {
+  from,
+  to {
+    opacity: 1;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
 }
 .empty {
   text-align: center;
@@ -500,6 +638,10 @@ textarea {
   transform: none !important;
 }
 :root.reduce-transparency {
+  --dialog-danger: #be2a38;
+  --dialog-background: var(--surface);
+  --dialog-edge: var(--border);
+  --dialog-primary: var(--accent);
   --glass-filter: none;
   --glass-background: var(--surface);
   --glass-background-strong: var(--surface);
@@ -515,6 +657,10 @@ textarea {
   backdrop-filter: none;
 }
 :root.high-contrast {
+  --dialog-danger: #be2a38;
+  --dialog-background: var(--surface);
+  --dialog-edge: var(--text);
+  --dialog-primary: var(--accent);
   --muted: var(--text);
   --border: var(--text);
   --glass-filter: none;
@@ -527,6 +673,9 @@ textarea {
   --glass-control-border: var(--text);
   --glass-primary-border: var(--accent);
   --input-background: var(--surface);
+}
+:root.high-contrast .dialog-footer > .button {
+  border-color: var(--text);
 }
 @keyframes spin {
   to {
@@ -556,6 +705,10 @@ textarea {
 @media (prefers-reduced-transparency: reduce) {
   :root,
   :root[data-theme='dark'] {
+    --dialog-danger: #be2a38;
+    --dialog-background: var(--surface);
+    --dialog-edge: var(--border);
+    --dialog-primary: var(--accent);
     --glass-filter: none;
     --glass-background: var(--surface);
     --glass-background-strong: var(--surface);
@@ -572,8 +725,15 @@ textarea {
   }
 }
 @media (prefers-contrast: more) {
+  .dialog-footer > .button {
+    border-color: var(--text);
+  }
   :root,
   :root[data-theme='dark'] {
+    --dialog-danger: #be2a38;
+    --dialog-background: var(--surface);
+    --dialog-edge: var(--text);
+    --dialog-primary: var(--accent);
     --muted: var(--text);
     --border: var(--text);
     --glass-filter: none;
@@ -591,6 +751,10 @@ textarea {
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root,
   :root[data-theme='dark'] {
+    --dialog-danger: #be2a38;
+    --dialog-background: var(--surface);
+    --dialog-edge: var(--border);
+    --dialog-primary: var(--accent);
     --glass-background: var(--surface);
     --glass-background-strong: var(--surface);
     --glass-control-background: var(--surface);
@@ -602,7 +766,10 @@ textarea {
 @media (forced-colors: active) {
   .button,
   .glass,
-  .dialog-content {
+  .dialog-content,
+  .dialog-lens,
+  .dialog-content .button-primary,
+  .dialog-footer > .button-danger {
     border: 1px solid ButtonText;
     background: Canvas;
     color: CanvasText;

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-10-24T11:31:22.921Z",
+  "generatedAt": "2026-10-24T15:42:15.387Z",
   "title": "Design System: Islune - 星序",
   "extensions": {
     "colorMeta": {
@@ -325,6 +325,14 @@
       "description": "纯白实色与浅边线，没有背景滤镜或卡片投影。",
       "html": "<section class=\"ds-surface\"><h3>最近笔记</h3><p>你的记录保存在当前设备。</p></section>",
       "css": ".ds-surface{padding:20px;background:#fff;border:1px solid #e9eaec;border-radius:12px;color:var(--text,#202124);font:14px system-ui,sans-serif}.ds-surface h3{margin:0;font-size:13px;font-weight:600}.ds-surface p{margin:12px 0 0;color:var(--muted,#686b70);font-size:12px;line-height:1.7}"
+    },
+    {
+      "name": "玻璃弹窗",
+      "kind": "card",
+      "refersTo": "dialog",
+      "description": "清透折射玻璃、3px轻微背景模糊、40px圆角、水滴弹性入场；48px无描边长胶囊按钮，主操作蓝底白字。",
+      "html": "<section class=\"ds-dialog\"><h3>保存更改？</h3><p>确认后保存当前内容，也可以取消继续编辑。</p><footer><button>取消</button><button class=\"ds-dialog-primary\">保存</button></footer></section>",
+      "css": ".ds-dialog{width:360px;max-width:100%;padding:28px;border-radius:40px;background:rgb(255 255 255 / 16%);backdrop-filter:blur(3px) saturate(1.15);border:1px solid rgb(255 255 255 / 92%);box-shadow:0 16px 56px rgb(0 0 0 / 12%);color:#202124;font:14px system-ui,sans-serif}.ds-dialog h3{font-size:21px;margin:0}.ds-dialog p{margin:18px 0 24px;line-height:1.7;color:#686b70}.ds-dialog footer{display:flex;gap:12px}.ds-dialog button{flex:1;min-height:48px;padding:12px 20px;border-radius:999px;border:1px solid transparent;background:rgb(255 255 255 / 16%);font:inherit;color:inherit}.ds-dialog .ds-dialog-primary{background:rgb(0 95 207 / 94%);color:#fff}"
     }
   ],
   "narrative": {

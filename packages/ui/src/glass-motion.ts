@@ -154,6 +154,7 @@ export function attachGlassMotion(element: HTMLElement): () => void {
     sheenOpacity: sheen?.style.opacity ?? '',
     lightX: sheen?.style.getPropertyValue('--glass-light-x') ?? '',
     lightY: sheen?.style.getPropertyValue('--glass-light-y') ?? '',
+    lightRadius: sheen?.style.getPropertyValue('--glass-light-radius') ?? '',
     attribute: element.getAttribute('data-glass-motion'),
   };
   const scale: Spring = { value: 1, velocity: 0, target: 1 };
@@ -165,6 +166,7 @@ export function attachGlassMotion(element: HTMLElement): () => void {
   let pointerId: number | null = null;
   let originX = 0;
   let originY = 0;
+  let lightSize = 48;
   let disposed = false;
   const disabled = () =>
     element.matches(':disabled') || element.getAttribute('aria-disabled') === 'true';
@@ -179,6 +181,7 @@ export function attachGlassMotion(element: HTMLElement): () => void {
       for (const [property, value] of [
         ['--glass-light-x', original.lightX],
         ['--glass-light-y', original.lightY],
+        ['--glass-light-radius', original.lightRadius],
       ] as const) {
         if (value) sheen.style.setProperty(property, value);
         else sheen.style.removeProperty(property);
@@ -212,6 +215,10 @@ export function attachGlassMotion(element: HTMLElement): () => void {
       // highlight layer, which clips the light and makes the edge appear to move.
       sheen.style.setProperty('--glass-light-x', `${x.value.toFixed(2)}px`);
       sheen.style.setProperty('--glass-light-y', `${y.value.toFixed(2)}px`);
+      sheen.style.setProperty(
+        '--glass-light-radius',
+        `${(lightSize * (0.45 + 0.9 * light.value)).toFixed(2)}px`,
+      );
       sheen.style.opacity = optical() ? light.value.toFixed(3) : '0';
     }
   }
@@ -302,6 +309,7 @@ export function attachGlassMotion(element: HTMLElement): () => void {
     pointerId = event.pointerId;
     originX = event.clientX;
     originY = event.clientY;
+    lightSize = element.offsetHeight;
     element.dataset.glassPressed = 'true';
     scale.target = driver.reduceMotion ? 1 : 1 + 4 / Math.max(38, element.offsetHeight);
     if (optical()) {

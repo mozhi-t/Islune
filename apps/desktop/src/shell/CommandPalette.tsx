@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { Command, FileText, LayoutGrid, Plus, Search, Settings2 } from 'lucide-react';
-import { Button, Dialog } from '@islune/ui';
+import { Button, Dialog, DialogFooter } from '@islune/ui';
 import type {
   PluginContribution,
   PluginContributions,
@@ -382,7 +382,7 @@ export function QuickCapture() {
           if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') void save();
         }}
       />
-      <div className="form-actions">
+      <DialogFooter>
         <select
           style={{ width: 150, marginRight: 'auto' }}
           value={target}
@@ -396,7 +396,7 @@ export function QuickCapture() {
           保存
           <Command size={12} />
         </Button>
-      </div>
+      </DialogFooter>
     </Dialog>
   );
 }

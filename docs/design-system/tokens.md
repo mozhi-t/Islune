@@ -18,16 +18,21 @@
 | 控件 --control-fill                  | 开关 #29c64f；滑条 #0088ff | 轨道状态与进度           |
 | 控件 --control-track                 | #e5e5e5                    | 未填充轨道               |
 
-页面选中面使用 #f1f2f3，中性浅灰用于导航或内容状态。按钮悬停不改变底色、边界或高光，按住才显露局部白色光晕。焦点为中性深灰 2px outline，来自 focus-visible，不能将鼠标悬停误用为键盘焦点。
+页面选中面使用 #f1f2f3，中性浅灰用于导航或内容状态。按钮悬停不改变底色、边界或高光，按住才通过圆形mask局部提亮已有背景。焦点为中性深灰2px outline，来自focus-visible，不能将鼠标悬停误用为键盘焦点。
 
 ## 局部材质
 
 | Token                      | 当前含义                                              |
 | -------------------------- | ----------------------------------------------------- |
-| --glass-blur               | Dialog 等浮层模糊，默认 10px；外观滑条 0..20px        |
-| --glass-filter             | blur(var(--glass-blur))，用于浮层，不用于按钮默认底色 |
+| --glass-blur               | 顶部消息模糊，默认10px；外观滑条0..20px，对话框清透   |
+| --glass-filter             | blur(var(--glass-blur))，用于消息浮层兼容路径         |
 | --glass-background         | #fff，普通内容不透明                                  |
-| --glass-background-strong  | rgb(255 255 255 / 94%)，Dialog 底色                   |
+| --glass-background-strong  | rgb(255 255 255 / 94%)，保留兼容Token                 |
+| --dialog-background        | rgb(255 255 255 / 16%)，弹窗与提示玻璃底色            |
+| --dialog-backdrop-blur     | 3px，仅弹窗玻璃背面轻微模糊；前景文字不受影响         |
+| --dialog-edge              | rgb(255 255 255 / 92%)，弹窗白色边缘                  |
+| --dialog-primary           | rgb(0 95 207 / 94%)，弹窗主要按钮，配白字             |
+| --dialog-danger            | rgb(190 42 56 / 94%)，弹窗危险按钮，配白字            |
 | --glass-control-background | rgb(255 255 255 / 16%)，普通按钮各状态共用            |
 | --glass-control-border     | rgb(0 0 0 / 8%)                                       |
 | --glass-control-shadow     | 0 2px 7px rgb(0 0 0 / 4%)                             |
@@ -42,22 +47,23 @@
 
 按钮静止、悬停、按住与释放均沿用同一背景，不再在72%/78%白膜与16%薄层之间切换。`data-glass-pressed=true` 只增加白色边界、内缘和局部光晕；保留兼容名的 `--glass-pressed-background` 用于浅红叉号的固定语义底材质。普通按钮与浮动圆按钮各保留原有层级阴影。ghost 仍保持透明，仅在按住或键盘焦点状态进入局部光学路径，悬停不显示底板或高光。
 
-渲染器维护 data-liquid-glass 的 button / control / sheet 用途。data-glass-renderer 的 refractive 表示增强路径，nested 表示 Dialog 内避免重复折射，frosted 表示兼容/偏好降级；滑块 rest 表示当前无压力。声明 refractive 本身不构成像素验收。
+渲染器维护data-liquid-glass的button / control / sheet用途。data-glass-renderer的refractive表示单镜片增强路径，tiled表示弹窗边缘的分区折射，nested表示Dialog内避免重复折射，frosted表示兼容/偏好降级；滑块rest表示当前无压力。声明这些属性本身不构成像素验收。
 
 ## 尺寸与文字
 
-| 对象                       | 当前尺寸                                       |
-| -------------------------- | ---------------------------------------------- |
-| 共享内容圆角 --radius      | 14px                                           |
-| 普通按钮 / 输入 / 应用卡片 | 12px 圆角                                      |
-| Dialog                     | 22px 圆角                                      |
-| 普通按钮                   | 最小高 38px；13px / 550 文字；8px 14px padding |
-| 浮动动作                   | 56×56px；圆形；竖向空隙 14px                   |
-| 图标侧栏                   | 宽 64px；入口 42×42px；小高度时 38×38px        |
-| 开关                       | 64×28px 轨道；44px 命中高度                    |
-| 滑条                       | 6px 轨道；44px 命中高度                        |
-| 两种静止滑块               | 40×24px；基础按压目标 1.5 倍                   |
-| 主内容                     | 常规 32px 40px 116px 内边距                    |
+| 对象                       | 当前尺寸                                        |
+| -------------------------- | ----------------------------------------------- |
+| 共享内容圆角 --radius      | 14px                                            |
+| 普通按钮 / 输入 / 应用卡片 | 12px 圆角                                       |
+| Dialog                     | 40px 圆角；默认宽560px、确认框420px，受视口限制 |
+| DialogFooter按钮           | 最小高48px；999px圆角；14px文字；12px20px内边距 |
+| 普通按钮                   | 最小高 38px；13px / 550 文字；8px 14px padding  |
+| 浮动动作                   | 56×56px；圆形；竖向空隙 14px                    |
+| 图标侧栏                   | 宽 64px；入口 42×42px；小高度时 38×38px         |
+| 开关                       | 64×28px 轨道；44px 命中高度                     |
+| 滑条                       | 6px 轨道；44px 命中高度                         |
+| 两种静止滑块               | 40×24px；基础按压目标 1.5 倍                    |
+| 主内容                     | 常规 32px 40px 116px 内边距                     |
 
 正文优先系统字体栈，中文回退 PingFang SC / Microsoft YaHei；应用字号 14px，h1 为 28px / 650、字距 -0.8px。金额、统计与控件 output 使用等宽数字特性。滚动条、caret 和 selection 由共享样式定义。
 

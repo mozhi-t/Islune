@@ -22,7 +22,7 @@ import {
   Undo2,
   Wallet,
 } from 'lucide-react';
-import { Button, Dialog, Input } from '@islune/ui';
+import { Button, Dialog, DialogFooter, Input } from '@islune/ui';
 import { PageHeader } from '../../components/PageHeader';
 import { QueryError } from '../../components/QueryState';
 import { useRecords } from '../../hooks/useRecords';
@@ -435,7 +435,7 @@ export default function Dashboard() {
             onChange={(settings) => setConfigured({ ...configured, settings })}
           />
         )}
-        <div className="form-actions">
+        <DialogFooter>
           <Button
             variant="primary"
             onClick={() => {
@@ -448,7 +448,7 @@ export default function Dashboard() {
           >
             应用
           </Button>
-        </div>
+        </DialogFooter>
       </Dialog>
     </>
   );

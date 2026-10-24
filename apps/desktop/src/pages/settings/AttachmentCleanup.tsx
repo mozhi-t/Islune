@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Button, Dialog } from '@islune/ui';
+import { Button, Dialog, DialogFooter } from '@islune/ui';
 import { call } from '../../services/core';
 import { useAppStore } from '../../stores/app';
 
@@ -89,7 +89,7 @@ export function AttachmentCleanup() {
                 {warning}
               </p>
             ))}
-            <div className="dialog-actions">
+            <DialogFooter>
               <Button disabled={busy} onClick={() => setPreview(null)}>
                 取消
               </Button>
@@ -101,7 +101,7 @@ export function AttachmentCleanup() {
               >
                 确认清理
               </Button>
-            </div>
+            </DialogFooter>
           </>
         )}
       </Dialog>

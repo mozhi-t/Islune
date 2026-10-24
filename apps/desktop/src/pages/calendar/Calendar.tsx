@@ -24,7 +24,16 @@ import {
   Repeat2,
   Trash2,
 } from 'lucide-react';
-import { Badge, Button, Dialog, Empty, Field, Input } from '@islune/ui';
+import {
+  Badge,
+  Button,
+  confirmDialog,
+  Dialog,
+  DialogFooter,
+  Empty,
+  Field,
+  Input,
+} from '@islune/ui';
 import { useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { PageHeader } from '../../components/PageHeader';
@@ -258,22 +267,27 @@ export default function Calendar() {
     }
   }
   async function moveEvent(occurrence: Occurrence, target: Date, hour?: number) {
-    if (
-      recurrenceRule(occurrence.row.recurrence) &&
-      !window.confirm('拖动会调整整个重复日程系列，是否继续？')
-    )
-      return;
+    const targetId = occurrence.row.id;
     const original = new Date(text(occurrence.row, 'start_at'));
     const finish = new Date(text(occurrence.row, 'end_at'));
     const next = new Date(target);
     next.setHours(hour ?? original.getHours(), original.getMinutes(), 0, 0);
+    if (
+      recurrenceRule(occurrence.row.recurrence) &&
+      !(await confirmDialog({
+        title: '调整整个重复日程系列？',
+        description: '拖动会调整整个重复日程系列，是否继续？',
+        confirmLabel: '调整整个系列',
+      }))
+    )
+      return;
     try {
-      await db.update(plugin, 'events', occurrence.row.id, {
+      await db.update(plugin, 'events', targetId, {
         start_at: next.toISOString(),
         end_at: new Date(+next + +finish - +original).toISOString(),
       });
       const reminders = await db.select(plugin, 'reminders', {
-        where: { resource_type: 'events', resource_id: occurrence.row.id },
+        where: { resource_type: 'events', resource_id: targetId },
       });
       for (const reminder of reminders)
         await db.update(plugin, 'reminders', reminder.id, {
@@ -812,18 +826,41 @@ export default function Calendar() {
                 {failure}
               </p>
             )}
-            <div className="dialog-actions">
+            <DialogFooter>
               {draft.id && (
                 <Button
                   type="button"
                   variant="danger"
-                  onClick={() => {
-                    if (window.confirm('删除此条目？重复日程将删除整个系列。')) {
-                      const remove = draft.kind === 'event' ? events.remove : tasks.remove;
-                      void remove
-                        .mutateAsync(draft.id!)
-                        .then(close)
-                        .catch(() => {});
+                  disabled={busy}
+                  onClick={async () => {
+                    const targetId = draft.id!;
+                    const targetKind = draft.kind;
+                    const remove = targetKind === 'event' ? events.remove : tasks.remove;
+                    if (
+                      !(await confirmDialog({
+                        title: '删除此条目？',
+                        description: '重复日程将删除整个系列。',
+                        confirmLabel: '删除',
+                        variant: 'danger',
+                      }))
+                    )
+                      return;
+                    setBusy(true);
+                    try {
+                      await remove.mutateAsync(targetId);
+                      setDraft((current) =>
+                        current?.id === targetId && current.kind === targetKind ? null : current,
+                      );
+                      setParams((current) => {
+                        if (current.get('id') !== targetId) return current;
+                        const next = new URLSearchParams(current);
+                        next.delete('id');
+                        return next;
+                      });
+                    } catch {
+                      /* useRecords reports mutation errors. */
+                    } finally {
+                      setBusy(false);
                     }
                   }}
                 >
@@ -836,7 +873,7 @@ export default function Calendar() {
               <Button type="submit" variant="primary" busy={busy}>
                 保存
               </Button>
-            </div>
+            </DialogFooter>
           </form>
         )}
       </Dialog>

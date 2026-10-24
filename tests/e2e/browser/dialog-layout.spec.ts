@@ -22,6 +22,7 @@ async function bookmarkFixture(page: Page, count: number) {
 
 async function expectSingleScrollSurface(dialog: Locator) {
   await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAttribute('data-dialog-phase', 'open');
   const dimensions = await dialog.evaluate((element) => {
     const body = element.querySelector('.dialog-body')!;
     const header = element.querySelector('.dialog-header')!;
@@ -105,6 +106,12 @@ test('a long subscription form scrolls inside the dialog while its heading and c
   await expectSingleScrollSurface(dialog);
   const header = (await dialog.locator('.dialog-header').boundingBox())!;
   const body = dialog.locator('.dialog-body');
+  const footer = dialog.locator('.dialog-footer');
+  await expect(footer).toBeVisible();
+  // Form actions belong to the fixed dialog shell, outside the one scrollable
+  // body. Keep them actionable even when the final form fields are offscreen.
+  const footerBefore = (await footer.boundingBox())!;
+  await expect(dialog.getByRole('button', { name: '保存订阅', exact: true })).toBeVisible();
   expect(
     await body.evaluate((element) => element.scrollHeight - element.clientHeight),
   ).toBeGreaterThan(10);
@@ -113,6 +120,7 @@ test('a long subscription form scrolls inside the dialog while its heading and c
   });
   await expect(dialog.getByRole('button', { name: '保存订阅', exact: true })).toBeVisible();
   expect((await dialog.locator('.dialog-header').boundingBox())!.y).toBeCloseTo(header.y, 1);
+  expect((await footer.boundingBox())!.y).toBeCloseTo(footerBefore.y, 1);
   await expectSingleScrollSurface(dialog);
   await dialog.getByRole('button', { name: '关闭', exact: true }).click();
   await expect(dialog).toBeHidden();

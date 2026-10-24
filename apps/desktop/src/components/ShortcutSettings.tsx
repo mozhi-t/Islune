@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Dialog } from '@islune/ui';
+import { Button, Dialog, DialogFooter } from '@islune/ui';
 import { call, settings } from '../services/core';
 import { defaultShortcuts } from '../services/shortcuts';
 import { useAppStore } from '../stores/app';
@@ -105,12 +105,12 @@ export function ShortcutSettings() {
             '点击这里，然后按下组合键'}
         </div>
         {error && <p style={{ color: '#d54d54', marginTop: 12 }}>{error}</p>}
-        <div className="form-actions">
+        <DialogFooter>
           <Button onClick={() => setEditing(null)}>取消</Button>
           <Button variant="primary" disabled={!key} onClick={save}>
             保存快捷键
           </Button>
-        </div>
+        </DialogFooter>
       </Dialog>
     </>
   );

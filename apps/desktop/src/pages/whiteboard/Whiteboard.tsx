@@ -30,7 +30,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { Button, Dialog, Empty, Input } from '@islune/ui';
+import { Button, confirmDialog, Dialog, DialogFooter, Empty, Input } from '@islune/ui';
 import { PageHeader } from '../../components/PageHeader';
 import { Loading, QueryError } from '../../components/QueryState';
 import { useRecords } from '../../hooks/useRecords';
@@ -197,8 +197,17 @@ export default function Whiteboard() {
                 <Button
                   variant="ghost"
                   aria-label="删除白板"
-                  onClick={() => {
-                    if (window.confirm('将这张白板移入回收站？')) records.remove.mutate(row.id);
+                  onClick={async () => {
+                    const id = row.id;
+                    if (
+                      await confirmDialog({
+                        title: '删除白板？',
+                        description: '将这张白板移入回收站？',
+                        confirmLabel: '移入回收站',
+                        variant: 'danger',
+                      })
+                    )
+                      records.remove.mutate(id);
                   }}
                 >
                   <Trash2 size={15} />
@@ -258,6 +267,13 @@ function BoardEditor({
   const versionRef = useRef(number(board, 'version', 1));
   const staleRef = useRef(false);
   const initialized = useRef(false);
+  const editorMounted = useRef(false);
+  useEffect(() => {
+    editorMounted.current = true;
+    return () => {
+      editorMounted.current = false;
+    };
+  }, []);
   const draftRevision = useRef(-1);
   const draftQueue = useRef<Promise<void>>(Promise.resolve());
   const fileCache = useRef(new Map<string, { attachmentId: string; dataURL: string }>());
@@ -680,7 +696,8 @@ function BoardEditor({
     }
   }
   async function importScene() {
-    if (!api) return;
+    const targetApi = api;
+    if (!targetApi) return;
     try {
       await flush();
       const path = await open({
@@ -695,10 +712,18 @@ function BoardEditor({
         null,
         null,
       );
-      if (!window.confirm('将导入内容替换到当前白板？原内容会保留在历史版本中。')) return;
-      api.updateScene({ elements: scene.elements, appState: scene.appState });
-      if (scene.files) api.addFiles(Object.values(scene.files));
-      api.scrollToContent();
+      if (
+        !(await confirmDialog({
+          title: '替换当前白板？',
+          description: '将导入内容替换到当前白板，原内容会保留在历史版本中。',
+          confirmLabel: '导入并替换',
+        })) ||
+        !editorMounted.current
+      )
+        return;
+      targetApi.updateScene({ elements: scene.elements, appState: scene.appState });
+      if (scene.files) targetApi.addFiles(Object.values(scene.files));
+      targetApi.scrollToContent();
       notify('已导入，正在保存');
     } catch (failure) {
       notify((failure as Error).message, 'error');
@@ -720,10 +745,21 @@ function BoardEditor({
     }
   }
   async function restoreRevision(row: Row) {
-    if (!api || !window.confirm('恢复这个版本？当前内容会先保存为新历史版本。')) return;
+    const targetApi = api;
+    const targetRevision = { ...row };
+    if (
+      !targetApi ||
+      !(await confirmDialog({
+        title: '恢复这个版本？',
+        description: '当前内容会先保存为新历史版本，之后仍可恢复。',
+        confirmLabel: '恢复版本',
+      })) ||
+      !editorMounted.current
+    )
+      return;
     try {
       await flush();
-      const source = (row.files as Record<string, FileReference>) ?? {};
+      const source = (targetRevision.files as Record<string, FileReference>) ?? {};
       const files: BinaryFiles = {};
       for (const [id, file] of Object.entries(source)) {
         if (file.attachmentId) {
@@ -737,11 +773,15 @@ function BoardEditor({
           });
         } else if (file.dataURL) files[id] = file as BinaryFiles[string];
       }
-      api.updateScene({
-        elements: row.elements as ExcalidrawElement[],
-        appState: { ...api.getAppState(), ...(row.app_state as Partial<AppState>) },
+      if (!editorMounted.current) return;
+      targetApi.updateScene({
+        elements: targetRevision.elements as ExcalidrawElement[],
+        appState: {
+          ...targetApi.getAppState(),
+          ...(targetRevision.app_state as Partial<AppState>),
+        },
       });
-      api.addFiles(Object.values(files));
+      targetApi.addFiles(Object.values(files));
       setHistoryOpen(false);
     } catch (failure) {
       notify((failure as Error).message, 'error');
@@ -992,12 +1032,12 @@ function BoardEditor({
             )}
           </div>
         </div>
-        <div className="whiteboard-conflict-actions">
+        <DialogFooter>
           <Button onClick={() => void exportScene('json')}>导出本地画布</Button>
-          <Button busy={copyBusy} onClick={() => void reopenLatest()}>
+          <Button variant="primary" busy={copyBusy} onClick={() => void reopenLatest()}>
             {dirty.current ? '另存后打开最新' : '打开最新版本'}
           </Button>
-        </div>
+        </DialogFooter>
       </Dialog>
       <Dialog
         open={historyOpen}
@@ -1023,6 +1063,9 @@ function BoardEditor({
             />
           )}
         </div>
+        <DialogFooter>
+          <Button onClick={() => setHistoryOpen(false)}>关闭</Button>
+        </DialogFooter>
       </Dialog>
       <Dialog
         open={resourceOpen}
@@ -1068,6 +1111,9 @@ function BoardEditor({
             )}
           </div>
         )}
+        <DialogFooter>
+          <Button onClick={() => setResourceOpen(false)}>关闭</Button>
+        </DialogFooter>
       </Dialog>
     </div>
   );

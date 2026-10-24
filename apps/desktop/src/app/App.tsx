@@ -25,7 +25,7 @@ import {
   Shapes,
   Wallet,
 } from 'lucide-react';
-import { Button, Dialog, Empty, GlassSwitch } from '@islune/ui';
+import { Button, Dialog, DialogFooter, Empty, GlassSwitch } from '@islune/ui';
 import { call, db, settings, type PluginInfo } from '../services/core';
 import { useAppStore, type Tab } from '../stores/app';
 import { Loading } from '../components/QueryState';
@@ -538,7 +538,7 @@ function Onboarding({ ready }: { ready: boolean }) {
           同步为可选功能，跳过也能完整使用本地功能。启用时会设置恢复口令并生成恢复密钥。
         </p>
       )}
-      <div className="form-actions">
+      <DialogFooter>
         {step > 0 && <Button onClick={() => setStep((v) => v - 1)}>上一步</Button>}
         {step < 2 ? (
           <Button variant="primary" onClick={() => setStep((v) => v + 1)}>
@@ -555,7 +555,7 @@ function Onboarding({ ready }: { ready: boolean }) {
             </Button>
           </>
         )}
-      </div>
+      </DialogFooter>
     </Dialog>
   );
 }

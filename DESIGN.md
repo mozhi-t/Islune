@@ -33,7 +33,7 @@ rounded:
   badge: '6px'
   control: '12px'
   surface: '14px'
-  dialog: '22px'
+  dialog: '40px'
   pill: '999px'
   circle: '50%'
 spacing:
@@ -65,6 +65,15 @@ components:
     textColor: '{colors.danger}'
     rounded: '{rounded.control}'
     padding: '8px 14px'
+  dialog:
+    backgroundColor: 'rgb(255 255 255 / 16%)'
+    textColor: '{colors.ink}'
+    rounded: '{rounded.dialog}'
+  dialog-primary:
+    backgroundColor: 'rgb(0 95 207 / 94%)'
+    textColor: '#fff'
+    rounded: '{rounded.pill}'
+    padding: '12px 20px'
   input:
     backgroundColor: '{colors.paper}'
     textColor: '{colors.ink}'
@@ -157,7 +166,7 @@ components:
 
 **The Local Optics Rule.** 光学只作用于操作表面或浮层；侧栏入口、整张日历和普通内容容器不自动注册为镜片。
 
-浮动操作与 Dialog 使用共享 raised 阴影；普通按钮仅有轻投影。弹窗内部按钮避免对同一片背景重复折射。光学和材质细节以 [Liquid Glass](docs/design-system/liquid-glass.md) 为准。
+浮动操作保留轻量 raised 阴影；Dialog 使用更宽的柔和层级投影，普通按钮仅有轻投影。弹窗内部按钮避免对同一片背景重复折射。光学和材质细节以 [Liquid Glass](docs/design-system/liquid-glass.md) 为准。
 
 ## Shapes
 
@@ -197,7 +206,9 @@ default、primary、ghost、danger 共享按钮结构，区别在底色、文字
 
 ### Dialog
 
-固定外壳包含标题、描述与关闭按钮，正文是唯一纵向滚动区。外壳不超过 85dvh，装饰不扩大宽高；嵌套弹窗的 Escape 只处理最上层。关闭后恢复仍存在的触发焦点。
+40px大圆角玻璃面采用16%薄白底、边缘反射和三通道真实背景折射，镜片背面增加固定3px轻微模糊，减弱背景文字干扰；正文位于独立清晰层，不模糊文字本身。默认宽560px，确认框420px，均限制在视口内且不超过85dvh。64px玻璃水滴先从下方上滑，到中心立即弹性展开；移动与展开使用400ms、bounce0.2独立弹簧，速度产生轻微形变，文字保持原尺寸。关闭反向回落，输入可随时完成入场，Esc可中断；减少动态立即显示。
+
+标题和DialogFooter固定，正文独立滚动。底部48px高椭圆长按钮不描边，取消清透、主操作蓝底白字、危险操作红底白字；按住时圆形光域向外扩散并提亮实际背景，不覆盖白色渐变。表单提交保留原生form关联。所有业务确认使用异步confirmDialog，默认聚焦取消，取消与Esc不修改数据；嵌套Esc只处理最上层，关闭恢复原焦点。白板自带Dialog复用相同入场和材质，减少透明使用实色。
 
 ## Do's and Don'ts
 

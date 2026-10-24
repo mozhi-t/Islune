@@ -204,19 +204,36 @@ test('the redesigned light pages have a white canvas and pointer hover never pai
       const dialog = page.getByRole('dialog', { name: '新建任务', exact: true });
       const primary = dialog.getByRole('button', { name: '保存', exact: true });
       await expect(primary).toBeEnabled();
-      const contrastOnWhite = await primary.evaluate((element) => {
-        const channels = getComputedStyle(element)
-          .color.match(/[\d.]+/g)!
+      const textContrast = await primary.evaluate((element) => {
+        const style = getComputedStyle(element);
+        const rgba = (color: string) => {
+          const canvas = document.createElement('canvas');
+          canvas.width = canvas.height = 1;
+          const context = canvas.getContext('2d')!;
+          context.fillStyle = color;
+          context.fillRect(0, 0, 1, 1);
+          return Array.from(context.getImageData(0, 0, 1, 1).data);
+        };
+        const background = rgba(style.backgroundColor);
+        const foreground = rgba(style.color);
+        const luminance = (channels: number[]) => {
+          const linear = channels.slice(0, 3).map((channel) => {
+            const value = channel / 255;
+            return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+          });
+          return linear[0]! * 0.2126 + linear[1]! * 0.7152 + linear[2]! * 0.0722;
+        };
+        // The dialog primary now has a blue fill and white text. Composite its
+        // material on the white app canvas instead of comparing text to white.
+        const alpha = background[3]! / 255;
+        const backdrop = background
           .slice(0, 3)
-          .map(Number);
-        const linear = channels.map((channel) => {
-          const value = channel / 255;
-          return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-        });
-        const luminance = linear[0]! * 0.2126 + linear[1]! * 0.7152 + linear[2]! * 0.0722;
-        return 1.05 / (luminance + 0.05);
+          .map((channel) => channel * alpha + 255 * (1 - alpha));
+        const first = luminance(foreground);
+        const second = luminance(backdrop);
+        return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
       });
-      expect(contrastOnWhite).toBeGreaterThanOrEqual(4.5);
+      expect(textContrast).toBeGreaterThanOrEqual(4.5);
       await dialog.getByRole('button', { name: '关闭', exact: true }).click();
     }
   }

@@ -57,28 +57,215 @@ export function lensOffset(x: number, y: number, geometry: LensGeometry) {
   return { x: -normal.nx * amount * profile, y: -normal.ny * amount * profile };
 }
 
-/** Build once per geometry, never during pointer animation. At most 512×256 pixels. */
+/**
+ * Nearby sheet sizes share a sampling texture while the SVG surface keeps its
+ * exact bounds. The four-pixel grid avoids repeated PNG encoding as a spring
+ * settles, while keeping each sampled surface dimension within two CSS pixels.
+ */
+export function sheetTextureGeometry(geometry: LensGeometry): LensGeometry {
+  const width = Math.max(4, Math.round(geometry.width / 4) * 4);
+  const height = Math.max(4, Math.round(geometry.height / 4) * 4);
+  return {
+    ...geometry,
+    width,
+    height,
+    radius: Math.min(Math.round(geometry.radius / 2) * 2, width / 2, height / 2),
+  };
+}
+
+export interface LensTile {
+  name: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  sourceX: number;
+  sourceY: number;
+  sourceWidth: number;
+  sourceHeight: number;
+}
+
+/** Non-overlapping optical outputs; only their input sampling areas have guards. */
+export function lensTiles(geometry: LensGeometry): LensTile[] {
+  const { width, height } = geometry;
+  const band = Math.max(0, Math.min(geometry.depth, width / 2, height / 2));
+  const corner = Math.min(Math.max(geometry.radius, band), width / 2, height / 2);
+  const shift = Math.abs(geometry.amount) * 1.1;
+  const reach = Math.max(band, shift);
+  const halo = 2; // Three standard deviations of the shared 0.65px softening.
+  const tile = (
+    name: string,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    sourceX: number,
+    sourceY: number,
+    sourceWidth: number,
+    sourceHeight: number,
+  ): LensTile => ({
+    name,
+    x,
+    y,
+    width: w,
+    height: h,
+    sourceX: sourceX - halo,
+    sourceY: sourceY - halo,
+    sourceWidth: sourceWidth + halo * 2,
+    sourceHeight: sourceHeight + halo * 2,
+  });
+  // Group each pair of corners along the shorter axis. Four filter pipelines
+  // cost less than eight independent backdrop readbacks, while the broad flat
+  // center stays entirely outside every output surface.
+  return width >= height
+    ? [
+        tile('left-corners', 0, 0, corner, height, 0, 0, corner + shift, height),
+        tile(
+          'right-corners',
+          width - corner,
+          0,
+          corner,
+          height,
+          width - corner - shift,
+          0,
+          corner + shift,
+          height,
+        ),
+        tile('top', corner, 0, width - corner * 2, band, corner, 0, width - corner * 2, reach),
+        tile(
+          'bottom',
+          corner,
+          height - band,
+          width - corner * 2,
+          band,
+          corner,
+          height - reach,
+          width - corner * 2,
+          reach,
+        ),
+      ]
+    : [
+        tile('top-corners', 0, 0, width, corner, 0, 0, width, corner + shift),
+        tile(
+          'bottom-corners',
+          0,
+          height - corner,
+          width,
+          corner,
+          0,
+          height - corner - shift,
+          width,
+          corner + shift,
+        ),
+        tile('left', 0, corner, band, height - corner * 2, 0, corner, reach, height - corner * 2),
+        tile(
+          'right',
+          width - band,
+          corner,
+          band,
+          height - corner * 2,
+          width - reach,
+          corner,
+          reach,
+          height - corner * 2,
+        ),
+      ];
+}
+
+/** Crop on the original global texel grid; outside the shape stays neutral. */
+export function lensTileMap(
+  geometry: LensGeometry,
+  map: ReturnType<typeof lensMap>,
+  tile: LensTile,
+) {
+  const stepX = geometry.width / map.width;
+  const stepY = geometry.height / map.height;
+  const startX = Math.floor(tile.sourceX / stepX);
+  const startY = Math.floor(tile.sourceY / stepY);
+  const endX = Math.ceil((tile.sourceX + tile.sourceWidth) / stepX);
+  const endY = Math.ceil((tile.sourceY + tile.sourceHeight) / stepY);
+  const width = Math.max(1, endX - startX);
+  const height = Math.max(1, endY - startY);
+  const pixels = new Uint8ClampedArray(width * height * 4);
+  const neutral = new Uint8ClampedArray([128, 128, 128, 255]);
+  new Uint32Array(pixels.buffer).fill(new Uint32Array(neutral.buffer)[0]!);
+  const fromX = Math.max(0, startX);
+  const toX = Math.min(map.width, endX);
+  if (toX > fromX) {
+    for (let y = Math.max(0, startY); y < Math.min(map.height, endY); y++) {
+      const source = (y * map.width + fromX) * 4;
+      const target = ((y - startY) * width + fromX - startX) * 4;
+      pixels.set(map.pixels.subarray(source, source + (toX - fromX) * 4), target);
+    }
+  }
+  return {
+    pixels,
+    width,
+    height,
+    x: startX * stepX,
+    y: startY * stepY,
+    cssWidth: width * stepX,
+    cssHeight: height * stepY,
+  };
+}
+
+/** Bounded texture allocation; the flat center never evaluates the lens profile. */
 export function lensMap(geometry: LensGeometry) {
   const ratio = Math.min(geometry.sampling ?? 1, 512 / geometry.width, 256 / geometry.height);
   const width = Math.max(1, Math.ceil(geometry.width * ratio));
   const height = Math.max(1, Math.ceil(geometry.height * ratio));
   const pixels = new Uint8ClampedArray(width * height * 4);
+  const neutral = new Uint8ClampedArray([128, 128, 128, 255]);
+  // Read the word from bytes so the fill also preserves RGBA on big-endian hosts.
+  new Uint32Array(pixels.buffer).fill(new Uint32Array(neutral.buffer)[0]!);
+  const edge = Math.max(
+    geometry.radius,
+    Math.min(geometry.depth, Math.min(geometry.width, geometry.height) / 2),
+  );
+  const edgeColumns = Math.ceil((edge * width) / geometry.width);
+  const spectral = geometry.dispersion;
+  const normalization = (geometry.amount || 1) * (spectral === undefined ? 1 : 2);
+  if (spectral === undefined) {
+    // The plain lens is symmetric in both axes. Sample one quadrant and reflect
+    // its signed vector, rather than solving identical corner normals four
+    // times. The control's position-dependent dispersion uses the full path.
+    const halfWidth = Math.ceil(width / 2);
+    const halfHeight = Math.ceil(height / 2);
+    for (let y = 0; y < halfHeight; y++) {
+      const localY = ((y + 0.5) * geometry.height) / height;
+      const columns = localY >= edge ? Math.min(halfWidth, edgeColumns) : halfWidth;
+      const mirrorY = height - 1 - y;
+      for (let x = 0; x < columns; x++) {
+        const offset = lensOffset(((x + 0.5) * geometry.width) / width, localY, geometry);
+        const red = (offset.x / normalization) * 127;
+        const green = (offset.y / normalization) * 127;
+        const mirrorX = width - 1 - x;
+        const topLeft = (y * width + x) * 4;
+        const topRight = (y * width + mirrorX) * 4;
+        const bottomLeft = (mirrorY * width + x) * 4;
+        const bottomRight = (mirrorY * width + mirrorX) * 4;
+        pixels[topLeft] = pixels[bottomLeft] = 128 + red;
+        pixels[topRight] = pixels[bottomRight] = 128 - red;
+        pixels[topLeft + 1] = pixels[topRight + 1] = 128 + green;
+        pixels[bottomLeft + 1] = pixels[bottomRight + 1] = 128 - green;
+      }
+    }
+    return { pixels, width, height };
+  }
   for (let y = 0; y < height; y++) {
+    const localY = ((y + 0.5) * geometry.height) / height;
+    const middle = localY >= edge && localY <= geometry.height - edge;
     for (let x = 0; x < width; x++) {
-      const offset = lensOffset(
-        ((x + 0.5) * geometry.width) / width,
-        ((y + 0.5) * geometry.height) / height,
-        geometry,
-      );
-      const spectral = geometry.dispersion;
+      // Only the border band bends the backdrop. A sheet's large center is
+      // already neutral; skip it in one jump instead of allocating normals for
+      // every pixel during the water-drop entrance.
+      if (middle && x === edgeColumns && width > edgeColumns * 2) x = width - edgeColumns;
+      const offset = lensOffset(((x + 0.5) * geometry.width) / width, localY, geometry);
       const intensity = ((x + 0.5 - width / 2) * (y + 0.5 - height / 2)) / ((width * height) / 4);
       const factor = spectral === undefined ? 1 : 1 + intensity * spectral;
-      const normalization = (geometry.amount || 1) * (spectral === undefined ? 1 : 2);
       const at = (y * width + x) * 4;
       pixels[at] = 128 + ((offset.x * factor) / normalization) * 127;
       pixels[at + 1] = 128 + ((offset.y * factor) / normalization) * 127;
-      pixels[at + 2] = 128;
-      pixels[at + 3] = 255;
     }
   }
   return { pixels, width, height };

@@ -2,6 +2,7 @@ mod commands;
 pub mod core;
 mod plugin_webview;
 mod state;
+mod window_placement;
 
 use core::{database::Database, plugin::PluginManager, services::CoreServices, sync::SyncService};
 use serde_json::json;
@@ -21,6 +22,7 @@ fn application_exit(app: tauri::AppHandle) {
 }
 
 pub fn run() {
+    let isolated_data_dir = window_placement::data_directory_override();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = app.get_webview_window("main") {
@@ -30,7 +32,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(window_placement::state_plugin(isolated_data_dir.as_deref()))
         .plugin(
             tauri_plugin_log::Builder::new()
                 .level(log::LevelFilter::Info)
@@ -69,13 +71,11 @@ pub fn run() {
                 });
             },
         )
-        .setup(|app| {
-            let data_dir = app.path().app_data_dir()?;
-            #[cfg(debug_assertions)]
-            let data_dir = std::env::var_os("ISLUNE_DATA_DIR")
-                .map(std::path::PathBuf::from)
-                .filter(|p| p.is_absolute())
-                .unwrap_or(data_dir);
+        .setup(move |app| {
+            window_placement::restore_main_window(app.handle());
+            let data_dir = isolated_data_dir
+                .clone()
+                .unwrap_or(app.path().app_data_dir()?);
             std::fs::create_dir_all(&data_dir)?;
             let database = Arc::new(Database::open(&data_dir.join("data/workspace.db"))?);
             database.seed_official_plugins()?;

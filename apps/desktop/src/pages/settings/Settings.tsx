@@ -14,7 +14,7 @@ import {
   Sun,
   Upload,
 } from 'lucide-react';
-import { Badge, Button, Empty, GlassSlider, GlassSwitch, Input } from '@islune/ui';
+import { Badge, Button, confirmDialog, Empty, GlassSlider, GlassSwitch, Input } from '@islune/ui';
 import { PageHeader } from '../../components/PageHeader';
 import { QueryError } from '../../components/QueryState';
 import { call, settings } from '../../services/core';
@@ -175,9 +175,11 @@ export default function SettingsPage() {
     });
     if (
       typeof path !== 'string' ||
-      !window.confirm(
-        '恢复前将先备份当前数据，再替换当前内容。重新同步后会接收远端后续变更。继续恢复？',
-      )
+      !(await confirmDialog({
+        title: '恢复备份？',
+        description: '恢复前将先备份当前数据，再替换当前内容。重新同步后会接收远端后续变更。',
+        confirmLabel: '恢复备份',
+      }))
     )
       return;
     setBusy(true);
@@ -246,7 +248,10 @@ export default function SettingsPage() {
                   <SettingRow title="界面背景" description="页面采用纯白背景">
                     <Badge color="gray">纯白</Badge>
                   </SettingRow>
-                  <SettingRow title="背景柔和度" description="调节弹出浮层的背景；页面保持纯白">
+                  <SettingRow
+                    title="背景柔和度"
+                    description="调节顶部消息提示的背景；对话框保持清透玻璃"
+                  >
                     <div className="setting-slider-control">
                       <GlassSlider
                         aria-label="背景柔和度"

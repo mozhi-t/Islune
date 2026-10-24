@@ -29,7 +29,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { Button, Dialog, Empty, Input } from '@islune/ui';
+import { Button, confirmDialog, Dialog, DialogFooter, Empty, Input } from '@islune/ui';
 import { PageHeader } from '../../components/PageHeader';
 import { QueryError } from '../../components/QueryState';
 import { useRecords } from '../../hooks/useRecords';
@@ -266,7 +266,7 @@ export default function Notes() {
           value={folderName}
           onChange={(e) => setFolderName(e.target.value)}
         />
-        <div className="form-actions">
+        <DialogFooter>
           <Button
             variant="primary"
             disabled={!folderName.trim()}
@@ -282,7 +282,7 @@ export default function Notes() {
           >
             创建
           </Button>
-        </div>
+        </DialogFooter>
       </Dialog>
     </>
   );
@@ -551,12 +551,21 @@ function NoteEditor({
   }
   async function resolveDraft(copy: boolean) {
     if (actionLock.current) return;
-    if (!copy && !window.confirm('本地草稿将被最新版本替换。需要保留时请先另存副本。')) return;
     actionLock.current = true;
-    setActionBusy(true);
-    blocked.current = true;
-    editor?.setEditable(false);
     try {
+      if (
+        !copy &&
+        !(await confirmDialog({
+          title: '载入最新版本？',
+          description: '本地草稿将被最新版本替换。需要保留时请先另存副本。',
+          confirmLabel: '替换本地草稿',
+          variant: 'danger',
+        }))
+      )
+        return;
+      setActionBusy(true);
+      blocked.current = true;
+      editor?.setEditable(false);
       await saveQueue.current.catch(() => {});
       const revision = editRevision.current;
       if (copy) {
@@ -604,16 +613,32 @@ function NoteEditor({
   const keepCopy = () => resolveDraft(true);
   const loadLatest = () => resolveDraft(false);
   async function remove(permanent = false) {
-    if (!window.confirm(permanent ? '永久删除这篇笔记？此操作无法撤销。' : '将笔记移入回收站？'))
-      return;
-    await flush();
-    await call('database_request', {
-      pluginId: 'official.notes',
-      operation: permanent ? 'purge' : 'delete',
-      payload: { table: 'documents', where: { id: note.id } },
-    });
-    await client.invalidateQueries({ queryKey: ['records'] });
-    onDeleted();
+    if (actionLock.current) return;
+    const targetId = note.id;
+    actionLock.current = true;
+    try {
+      if (
+        !(await confirmDialog({
+          title: permanent ? '永久删除这篇笔记？' : '将笔记移入回收站？',
+          description: permanent ? '此操作无法撤销。' : '移入回收站后，可以恢复这篇笔记。',
+          confirmLabel: permanent ? '永久删除' : '移入回收站',
+          variant: 'danger',
+        }))
+      )
+        return;
+      setActionBusy(true);
+      await flush();
+      await call('database_request', {
+        pluginId: 'official.notes',
+        operation: permanent ? 'purge' : 'delete',
+        payload: { table: 'documents', where: { id: targetId } },
+      });
+      await client.invalidateQueries({ queryKey: ['records'] });
+      onDeleted();
+    } finally {
+      actionLock.current = false;
+      setActionBusy(false);
+    }
   }
   async function exportMarkdown() {
     if (!editor) return;
@@ -865,7 +890,7 @@ function NoteEditor({
           placeholder="https://… 或 islune://资源引用"
           onChange={(e) => setUrl(e.target.value)}
         />
-        <div className="form-actions">
+        <DialogFooter>
           <Button
             variant="primary"
             disabled={!/^(https?:\/\/|islune:\/\/)/.test(url)}
@@ -877,7 +902,7 @@ function NoteEditor({
           >
             插入链接
           </Button>
-        </div>
+        </DialogFooter>
       </Dialog>
       <Dialog
         open={historyOpen}

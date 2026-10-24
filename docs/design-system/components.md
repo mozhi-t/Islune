@@ -1,6 +1,6 @@
 # 组件规范
 
-共享 React 组件由 `packages/ui` 提供，包括 Button、Input、Field、Empty、Dialog、GlassSurface、GlassSwitch、GlassSlider、LiquidGlassGroup、LiquidButton 和 Badge。视觉由根 [DESIGN.md](../../DESIGN.md) 与共享样式约束；业务持久化通过应用服务完成，共享 UI 不访问数据库、插件凭据或同步密钥。
+共享 React 组件由 `packages/ui` 提供，包括 Button、Input、Field、Empty、Dialog、DialogFooter、DialogHost、GlassSurface、GlassSwitch、GlassSlider、LiquidGlassGroup、LiquidButton 和 Badge，业务确认使用 confirmDialog。视觉由根 [DESIGN.md](../../DESIGN.md) 与共享样式约束；业务持久化通过应用服务完成，共享 UI 不访问数据库、插件凭据或同步密钥。
 
 ## 普通按钮与内容面
 
@@ -18,13 +18,21 @@ GlassSwitch 保留原生 checkbox 及 role=switch，GlassSlider 保留原生 ran
 
 减少动态保留指针状态与即时反馈：抓取时同步显露静态镜片和光晕，形状维持原尺寸；释放同步回白，不运行弹簧或快速点击尾段。减少透明、高对比和强制颜色仍以实色呈现，不取消输入语义。
 
-设置“背景柔和度”使用真实 GlassSlider，范围 0..20、步长 1、默认 10，单位 px。拖动时更新本地显示，提交后保存 ui.preferences.glassBlur；此值只调节弹出浮层，页面背景始终纯白。设置 UI 显示“界面背景：纯白”，没有失效的深色/系统主题选择框。
+设置“背景柔和度”使用真实GlassSlider，范围0..20、步长1、默认10，单位px。拖动时更新本地显示，提交后保存ui.preferences.glassBlur；此值调节顶部消息提示，对话框保持清透折射，页面背景始终纯白。设置UI显示“界面背景：纯白”，没有失效的深色/系统主题选择框。
 
 ## Dialog
 
-Dialog 使用 Radix 的标题、描述、焦点约束与关闭行为。`.dialog-content` 是固定、裁切的外壳，最大 85dvh；`.dialog-header` 固定显示标题、描述和圆形关闭按钮，`.dialog-body` 是唯一纵向滚动区。正文限制横向溢出，长标题、表单和收藏列表不撑宽外壳。光效 inset:0，不制造第二个圆角边框或额外滚动范围。
+Dialog使用Radix的标题、描述、焦点约束与关闭行为。外层`.dialog-content`只负责固定定位和焦点，独立`.dialog-lens`提供40px圆角、16%薄白层、边缘反射和三通道背景折射，文字在另一层`.dialog-interior`保持原尺寸。镜片背面通过独立伪元素加入固定3px轻微模糊，抑制背景文字干扰，边缘仍有0.65px末端光学柔化；不对正文或整页增加filter。宽度默认560px，确认框420px，均限制在视口内。
+
+入场为64px玻璃水滴从下方进入，到中心立即向四周弹性展开。移动和展开使用400ms/bounce0.2的独立弹簧，速度驱动轻微体积补偿形变；途中反向保留位置和速度。只改变空玻璃面的尺寸，正文布局固定，不缩放文字。关闭反向收成水滴后向下退出。按下正文或非Esc键立即完成入场，输入不等待动画；减少动态立即落位，减少透明和高对比使用实色。
+
+`.dialog-interior`是固定、裁切的内容面，最大85dvh；`.dialog-header`固定显示标题和圆形关闭按钮，`.dialog-body`是唯一纵向滚动区。长表单不会撑宽外壳。DialogFooter通过Portal进入独立固定底部，保留原表单ID关联，提交按钮仍触发原表单校验与onSubmit。按钮最小高48px、999px圆角、等比分配可用宽度；取消为清透玻璃，主操作为94%蓝底白字，危险操作为语义红底白字。长按钮各指针状态均无描边和光学边线，只保留轻外投影；高对比和键盘保留可读边界。按住高光通过圆形mask内的brightness(1.3)/saturate(1.06)提亮实际背景，不覆盖白色渐变。半径随压力向外扩散，焦点跟随指针，释放回落；悬停不加亮。
 
 内部普通按钮走 nested 路径，避免对背景重复折射。嵌套弹窗 Escape 只关闭最上层；关闭后恢复仍连接在文档中的触发焦点。带 autoFocus 的 Input 可作为首选焦点，失败时保留输入并显示实际错误。
+
+全局DialogHost承载异步`confirmDialog({title, description, confirmLabel?, cancelLabel?, variant?})`，返回Promise<boolean>。取消、Esc及关闭均为false，默认聚焦取消；并发请求排队，过期重复点击不能确认下一项，Host卸载取消所有未决请求。业务页面不再使用window.confirm。确认文案在正文滚动区，长说明不挤出底部动作。
+
+顶部纯文本提示使用同一玻璃面材质。Excalidraw的Modal和ElementLinkDialog及其底部动作接入同一材质，画布工具和其他Island不受此覆盖。
 
 ## 导航与页面操作
 

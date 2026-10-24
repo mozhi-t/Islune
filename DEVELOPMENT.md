@@ -27,7 +27,9 @@ $env:ISLUNE_DATA_DIR = Join-Path (Get-Location) '.test-runtime/manual'
 pnpm dev
 ```
 
-目录覆盖只对 debug 生效，而且必须是绝对路径；release 固定使用操作系统应用数据目录。测试后执行 `Remove-Item Env:ISLUNE_DATA_DIR`。不要复制运行中的 SQLite 文件来代替一致性备份。
+目录覆盖只对debug生效，而且必须是绝对路径；同一覆盖同时隔离数据库、附件及`.window-state.json`，避免测试移动窗口后影响个人启动位置。release固定使用操作系统应用数据目录。测试后执行`Remove-Item Env:ISLUNE_DATA_DIR`。不要复制运行中的SQLite文件来代替一致性备份。
+
+主窗口冷启动时恢复上次尺寸，在系统主显示器工作区居中，然后恢复最大化状态；不复用历史x/y坐标。程序仍在托盘运行时，重新显示同一个窗口会保留当前位置。
 
 ## 检查
 

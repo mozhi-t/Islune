@@ -1,6 +1,6 @@
 # Islune - 星序 开发进度
 
-更新日期：2026-10-24。本轮统一按钮静止与按住时的清透玻璃材质，移除静止白膜及按钮默认磨砂降级；按要求不生成新安装包。最新结果见下节。历史发行及各轮验证证据见 [验收矩阵](docs/acceptance.md)、[性能基线](docs/performance.md)、[开发说明](DEVELOPMENT.md)。
+更新日期：2026-10-25。本轮改善提示框文字可读性，并修复启动窗口定位及测试窗口配置隔离；按要求只更新调试程序，不生成新安装包。最新结果见下节。历史发行及各轮验证证据见 [验收矩阵](docs/acceptance.md)、[性能基线](docs/performance.md)、[开发说明](DEVELOPMENT.md)。
 
 ## 固定约束
 
@@ -10,7 +10,45 @@
 - 根 .gitignore 排除依赖、工具、构建产物、凭据和运行数据；保留锁文件、源码、迁移和必要测试夹具。
 - 继续使用现有 dev 分支；按用户最新要求，后续不再自动提交 Git，也不推送。保留用户自行提交的 Skills 记录。
 
-## 当前按钮常驻清透材质修订
+## 当前提示框可读性与启动窗口定位
+
+- 提示框镜片背面加入独立3px轻微模糊，前景文字/表单保持原尺寸且不做filter；保留16%透明层、边缘折射/色散、水滴入场和无描边圆形提亮。减少透明、高对比和强制颜色关闭背面模糊。白板原生Modal共享镜片，较小ElementLink浮层沿用同一模糊token。
+- 真实桌面验证查出生产CSS压缩会在“标准属性→WebKit前缀”的顺序下只保留前缀，导致WebView2计算结果为none，而开发浏览器预览正常。统一改为“前缀→标准属性”，构建后两种声明均保留；原生实际像素背面柔化均差17.27/255，边缘仍有15.22/255折射差、中心折射差0。正文未被模糊。浏览器棋盘像素柔化均差34.48/255，边缘接缝对连续参考均差0.071/255。
+- 窗口状态插件原本在启动时用历史x/y覆盖center配置，且原生测试仅隔离Core目录，仍共用个人窗口位置文件。现只保留尺寸/最大化；冷启动恢复尺寸后显式在主显示器物理工作区居中，再恢复最大化，不复用旧坐标。绝对debug数据目录同时隔离`.window-state.json`，release继续使用正常应用配置；没有读取或清除个人状态文件。托盘重新显示已有窗口保留当前位置。
+- TypeScript/前端生产构建及53项Vitest通过；相关浏览器12项通过，覆盖实际柔化/清晰正文、边缘接缝、水滴动画、长表单/窄视口、键盘/嵌套确认和实色降级。8项定向Rust测试、Clippy和fmt通过，涵盖负坐标主屏、工作区、高DPI物理几何、超尺寸、溢出与状态路径边界。
+- 原生窗口2项通过（26秒）：启动真实HWND在1920×1032主屏工作区居中（外框1456×989，位置232,21），更改尺寸/位置后正常退出、换PID重启恢复尺寸并重新居中；最大化重启保留及正常尺寸恢复通过。状态文件实际写入测试隔离根。当前会话只枚举到单屏，双屏切换及不同实机DPI未实测，不以纯逻辑测试替代。
+- 最终原生玻璃3项通过（14秒），实际CSP下3px模糊和四片折射像素均已验证。调试构建49.75秒通过；全新数据目录首次复杂表单的渲染等待仍有235ms样本，保留上一轮未解决记录，不宣称本轮修复。未生成安装包、未提交或推送Git。
+- 最终原生业务5/5通过（49秒），实际SQLite保存/取消/软删、笔记/收藏、日程、白板帮助及重启绘图恢复均通过；已目检生产CSS的3px轻模糊表单截图，背景文字变柔和，前景标签清晰。加上窗口2项和玻璃3项，本轮10个不同原生用例通过。
+
+证据：`.test-runtime/dialog-soften-browser.log`、`dialog-soften-unit.log`、`dialog-soften-debug-final.log`、`dialog-soften-native-glass-final.log`、`dialog-soften-native-business-final.log`、`window-placement-native-final.log`；原生光学和窗口位置为`test-results/native/dialog-tiles-refraction-real.json`、`window-placement-real.json/png`，表单为`subscriptions-glass-form.png`。首轮窗口脚本误把数据库文件的父目录当成应用根，修正为严格核验`root/data/workspace.db`后2项通过；没有放宽隔离目录或居中断言。
+
+## 上一轮清透弹窗、水滴入场与圆形提亮
+
+- 椭圆长按钮移除指针状态的描边和rim；按住光效改为透明圆形mask中的实际背景提亮，半径由小向外扩散并跟随指针，释放回落。`brightness(1.3)/saturate(1.06)`不叠加白色渐变，不随长按钮形状变为椭圆。键盘焦点和辅助功能对比边界保留。
+- 对话框薄白覆盖由46%降为与圆按钮相同的16%，取消额外磨砂。空`.dialog-lens`承载光学，文字/表单在独立`.dialog-interior`，保持实际尺寸与唯一正文滚动区。18px深度、24位移量及RGB 0.90/1/1.10采样产生真实背景边缘折射与色散，中心保持清透。Excalidraw Modal添加独立空镜片，不移动其React管理的Island。
+- 64px水滴从视口下方向中心上滑，接近中心立即四向展开为40px圆角提示框。位移/展开分别采用400ms、bounce0.2弹簧，速度产生轻微体积补偿；反向关闭沿原路径，保留当前值和速度。正文不跟着缩放，按下正文或非Esc键立即完成入场，Esc可随时退出，减少动态直接落位；停稳、隐藏及卸载停止帧调度。
+- 弹窗折射限于四条边缘输出，中心不做SVG滤镜。各片从同一全局SDF网格裁图且不重叠，输入只保留位移所需范围；原始map缓存4项、裁图128项，采样尺寸量化4px、圆角2px，滤镜ID在展开中稳定。Canvas使用CPU backing，实测单次PNG编码由255.6ms降至约1ms，消除同步编码长任务。
+- 浏览器逐片光学/接缝定向检查通过：四片像素均真实变化，边缘均差43.86/255、中心0.00089；接缝264像素对连续参考均差0.136/255、明显差1.52%。按住主按钮背景平均提亮14.49/255，红色通道增量占比约0.065%，没有白膜。
+- 最终TypeScript、14文件53项Vitest及前端生产构建通过。Chromium完整51项首轮50通过，旧控件rest helper在压力刚低于0.001但未归零时读取CSS，导致`rgba(...,1)`与严格`rgb(...)`快照竞态；改为等待最终CSS后，整个控件文件7/7通过。共51个不同用例有通过证据，不把复验次数累加。覆盖真实圆滴像素、轨迹/反向、文字尺寸不变、四片折射/接缝、圆形实际提亮、无描边、表单关联、嵌套确认、780×600和偏好中断。
+- Windows真实WebView2最终光学3/3通过（13秒），实际CSP下全部4张透镜图像可加载，边缘像素差19.17/255、中心0；按住/拖动及释放后即时原生点击通过。业务5/5通过（60秒，`native-Fugykh`），涵盖主页、笔记/收藏、日程、订阅取消与软删、白板帮助弹窗及SQLite保存/重启绘图恢复。两轮脚本曾分别在新收藏编辑框尚未展开时清空字段、付款历史尚未可见时读取文本，补齐入场等待后整份5项通过；没有削弱持久化或取消不修改数据的断言。
+- 全新隔离WebView2数据目录首次显示复杂表单仍有约240–260ms渲染间隔；禁用折射、正文clip或焦点均不能消除，隐藏正文明显改善，进一步的OS/GPU归因尚未证明。CPU backing已消除同步PNG长任务，重复打开的rAF样本中位约5ms，但不宣称冷启动流畅或所有设备帧率通过。无GPU的headless预览也不能替代桌面GPU性能验收。
+- 最终调试构建27.56秒通过，已更新`target/debug/islune.exe`；目检原生清透表单、确认框及真实光学截图。设计规范、tokens和组件预览已同步。本轮没有Git提交/推送，没有安装包或ZIP；Rust/MinIO等未受影响检查保留历史结果，不计为本轮重跑。
+
+证据：`.test-runtime/droplet-check-final.log`、`droplet-debug-cpu.log`、`droplet-browser-final.log`、`droplet-browser-controls-final.log`、`droplet-native-glass-final.log`、`droplet-native-business-pass.log`；冷诊断为`droplet-native-{cold,cpu,diagonal,hidden,no-clip,no-focus,no-opacity}-profile.json/log`。像素与轨迹位于`.test-runtime/glass-dialogs-regression/motion/`，原生光学为`test-results/native/dialog-tiles-refraction-real.json`，业务截图为`subscriptions-glass-form.png`、`subscriptions-glass-delete-confirmation.png`、`whiteboard-glass-help-dialog.png`。诊断临时spec已删除，仅在忽略目录保留复现材料。
+
+## 上一轮玻璃弹窗统一
+
+- 所有共享Dialog改为40px圆角、46%薄白玻璃、白色光学边缘与真实背景折射；确认框宽420px、普通弹窗560px，均限制在视口内。入场220ms、退场140ms，保持减少动态、减少透明、高对比与强制颜色降级。
+- DialogFooter将操作固定在正文外：48px高椭圆长条、清透取消、蓝底白字主操作和红底危险操作。Portal保留原表单ID关联，保存仍触发原生校验和onSubmit。长表单正文独立滚动，标题、关闭与底部动作始终可达。
+- 全部11处window.confirm替换为全局DialogHost承载的异步confirmDialog，涵盖笔记、日程、想法、订阅、白板和备份恢复。默认聚焦取消，关闭/Esc返回false；并发请求排队，过期重复点击不能确认下一项，卸载取消所有未决请求。业务确认前固定目标ID、路径和版本。
+- 顶部纯文本提示和Excalidraw自带Modal/ElementLinkDialog接入统一玻璃材质，白板底部动作同样使用椭圆玻璃按钮；不覆盖画布工具。原生检查修复白板样式优先级导致折射被普通blur覆盖的问题。
+- 最终TypeScript、48项Vitest（14文件）、前端生产构建通过；新增2项覆盖确认队列与卸载取消。Chromium全47项通过（1.6分钟），确认框保留退场及长描述滚动后，相关5项再次通过（10.3秒）。覆盖40px圆角、透明/折射、蓝底白字对比、表单关联、固定底部、780×600布局、取消/嵌套Esc/焦点和辅助功能降级。
+- Windows原生5个独立业务用例分轮通过：主页、笔记/收藏、日程与订阅4项在`native-m21jDF`通过；白板帮助玻璃材质、关闭后实际绘图、SQLite保存及重启1项定向通过（8.9秒，`native-TGKmgv`）。订阅确认先取消验证订阅/付款不变，再确认验证Tombstone与付款保留。两轮白板测试脚本先后误传未解析的WebDriver句柄及查找仅移动端存在的关闭按钮，修正为真实DOM句柄与原生Esc后通过，未放宽材质或绘图断言。
+- 最终调试构建29.70秒通过，已更新`target/debug/islune.exe`；目检真实桌面表单、确认框和白板弹窗截图。设计规范、tokens与组件预览同步更新。本轮无Git提交/推送，无安装包或ZIP；Rust/MinIO等未受影响检查保留历史结果，不计为本轮重跑。
+
+证据：`.test-runtime/glass-dialogs-check-final.log`、`glass-dialogs-browser-full.log`、`glass-dialogs-browser-confirmations-final.log`、`glass-dialogs-debug-final.log`、`glass-dialogs-native-business-final.log`、`glass-dialogs-native-whiteboard-final.log`；截图为`test-results/native/subscriptions-glass-form.png`、`subscriptions-glass-delete-confirmation.png`、`whiteboard-glass-help-dialog.png`。
+
+## 上一轮按钮常驻清透材质修订
 
 - 普通/主要按钮静止白色覆盖由72%/78%降为此前按住态相同的16%；危险按钮由不透明浅红改为16%语义浅红，ghost保留透明。移除通用按住规则对背景的替换，各按钮静止、悬停、按住及释放沿用自身底材质，浅红叉号仍保留原色。
 - 按钮默认兼容路径只增饱和度，不再套用Dialog的0..20px模糊。增强路径仍保留同一SVG透镜及0.65px末端光学柔化，光晕/白边/按压形变仍只在按住时出现。Dialog模糊、控件闲置白色滑块及辅助功能实色降级保持原定义。

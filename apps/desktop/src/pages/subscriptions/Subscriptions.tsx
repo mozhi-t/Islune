@@ -1,7 +1,17 @@
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { CreditCard, History, Pause, Pencil, Plus, Trash2, Wallet } from 'lucide-react';
-import { Badge, Button, Dialog, Empty, Field, GlassSwitch, Input } from '@islune/ui';
+import {
+  Badge,
+  Button,
+  confirmDialog,
+  Dialog,
+  DialogFooter,
+  Empty,
+  Field,
+  GlassSwitch,
+  Input,
+} from '@islune/ui';
 import { PageHeader } from '../../components/PageHeader';
 import { QueryError } from '../../components/QueryState';
 import { useRecords } from '../../hooks/useRecords';
@@ -304,9 +314,17 @@ export default function Subscriptions() {
                       <Button
                         variant="ghost"
                         aria-label="删除订阅"
-                        onClick={() => {
-                          if (window.confirm('将此订阅移入回收站？付款记录会保留。'))
-                            records.remove.mutate(row.id);
+                        onClick={async () => {
+                          const id = row.id;
+                          if (
+                            await confirmDialog({
+                              title: '删除订阅？',
+                              description: '将此订阅移入回收站，付款记录会保留。',
+                              confirmLabel: '移入回收站',
+                              variant: 'danger',
+                            })
+                          )
+                            records.remove.mutate(id);
                         }}
                       >
                         <Trash2 size={13} />
@@ -412,6 +430,11 @@ export default function Subscriptions() {
         {!payments.rows.some((p) => text(p, 'service_id') === history?.id) && (
           <Empty title="还没有付款记录" description="预计扣费不会自动计入实际支出。" />
         )}
+        <DialogFooter>
+          <Button variant="primary" onClick={() => setHistory(null)}>
+            关闭
+          </Button>
+        </DialogFooter>
       </Dialog>
     </>
   );
@@ -556,14 +579,14 @@ function ServiceForm({
           </Field>
         </div>
         {error && <p style={{ color: '#d54d54', marginTop: 15 }}>{error}</p>}
-        <div className="form-actions">
+        <DialogFooter>
           <Button type="button" onClick={onClose}>
             取消
           </Button>
           <Button type="submit" variant="primary" busy={busy} disabled={!name.trim()}>
             保存订阅
           </Button>
-        </div>
+        </DialogFooter>
       </form>
     </Dialog>
   );
@@ -620,11 +643,14 @@ function PaymentForm({
           </Field>
         </div>
         {error && <p style={{ color: '#d54d54' }}>{error}</p>}
-        <div className="form-actions">
+        <DialogFooter>
+          <Button type="button" onClick={onClose}>
+            取消
+          </Button>
           <Button type="submit" variant="primary" busy={busy}>
             确认付款
           </Button>
-        </div>
+        </DialogFooter>
       </form>
     </Dialog>
   );

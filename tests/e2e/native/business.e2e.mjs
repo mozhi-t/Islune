@@ -37,6 +37,22 @@ async function screenshot(name) {
   await mkdir(join(root, 'test-results/native'), { recursive: true });
   await browser.saveScreenshot(join(root, 'test-results/native', `${name}.png`));
 }
+async function settleModal() {
+  await browser.waitUntil(async () =>
+    browser.execute(() =>
+      [...document.querySelectorAll('[data-islune-dialog][data-state="open"]')].every(
+        (element) => element.dataset.dialogPhase === 'open',
+      ),
+    ),
+  );
+  await browser.execute(async () => {
+    const animations = document
+      .getAnimations()
+      .filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime));
+    await Promise.all(animations.map((animation) => animation.finished.catch(() => {})));
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+}
 async function closeDialog() {
   await $('[role="dialog"]').waitForDisplayed({ reverse: true });
 }
@@ -44,6 +60,7 @@ const bookmarksDialog = () => $('//div[@role="dialog"][.//h2[normalize-space(.)=
 async function openBookmarks() {
   if (!(await bookmarksDialog().isDisplayed())) await $('[aria-label="收藏入口"]').click();
   await bookmarksDialog().waitForDisplayed();
+  await settleModal();
 }
 async function closeBookmarkEditor() {
   await $(
@@ -229,6 +246,7 @@ describe('official application UI backed by real SQLite', () => {
     const notePath = `/notes?id=${encodeURIComponent(note.id)}`;
     await openBookmarks();
     await $('[aria-label="收藏当前页面"]').click();
+    await settleModal();
     await $('[aria-label="收藏名称"]').setValue(`${marker}-bookmark`);
     await dialogButton('保存收藏').click();
     await closeBookmarkEditor();
@@ -322,6 +340,7 @@ describe('official application UI backed by real SQLite', () => {
     assert.equal(await $('[aria-label="笔记标题"]').getValue(), title);
     await openBookmarks();
     await $(`[aria-label="重命名收藏：${marker}-bookmark"]`).click();
+    await settleModal();
     await $('[aria-label="收藏名称"]').setValue(`${marker}-renamed`);
     await dialogButton('保存收藏').click();
     await closeBookmarkEditor();
@@ -343,6 +362,7 @@ describe('official application UI backed by real SQLite', () => {
   it('creates a calendar event and task through forms and persists task completion', async () => {
     await navigate('/calendar');
     await button('新建日程').click();
+    await settleModal();
     const eventTitle = `${marker}-event`;
     await field('名称').setValue(eventTitle);
     await field('时区').setValue('Asia/Shanghai');
@@ -358,6 +378,7 @@ describe('official application UI backed by real SQLite', () => {
       `//button[contains(@class,"calendar-event")][contains(.,"${eventTitle}")]`,
     ).waitForDisplayed();
     await button('新建任务').click();
+    await settleModal();
     const taskTitle = `${marker}-task`;
     await field('名称').setValue(taskTitle);
     await field('优先级', 'select').selectByAttribute('value', '2');
@@ -388,15 +409,19 @@ describe('official application UI backed by real SQLite', () => {
     await navigate('/subscriptions');
     const name = `${marker}-subscription`;
     await button('添加订阅').click();
+    await settleModal();
     await field('服务名称').setValue(name);
     await field('费用').setValue('12.34');
     await field('分类').setValue('native acceptance');
+    await settleModal();
+    await screenshot('subscriptions-glass-form');
     await dialogButton('保存订阅').click();
     await closeDialog();
     let service = await persisted('official.subscriptions', 'services', { name });
     assert.equal(service.price_minor, 1234);
     assert.equal(service.currency, 'CNY');
     await $(`[aria-label="编辑${name}"]`).click();
+    await settleModal();
     await field('费用').setValue('19.99');
     await dialogButton('保存订阅').click();
     await closeDialog();
@@ -407,6 +432,7 @@ describe('official application UI backed by real SQLite', () => {
       (row) => row.price_minor === 1999,
     );
     await $(`[aria-label="记录${name}付款"]`).click();
+    await settleModal();
     await field('金额（CNY）').setValue('4.56');
     await dialogButton('确认付款').click();
     await closeDialog();
@@ -422,13 +448,33 @@ describe('official application UI backed by real SQLite', () => {
     const row = $(`//tr[.//strong[normalize-space(.)="${name}"]]`);
     await row.waitForDisplayed();
     await row.$('[aria-label="付款历史"]').click();
+    await settleModal();
     assert.match(await $('[role="dialog"]').getText(), /4\.56/);
     await $('[role="dialog"] [aria-label="关闭"]').click();
     await closeDialog();
     await row.$('[aria-label="删除订阅"]').click();
-    // EdgeDriver may already handle the script dialog while completing the click.
-    // Accept a still-open prompt, then verify the actual Core tombstone either way.
-    if (await browser.isAlertOpen()) await browser.acceptAlert();
+    const confirmation = $('//div[@role="dialog"][.//h2[normalize-space(.)="删除订阅？"]]');
+    await confirmation.waitForDisplayed();
+    assert.equal(await browser.isAlertOpen(), false, 'Deletion uses the in-app glass dialog');
+    await settleModal();
+    await screenshot('subscriptions-glass-delete-confirmation');
+    await confirmation.$('//button[normalize-space(.)="取消"]').click();
+    await confirmation.waitForDisplayed({ reverse: true });
+    assert.equal(
+      (await records('official.subscriptions', 'services', { id: service.id })).length,
+      1,
+      'Cancelling the confirmation must retain the subscription',
+    );
+    assert.equal(
+      (await records('official.subscriptions', 'payments', { id: payment.id }))[0].amount_minor,
+      456,
+      'Cancelling must not change existing payments',
+    );
+    await row.$('[aria-label="删除订阅"]').click();
+    await confirmation.waitForDisplayed();
+    await settleModal();
+    await confirmation.$('//button[normalize-space(.)="移入回收站"]').click();
+    await confirmation.waitForDisplayed({ reverse: true });
     await browser.waitUntil(
       async () =>
         (await records('official.subscriptions', 'services', { id: service.id })).length === 0,
@@ -454,6 +500,49 @@ describe('official application UI backed by real SQLite', () => {
     await $('[aria-label="白板名称"]').setValue(name);
     const canvas = $('.excalidraw canvas.interactive');
     await canvas.waitForDisplayed();
+    // Exercise the third-party modal through its own visible help control.
+    await $('.excalidraw button.help-icon[aria-label="帮助"]').click();
+    const help = $('.excalidraw .HelpDialog .Modal__content');
+    await help.waitForDisplayed();
+    await browser.waitUntil(async () => (await help.getAttribute('data-dialog-phase')) === 'open');
+    const helpLens = help.$(':scope > .dialog-lens');
+    await browser.waitUntil(
+      async () => (await helpLens.getAttribute('data-glass-renderer')) === 'tiled',
+    );
+    const material = await browser.execute(
+      (element) => {
+        const style = getComputedStyle(element);
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 1;
+        const context = canvas.getContext('2d');
+        context.fillStyle = style.backgroundColor;
+        context.fillRect(0, 0, 1, 1);
+        return {
+          radius: parseFloat(style.borderRadius),
+          alpha: context.getImageData(0, 0, 1, 1).data[3],
+          filters: [...element.querySelectorAll('*')]
+            .map((child) => getComputedStyle(child).backdropFilter)
+            .filter((value) => /url\(/.test(value)),
+          tileCount: [...element.querySelectorAll('[data-glass-tile]')].filter((tile) => {
+            const rect = tile.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0;
+          }).length,
+        };
+      },
+      await helpLens,
+    );
+    assert.ok(material.radius >= 36);
+    assert.ok(material.alpha > 0 && material.alpha < 255);
+    assert.ok(material.tileCount > 0);
+    assert.equal(
+      material.filters.length,
+      material.tileCount,
+      'Every active rim output has a real optical filter',
+    );
+    await settleModal();
+    await screenshot('whiteboard-glass-help-dialog');
+    await browser.keys('Escape');
+    await help.waitForDisplayed({ reverse: true });
     await canvas.click();
     await browser.keys('r');
     const box = { ...(await canvas.getLocation()), ...(await canvas.getSize()) };

@@ -1,8 +1,22 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X, LoaderCircle, Sparkles } from 'lucide-react';
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react';
-import { useCallback, useEffect, useRef } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import { createPortal } from 'react-dom';
 import { installGlassRenderer } from './glass-renderer';
+import { dialogRequests } from './dialog-requests';
+import { installDialogMotion } from './dialog-motion';
+export { confirmDialog, type ConfirmDialogOptions } from './dialog-requests';
 export { GlassSwitch, GlassSlider, type GlassSliderProps } from './controls';
 
 export function GlassEffects() {
@@ -11,6 +25,8 @@ export function GlassEffects() {
 }
 
 const dialogDismissers = new WeakMap<HTMLElement, () => void>();
+const DialogFooterTarget = createContext<HTMLElement | null>(null);
+const FooterForm = createContext<string | undefined>(undefined);
 
 export function Button({
   children,
@@ -22,9 +38,11 @@ export function Button({
   variant?: 'default' | 'primary' | 'ghost' | 'danger';
   busy?: boolean;
 }) {
+  const footerForm = useContext(FooterForm);
   return (
     <button
       {...props}
+      form={props.form ?? footerForm}
       type={props.type ?? 'button'}
       aria-busy={busy || props['aria-busy']}
       disabled={props.disabled || busy}
@@ -87,26 +105,43 @@ export function Dialog({
   title,
   description,
   children,
+  size = 'default',
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   title: string;
   description?: string;
-  children: ReactNode;
+  children?: ReactNode;
+  size?: 'default' | 'compact';
 }) {
+  const [footerTarget, setFooterTarget] = useState<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const motionRef = useRef<ReturnType<typeof installDialogMotion> | null>(null);
+  const openRef = useRef(open);
+  openRef.current = open;
   const dismissRef = useRef(onOpenChange);
   dismissRef.current = onOpenChange;
   const setContentRef = useCallback((node: HTMLDivElement | null) => {
+    motionRef.current?.dispose();
+    motionRef.current = null;
     if (contentRef.current) dialogDismissers.delete(contentRef.current);
     contentRef.current = node;
-    if (node) dialogDismissers.set(node, () => dismissRef.current(false));
+    if (node) {
+      dialogDismissers.set(node, () => dismissRef.current(false));
+      motionRef.current = installDialogMotion(node);
+      motionRef.current.setOpen(openRef.current);
+    }
   }, []);
+  useLayoutEffect(() => {
+    motionRef.current?.setOpen(open);
+  }, [open]);
   const previousOpen = useRef(false);
+  const descriptionInBody = size === 'compact' && !!description;
   const returnFocus = useRef<HTMLElement | null>(null);
   if (open && !previousOpen.current && typeof document !== 'undefined') {
-    returnFocus.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const active = document.activeElement;
+    if (!contentRef.current?.contains(active))
+      returnFocus.current = active instanceof HTMLElement ? active : null;
   }
   previousOpen.current = open;
   return (
@@ -114,9 +149,15 @@ export function Dialog({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="dialog-overlay" />
         <DialogPrimitive.Content
-          className="dialog-content"
+          className={`dialog-content dialog-${size}`}
           data-islune-dialog=""
           ref={setContentRef}
+          onKeyDownCapture={(event) => {
+            if (event.key !== 'Escape') motionRef.current?.finish();
+          }}
+          onPointerDownCapture={(event) => {
+            if ((event.target as Element).closest('.dialog-interior')) motionRef.current?.finish();
+          }}
           onEscapeKeyDown={(event) => {
             // A newly mounted inner layer can briefly share the document listener
             // with its parent. Resolve the currently open top layer at event time.
@@ -148,23 +189,108 @@ export function Dialog({
             }
           }}
         >
-          <div className="dialog-header">
-            <div className="dialog-heading">
-              <DialogPrimitive.Title>{title}</DialogPrimitive.Title>
-              <DialogPrimitive.Close asChild>
-                <Button variant="ghost" className="dialog-close" aria-label="关闭">
-                  <X size={18} />
-                </Button>
-              </DialogPrimitive.Close>
+          <div className="dialog-lens" aria-hidden="true" />
+          <div className="dialog-interior">
+            <div className="dialog-header">
+              <div className="dialog-heading">
+                <DialogPrimitive.Title>{title}</DialogPrimitive.Title>
+                <DialogPrimitive.Close asChild>
+                  <Button variant="ghost" className="dialog-close" aria-label="关闭">
+                    <X size={18} />
+                  </Button>
+                </DialogPrimitive.Close>
+              </div>
+              {!descriptionInBody && (
+                <DialogPrimitive.Description
+                  className={description ? 'dialog-description' : 'sr-only'}
+                >
+                  {description || title}
+                </DialogPrimitive.Description>
+              )}
             </div>
-            <DialogPrimitive.Description className={description ? 'dialog-description' : 'sr-only'}>
-              {description || title}
-            </DialogPrimitive.Description>
+            <DialogFooterTarget.Provider value={footerTarget}>
+              {(children || descriptionInBody) && (
+                <div className="dialog-body">
+                  {descriptionInBody && (
+                    <DialogPrimitive.Description className="dialog-description">
+                      {description}
+                    </DialogPrimitive.Description>
+                  )}
+                  {children}
+                </div>
+              )}
+            </DialogFooterTarget.Provider>
+            <div className="dialog-footer-slot" ref={setFooterTarget} />
           </div>
-          <div className="dialog-body">{children}</div>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
+  );
+}
+
+/** Keep actions visible while the body scrolls, including actions belonging to a form. */
+export function DialogFooter({
+  children,
+  className = '',
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  const target = useContext(DialogFooterTarget);
+  const marker = useRef<HTMLSpanElement>(null);
+  const generatedId = useId();
+  const [formId, setFormId] = useState<string>();
+  useLayoutEffect(() => {
+    const form = marker.current?.closest('form');
+    if (!form) return;
+    if (!form.id) form.id = `dialog-form-${generatedId}`;
+    setFormId(form.id);
+  }, [generatedId]);
+  const footer = (
+    <FooterForm.Provider value={formId}>
+      <div className={`dialog-footer ${className}`}>{children}</div>
+    </FooterForm.Provider>
+  );
+  return (
+    <>
+      <span ref={marker} hidden aria-hidden="true" />
+      {target ? createPortal(footer, target) : null}
+    </>
+  );
+}
+
+export function DialogHost() {
+  const request = useSyncExternalStore(
+    dialogRequests.subscribe,
+    dialogRequests.current,
+    () => null,
+  );
+  const lastRequest = useRef(request);
+  if (request) lastRequest.current = request;
+  useEffect(() => () => dialogRequests.cancelAll(), []);
+  const shown = request ?? lastRequest.current;
+  if (!shown) return null;
+  const settle = (accepted: boolean) => dialogRequests.settle(shown.id, accepted);
+  return (
+    <Dialog
+      key={shown.id}
+      open={!!request}
+      onOpenChange={(open) => {
+        if (!open) settle(false);
+      }}
+      size="compact"
+      title={shown.title}
+      description={shown.description}
+    >
+      <DialogFooter>
+        <Button data-autofocus="" onClick={() => settle(false)}>
+          {shown.cancelLabel ?? '取消'}
+        </Button>
+        <Button variant={shown.variant ?? 'primary'} onClick={() => settle(true)}>
+          {shown.confirmLabel ?? '确认'}
+        </Button>
+      </DialogFooter>
+    </Dialog>
   );
 }
 export function GlassSurface({

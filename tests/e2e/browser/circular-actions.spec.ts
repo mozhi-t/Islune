@@ -277,12 +277,12 @@ test('the close button retains its red material while its internal press light f
   await expect
     .poll(() => sheen.evaluate((element) => Number(getComputedStyle(element).opacity)))
     .toBeGreaterThan(0.7);
-  const focus = await sheen.evaluate((element) => getComputedStyle(element).backgroundImage);
+  const focus = await sheen.evaluate((element) => getComputedStyle(element).maskImage);
   await page.mouse.move(from.x + 18, from.y - 10, { steps: 5 });
   await expect(button).toHaveAttribute('data-dragging', 'true');
   expect(await material()).toEqual(red);
   await expect
-    .poll(() => sheen.evaluate((element) => getComputedStyle(element).backgroundImage))
+    .poll(() => sheen.evaluate((element) => getComputedStyle(element).maskImage))
     .not.toBe(focus);
   const moved = await origin(button);
   expect(Math.hypot(moved.x - from.x, moved.y - from.y)).toBeLessThan(6.3);

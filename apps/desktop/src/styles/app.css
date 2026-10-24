@@ -393,9 +393,11 @@
 }
 .toast {
   padding: 13px 19px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: #fff;
+  border: 1px solid var(--dialog-edge);
+  border-radius: 24px;
+  background: var(--dialog-background);
+  backdrop-filter: var(--glass-filter);
+  -webkit-backdrop-filter: var(--glass-filter);
   box-shadow: 0 4px 20px #0000000d;
   font-size: 12px;
   max-width: 420px;

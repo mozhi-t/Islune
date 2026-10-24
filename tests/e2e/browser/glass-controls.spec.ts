@@ -18,17 +18,11 @@ async function rest(input: Locator) {
   await expect(hostOf(input)).toHaveAttribute('data-pressed', 'false');
   await expect(thumb).toHaveAttribute('data-control-active', 'false');
   await expect.poll(() => pressureOf(input)).toBeLessThan(0.001);
-  const material = await thumb.evaluate((element) => {
-    const style = getComputedStyle(element);
-    return {
-      filter: style.backdropFilter,
-      color: style.backgroundColor,
-      image: style.backgroundImage,
-    };
-  });
-  expect(material.filter).toBe('none');
-  expect(material.color).toBe('rgb(255, 255, 255)');
-  expect(material.image).toBe('none');
+  // The active threshold precedes the pressure spring's final zero frame.
+  // Wait for the actual resting material rather than sampling its last fade.
+  await expect(thumb).toHaveCSS('backdrop-filter', 'none');
+  await expect(thumb).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(thumb).toHaveCSS('background-image', 'none');
 }
 
 async function active(input: Locator) {

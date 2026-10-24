@@ -376,10 +376,10 @@ for (const kind of ['regular', 'floating'] as const) {
     expect(await button.evaluate((element) => getComputedStyle(element).background)).toBe(
       idle.background,
     );
-    const from = await sheen.evaluate((element) => getComputedStyle(element).backgroundImage);
+    const from = await sheen.evaluate((element) => getComputedStyle(element).maskImage);
     await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.3, { steps: 4 });
     await expect
-      .poll(() => sheen.evaluate((element) => getComputedStyle(element).backgroundImage))
+      .poll(() => sheen.evaluate((element) => getComputedStyle(element).maskImage))
       .not.toBe(from);
     if (kind === 'regular') {
       await expect

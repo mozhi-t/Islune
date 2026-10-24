@@ -17,16 +17,23 @@ async function paintFrames() {
   );
 }
 
-async function opticalMaterial() {
-  await $(dockSelector).waitForDisplayed();
+async function opticalMaterial(selector = dockSelector) {
+  await $(selector).waitForDisplayed();
   return browser.execute(async (selector) => {
     const element = document.querySelector(selector);
     const filterId = element?.getAttribute('data-glass-filter-id');
-    const filter = filterId && document.getElementById(filterId);
-    if (!element || !filter) return { failure: 'The live dock has no registered SVG lens' };
-    const maps = [...filter.querySelectorAll('feDisplacementMap[data-refraction]')];
+    const filterIds = (element?.getAttribute('data-glass-filter-ids') ?? filterId ?? '')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+    const filters = filterIds.map((id) => document.getElementById(id));
+    if (!element || !filters.length || filters.some((filter) => !filter))
+      return { failure: 'The live surface has no registered SVG lens' };
+    const maps = filters.flatMap((filter) => [
+      ...filter.querySelectorAll('feDisplacementMap[data-refraction]'),
+    ]);
     const scales = maps.map((map) => Number(map.getAttribute('scale')));
-    const images = [...filter.querySelectorAll('feImage')];
+    const images = filters.flatMap((filter) => [...filter.querySelectorAll('feImage')]);
     const loaded = await Promise.all(
       images.map(
         (image) =>
@@ -49,6 +56,7 @@ async function opticalMaterial() {
     const corner = getComputedStyle(element).borderTopLeftRadius;
     return {
       filterId,
+      filterIds,
       scales,
       images: images.length,
       loaded: loaded.every(Boolean),
@@ -61,16 +69,18 @@ async function opticalMaterial() {
         (foreground) => getComputedStyle(foreground).filter,
       ),
     };
-  }, dockSelector);
+  }, selector);
 }
 
 async function setRefraction(filterId, scales) {
   await browser.execute(
     ({ filterId, scales }) => {
-      const maps = document
-        .getElementById(filterId)
-        ?.querySelectorAll('feDisplacementMap[data-refraction]');
-      maps?.forEach((map, index) => map.setAttribute('scale', String(scales[index])));
+      const ids = Array.isArray(filterId) ? filterId : [filterId];
+      const maps = ids.flatMap((id) => [
+        ...(document.getElementById(id)?.querySelectorAll('feDisplacementMap[data-refraction]') ??
+          []),
+      ]);
+      maps.forEach((map, index) => map.setAttribute('scale', String(scales[index])));
     },
     { filterId, scales },
   );
@@ -256,6 +266,157 @@ describe('real WebView2 liquid glass optics and motion', () => {
       await setRefraction(material.filterId, material.scales);
       await browser.execute(() => document.querySelector('[data-native-glass-backdrop]')?.remove());
       await paintFrames();
+    }
+  });
+
+  it('loads every dialog rim tile under the desktop CSP and visibly refracts the real backdrop', async () => {
+    await navigate('/calendar');
+    await browser.execute(() => {
+      window.__nativeDialogFrames = new Promise((resolve) => {
+        document.addEventListener(
+          'pointerdown',
+          () => {
+            const start = performance.now();
+            const frames = [];
+            let openFrames = 0;
+            const sample = (now) => {
+              const phase =
+                document.querySelector('[data-islune-dialog][data-state="open"]')?.dataset
+                  .dialogPhase ?? '';
+              frames.push({ time: now - start, phase });
+              openFrames = phase === 'open' ? openFrames + 1 : 0;
+              if (now - start < 3500 && openFrames < 1) requestAnimationFrame(sample);
+              else resolve(frames);
+            };
+            requestAnimationFrame(sample);
+          },
+          { once: true, capture: true },
+        );
+      });
+    });
+    await $('[role="toolbar"][aria-label="日程与任务操作"] button[aria-label="新建任务"]').click();
+    // Observe native rAF before screenshots or per-frame geometry reads.
+    const frames = await browser.execute(() => window.__nativeDialogFrames);
+    const gaps = frames
+      .slice(1)
+      .flatMap((frame, index) =>
+        frames[index].phase === 'morphing' ? [frame.time - frames[index].time] : [],
+      );
+    const ordered = [...gaps].sort((a, b) => a - b);
+    const timing = {
+      frames,
+      morphing: {
+        count: gaps.length,
+        median: ordered[Math.floor(ordered.length / 2)] ?? 0,
+        max: Math.max(0, ...gaps),
+        gapsOver50ms: gaps.filter((gap) => gap > 50),
+      },
+    };
+    const dialog = $('//div[@data-islune-dialog][.//h2[normalize-space(.)="新建任务"]]');
+    await dialog.waitForDisplayed();
+    await browser.waitUntil(
+      async () => (await dialog.getAttribute('data-dialog-phase')) === 'open',
+    );
+    await browser.keys('Escape');
+    await dialog.waitForDisplayed({ reverse: true });
+    // Reopen for the independent static optical sample after the timing run.
+    await $('[role="toolbar"][aria-label="日程与任务操作"] button[aria-label="新建任务"]').click();
+    await dialog.waitForDisplayed();
+    await browser.waitUntil(
+      async () => (await dialog.getAttribute('data-dialog-phase')) === 'open',
+    );
+    const selector = '[data-islune-dialog][data-state="open"] > .dialog-lens';
+    await browser.waitUntil(
+      async () => (await $(selector).getAttribute('data-glass-renderer')) === 'tiled',
+    );
+    const material = await opticalMaterial(selector);
+    assert.equal(material.failure, undefined);
+    assert.ok(material.filterIds.length > 0);
+    assert.equal(material.scales.length, material.filterIds.length * 3);
+    assert.equal(material.images, material.filterIds.length);
+    assert.equal(
+      material.loaded,
+      true,
+      'Every actual tile texture must load under the desktop CSP',
+    );
+    assert.ok(material.foregroundFilters.every((filter) => filter === 'none'));
+    let optical;
+    try {
+      await browser.execute(() => {
+        const backdrop = document.createElement('div');
+        backdrop.dataset.nativeDialogBackdrop = '';
+        Object.assign(backdrop.style, {
+          position: 'fixed',
+          inset: '0',
+          zIndex: '89',
+          pointerEvents: 'none',
+          backgroundImage:
+            'repeating-conic-gradient(#062b42 0 25%, #f6f8ff 0 50%, #00c9d8 0 75%, #e74569 0 100%)',
+          backgroundSize: '24px 24px',
+        });
+        document.body.append(backdrop);
+      });
+      await paintFrames();
+      const refracted = await browser.takeScreenshot();
+      await setRefraction(
+        material.filterIds,
+        material.scales.map(() => 0),
+      );
+      const neutral = await browser.takeScreenshot();
+      const backdropBlur = await browser.execute((selector) => {
+        const lens = document.querySelector(selector);
+        const blur = getComputedStyle(lens, '::before').backdropFilter;
+        lens.style.setProperty('--dialog-backdrop-blur', '0px');
+        return blur;
+      }, selector);
+      const sharpBackdrop = await browser.takeScreenshot();
+      await browser.execute(
+        (selector) =>
+          document.querySelector(selector).style.removeProperty('--dialog-backdrop-blur'),
+        selector,
+      );
+      const softening = await compareDockPixels(neutral, sharpBackdrop, material);
+      assert.equal(backdropBlur, 'blur(3px)');
+      assert.ok(softening.centerMean > 2, 'The real desktop glass must soften its backdrop');
+      optical = await compareDockPixels(refracted, neutral, material);
+      await saveEvidence('dialog-tiles-refracted-real.png', refracted);
+      await saveEvidence('dialog-tiles-neutral-real.png', neutral);
+      await saveEvidence('dialog-backdrop-sharp-real.png', sharpBackdrop);
+      await writeFile(
+        join(root, 'test-results/native/dialog-tiles-refraction-real.json'),
+        JSON.stringify(
+          {
+            ids: material.filterIds,
+            scales: material.scales,
+            loaded: material.loaded,
+            bounds: material.bounds,
+            timing,
+            optical,
+            softening,
+          },
+          null,
+          2,
+        ),
+      );
+      assert.ok(optical.rimPixels > 100 && optical.centerPixels > 100);
+      assert.ok(optical.rimMean > 0.7, 'Actual dialog edge pixels must bend under the native CSP');
+      assert.ok(optical.rimChangedFraction > 0.05);
+      assert.ok(optical.rimMean > optical.centerMean * 1.3 + 0.2);
+      assert.equal(
+        await browser.execute(
+          () =>
+            getComputedStyle(document.querySelector('[data-islune-dialog] .dialog-interior'))
+              .filter,
+        ),
+        'none',
+      );
+    } finally {
+      await setRefraction(material.filterIds, material.scales);
+      await browser.execute(() =>
+        document.querySelector('[data-native-dialog-backdrop]')?.remove(),
+      );
+      await browser.keys('Escape');
+      await dialog.waitForDisplayed({ reverse: true });
     }
   });
 

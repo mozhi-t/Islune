@@ -13,7 +13,7 @@ import {
   Star,
   Trash2,
 } from 'lucide-react';
-import { Badge, Button, Dialog, Empty, Input } from '@islune/ui';
+import { Badge, Button, confirmDialog, Dialog, Empty, Input } from '@islune/ui';
 import { PageHeader } from '../../components/PageHeader';
 import { QueryError } from '../../components/QueryState';
 import { useRecords } from '../../hooks/useRecords';
@@ -307,8 +307,17 @@ export default function Ideas() {
                 <Button
                   variant="ghost"
                   aria-label="删除想法"
-                  onClick={() => {
-                    if (window.confirm('将这条想法移入回收站？')) records.remove.mutate(idea.id);
+                  onClick={async () => {
+                    const targetId = idea.id;
+                    if (
+                      await confirmDialog({
+                        title: '删除想法',
+                        description: '将这条想法移入回收站？',
+                        confirmLabel: '移入回收站',
+                        variant: 'danger',
+                      })
+                    )
+                      records.remove.mutate(targetId);
                   }}
                 >
                   <Trash2 size={13} />

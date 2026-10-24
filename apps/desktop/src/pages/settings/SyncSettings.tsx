@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { Cloud, Download, KeyRound, RefreshCw, ShieldCheck, Upload } from 'lucide-react';
-import { Badge, Button, Dialog, Field, Input } from '@islune/ui';
+import { Badge, Button, confirmDialog, Dialog, DialogFooter, Field, Input } from '@islune/ui';
 import { QueryError } from '../../components/QueryState';
 import { call } from '../../services/core';
 import { useAppStore } from '../../stores/app';
@@ -345,12 +345,19 @@ export function SyncSettings() {
             >
               <Button
                 disabled={!!busy}
-                onClick={() => {
-                  if (window.confirm('将先备份当前数据，然后以此备份替换当前数据。继续？'))
-                    void run(
+                onClick={async () => {
+                  const path = b.path;
+                  if (
+                    await confirmDialog({
+                      title: '恢复这份备份？',
+                      description: '将先备份当前数据，然后以此备份替换当前数据。',
+                      confirmLabel: '恢复备份',
+                    })
+                  )
+                    await run(
                       'restore',
                       async () => {
-                        await call('backup_restore', { path: b.path });
+                        await call('backup_restore', { path });
                         await client.invalidateQueries();
                       },
                       '备份已恢复',
@@ -427,7 +434,7 @@ export function SyncSettings() {
           onChange={(e) => setKeyText(e.target.value)}
           style={{ minHeight: 180, fontFamily: 'monospace', fontSize: 10 }}
         />
-        <div className="form-actions">
+        <DialogFooter>
           <Button
             disabled={!keyText || !!busy}
             onClick={async () => {
@@ -467,7 +474,7 @@ export function SyncSettings() {
           >
             导入此密钥
           </Button>
-        </div>
+        </DialogFooter>
       </Dialog>
     </>
   );

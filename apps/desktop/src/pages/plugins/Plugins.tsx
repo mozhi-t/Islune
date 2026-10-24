@@ -20,7 +20,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { Badge, Button, Dialog, Empty, GlassSwitch, Input } from '@islune/ui';
+import { Badge, Button, Dialog, DialogFooter, Empty, GlassSwitch, Input } from '@islune/ui';
 import { PageHeader } from '../../components/PageHeader';
 import { Loading, QueryError } from '../../components/QueryState';
 import { PluginPages, PluginSettings } from '../../components/PluginContributions';
@@ -468,7 +468,7 @@ export default function Plugins() {
               </p>
               <code>SHA-256 {inspection.result.sha256}</code>
             </details>
-            <div className="plugin-dialog-actions">
+            <DialogFooter>
               <Button disabled={busy !== null} onClick={() => setInspection(null)}>
                 取消
               </Button>
@@ -483,7 +483,7 @@ export default function Plugins() {
                 <Check size={15} />
                 {existing ? '确认更新' : '确认安装'}
               </Button>
-            </div>
+            </DialogFooter>
           </>
         )}
       </Dialog>
@@ -564,7 +564,7 @@ export default function Plugins() {
                 ))}
               </div>
             ) : null}
-            <div className="plugin-dialog-actions">
+            <DialogFooter>
               {!details.official && !details.id.startsWith('official.') && (
                 <Button variant="danger" onClick={() => requestUninstall(details)}>
                   <Trash2 size={14} />
@@ -587,7 +587,7 @@ export default function Plugins() {
                 </Button>
               )}
               <Button onClick={() => setDetailId(null)}>完成</Button>
-            </div>
+            </DialogFooter>
           </>
         )}
       </Dialog>
@@ -609,7 +609,7 @@ export default function Plugins() {
               onChange={setGrants}
               disabled={busy !== null}
             />
-            <div className="plugin-dialog-actions">
+            <DialogFooter>
               <Button disabled={busy !== null} onClick={() => setPermissionId(null)}>
                 取消
               </Button>
@@ -630,7 +630,7 @@ export default function Plugins() {
               >
                 保存权限
               </Button>
-            </div>
+            </DialogFooter>
           </>
         )}
       </Dialog>
@@ -656,7 +656,7 @@ export default function Plugins() {
                 <small>仅在确定不再需要这些记录时勾选。</small>
               </span>
             </label>
-            <div className="plugin-dialog-actions">
+            <DialogFooter>
               <Button disabled={busy !== null} onClick={() => setUninstallId(null)}>
                 取消
               </Button>
@@ -676,7 +676,7 @@ export default function Plugins() {
               >
                 确认卸载
               </Button>
-            </div>
+            </DialogFooter>
           </>
         )}
       </Dialog>
