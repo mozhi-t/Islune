@@ -153,13 +153,16 @@ function DraggableCircle({
       if (!reduced) {
         const time = performance.now();
         const elapsed = Math.max(0.008, (time - pointer.time) / 1000);
-        const nextX = 48 * Math.tanh(dx / 48);
-        const nextY = 48 * Math.tanh(dy / 48);
+        // Keep the lens anchored while the pointer moves across its surface.
+        // A radial limit also prevents diagonal pulls exceeding the allowance.
+        const distance = Math.hypot(dx, dy);
+        const pull = 6 * Math.tanh(distance / 48);
+        const nextX = distance ? (dx / distance) * pull : 0;
+        const nextY = distance ? (dy / distance) * pull : 0;
         const speed = Math.min(300, Math.hypot(nextX - x.target, nextY - y.target) / elapsed);
         x.target = nextX;
         y.target = nextY;
-        const distance = Math.hypot(dx, dy);
-        const stretch = Math.min(0.18, distance / 360 + speed / 5000);
+        const stretch = Math.min(0.045, distance / 1800 + speed / 10000);
         strainX.target = distance ? (dx / distance) * stretch : 0;
         strainY.target = distance ? (dy / distance) * stretch : 0;
         pointer.time = time;

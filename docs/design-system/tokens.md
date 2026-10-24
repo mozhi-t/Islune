@@ -40,7 +40,7 @@
 
 背景、输入和普通内容没有旧渐变，不为页面重新定义玻璃。控件静止时用实白层覆盖场景，仅按住时按压力显露折射。具体七波段、纹理与私有参数见 [Liquid Glass](liquid-glass.md)。
 
-按钮 `data-glass-pressed=true` 时表面为 `rgb(255 255 255 / 16%)`、边界为 `rgb(255 255 255 / 88%)`，叠加白色内缘和局部光晕；普通按钮与浮动圆按钮各保留原有层级阴影。ghost 仅在按住或键盘焦点状态进入局部材料路径，悬停不显示底板或高光。
+按钮 `data-glass-pressed=true` 时默认表面为 `rgb(255 255 255 / 16%)`、边界为 `rgb(255 255 255 / 88%)`，叠加白色内缘和局部光晕；`--glass-pressed-background` 可保留语义材质，主页浅红叉号在按住拖动时沿用原红底。普通按钮与浮动圆按钮各保留原有层级阴影。ghost 仅在按住或键盘焦点状态进入局部材料路径，悬停不显示底板或高光。
 
 渲染器维护 data-liquid-glass 的 button / control / sheet 用途。data-glass-renderer 的 refractive 表示增强路径，nested 表示 Dialog 内避免重复折射，frosted 表示兼容/偏好降级；滑块 rest 表示当前无压力。声明 refractive 本身不构成像素验收。
 

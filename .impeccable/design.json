@@ -228,17 +228,17 @@
       },
       {
         "name": "button-pull",
-        "value": "8 * tanh(delta / 48) per axis; directional stretch up to 6%; response 0.3s; damping ratio 1",
+        "value": "3 * tanh(delta / 48) per axis; directional stretch up to 2.5%; response 0.3s; damping ratio 1",
         "purpose": "普通按钮按住拉动的有界位移与方向形变；浮动圆按钮使用独立外层。"
       },
       {
         "name": "action-follow",
-        "value": "response 0.24s; damping ratio 0.9; displacement 48 * tanh(delta / 48)",
+        "value": "response 0.24s; damping ratio 0.9; radial displacement 6 * tanh(distance / 48), radius capped at 6px",
         "purpose": "圆形操作拖动过程的阻力跟随。"
       },
       {
         "name": "action-strain",
-        "value": "response 0.3s; damping ratio 0.8; directional strain up to 18%",
+        "value": "response 0.3s; damping ratio 0.8; directional strain up to 4.5%",
         "purpose": "沿拉动方向伸长并横向压缩，释放后恢复。"
       }
     ],

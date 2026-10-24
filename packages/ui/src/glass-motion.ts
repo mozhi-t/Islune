@@ -152,6 +152,8 @@ export function attachGlassMotion(element: HTMLElement): () => void {
     transform: element.style.transform,
     sheenTransform: sheen?.style.transform ?? '',
     sheenOpacity: sheen?.style.opacity ?? '',
+    lightX: sheen?.style.getPropertyValue('--glass-light-x') ?? '',
+    lightY: sheen?.style.getPropertyValue('--glass-light-y') ?? '',
     attribute: element.getAttribute('data-glass-motion'),
   };
   const scale: Spring = { value: 1, velocity: 0, target: 1 };
@@ -174,6 +176,13 @@ export function attachGlassMotion(element: HTMLElement): () => void {
     if (sheen) {
       sheen.style.transform = original.sheenTransform;
       sheen.style.opacity = original.sheenOpacity;
+      for (const [property, value] of [
+        ['--glass-light-x', original.lightX],
+        ['--glass-light-y', original.lightY],
+      ] as const) {
+        if (value) sheen.style.setProperty(property, value);
+        else sheen.style.removeProperty(property);
+      }
     }
   }
 
@@ -190,7 +199,7 @@ export function attachGlassMotion(element: HTMLElement): () => void {
 
   function paint() {
     const distance = Math.hypot(dragX.value, dragY.value);
-    const stretch = Math.min(0.06, distance / 100);
+    const stretch = Math.min(0.025, distance / 100);
     const horizontal = distance ? Math.abs(dragX.value) / distance : 0;
     const sx = scale.value * (1 + stretch * horizontal);
     const sy = scale.value * (1 + stretch * (1 - horizontal));
@@ -199,7 +208,10 @@ export function attachGlassMotion(element: HTMLElement): () => void {
         ? original.transform
         : `${original.transform === 'none' ? '' : original.transform} translate3d(${dragX.value.toFixed(3)}px, ${dragY.value.toFixed(3)}px, 0) scale(${sx.toFixed(5)}, ${sy.toFixed(5)})`.trim();
     if (sheen) {
-      sheen.style.transform = `translate3d(${x.value.toFixed(2)}px, ${y.value.toFixed(2)}px, 0)`;
+      // Move the focal point inside a fixed lens instead of shifting its whole
+      // highlight layer, which clips the light and makes the edge appear to move.
+      sheen.style.setProperty('--glass-light-x', `${x.value.toFixed(2)}px`);
+      sheen.style.setProperty('--glass-light-y', `${y.value.toFixed(2)}px`);
       sheen.style.opacity = optical() ? light.value.toFixed(3) : '0';
     }
   }
@@ -217,8 +229,8 @@ export function attachGlassMotion(element: HTMLElement): () => void {
       -1,
       Math.min(1, ((event.clientY - bounds.top) / bounds.height - 0.5) * 2),
     );
-    x.target = relativeX * Math.min(bounds.width * 0.22, 18);
-    y.target = relativeY * Math.min(bounds.height * 0.28, 14);
+    x.target = (relativeX * element.offsetWidth) / 2;
+    y.target = (relativeY * element.offsetHeight) / 2;
   }
 
   const control: MotionControl = {
@@ -239,8 +251,8 @@ export function attachGlassMotion(element: HTMLElement): () => void {
       // Floating actions own their directional deformation on an outer wrapper.
       // Ordinary buttons get a small resisted pull without changing native clicks.
       if (!driver.reduceMotion && !element.classList.contains('floating-action-circle')) {
-        dragX.target = 8 * Math.tanh((event.clientX - originX) / 48);
-        dragY.target = 8 * Math.tanh((event.clientY - originY) / 48);
+        dragX.target = 3 * Math.tanh((event.clientX - originX) / 48);
+        dragY.target = 3 * Math.tanh((event.clientY - originY) / 48);
       }
       if (driver.reduceMotion) {
         x.value = x.target;

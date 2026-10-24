@@ -372,10 +372,10 @@ for (const kind of ['regular', 'floating'] as const) {
     await expect
       .poll(() => sheen.evaluate((element) => Number(getComputedStyle(element).opacity)))
       .toBeGreaterThan(0.7);
-    const from = await sheen.evaluate((element) => getComputedStyle(element).transform);
+    const from = await sheen.evaluate((element) => getComputedStyle(element).backgroundImage);
     await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.3, { steps: 4 });
     await expect
-      .poll(() => sheen.evaluate((element) => getComputedStyle(element).transform))
+      .poll(() => sheen.evaluate((element) => getComputedStyle(element).backgroundImage))
       .not.toBe(from);
     if (kind === 'regular') {
       await expect
@@ -385,13 +385,13 @@ for (const kind of ['regular', 'floating'] as const) {
             return Math.abs(matrix.a - matrix.d);
           }),
         )
-        .toBeGreaterThan(0.005);
+        .toBeGreaterThan(0.002);
       const pull = await button.evaluate((element) => {
         const matrix = new DOMMatrixReadOnly(getComputedStyle(element).transform);
         return Math.hypot(matrix.e, matrix.f);
       });
-      expect(pull).toBeGreaterThan(1);
-      expect(pull).toBeLessThan(Math.hypot(box.width * 0.3, box.height * 0.2));
+      expect(pull).toBeGreaterThan(0.3);
+      expect(pull).toBeLessThan(4.4);
     }
     await testInfo.attach(`${kind}-held-halo`, {
       body: await button.screenshot(),

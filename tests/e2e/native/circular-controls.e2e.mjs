@@ -256,8 +256,8 @@ describe('real circular page actions and glass setting controls', () => {
       await drag(origin, { x: origin.x - 45, y: origin.y - 18 }, 'native-round-action-drag');
       assert.equal(await circle.getAttribute('data-dragging'), 'true');
       const moved = await center(circle);
-      assert.ok(Math.hypot(moved.x - origin.x, moved.y - origin.y) > 5);
-      assert.ok(Math.hypot(moved.x - origin.x, moved.y - origin.y) < Math.hypot(45, 18));
+      assert.ok(Math.hypot(moved.x - origin.x, moved.y - origin.y) > 1);
+      assert.ok(Math.hypot(moved.x - origin.x, moved.y - origin.y) < 6.3);
       assert.ok(
         (await circleStrain(circle)) > 0.02,
         'Dragging must deform the lens, not only translate it',
@@ -277,6 +277,32 @@ describe('real circular page actions and glass setting controls', () => {
         false,
         'A held drag must not create a click',
       );
+      const closeButton = action('收起主页操作');
+      const closeOrigin = await center(closeButton);
+      const closeMaterial = () =>
+        browser.execute(() => {
+          const style = getComputedStyle(
+            document.querySelector('button[aria-label="收起主页操作"]'),
+          );
+          return { color: style.backgroundColor, image: style.backgroundImage };
+        });
+      const red = await closeMaterial();
+      await drag(
+        closeOrigin,
+        { x: closeOrigin.x + 18, y: closeOrigin.y - 10 },
+        'native-close-red-drag',
+      );
+      assert.deepEqual(
+        await closeMaterial(),
+        red,
+        'The red close material must survive a held drag',
+      );
+      const closeMoved = await center(closeButton);
+      assert.ok(Math.hypot(closeMoved.x - closeOrigin.x, closeMoved.y - closeOrigin.y) < 6.3);
+      await browser.saveScreenshot(join(directory, 'circular-close-red-held-real.png'));
+      await release('native-close-red-drag');
+      assert.equal(await closeButton.getAttribute('aria-expanded'), 'true');
+      assert.deepEqual(await closeMaterial(), red);
       const before = await $$('.widget').length;
       await (await $$('[aria-label="复制组件"]'))[0].click();
       await browser.waitUntil(async () => (await $$('.widget')).length === before + 1);

@@ -385,9 +385,9 @@ describe('real WebView2 liquid glass optics and motion', () => {
               getComputedStyle(document.querySelector(selector)).transform,
             );
             return (
-              Math.abs(matrix.a - matrix.d) > 0.005 &&
-              Math.hypot(matrix.e, matrix.f) > 1 &&
-              Math.hypot(matrix.e, matrix.f) < 13
+              Math.abs(matrix.a - matrix.d) > 0.002 &&
+              Math.hypot(matrix.e, matrix.f) > 0.3 &&
+              Math.hypot(matrix.e, matrix.f) < 4.4
             );
           }, homeSelector),
         {

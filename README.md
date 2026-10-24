@@ -40,7 +40,7 @@ pnpm test:desktop:windows
 ./scripts/test-sync.ps1
 ```
 
-本轮46项Vitest、40项独立Chromium及7项相关Windows原生用例通过，补齐真实设置页、已有减少动态配置、快速点击可见反馈、按住光晕、按钮阻尼形变及主页关闭后退出拖动/缩放的回归。上一轮25项Windows原生全量、86项Rust常规、2项真实Focus WASM和6项MinIO通过；一万条笔记性能与备份完整性已实测。分轮证据见PROGRESS.md。Windows测试入口能从管理员终端安全降至Medium，不改系统策略；Rust中9个ignored须显式运行，不能算作默认通过。
+最新按钮位移收敛与红叉号材质修复通过17项相关Chromium、3项Windows原生回归及调试构建。此前46项Vitest、40项独立Chromium及7项相关原生用例通过，涵盖真实设置页、快按、按住光晕和退出编辑；更早的25项Windows原生全量、86项Rust常规、2项真实Focus WASM和6项MinIO保留历史证据。一万条笔记性能与备份完整性已实测，分轮结果见PROGRESS.md。Windows测试入口能从管理员终端安全降至Medium，不改系统策略；Rust中9个ignored须显式运行，不能算作默认通过。
 
 仍未完成macOS/Linux实际构建、AWS/七牛账号验证和完整异常/性能矩阵；GitHub Actions尚未触发。Excalidraw相关chunk仍有体积提示。各项证据与剩余事项见下列文档。
 

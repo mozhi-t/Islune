@@ -54,16 +54,17 @@
   pointer-events: auto;
 }
 .floating-action-toggle.is-open {
-  color: #d56e79;
-  background:
+  --glass-pressed-background:
     linear-gradient(165deg, rgb(255 255 255 / 35%), rgb(255 255 255 / 2%) 58%),
     rgb(245 170 180 / 18%);
+  color: #d56e79;
+  background: var(--glass-pressed-background);
   border-color: color-mix(in srgb, #eaa1ab 35%, var(--glass-control-border));
 }
 :root[data-theme='dark'] .floating-action-toggle.is-open {
-  color: #f5a4ad;
-  background:
+  --glass-pressed-background:
     linear-gradient(165deg, rgb(235 244 255 / 10%), transparent 58%), rgb(245 170 180 / 12%);
+  color: #f5a4ad;
 }
 .floating-action-tools[inert] .floating-action-circle {
   pointer-events: none;
@@ -117,6 +118,7 @@
 }
 @media (forced-colors: active) {
   .floating-action-toggle.is-open {
+    --glass-pressed-background: ButtonFace;
     color: LinkText;
     background: ButtonFace;
   }

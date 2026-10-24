@@ -169,12 +169,19 @@ test('dragging an expanded circle bends the lens and returns it without activati
     .poll(async () =>
       Math.hypot((await origin(add)).x - before.x, (await origin(add)).y - before.y),
     )
-    .toBeGreaterThan(5);
+    .toBeGreaterThan(1);
   const displacement = Math.hypot(
     (await origin(add)).x - before.x,
     (await origin(add)).y - before.y,
   );
-  expect(displacement).toBeLessThan(Math.hypot(50, 20));
+  expect(displacement).toBeLessThan(6.3);
+  // Even a long diagonal pull keeps the button anchored within a small radius.
+  await page.mouse.move(before.x - 180, before.y - 120, { steps: 6 });
+  await expect
+    .poll(async () =>
+      Math.hypot((await origin(add)).x - before.x, (await origin(add)).y - before.y),
+    )
+    .toBeLessThan(6.3);
   await expect(page.getByRole('dialog', { name: '添加小组件', exact: true })).toHaveCount(0);
   await page.mouse.up();
   await page.mouse.move(140, 100);
@@ -187,6 +194,48 @@ test('dragging an expanded circle bends the lens and returns it without activati
   await expect(page.getByRole('dialog', { name: '添加小组件', exact: true })).toHaveCount(0);
   await add.click();
   await expect(page.getByRole('dialog', { name: '添加小组件', exact: true })).toBeVisible();
+});
+
+test('the close button retains its red material while its internal press light follows a small drag', async ({
+  page,
+}, testInfo) => {
+  await page.goto('/');
+  await edit(page).click();
+  await settleFan(page, true);
+  const button = close(page);
+  const from = await origin(button);
+  const material = () =>
+    button.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { color: style.backgroundColor, image: style.backgroundImage };
+    });
+  const red = await material();
+  expect(red.color).not.toBe('rgba(255, 255, 255, 0.16)');
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await expect(button).toHaveAttribute('data-glass-pressed', 'true');
+  expect(await material()).toEqual(red);
+  const sheen = button.locator(':scope > [data-glass-sheen]');
+  await expect
+    .poll(() => sheen.evaluate((element) => Number(getComputedStyle(element).opacity)))
+    .toBeGreaterThan(0.7);
+  const focus = await sheen.evaluate((element) => getComputedStyle(element).backgroundImage);
+  await page.mouse.move(from.x + 18, from.y - 10, { steps: 5 });
+  await expect(button).toHaveAttribute('data-dragging', 'true');
+  expect(await material()).toEqual(red);
+  await expect
+    .poll(() => sheen.evaluate((element) => getComputedStyle(element).backgroundImage))
+    .not.toBe(focus);
+  const moved = await origin(button);
+  expect(Math.hypot(moved.x - from.x, moved.y - from.y)).toBeLessThan(6.3);
+  await testInfo.attach('close-retains-red-with-internal-press-light', {
+    body: await button.screenshot(),
+    contentType: 'image/png',
+  });
+  await page.mouse.up();
+  await expect(sheen).toHaveCSS('opacity', '0');
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+  expect(await material()).toEqual(red);
 });
 
 test('closing the fan preserves unsaved edits and keyboard navigation follows its vertical order', async ({
