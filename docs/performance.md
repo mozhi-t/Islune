@@ -90,3 +90,11 @@ node scripts/rust.mjs test -p islune core_database_ten_thousand_chinese_notes_ba
 | 在线数据库文件合计 / 备份 |         93,294,960 / 89,149,440 B |
 
 另外运行四项针对测试，全部通过（0.15 秒）：旧 FTS 库迁移去重后更新、软删、还原和重启；事务提交失败时业务、历史、日志、旧索引及新映射共同回滚；旧备份恢复后自动重建映射；映射迁移提交失败时保留旧索引并可成功重试。测试不向 FTS 虚表添加普通索引。
+
+## Windows桌面观测
+
+最终原生回归使用debug程序、普通权限WebView2 155和真实IPC，隔离数据目录native-emZ45W。12次进程从创建到首次观测到React h1及正常IPC就绪为1184–1289ms；app加其WebView进程的工作集求和346.74–370.13MiB，包含重复的共享页，不能视作独占物理内存。没有控制OS缓存，不能当成发行版冷启动。
+
+Dashboard实际pointer操作将x/y 0/0→1/0、w/h 4/6→5/7，保存并重启后布局完整一致。操作期间437个rAF间隔样本中位5ms、P95 5.1ms、最大14.9ms；这是当前显示刷新率和自动化环境的回调观测，不能替代实际绘制帧率或60FPS保证，且测量时发行编译并行。
+
+证据位于忽略目录test-results/native的performance-baseline.json、performance-dashboard-motion.json及dashboard-real-drag-resize.png。另已独立验证优化发行程序的NSIS安装/首次只读启动/数据完整性和卸载保留数据；未对发行版做冷热启动统计。

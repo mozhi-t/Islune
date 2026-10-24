@@ -1,123 +1,101 @@
 # 开发与验证
 
-记录日期：2026-10-24。工程已进入实现后的整合阶段，尚未完成桌面交付验收。[PROGRESS.md](PROGRESS.md) 记录阶段进度，[验收矩阵](docs/acceptance.md) 记录需求与证据。
+记录日期：2026-10-24。星序采用单用户、单份当前数据模型；pnpm workspace 只用于组织代码。各项实际结果见 [验收矩阵](docs/acceptance.md) 和 [进度记录](PROGRESS.md)。
 
 ## 环境
 
-| 项目        | 要求与当前状态                                                   |
-| ----------- | ---------------------------------------------------------------- |
-| Node.js     | 24+                                                              |
-| pnpm        | 12.6.0，以根 `packageManager` 为准                               |
-| Rust        | edition 2024，仓库使用 stable；本机已安装 1.99.1                 |
-| Windows     | MSVC C++ Build Tools、Windows SDK、WebView2；当前缺少 `link.exe` |
-| Linux/macOS | CI 配有构建任务，但尚未执行，不能视为平台兼容验收通过            |
-| 插件编译    | Extism JS PDK、Binaryen；与宿主 Rust 编译工具链独立              |
+本机已安装 Node.js 24.21、pnpm 12.6.0、Rust 1.99.1、Visual Studio Community 2026 C++ 工具链和 Windows SDK，WebView2 为155.0.4283.62。`pnpm run doctor` 已通过。无需再次安装 MSVC。
 
-Windows 在 Visual Studio Build Tools 安装器中选择“使用 C++ 的桌面开发”，包含 MSVC 和 Windows SDK。仓库提供 `scripts/setup-windows.ps1` 作为人工安装入口；脚本存在不表示安装已完成。安装后重新打开终端，运行 `pnpm run doctor`，必要时使用 Developer PowerShell。
+根目录 `.cargo/config.toml` 限制两个构建任务，debug/test 关闭调试符号，release 使用16个代码生成单元并关闭 LTO，避免 Wasmtime/AWS SDK 在16 GB机器上过量使用内存。锁文件必须提交，依赖安装使用 `--frozen-lockfile` / `--locked`。
 
-本机 `cargo check` 曾在依赖构建阶段因找不到 `link.exe` 失败，尚未到达可确认应用 Rust 类型正确的阶段。`rustfmt` 通过只说明语法可以解析、格式符合要求，不代表 `cargo check`、Clippy 或测试通过。不需要反复执行相同的失败编译；应在工具链补齐后继续。
+Windows/Linux/macOS 构建配置都保留在 CI 中；只有本机实际执行的 Windows 结果算作已验证。GitHub Actions 尚未运行。
 
-## 安装与启动
-
-在仓库根目录执行：
+## 安装与运行
 
 ```powershell
 pnpm install --frozen-lockfile
-pnpm dev:web
-```
-
-界面预览使用 `http://127.0.0.1:1420`。没有 Tauri 宿主时，真实数据库、文件、插件和同步操作会报告原生能力不可用；预览不会写入虚构个人数据。
-
-具备原生工具链后：
-
-```powershell
 pnpm run doctor
 pnpm dev
 ```
 
-开发运行仍使用真实数据库。测试时使用隔离数据目录，避免把个人日常数据当成测试夹具：
+`pnpm dev:web` 只提供 `http://127.0.0.1:1420` 界面预览；没有 Tauri 宿主的页面明确报告原生能力不可用，不提供模拟数据库。
+
+普通开发运行使用真实个人数据库。验证时使用隔离目录：
 
 ```powershell
 $env:ISLUNE_DATA_DIR = Join-Path (Get-Location) '.test-runtime/manual'
 pnpm dev
 ```
 
-目录覆盖只用于 debug 构建，路径必须是绝对路径；release 构建使用操作系统应用数据目录。测试结束可在当前终端执行 `Remove-Item Env:ISLUNE_DATA_DIR` 取消覆盖。不要手动复制运行中的 SQLite 文件来替代一致性备份。
+目录覆盖只对 debug 生效，而且必须是绝对路径；release 固定使用操作系统应用数据目录。测试后执行 `Remove-Item Env:ISLUNE_DATA_DIR`。不要复制运行中的 SQLite 文件来代替一致性备份。
 
-## 常用命令
+## 检查
 
-| 命令                                                             | 用途                                  |
-| ---------------------------------------------------------------- | ------------------------------------- |
-| `pnpm typecheck`                                                 | 各 TypeScript 包的类型检查            |
-| `pnpm test`                                                      | Vitest 逻辑与契约检查                 |
-| `pnpm build`                                                     | 前端生产构建，不生成桌面可执行文件    |
-| `pnpm check`                                                     | 顺序执行类型检查、Vitest、前端构建    |
-| `pnpm test:e2e`                                                  | Chromium 界面预览测试                 |
-| `cargo fmt --all -- --check`                                     | Rust 格式检查                         |
-| `cargo check --workspace --locked`                               | Rust 类型及依赖检查                   |
-| `cargo clippy --workspace --all-targets --locked -- -D warnings` | Rust 静态检查                         |
-| `pnpm test:rust`                                                 | Rust 单元与 Core 集成测试             |
-| `pnpm test:desktop`                                              | tauri-driver 原生 UI 测试             |
-| `pnpm build:desktop`                                             | 桌面发行构建；当前目标为 Windows NSIS |
+| 命令                                               | 范围                                                |
+| -------------------------------------------------- | --------------------------------------------------- |
+| `pnpm check`                                       | TypeScript、Vitest、前端生产构建                    |
+| `pnpm format:check`                                | Prettier                                            |
+| `pnpm format:rust`                                 | Rust 格式                                           |
+| `node scripts/rust.mjs check --workspace --locked` | Rust 编译检查                                       |
+| `pnpm lint:rust`                                   | 全目标 Clippy，warning 视为错误                     |
+| `pnpm test:rust`                                   | Core 数据库、迁移、权限、加密、备份、资源与调度测试 |
+| `pnpm test:e2e`                                    | Chromium 界面预览                                   |
+| `pnpm test:desktop`                                | 真实桌面 IPC/SQLite/WebView2/系统 keyring           |
+| `pnpm test:desktop:windows`                        | Windows 自动切换到普通完整性级别执行同一原生测试    |
+| `pnpm bundle:desktop`                              | 为已构建的发行程序生成安装包                        |
+| `pnpm build:desktop --debug --no-bundle`           | 包含生产前端的普通 debug 桌面程序                   |
+| `pnpm build:desktop`                               | Windows NSIS 发行包                                 |
 
-本轮最终 `pnpm check` 全量通过：TypeScript 类型检查、10个文件中的35项 Vitest、Vite生产构建；Chromium浏览器测试6/6通过，新增覆盖五个官方页面及设置路由无pageerror。Vite仍报告 Excalidraw 相关 chunk 体积较大，尚未完成原生性能基线。原生测试从未在本机成功执行；测试源码中已有数据库授权、迁移、插件安装回滚、加解密、备份、转换与调度用例，不能据此写成“测试通过”。
+`scripts/rust.mjs` 和 `scripts/native.mjs` 自动把当前用户 Cargo 目录加入子进程 PATH。如果直接运行 cargo，需要终端已有正确 PATH。`pnpm run doctor` 必须显式加 run，避免调用 pnpm 自带的 doctor 子命令。
 
-另外实际通过 `cargo generate-lockfile --offline`、`cargo fmt --all -- --check` 和 `scripts/native.mjs dev --help`。锁文件生成与格式检查不编译应用；启动脚本帮助输出只验证CLI路径可用，不代表桌面应用已启动。
+Rust 默认86项已通过；另外6个真实 MinIO、2个编译插件及1个较慢的性能用例需要显式运行，9个ignored不能算作默认通过。这些显式入口在本轮也已实际执行通过。性能方法和实测数字见 [性能基线](docs/performance.md)。
 
-## 代码边界
-
-`apps/desktop/src` 是 React 应用外壳、Core Dashboard 和五个官方业务页面。第三方代码不得进入主 React 上下文。`apps/desktop/src-tauri/src/core` 分为 database、plugin、services、sync；Tauri commands 负责身份和能力边界并调用服务。
-
-业务写入走 Database API，表所有权、业务变更和同步日志必须保持同事务。跨插件使用 Resource API；附件使用 Core Attachment API；WASM 通过绑定身份的 HostBridge 请求能力。禁止向第三方提供 SQLite 连接、原生任意路径访问或主窗口高权限 IPC。
-
-运行数据由 Tauri 应用数据目录管理，主要包括 `data/workspace.db`、`attachments`、`plugins`、`sync`、`backups`、`cache`。S3 凭据与随机数据密钥写系统安全凭据存储，不允许加入 SQLite、日志或 Git。加密备份不包含第三方插件二进制包，恢复后按需要重新安装匹配插件。
-
-## 插件示例
-
-工具安装、校验和及协议见 [插件开发指南](docs/plugin-development/getting-started.md)。项目根目录可运行：
+## 真实插件
 
 ```powershell
+./docs/plugin-development/install-tools.ps1
 pnpm plugin build plugins/examples/focus-timer
 pnpm plugin validate plugins/examples/focus-timer
 pnpm plugin pack plugins/examples/focus-timer
+node scripts/rust.mjs test -p islune compiled_focus_timer_ --locked -- --ignored --test-threads=1
 ```
 
-本轮已实际编译 Focus Timer WASM 并生成安装包，也验证了 CLI 新建项目不会覆盖既有目录。编译 WASM 和生成包成功，与原生宿主能安装、执行、按时通知是不同验收项。需要在原生环境继续运行：
+工具脚本下载到 `.tools/`，校验官方发布 SHA-256，不更改系统 PATH。Focus Timer 的真实 WASM 安装、执行、贡献入口、后台完成、重启及撤权测试已通过。`src/plugin.d.ts` 必须声明全部导出；CLI 会拒绝声明与源码/Manifest 不一致的包。
+
+## Windows 原生自动化
 
 ```powershell
-cargo test -p islune compiled_focus_timer_runs_without_recompiling_host --locked -- --ignored
+./scripts/setup-native-driver.ps1
+pnpm build:desktop --debug --no-bundle
+pnpm test:desktop:windows
 ```
 
-## 原生 UI 与本地 S3
+脚本固定 tauri-driver 2.1.0，读取本机 WebView2 版本，下载匹配的 Microsoft Edge Driver 并验证 Microsoft Authenticode 签名。工具只保存在 `.tools/`，不改系统浏览器或全局 PATH。也可通过 `TAURI_DRIVER`、`TAURI_NATIVE_DRIVER`、`ISLUNE_E2E_BINARY` 使用自己的工具。
 
-原生 UI 的工具与驱动配置见 [tests/e2e/README.md](tests/e2e/README.md)。先安装 tauri-driver 与匹配的系统 WebDriver，再构建普通 debug 应用：
+每轮创建 `.test-runtime/native-*` 私有数据目录。测试运行普通 debug 应用，不增加测试 IPC/权限，不替换真实存储；截图及不含密钥的诊断保存在 `test-results/native/`。恢复密钥只在 WebView 内存中处理，自动化只取得 SHA-256 指纹。
+
+WebView2 150及以上的管理员宿主会忽略环境变量中的调试参数。Windows 测试入口在普通权限下直接运行；管理员终端则下载并校验固定 gsudo2.6.1，仅用 `--integrity Medium` 降低测试子进程的权限。工具保存在 `.tools/`，不全局安装，不修改注册表或系统 WebView2 策略，也不向发行程序加入调试端口。普通用户终端仍可直接运行 `pnpm test:desktop`。[微软说明](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/security#for-an-elevated-host-app-use-appropriate-override-flags)
+
+## 本地 S3 联调
 
 ```powershell
-cargo install tauri-driver --locked
-pnpm --filter @islune/desktop tauri build --debug --no-bundle
-pnpm test:desktop
+./scripts/test-sync.ps1
 ```
 
-该入口创建独立测试数据目录，验证真实 UI 写入、重启读取和插件停用后保留数据；目前未运行。还需补充或执行原生 ACL 越权、恶意包、运行超时、进程崩溃与权限撤销场景。
+脚本从固定 MinIO 官方源码提交构建，用校验过的 Go1.24.2 和独立 Python 环境，启动只监听 loopback 的隔离服务、建测试桶、执行全部三个 `minio_` 用例，最后停止自身创建的进程。无付费账号要求，不会停止端口上已有的未知服务。`-KeepRunning` 可供调试，之后使用 `-Action Stop`。
 
-MinIO 使用独立本地服务和专用 Bucket，不依赖付费账号。配置四个环境变量后运行真实集成用例：
+最终6项真实联调已通过，13.24秒；包括独立设备数据库双向加密日志、并发与删除冲突、重复接收、大附件去重、损坏密文、错误恢复密钥、远端备份及恢复旧快照后继续同步、1017对象分页、错误凭据/不可达网络队列保留，以及真实PUT成功回包丢失后的幂等重试。AWS 与七牛尚无实际账号验证，记录在 [Provider 矩阵](docs/sync/provider-validation.md)。
 
-```powershell
-$env:ISLUNE_TEST_S3_ENDPOINT = 'http://127.0.0.1:9000'
-$env:ISLUNE_TEST_S3_BUCKET = 'islune-test'
-$env:ISLUNE_TEST_S3_ACCESS_KEY = '<local-test-access>'
-$env:ISLUNE_TEST_S3_SECRET_KEY = '<local-test-secret>'
-cargo test -p islune minio_two_device_encrypted_sync_and_remote_backup_restore --locked -- --ignored --nocapture
-```
+## 代码与数据边界
 
-用例涉及独立本地数据库、增量交换、恢复密钥、第三设备仅口令解锁和远端备份恢复；当前尚未启动 MinIO 或执行它。服务兼容性、条件创建限制与故障注入清单见 [Provider 验证矩阵](docs/sync/provider-validation.md)。AWS 与七牛同样没有实际网络验证。
+React 外壳和五个官方页面位于 `apps/desktop/src`，Rust Core 位于 `apps/desktop/src-tauri/src/core`。第三方代码不进入主 React 上下文；WASM 走绑定身份的 HostBridge，复杂页面使用独立 WebView 和受控消息桥。
 
-## CI 与交付门槛
+业务修改、版本历史和同步日志在同一事务内提交。跨插件使用授权 Resource API，附件使用 Core API。插件不得获得 SQLite 连接、任意本机路径或主窗口 IPC。收集窗口仅允许受限的 `capture_create`。
 
-`.github/workflows/ci.yml` 声明前端检查、Windows/Linux/macOS Rust 检查、插件示例执行和 Windows 安装包构建；`native-e2e.yml` 是手动触发的原生 UI/MinIO 工作流。两者均未实际运行，也没有通过记录或安装包产物。
+运行数据包含 `data/workspace.db`、`attachments/`、`plugins/`、`sync/`、`backups/`、`cache/`。内部数据库文件名不对应产品中的工作空间。凭据和随机密钥进入操作系统安全存储。完整备份不含第三方可执行包，恢复后按需重装。
 
-交付前必须补齐：Rust 类型检查/Clippy/全部测试、真实桌面重启持久化、系统 keyring/通知/快捷键、恶意插件与 native ACL、双设备冲突和故障恢复、性能基线、目标平台构建及安装卸载验证。以实际结果更新验收矩阵，不能把工作流配置或测试文件存在当作成功证据。
+## CI 与提交
 
-## 文档与提交
+`ci.yml` 配有前端检查、Windows/Linux/macOS Rust 检查、真实插件及 Windows NSIS 构建。手动 `native-e2e.yml` 运行 Windows 原生 UI、系统 keyring 和固定源码 MinIO 测试。配置存在不代表远程 CI 已成功，本轮没有推送或触发 GitHub Actions。
 
-保留原始任务书，用户修订记录在架构决策；产品保持单用户单当前数据库。修改用户可见行为时同步维护用户指南，记录测试的执行环境与范围。根 `.gitignore` 排除依赖、产物、凭据和运行数据，提交前检查暂存区；本地提交消息只使用中文标题。未经用户要求不自动推送。
+在现有 dev 分支开发，独立功能/修复完成后提交，提交消息只写中文标题。提交前检查暂存内容，排除工具、构建产物、运行数据库和凭据；保留源码、锁文件、迁移及必要夹具。
