@@ -45,13 +45,13 @@ spacing:
   page-inline: '40px'
 components:
   button-default:
-    backgroundColor: 'rgb(255 255 255 / 72%)'
+    backgroundColor: 'rgb(255 255 255 / 16%)'
     textColor: '{colors.ink}'
     typography: '{typography.button}'
     rounded: '{rounded.control}'
     padding: '8px 14px'
   button-primary:
-    backgroundColor: 'rgb(255 255 255 / 78%)'
+    backgroundColor: 'rgb(255 255 255 / 16%)'
     textColor: '{colors.primary}'
     rounded: '{rounded.control}'
     padding: '8px 14px'
@@ -61,7 +61,7 @@ components:
     rounded: '{rounded.control}'
     padding: '8px 14px'
   button-danger:
-    backgroundColor: '#fff6f6'
+    backgroundColor: 'rgb(245 170 180 / 16%)'
     textColor: '{colors.danger}'
     rounded: '{rounded.control}'
     padding: '8px 14px'
@@ -169,7 +169,7 @@ components:
 
 ### Buttons
 
-default、primary、ghost、danger 共享按钮结构，区别在底色、文字及危险语义。悬停不改变按钮底色、边界或高光；指针按住才出现局部白色光晕和透亮边缘。按下时目标比例为 `1 + 4 / max(38, 实际高度)`，使用 response 0.3s 的临界阻尼弹簧；普通按钮随拉动产生有界位移和方向形变，圆形操作由外层独立处理拖拽阻尼。文字和图标保持清晰，激活不等待回弹。键盘使用中性色 `focus-visible` 焦点环。
+default、primary、ghost、danger 共享按钮结构，区别在底色、文字及危险语义。普通和主要按钮静止即为16%白色的清透玻璃，危险按钮为16%浅红语义底色，ghost保持透明；各状态不切换背景覆盖层，松手不恢复白色磨砂。按钮不使用浮层的可配置模糊，增强路径保留原透镜末端0.65px光学柔化。悬停不改变按钮底色、边界或高光；指针按住才出现局部白色光晕和透亮边缘。按下时目标比例为 `1 + 4 / max(38, 实际高度)`，使用 response 0.3s 的临界阻尼弹簧；普通按钮随拉动产生有界位移和方向形变，圆形操作由外层独立处理拖拽阻尼。文字和图标保持清晰，激活不等待回弹。键盘使用中性色 `focus-visible` 焦点环。
 
 ### Inputs / Fields
 

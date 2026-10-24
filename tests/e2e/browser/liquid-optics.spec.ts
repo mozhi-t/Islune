@@ -359,6 +359,7 @@ for (const kind of ['regular', 'floating'] as const) {
       const style = getComputedStyle(element);
       return { background: style.background, border: style.borderColor, shadow: style.boxShadow };
     });
+    await expect(button).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.16)');
     await button.hover();
     await expect(sheen).toHaveCSS('opacity', '0');
     const hover = await button.evaluate((element) => {
@@ -372,6 +373,9 @@ for (const kind of ['regular', 'floating'] as const) {
     await expect
       .poll(() => sheen.evaluate((element) => Number(getComputedStyle(element).opacity)))
       .toBeGreaterThan(0.7);
+    expect(await button.evaluate((element) => getComputedStyle(element).background)).toBe(
+      idle.background,
+    );
     const from = await sheen.evaluate((element) => getComputedStyle(element).backgroundImage);
     await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.3, { steps: 4 });
     await expect
@@ -402,6 +406,9 @@ for (const kind of ['regular', 'floating'] as const) {
     // the pressure light after the release spring settles.
     await expect(sheen).toHaveCSS('opacity', '0');
     await expect.poll(() => inlineTransform(button)).toBe('');
+    expect(await button.evaluate((element) => getComputedStyle(element).background)).toBe(
+      idle.background,
+    );
   });
 }
 

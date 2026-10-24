@@ -191,6 +191,7 @@ describe('real WebView2 liquid glass optics and motion', () => {
     assert.ok(material.scales.every((scale) => Number.isFinite(scale) && scale > 0));
     assert.ok(material.images > 0 && material.loaded, 'The actual lens map must decode under CSP');
     assert.ok(material.foregroundFilters.every((filter) => filter === 'none'));
+    await saveEvidence('liquid-glass-clear-rest-real.png', await browser.takeScreenshot());
     try {
       await browser.execute(() => {
         const backdrop = document.createElement('div');
@@ -209,6 +210,26 @@ describe('real WebView2 liquid glass optics and motion', () => {
       await paintFrames();
       const refracted = await browser.takeScreenshot();
       await saveEvidence('liquid-glass-real.png', refracted);
+      const clearBackground = await browser.execute((selector) => {
+        const element = document.querySelector(selector);
+        const background = getComputedStyle(element).backgroundColor;
+        element.style.background = 'rgb(255 255 255 / 72%)';
+        return background;
+      }, dockSelector);
+      assert.match(clearBackground, /^rgba\(255,\s*255,\s*255,\s*0\.16\)$/);
+      await paintFrames();
+      const previousWhiteFilm = await browser.takeScreenshot();
+      await browser.execute(
+        (selector) => document.querySelector(selector).style.removeProperty('background'),
+        dockSelector,
+      );
+      await paintFrames();
+      const filmDifference = await compareDockPixels(refracted, previousWhiteFilm, material);
+      console.log(`Native clear surface vs former white film: ${JSON.stringify(filmDifference)}`);
+      assert.ok(
+        filmDifference.centerMean > 10,
+        'The idle lens must reveal the backdrop rather than retain the old white film',
+      );
       await setRefraction(material.filterId, [0, 0, 0]);
       const neutral = await browser.takeScreenshot();
       const optical = await compareDockPixels(refracted, neutral, material);
@@ -362,6 +383,15 @@ describe('real WebView2 liquid glass optics and motion', () => {
         homeSelector,
       );
       assert.ok(heldHalo > 0.7, 'A real held press must illuminate the halo');
+      const heldBackground = await browser.execute(
+        (selector) => getComputedStyle(document.querySelector(selector)).background,
+        homeSelector,
+      );
+      assert.equal(
+        heldBackground,
+        geometry.idleMaterial.background,
+        'The clear glass surface must stay the same before and during press',
+      );
       await browser.performActions([
         {
           type: 'pointer',

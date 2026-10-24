@@ -25,14 +25,14 @@
 | Token                      | 当前含义                                              |
 | -------------------------- | ----------------------------------------------------- |
 | --glass-blur               | Dialog 等浮层模糊，默认 10px；外观滑条 0..20px        |
-| --glass-filter             | blur(var(--glass-blur))                               |
+| --glass-filter             | blur(var(--glass-blur))，用于浮层，不用于按钮默认底色 |
 | --glass-background         | #fff，普通内容不透明                                  |
 | --glass-background-strong  | rgb(255 255 255 / 94%)，Dialog 底色                   |
-| --glass-control-background | rgb(255 255 255 / 72%)，普通按钮                      |
+| --glass-control-background | rgb(255 255 255 / 16%)，普通按钮各状态共用            |
 | --glass-control-border     | rgb(0 0 0 / 8%)                                       |
 | --glass-control-shadow     | 0 2px 7px rgb(0 0 0 / 4%)                             |
-| --glass-primary-background | rgb(255 255 255 / 78%)                                |
-| --glass-danger-background  | #fff6f6                                               |
+| --glass-primary-background | rgb(255 255 255 / 16%)                                |
+| --glass-danger-background  | rgb(245 170 180 / 16%)                                |
 | --glass-shadow             | none，普通内容面无投影                                |
 | --glass-shadow-raised      | 0 8px 28px rgb(0 0 0 / 9%), 0 1px 4px rgb(0 0 0 / 4%) |
 | --liquid-filter            | renderer 为局部材质分配的 filter 引用                 |
@@ -40,7 +40,7 @@
 
 背景、输入和普通内容没有旧渐变，不为页面重新定义玻璃。控件静止时用实白层覆盖场景，仅按住时按压力显露折射。具体七波段、纹理与私有参数见 [Liquid Glass](liquid-glass.md)。
 
-按钮 `data-glass-pressed=true` 时默认表面为 `rgb(255 255 255 / 16%)`、边界为 `rgb(255 255 255 / 88%)`，叠加白色内缘和局部光晕；`--glass-pressed-background` 可保留语义材质，主页浅红叉号在按住拖动时沿用原红底。普通按钮与浮动圆按钮各保留原有层级阴影。ghost 仅在按住或键盘焦点状态进入局部材料路径，悬停不显示底板或高光。
+按钮静止、悬停、按住与释放均沿用同一背景，不再在72%/78%白膜与16%薄层之间切换。`data-glass-pressed=true` 只增加白色边界、内缘和局部光晕；保留兼容名的 `--glass-pressed-background` 用于浅红叉号的固定语义底材质。普通按钮与浮动圆按钮各保留原有层级阴影。ghost 仍保持透明，仅在按住或键盘焦点状态进入局部光学路径，悬停不显示底板或高光。
 
 渲染器维护 data-liquid-glass 的 button / control / sheet 用途。data-glass-renderer 的 refractive 表示增强路径，nested 表示 Dialog 内避免重复折射，frosted 表示兼容/偏好降级；滑块 rest 表示当前无压力。声明 refractive 本身不构成像素验收。
 

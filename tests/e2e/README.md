@@ -33,6 +33,8 @@ pnpm test:e2e --output=.test-runtime/browser-personal-run --reporter=list
 
 最新首次拖动与描边修复验证：新增用例在按钮实际可命中的opening阶段按下并跨越动画完成，确认拖动、捕获和防误触持续有效。该用例连续8次通过，相关两个浏览器文件18项全部通过（22秒）；无深色描边也有静止态断言。相关原生4个唯一用例分轮通过，真实首次拖动记录为`test-results/native/first-opening-drag.json`，无描边截图为`circular-borderless-rest-real.png`。日志为`.test-runtime/first-drag-*.log`。其余用例未在本轮重跑。
 
+最新清透材质验证：相关两个浏览器文件18项通过（35.6秒），默认按钮和浮岛静止即为16%薄白层，按住/释放的背景保持相同。原生玻璃2项通过（16秒，`native-c07Rx2`），用相同几何和滤镜下的旧72%白膜作临时像素参考，中心差37.3904；真实边缘折射差38.6479、中心0。无测试背景的原生闲置截图为`test-results/native/liquid-glass-clear-rest-real.png`，日志为`.test-runtime/clear-buttons-*.log`。Dialog和静止白色滑块未改动，其他用例未在本轮重跑。
+
 ## Windows真实桌面
 
 ```powershell
