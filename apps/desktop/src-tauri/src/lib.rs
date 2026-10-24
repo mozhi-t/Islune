@@ -168,7 +168,6 @@ pub fn run() {
                         }
                         Err(error) => log::warn!("Notification scheduler failed: {}", error.code),
                     }
-                    drop(state);
                     tokio::time::sleep(Duration::from_secs(15)).await;
                 }
             });
@@ -188,38 +187,41 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if window.label() == "capture" {
-                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
+            if window.label() == "capture"
+                && let tauri::WindowEvent::CloseRequested { api, .. } = event
+            {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+            if window.label() == "main"
+                && let tauri::WindowEvent::CloseRequested { api, .. } = event
+            {
+                let state = window.state::<AppState>();
+                let prefs = state
+                    .database
+                    .get_setting("general.preferences")
+                    .unwrap_or(json!({}));
+                api.prevent_close();
+                if prefs["closeToTray"] != false {
                     let _ = window.hide();
+                } else {
+                    let _ = window.emit("request-exit", ());
                 }
             }
-            if window.label() == "main" {
-                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                    let state = window.state::<AppState>();
-                    let prefs = state
-                        .database
-                        .get_setting("general.preferences")
-                        .unwrap_or(json!({}));
-                    api.prevent_close();
-                    if prefs["closeToTray"] != false {
-                        let _ = window.hide();
-                    } else {
-                        let _ = window.emit("request-exit", ());
-                    }
-                }
-            }
-            if let tauri::WindowEvent::Destroyed = event {
-                if window.label().starts_with("plugin-") {
-                    let state = window.state::<AppState>();
-                    let _ = state.plugins.unbind_window(window.label());
-                    if let Ok(mut bindings) = state.plugin_windows.lock() {
-                        bindings.remove(window.label());
-                    }
+            if let tauri::WindowEvent::Destroyed = event
+                && window.label().starts_with("plugin-")
+            {
+                let state = window.state::<AppState>();
+                let _ = state.plugins.unbind_window(window.label());
+                if let Ok(mut bindings) = state.plugin_windows.lock() {
+                    bindings.remove(window.label());
                 }
             }
         })
         .invoke_handler(tauri::generate_handler![
+            commands::capture::capture_create,
+            commands::capture::application_capture_open,
+            commands::notes::note_import,
             application_exit,
             commands::application::shortcut_set,
             commands::application::open_data_directory,

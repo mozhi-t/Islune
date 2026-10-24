@@ -1,5 +1,7 @@
 pub mod application;
+pub mod capture;
 pub mod data;
+pub mod notes;
 pub mod plugins;
 pub mod sync;
 

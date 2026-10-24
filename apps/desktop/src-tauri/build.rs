@@ -1,6 +1,9 @@
 fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
+            "capture_create",
+            "application_capture_open",
+            "note_import",
             "application_exit",
             "service_request",
             "plugin_permissions",

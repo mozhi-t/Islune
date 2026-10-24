@@ -122,18 +122,29 @@ export default function Notes() {
         multiple: false,
       });
       if (typeof path !== 'string') return;
-      const data = await call<{ content: string; name: string }>('file_import', { path });
+      const data = await call<{
+        content: string;
+        name: string;
+        importedImages: number;
+        warnings: string[];
+      }>('note_import', { path });
       const row = await records.insert.mutateAsync({
         title: data.name.replace(/\.(md|markdown|txt)$/i, ''),
         content: {
           type: 'doc',
-          content: [{ type: 'paragraph', content: [{ type: 'text', text: data.content }] }],
+          content: [{ type: 'paragraph' }],
         },
-        plain_text: data.content,
+        plain_text: '',
         import_markdown: data.content,
       });
+      setFilter('all');
       setSearchParams({ id: row.id });
-      notify('Markdown 已导入');
+      notify(
+        data.importedImages
+          ? `Markdown 和 ${data.importedImages} 张本地图片已导入`
+          : 'Markdown 已导入',
+      );
+      if (data.warnings.length) notify(data.warnings.join(' '));
     } catch (e) {
       notify((e as Error).message, 'error');
     }

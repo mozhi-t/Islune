@@ -26,11 +26,18 @@ fn trusted_official(id: &str) -> CoreResult<()> {
 #[tauri::command]
 pub async fn database_request(
     app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
     state: State<'_, AppState>,
     plugin_id: String,
     operation: String,
     payload: Value,
 ) -> CoreResult<Value> {
+    if window.label() != "main" {
+        return Err(CoreError::new(
+            "PERMISSION_DENIED",
+            "只有主界面可以调用数据库接口",
+        ));
+    }
     trusted_official(&plugin_id)?;
     if serde_json::to_vec(&payload)?.len() > 8 * 1024 * 1024 {
         return Err(CoreError::new("LIMIT_EXCEEDED", "请求过大"));
@@ -339,7 +346,13 @@ pub async fn note_export(
             )?;
             markdown = markdown.replace(
                 &format!("islune://attachment/{id}"),
-                &format!("./{folder_name}/{file_name}"),
+                &format!(
+                    "./{}/{file_name}",
+                    percent_encoding::utf8_percent_encode(
+                        &folder_name,
+                        percent_encoding::NON_ALPHANUMERIC
+                    )
+                ),
             );
         }
         file_export_impl(path, Some(markdown), None)

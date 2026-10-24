@@ -30,10 +30,10 @@ it('limits the floating capture window to its actual needs', () => {
   expect(capability.windows).toEqual(['capture']);
   for (const permission of capability.permissions)
     expect([
-      'core:event:default',
+      'core:event:allow-listen',
+      'core:event:allow-unlisten',
       'core:window:allow-hide',
-      'allow-database-request',
-      'allow-plugin-list',
+      'allow-capture-create',
     ]).toContain(permission);
   expect(capability.permissions).not.toContain('core:default');
 });

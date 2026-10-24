@@ -4,6 +4,9 @@
   "description": "Only trusted application UI can access Core",
   "windows": ["main"],
   "permissions": [
+    "allow-capture-create",
+    "allow-application-capture-open",
+    "allow-note-import",
     "core:default",
     "dialog:allow-open",
     "dialog:allow-save",

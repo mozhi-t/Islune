@@ -9,7 +9,7 @@ import type {
   SearchResponse,
   SearchResult,
 } from '@workspace/plugin-protocol';
-import { call, db } from '../services/core';
+import { call, db, settings, text } from '../services/core';
 import { useAppStore } from '../stores/app';
 import { navigation } from '../app/App';
 import { pluginPagePath } from '../components/PluginContributions';
@@ -39,6 +39,57 @@ export function CommandPalette() {
     enabled: store.commandOpen && !!debounced.trim(),
     retry: false,
   });
+  const recent = useQuery({
+    queryKey: ['recent-command-notes'],
+    enabled:
+      store.commandOpen &&
+      !search.trim() &&
+      !!registry.data?.pages?.some((page) => page.pluginId === 'official.notes'),
+    retry: false,
+    queryFn: async () => {
+      const history = await settings.get<unknown>('ui.recentNotes');
+      const ids = Array.isArray(history)
+        ? history
+            .filter(
+              (entry): entry is { id: string; time: string } =>
+                !!entry &&
+                typeof entry === 'object' &&
+                typeof entry.id === 'string' &&
+                entry.id.length <= 256,
+            )
+            .slice(0, 8)
+        : [];
+      const records = await Promise.all(
+        ids.map((item) =>
+          db.select('official.notes', 'documents', { where: { id: item.id }, limit: 1 }),
+        ),
+      );
+      return records
+        .flat()
+        .map(
+          (row) =>
+            ({
+              id: row.id,
+              title: text(row, 'title', '未命名笔记'),
+              excerpt: text(row, 'plain_text').slice(0, 90),
+              pluginId: 'official.notes',
+              resourceType: 'documents',
+            }) satisfies SearchResult,
+        );
+    },
+  });
+  const resultGroups = new Map<string, SearchResult[]>();
+  for (const result of results.data?.results || []) {
+    const title =
+      result.pluginId === 'official.calendar'
+        ? result.resourceType === 'tasks'
+          ? '待办任务'
+          : '日程'
+        : navigation.find((item) => item.plugin === result.pluginId)?.title || result.pluginId;
+    const group = resultGroups.get(title) || [];
+    group.push(result);
+    resultGroups.set(title, group);
+  }
   const matches = (item: PluginContribution) =>
     !item.pluginId.startsWith('official.') &&
     `${item.name} ${item.description ?? ''} ${item.pluginId}`
@@ -161,6 +212,24 @@ export function CommandPalette() {
               </div>
             </button>
           )}
+          {!search.trim() && !!recent.data?.length && (
+            <>
+              <p className="command-section-title">最近访问</p>
+              {recent.data.map((result) => (
+                <button
+                  key={`recent:${result.id}`}
+                  className="command-result"
+                  onClick={() => openResult(result)}
+                >
+                  <FileText size={16} />
+                  <div>
+                    {result.title}
+                    <small>最近访问的笔记</small>
+                  </div>
+                </button>
+              ))}
+            </>
+          )}
           {navigation
             .filter((n) => !search || n.title.includes(search))
             .map((n) => (
@@ -211,18 +280,23 @@ export function CommandPalette() {
               </button>
             );
           })}
-          {results.data?.results.map((result) => (
-            <button
-              key={`result:${result.pluginId}:${result.providerId ?? result.resourceType}:${result.id}`}
-              className="command-result"
-              onClick={() => openResult(result)}
-            >
-              <FileText size={16} />
-              <div>
-                {result.title || '未命名'}
-                <small>{result.excerpt || result.pluginId}</small>
-              </div>
-            </button>
+          {[...resultGroups].map(([title, group]) => (
+            <section key={title} aria-label={`${title}搜索结果`}>
+              <p className="command-section-title">{title}</p>
+              {group.map((result) => (
+                <button
+                  key={`result:${result.pluginId}:${result.providerId ?? result.resourceType}:${result.id}`}
+                  className="command-result"
+                  onClick={() => openResult(result)}
+                >
+                  <FileText size={16} />
+                  <div>
+                    {result.title || '未命名'}
+                    <small>{result.excerpt || result.pluginId}</small>
+                  </div>
+                </button>
+              ))}
+            </section>
           ))}
           {results.isFetching && (
             <p className="muted" style={{ padding: 12 }} role="status">
@@ -283,23 +357,7 @@ export function QuickCapture() {
     if (!content.trim()) return;
     setBusy(true);
     try {
-      if (target === 'notes')
-        await db.insert('official.notes', 'documents', {
-          title: content.split('\n')[0].slice(0, 100),
-          content: {
-            type: 'doc',
-            content: [{ type: 'paragraph', content: [{ type: 'text', text: content }] }],
-          },
-          plain_text: content,
-        });
-      else if (target === 'tasks')
-        await db.insert('official.calendar', 'tasks', { title: content.trim() });
-      else
-        await db.insert('official.ideas', 'items', {
-          content: content.trim(),
-          url: /^https?:\/\//.test(content.trim()) ? content.trim() : '',
-          status: 'inbox',
-        });
+      await call('capture_create', { target, content });
       await client.invalidateQueries({ queryKey: ['records'] });
       setContent('');
       store.setCapture(false);

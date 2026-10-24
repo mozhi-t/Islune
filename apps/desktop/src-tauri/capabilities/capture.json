@@ -4,9 +4,9 @@
   "description": "Trusted local quick-capture UI has only capture and hide permissions",
   "windows": ["capture"],
   "permissions": [
-    "core:event:default",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
     "core:window:allow-hide",
-    "allow-database-request",
-    "allow-plugin-list"
+    "allow-capture-create"
   ]
 }
