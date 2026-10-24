@@ -1,0 +1,106 @@
+.sidebar > nav {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.sidebar > .brand,
+.sidebar > .topbar-search,
+.sidebar-bottom {
+  flex-shrink: 0;
+}
+.sidebar-bottom {
+  margin-top: 0;
+}
+.bookmark-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.bookmark-row .bookmark-link {
+  min-width: 0;
+  flex: 1;
+  padding-right: 45px;
+}
+.bookmark-link > svg {
+  flex-shrink: 0;
+}
+.bookmark-link > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bookmark-row-actions {
+  display: flex;
+  position: absolute;
+  right: 5px;
+  gap: 1px;
+  opacity: 0;
+}
+.bookmark-row:hover .bookmark-row-actions,
+.bookmark-row:focus-within .bookmark-row-actions {
+  opacity: 1;
+}
+.bookmark-row-actions button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 25px;
+  background: var(--sidebar);
+  border: 0;
+  border-radius: 5px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.bookmark-row-actions button:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+.sidebar-bookmarks-status {
+  margin: 3px 13px 12px;
+  font-size: 10px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+.bookmark-retry {
+  text-align: left;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+}
+.bookmark-destination {
+  margin: 12px 0;
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.bookmark-error {
+  color: var(--danger, #c04b4b);
+  margin: 12px 0;
+}
+.topbar .bookmark-toggle.is-saved {
+  color: var(--accent);
+}
+.sidebar.collapsed .bookmark-row-actions,
+.sidebar.collapsed .sidebar-bookmarks-status {
+  display: none;
+}
+.sidebar.collapsed .bookmark-row .bookmark-link {
+  padding-right: 13px;
+}
+@media (max-width: 800px) {
+  .sidebar .bookmark-row-actions,
+  .sidebar .sidebar-bookmarks-status {
+    display: none;
+  }
+  .sidebar .bookmark-row .bookmark-link {
+    padding-right: 13px;
+  }
+}
+@media (hover: none) {
+  .bookmark-row-actions {
+    opacity: 1;
+  }
+}

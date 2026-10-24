@@ -41,6 +41,7 @@ import { CommandPalette, QuickCapture } from '../shell/CommandPalette';
 import { flushAll } from '../services/autosave';
 import { defaultShortcuts, matchesShortcut } from '../services/shortcuts';
 import { PluginWidget } from '../components/DeclarativePlugin';
+import { BookmarksSidebar, PageBookmarkToggle } from '../components/Bookmarks';
 import { z } from 'zod';
 
 const Dashboard = lazy(() => import('../pages/dashboard/Dashboard'));
@@ -334,6 +335,7 @@ function DesktopApp() {
                 <span>{n.name || n.title || n.id}</span>
               </button>
             ))}
+          <BookmarksSidebar />
         </nav>
         <div className="sidebar-bottom">
           {navigation.slice(6).map((item) => (
@@ -380,6 +382,7 @@ function DesktopApp() {
             <span>搜索与命令</span>
             <kbd>Ctrl K</kbd>
           </button>
+          <PageBookmarkToggle title={activePage.title} />
           <Button variant="ghost" aria-label="快速新建" onClick={() => store.setCapture(true)}>
             <Plus size={18} />
           </Button>
