@@ -171,67 +171,66 @@ impl CoreServices {
         )?;
         let existing:Option<String>=tx.query_row("SELECT target_id FROM core_resource_links WHERE source_plugin_id=?1 AND source_type='tasks' AND source_id=?2 AND target_plugin_id=?1 AND target_type='tasks' AND deleted_at IS NULL LIMIT 1",params![caller,id],|row|row.get(0)).optional()?;
         let mut next_task = None;
-        if completed && existing.is_none() {
-            if let Some(due) = original["due_at"]
+        if completed
+            && existing.is_none()
+            && let Some(due) = original["due_at"]
                 .as_str()
                 .and_then(|value| parse_datetime(value, zone))
-            {
-                if let Some(set) = recurrence_set(&original, due, zone)? {
-                    if let Some(next) = set
-                        .after(due.with_timezone(&rrule::Tz::UTC))
-                        .all(1)
-                        .dates
-                        .into_iter()
-                        .next()
-                    {
-                        let next = next.with_timezone(&Utc);
-                        let mut recurrence = original["recurrence"].clone();
-                        if !recurrence["anchor"].is_string() {
-                            recurrence["anchor"] = json!(due.to_rfc3339());
-                        }
-                        let derived_id = format!(
-                            "recurrence-{}",
-                            hex::encode(Sha256::digest(
-                                format!("{id}:{}", next.to_rfc3339()).as_bytes()
-                            ))
-                        );
-                        let existing_rows = query::select(
-                            &tx,
-                            caller,
-                            &json!({"table":"tasks","where":{"id":derived_id},"limit":1}),
-                            false,
-                        )?;
-                        let created = if let Some(existing) =
-                            existing_rows.as_array().and_then(|rows| rows.first())
-                        {
-                            existing.clone()
-                        } else {
-                            query::mutate(
-                                &tx,
-                                caller,
-                                "insert",
-                                json!({"table":"tasks","values":{"id":derived_id,"title":original["title"],"description":original["description"],"due_at":next.to_rfc3339(),"priority":original["priority"],"project_id":original["project_id"],"parent_id":original["parent_id"],"tags":original["tags"],"reminder_minutes":original["reminder_minutes"].as_i64().unwrap_or(15),"recurrence":recurrence}}),
-                                false,
-                            )?
-                        };
-                        let next_id = created["id"]
-                            .as_str()
-                            .ok_or_else(|| CoreError::new("INVALID_RESOURCE", "新任务缺少 ID"))?;
-                        tx.execute("INSERT INTO core_resource_links(id,source_plugin_id,source_type,source_id,target_plugin_id,target_type,target_id,created_at) VALUES(?1,?2,'tasks',?3,?2,'tasks',?4,?5)",params![uuid::Uuid::new_v4().to_string(),caller,id,next_id,Utc::now().to_rfc3339()])?;
-                        let minutes = original["reminder_minutes"].as_i64().unwrap_or(15);
-                        if minutes >= 0 {
-                            query::mutate(
-                                &tx,
-                                caller,
-                                "insert",
-                                json!({"table":"reminders","values":{"resource_type":"tasks","resource_id":next_id,"remind_at":(next-Duration::minutes(minutes.clamp(0,525600))).to_rfc3339(),"minutes_before":minutes,"status":"pending"}}),
-                                false,
-                            )?;
-                        }
-                        next_task = Some(created);
-                    }
-                }
+            && let Some(set) = recurrence_set(&original, due, zone)?
+            && let Some(next) = set
+                .after(due.with_timezone(&rrule::Tz::UTC))
+                // RRuleSet::after is inclusive. Skip the completed occurrence,
+                // retaining the original anchor so COUNT and UNTIL stay bounded.
+                .all(2)
+                .dates
+                .into_iter()
+                .find(|next| next.with_timezone(&Utc) > due)
+        {
+            let next = next.with_timezone(&Utc);
+            let mut recurrence = original["recurrence"].clone();
+            if !recurrence["anchor"].is_string() {
+                recurrence["anchor"] = json!(due.to_rfc3339());
             }
+            let derived_id = format!(
+                "recurrence-{}",
+                hex::encode(Sha256::digest(
+                    format!("{id}:{}", next.to_rfc3339()).as_bytes()
+                ))
+            );
+            let existing_rows = query::select(
+                &tx,
+                caller,
+                &json!({"table":"tasks","where":{"id":derived_id},"limit":1}),
+                false,
+            )?;
+            let created = if let Some(existing) =
+                existing_rows.as_array().and_then(|rows| rows.first())
+            {
+                existing.clone()
+            } else {
+                query::mutate(
+                    &tx,
+                    caller,
+                    "insert",
+                    json!({"table":"tasks","values":{"id":derived_id,"title":original["title"],"description":original["description"],"due_at":next.to_rfc3339(),"priority":original["priority"],"project_id":original["project_id"],"parent_id":original["parent_id"],"tags":original["tags"],"reminder_minutes":original["reminder_minutes"].as_i64().unwrap_or(15),"recurrence":recurrence}}),
+                    false,
+                )?
+            };
+            let next_id = created["id"]
+                .as_str()
+                .ok_or_else(|| CoreError::new("INVALID_RESOURCE", "新任务缺少 ID"))?;
+            tx.execute("INSERT INTO core_resource_links(id,source_plugin_id,source_type,source_id,target_plugin_id,target_type,target_id,created_at) VALUES(?1,?2,'tasks',?3,?2,'tasks',?4,?5)",params![uuid::Uuid::new_v4().to_string(),caller,id,next_id,Utc::now().to_rfc3339()])?;
+            let minutes = original["reminder_minutes"].as_i64().unwrap_or(15);
+            if minutes >= 0 {
+                query::mutate(
+                    &tx,
+                    caller,
+                    "insert",
+                    json!({"table":"reminders","values":{"resource_type":"tasks","resource_id":next_id,"remind_at":(next-Duration::minutes(minutes.clamp(0,525600))).to_rfc3339(),"minutes_before":minutes,"status":"pending"}}),
+                    false,
+                )?;
+            }
+            next_task = Some(created);
         }
         tx.commit()?;
         Ok(json!({"task":task,"nextTask":next_task}))

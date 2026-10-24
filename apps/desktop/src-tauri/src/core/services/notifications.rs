@@ -165,10 +165,12 @@ impl CoreServices {
                         &mut candidates,
                         "official.calendar",
                         "events",
-                        &event,
+                        event,
                         occurrence - Duration::minutes(minutes),
-                        "日程即将开始",
-                        event["title"].as_str().unwrap_or("未命名日程"),
+                        (
+                            "日程即将开始",
+                            event["title"].as_str().unwrap_or("未命名日程"),
+                        ),
                         now,
                     );
                 }
@@ -195,10 +197,12 @@ impl CoreServices {
                         &mut candidates,
                         "official.calendar",
                         "tasks",
-                        &task,
+                        task,
                         occurrence - Duration::minutes(minutes),
-                        "任务即将到期",
-                        task["title"].as_str().unwrap_or("未命名任务"),
+                        (
+                            "任务即将到期",
+                            task["title"].as_str().unwrap_or("未命名任务"),
+                        ),
                         now,
                     );
                 }
@@ -257,12 +261,14 @@ impl CoreServices {
                         resource,
                         source,
                         at,
-                        if resource == "tasks" {
-                            "任务即将到期"
-                        } else {
-                            "日程即将开始"
-                        },
-                        source["title"].as_str().unwrap_or("日程提醒"),
+                        (
+                            if resource == "tasks" {
+                                "任务即将到期"
+                            } else {
+                                "日程即将开始"
+                            },
+                            source["title"].as_str().unwrap_or("日程提醒"),
+                        ),
                         now,
                     );
                 }
@@ -275,23 +281,24 @@ impl CoreServices {
             let date = service["next_billing_date"]
                 .as_str()
                 .and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok());
-            if let Some(date) = date {
-                if let Some(at) = timezone
+            if let Some(date) = date
+                && let Some(at) = timezone
                     .from_local_datetime(&date.and_hms_opt(9, 0, 0).unwrap())
                     .earliest()
-                {
-                    let days = service["reminder_days"].as_i64().unwrap_or(3).clamp(0, 365);
-                    add_candidate(
-                        &mut candidates,
-                        "official.subscriptions",
-                        "services",
-                        &service,
-                        at.with_timezone(&Utc) - Duration::days(days),
+            {
+                let days = service["reminder_days"].as_i64().unwrap_or(3).clamp(0, 365);
+                add_candidate(
+                    &mut candidates,
+                    "official.subscriptions",
+                    "services",
+                    &service,
+                    at.with_timezone(&Utc) - Duration::days(days),
+                    (
                         "订阅即将扣费",
                         service["name"].as_str().unwrap_or("未命名订阅"),
-                        now,
-                    );
-                }
+                    ),
+                    now,
+                );
             }
         }
         let mut connection = self.db.connection.lock().map_err(|_| unavailable())?;
@@ -415,8 +422,7 @@ fn add_candidate(
     resource: &str,
     row: &Value,
     at: DateTime<Utc>,
-    title: &str,
-    body: &str,
+    message: (&str, &str),
     now: DateTime<Utc>,
 ) {
     if at < now - Duration::hours(24) || at > now + Duration::days(400) {
@@ -426,5 +432,5 @@ fn add_candidate(
         return;
     };
     let identity = format!("{plugin}:{resource}:{id}:{}", at.timestamp());
-    candidates.push(Candidate{id:hex::encode(Sha256::digest(identity.as_bytes())),plugin:plugin.into(),resource_id:id.into(),scheduled_at:at.to_rfc3339(),payload:json!({"title":title,"body":body,"resourceRef":{"pluginId":plugin,"resourceType":resource,"resourceId":id}})});
+    candidates.push(Candidate{id:hex::encode(Sha256::digest(identity.as_bytes())),plugin:plugin.into(),resource_id:id.into(),scheduled_at:at.to_rfc3339(),payload:json!({"title":message.0,"body":message.1,"resourceRef":{"pluginId":plugin,"resourceType":resource,"resourceId":id}})});
 }

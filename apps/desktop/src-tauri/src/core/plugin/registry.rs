@@ -109,10 +109,10 @@ fn validate_node(node: &Value, depth: usize, remaining: &mut usize) -> CoreResul
             }
         }
     }
-    if let Some(id) = node.get("id") {
-        if !id.as_str().is_some_and(|s| s.len() <= 128) {
-            return Err(invalid("界面 ID 无效"));
-        }
+    if let Some(id) = node.get("id")
+        && !id.as_str().is_some_and(|s| s.len() <= 128)
+    {
+        return Err(invalid("界面 ID 无效"));
     }
     if let Some(action) = node.get("action") {
         let action = action

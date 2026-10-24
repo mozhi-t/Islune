@@ -125,17 +125,17 @@ fn prepare_bytes(
     if !wasm.starts_with(b"\0asm\x01\0\0\0") {
         return Err(invalid("插件逻辑入口不是有效的 WebAssembly 模块"));
     }
-    if let Some(ui) = &manifest.entrypoints.ui {
-        if !staging.path().join(ui).is_file() {
-            return Err(invalid("插件页面入口文件不存在"));
-        }
+    if let Some(ui) = &manifest.entrypoints.ui
+        && !staging.path().join(ui).is_file()
+    {
+        return Err(invalid("插件页面入口文件不存在"));
     }
     if let Some(groups) = manifest.contributes.as_object() {
         for item in groups.values().filter_map(Value::as_array).flatten() {
-            if let Some(path) = item["path"].as_str() {
-                if !staging.path().join(path).is_file() {
-                    return Err(invalid("插件扩展入口文件不存在"));
-                }
+            if let Some(path) = item["path"].as_str()
+                && !staging.path().join(path).is_file()
+            {
+                return Err(invalid("插件扩展入口文件不存在"));
             }
         }
     }

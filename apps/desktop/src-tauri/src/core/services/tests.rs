@@ -257,7 +257,7 @@ fn explicit_calendar_reminders_do_not_duplicate_or_fire_after_completion() {
 #[test]
 fn completing_recurring_task_is_atomic_idempotent_and_preserves_count() {
     let (_directory, db, services) = workspace();
-    let due = chrono::Utc::now().to_rfc3339();
+    let due = "2026-10-24T01:00:00.123456Z";
     db.dispatch("official.calendar","insert",json!({"table":"tasks","values":{"id":"series","title":"每天一次","due_at":due,"recurrence":{"rrule":"FREQ=DAILY;COUNT=2"},"reminder_minutes":15}})).unwrap();
     let result = services
         .request(
@@ -268,6 +268,7 @@ fn completing_recurring_task_is_atomic_idempotent_and_preserves_count() {
         .unwrap();
     let next = result["nextTask"]["id"].as_str().unwrap();
     assert_eq!(result["task"]["completed"], 1);
+    assert_eq!(result["nextTask"]["due_at"], "2026-10-25T01:00:00+00:00");
     services
         .request(
             "official.calendar",
@@ -287,6 +288,36 @@ fn completing_recurring_task_is_atomic_idempotent_and_preserves_count() {
         .dispatch("official.calendar", "select", json!({"table":"tasks"}))
         .unwrap();
     assert_eq!(tasks.as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn recurring_task_completion_excludes_current_occurrence_and_honors_end_dates() {
+    let (_directory, db, services) = workspace();
+    for (id, recurrence) in [
+        ("single", json!({"rrule":"FREQ=DAILY;COUNT=1"})),
+        (
+            "until",
+            json!({"rrule":"FREQ=DAILY;UNTIL=20261024T010000Z"}),
+        ),
+        (
+            "excluded",
+            json!({"rrule":"FREQ=DAILY;COUNT=2","exceptions":["2026-10-25T01:00:00Z"]}),
+        ),
+    ] {
+        db.dispatch("official.calendar", "insert", json!({"table":"tasks","values":{"id":id,"title":"最后一次","due_at":"2026-10-24T01:00:00Z","recurrence":recurrence}})).unwrap();
+        let result = services
+            .request(
+                "official.calendar",
+                "calendar.complete",
+                json!({"id":id,"completed":true}),
+            )
+            .unwrap();
+        assert!(
+            result["nextTask"].is_null(),
+            "{id} must not create another occurrence"
+        );
+        assert_eq!(result["task"]["completed"], 1);
+    }
 }
 
 #[test]

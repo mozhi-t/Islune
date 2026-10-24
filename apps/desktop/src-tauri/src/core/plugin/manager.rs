@@ -106,7 +106,7 @@ impl PluginManager {
         Ok(installer::prepare(
             package_path,
             &self.root.join(".staging"),
-            &self.trusted_keys.read().map_err(lock_error)?,
+            &*self.trusted_keys.read().map_err(lock_error)?,
         )?
         .inspection)
     }
@@ -122,7 +122,7 @@ impl PluginManager {
         let package = installer::prepare(
             package_path,
             &self.root.join(".staging"),
-            &self.trusted_keys.read().map_err(lock_error)?,
+            &*self.trusted_keys.read().map_err(lock_error)?,
         )?;
         let manifest = &package.inspection.manifest;
         if package.inspection.signature == "unsigned" && !allow_unsigned {
@@ -236,12 +236,11 @@ impl PluginManager {
 
     pub fn set_enabled(&self, id: &str, enabled: bool) -> CoreResult<()> {
         let _guard = self.lifecycle.lock().map_err(lock_error)?;
-        if !enabled {
-            if let Some(instance) = self.instances.lock().map_err(lock_error)?.get_mut(id) {
-                if let Err(error) = instance.deactivate() {
-                    log::warn!("Plugin {id} deactivate failed: {error}");
-                }
-            }
+        if !enabled
+            && let Some(instance) = self.instances.lock().map_err(lock_error)?.get_mut(id)
+            && let Err(error) = instance.deactivate()
+        {
+            log::warn!("Plugin {id} deactivate failed: {error}");
         }
         self.database.set_plugin_enabled(id, enabled)?;
         if !enabled {
@@ -281,10 +280,10 @@ impl PluginManager {
         let _guard = self.lifecycle.lock().map_err(lock_error)?;
         self.recover_installations()?;
         let manifest = self.read_manifest(id)?;
-        if let Some(instance) = self.instances.lock().map_err(lock_error)?.get_mut(id) {
-            if let Err(error) = instance.deactivate() {
-                log::warn!("Plugin {id} deactivate failed: {error}");
-            }
+        if let Some(instance) = self.instances.lock().map_err(lock_error)?.get_mut(id)
+            && let Err(error) = instance.deactivate()
+        {
+            log::warn!("Plugin {id} deactivate failed: {error}");
         }
         let destination = self.root.join(id);
         let rollback_name = format!("{}-{}", id, uuid::Uuid::new_v4());
@@ -471,20 +470,18 @@ impl PluginManager {
             for plugin in plugins {
                 if plugin["enabled"].as_bool() == Some(true)
                     && plugin["installed"].as_bool().unwrap_or(true)
+                    && let Some(id) = plugin["id"].as_str()
                 {
-                    if let Some(id) = plugin["id"].as_str() {
-                        if plugin["official"].as_bool() == Some(true) {
-                            let mut trusted = plugin.clone();
-                            trusted["entrypoints"] = serde_json::json!({"wasm":""});
-                            if let Ok(manifest) = serde_json::from_value::<PluginManifest>(trusted)
-                            {
-                                registry.register(manifest);
-                            }
-                        } else if self.root.join(id).join("manifest.json").is_file() {
-                            match self.read_manifest(id) {
-                                Ok(manifest) => registry.register(manifest),
-                                Err(error) => log::warn!("Skipped plugin {id}: {error}"),
-                            }
+                    if plugin["official"].as_bool() == Some(true) {
+                        let mut trusted = plugin.clone();
+                        trusted["entrypoints"] = serde_json::json!({"wasm":""});
+                        if let Ok(manifest) = serde_json::from_value::<PluginManifest>(trusted) {
+                            registry.register(manifest);
+                        }
+                    } else if self.root.join(id).join("manifest.json").is_file() {
+                        match self.read_manifest(id) {
+                            Ok(manifest) => registry.register(manifest),
+                            Err(error) => log::warn!("Skipped plugin {id}: {error}"),
                         }
                     }
                 }

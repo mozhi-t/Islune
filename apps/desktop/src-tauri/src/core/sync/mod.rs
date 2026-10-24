@@ -432,13 +432,14 @@ impl SyncService {
             return Ok(());
         }
         let status = self.status()?;
-        if status.configured && self.recovery_upload_pending()? {
-            if let Err(error) = self.publish_pending_recovery().await {
-                if error.code == "RECOVERY_VAULT_MISMATCH" {
-                    return Err(error);
-                }
-                log::warn!("Recovery envelope remains unpublished: {}", error.code);
+        if status.configured
+            && self.recovery_upload_pending()?
+            && let Err(error) = self.publish_pending_recovery().await
+        {
+            if error.code == "RECOVERY_VAULT_MISMATCH" {
+                return Err(error);
             }
+            log::warn!("Recovery envelope remains unpublished: {}", error.code);
         }
         let now = chrono::Utc::now();
         let due = |value: Option<&str>, minutes: i64| {

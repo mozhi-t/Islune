@@ -128,9 +128,9 @@ pub(super) fn guarded<T>(
                 Authorization::Allow
             }
             AuthAction::Select => Authorization::Allow,
-            AuthAction::Function { function_name } if function_name == "count" => {
-                Authorization::Allow
-            }
+            AuthAction::Function {
+                function_name: "count",
+            } => Authorization::Allow,
             _ => Authorization::Deny,
         },
     ))?;

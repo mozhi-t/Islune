@@ -9,5 +9,11 @@ license = "LicenseRef-Proprietary"
 
 [profile.release]
 strip = true
-lto = "thin"
-codegen-units = 1
+lto = false
+codegen-units = 16
+
+[profile.dev]
+debug = 0
+
+[profile.test]
+debug = 0

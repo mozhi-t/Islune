@@ -25,20 +25,22 @@ impl SyncService {
 
     async fn sync_inner(&self) -> CoreResult<SyncReport> {
         let config = self.current_config()?;
-        if self.recovery_upload_pending()? {
-            if let Err(error) = self.publish_pending_recovery_inner().await {
-                if error.code == "RECOVERY_VAULT_MISMATCH" {
-                    return Err(error);
-                }
-                log::warn!("Recovery envelope remains unpublished: {}", error.code);
+        if self.recovery_upload_pending()?
+            && let Err(error) = self.publish_pending_recovery_inner().await
+        {
+            if error.code == "RECOVERY_VAULT_MISMATCH" {
+                return Err(error);
             }
+            log::warn!("Recovery envelope remains unpublished: {}", error.code);
         }
         let key = self.vault_key(&config.vault_id)?;
         let provider = self.provider(&config).await?;
         self.verify_remote_key(&provider, &config, &key).await?;
         let prefix = vault_prefix(&config);
-        let mut report = SyncReport::default();
-        report.attachments_uploaded = self.upload_attachments(&provider, &config, &key).await?;
+        let mut report = SyncReport {
+            attachments_uploaded: self.upload_attachments(&provider, &config, &key).await?,
+            ..SyncReport::default()
+        };
         fs::create_dir_all(self.data_dir.join("sync/outbox"))?;
         for change in self.db.pending_sync_changes()? {
             validate_change(&change)?;

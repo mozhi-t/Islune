@@ -14,12 +14,12 @@ static LIMITS: OnceLock<Mutex<HashMap<String, usize>>> = OnceLock::new();
 pub struct ProtocolPermit(String);
 impl Drop for ProtocolPermit {
     fn drop(&mut self) {
-        if let Ok(mut limits) = LIMITS.get_or_init(Default::default).lock() {
-            if let Some(value) = limits.get_mut(&self.0) {
-                *value = value.saturating_sub(1);
-                if *value == 0 {
-                    limits.remove(&self.0);
-                }
+        if let Ok(mut limits) = LIMITS.get_or_init(Default::default).lock()
+            && let Some(value) = limits.get_mut(&self.0)
+        {
+            *value = value.saturating_sub(1);
+            if *value == 0 {
+                limits.remove(&self.0);
             }
         }
     }
