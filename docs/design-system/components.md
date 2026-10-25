@@ -2,7 +2,7 @@
 
 共享 React 组件由 `packages/ui` 提供，包括 Button、Input、Field、Empty、Dialog、DialogFooter、DialogHost、GlassSurface、GlassSwitch、GlassSlider、LiquidGlassGroup、LiquidButton 和 Badge，业务确认使用 confirmDialog。视觉由根 [DESIGN.md](../../DESIGN.md) 与共享样式约束；业务持久化通过应用服务完成，共享 UI 不访问数据库、插件凭据或同步密钥。
 
-完整范围扩展到主程序实际使用的 UI：圆形 GlassIconButton、原生表单、设置行、页面标题、加载/错误/图片状态、虚拟列表、通知、布局、筛选、表格、卡片及日历等呈现原语。通用呈现 CSS 存放在 `packages/ui/src/recipes/`，桌面原路径保留导入入口；Windows 原生材质按用户要求保留在桌面端的 `window-material.css`，不作为插件共享样式。插件使用相同组件与原始 CSS；图标、图表、编辑器、白板和网格另有按需入口。逐项来源和 80 个呈现组件见 [UI 开放清单](../plugin-development/ui-inventory.md)，更新界面后运行 `pnpm audit:ui` 检查遗漏。
+完整范围扩展到主程序实际使用的 UI：圆形 GlassIconButton、原生表单、设置行、页面标题、加载/错误/图片状态、虚拟列表、通知、布局、筛选、表格、卡片及日历等呈现原语。通用呈现 CSS 存放在 `packages/ui/src/recipes/`，桌面原路径保留导入入口；Windows 原生材质按用户要求保留在桌面端的 `window-material.css`，不作为插件共享样式。插件使用相同组件与原始 CSS；图标、图表、编辑器、白板和网格另有按需入口。逐项来源和 81 个呈现组件见 [UI 开放清单](../plugin-development/ui-inventory.md)，更新界面后运行 `pnpm audit:ui` 检查遗漏。
 
 ## 普通按钮与内容面
 
@@ -11,6 +11,8 @@ Button 的 default、primary、ghost、danger 共用结构与状态。普通与�
 GlassSurface 的兼容接口仍存在，但普通 `.glass`、应用 `.surface` 和 Widget 均是纯白内容面，只有细边线，不自动注册背景镜片。设置正文使用 SettingGroup 按功能分组，组标题在圆角区块外，组内行以细线分隔；日历任务使用连续列表。普通内容不叠加玻璃投影。
 
 SettingGroup 提供 `title`、`description`、`action`、`footer` 与 `padded`，并通过 aria-labelledby 关联组标题。容器为白底、1px 浅边线、16px 圆角；普通设置行保持左侧标签说明、右侧控件，表单和空状态可使用 padded。组间距 32px，窄窗口为 26px；组内不裁切玻璃控件的按压反馈。主程序各设置菜单与插件 SDK 共用此组件。
+
+SettingChildren 提供 `open`、`animated`、`id`、`label` 和 `children`，用于父项控制的子设置。内容缩进28px，左侧22px竖直引导线在28px引导区内居中，与整行内容共用垂直中心，表示从属关系，子组末尾与下方设置项之间使用全宽1px细分隔线；手动开启时以350ms弹簧从90%缩放弹出并回弹，关闭在200ms内收起，6px高斯模糊在200ms内消退。关闭即移出辅助阅读和键盘导航，退出动画完成后隐藏；父开关通过 `aria-controls`、`aria-expanded` 关联子组。初次挂载直接呈现，宿主在用户操作后启用animated，避免异步读取设置和切换菜单时重播。减少动态即时完成，快速反向切换从当前呈现继续。组件及样式向插件开放，Windows材质行为不包含在其中。
 
 ## 玻璃开关与滑条
 
@@ -31,6 +33,8 @@ Dialog使用Radix的标题、描述、焦点约束与关闭行为。外层`.dial
 ## WindowTitleBar
 
 主窗口采用36px自绘标题栏、64px透明图标栏和四角12px圆角的白色内容面板。Windows 通过透明主窗口及 Tauri `tabbedLight` 显示只取壁纸的 Mica Alt，只在顶部与左侧露出，不采样桌面图标和后方窗口。外观设置中的“启用 Windows 云母材质”开关可即时切换，并保存 `ui.preferences.windowsBackdrop`；减少透明或高对比会关闭原生材质。浏览器和其他平台使用浅灰框架，减少透明和高对比使用实色。`AppLayout` 内可以直接组合 `WindowTitleBar`、`Sidebar` 与 `Main`；省略标题栏的已有布局不预留顶部空行。
+
+云母开关开启时才显示“着色程度”子设置。连续滑块调节0–100%的壁纸色彩强度，数字与 `ui.preferences.windowsBackdropTint` 四舍五入为整数；默认56%对应44%白色覆盖，保持原有浅色观感。拖动实时更新桌面端专用、非继承的 `--windows-mica-tint`，不逐帧重设DWM材质。关闭父项保留着色值，重启后恢复。
 
 `WindowTitleBar` / `WindowTitleBarProps` 从插件 SDK 同步导出，接受 title、maximized、focused、draggable 及 onMinimize/onToggleMaximize/onClose 回调。未提供回调的按钮禁用；仅宿主负责原生窗口 API 与权限。主程序的关闭回调调用正常 window.close，继续触发原有托盘与保存退出流程。
 

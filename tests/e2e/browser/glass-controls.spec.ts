@@ -288,7 +288,7 @@ test('the settings range moves continuously while its displayed and saved values
     queryClient.setQueryData(['preferences'], saved);
   });
   const slider = page.getByRole('slider', { name: '背景柔和度', exact: true });
-  const output = page.locator('.setting-slider-control output');
+  const output = slider.locator('..').locator('..').locator('output');
   const writes = () =>
     page.evaluate(() => (window as unknown as { __sliderWrites: number[] }).__sliderWrites);
   await expect(slider).toHaveValue('10');

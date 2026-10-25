@@ -946,6 +946,51 @@
   padding: 15px 0;
   min-height: 72px;
 }
+.setting-children {
+  position: relative;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+.setting-children:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--border);
+  pointer-events: none;
+}
+.setting-children-inner {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  padding-bottom: 8px;
+  transform: translateY(-12px) scale(0.9);
+  transform-origin: 28px 0;
+  opacity: 0;
+  filter: blur(6px);
+}
+.setting-children-guide {
+  display: block;
+  justify-self: center;
+  width: 20px;
+  height: 24px;
+  color: #b6b9bf;
+  pointer-events: none;
+}
+.setting-children-content {
+  min-width: 0;
+}
+.setting-children-content > .setting-row {
+  gap: 24px;
+  padding: 14px 0;
+  min-height: 72px;
+}
+.setting-children:dir(rtl) .setting-children-inner {
+  transform-origin: calc(100% - 28px) 0;
+}
 .setting-group-panel .setting-row > :first-child {
   min-width: 0;
   flex: 1;
@@ -1037,7 +1082,8 @@
   .setting-group-panel {
     padding-inline: 14px;
   }
-  .setting-group-panel > .setting-row {
+  .setting-group-panel > .setting-row,
+  .setting-children-content > .setting-row {
     flex-wrap: wrap;
     gap: 12px;
   }

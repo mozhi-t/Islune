@@ -1,6 +1,6 @@
 # Islune - 星序 开发进度
 
-更新日期：2026-10-26。本轮进一步减弱云母壁纸着色，并精简开关副标题。最新结果见下节。历史发行及各轮验证证据见 [验收矩阵](docs/acceptance.md)、[性能基线](docs/performance.md)、[开发说明](DEVELOPMENT.md)。
+更新日期：2026-10-26。本轮修正子设置竖线的位置，使其在左侧留白中水平、垂直居中。最新结果见下节。历史发行及各轮验证证据见 [验收矩阵](docs/acceptance.md)、[性能基线](docs/performance.md)、[开发说明](DEVELOPMENT.md)。
 
 ## 固定约束
 
@@ -10,7 +10,34 @@
 - 根 .gitignore 排除依赖、工具、构建产物、凭据和运行数据；保留锁文件、源码、迁移和必要测试夹具。
 - 继续使用现有 dev 分支；按用户最新要求，后续不再自动提交 Git，也不推送。保留用户自行提交的 Skills 记录。
 
-## 当前云母着色与副标题
+## 当前引导线居中
+
+- 移除固定top定位，子设置采用28px引导列与自适应内容列的Grid布局，竖线在引导列内水平、垂直居中；行内上下padding统一为14px，与标题和说明的整体中心对齐。RTL自动换侧，分隔线及展开动效继续共用原组件。
+- 两项相关浏览器用例通过，覆盖居中位置测量、弹出、分隔线、窄窗口和RTL；竖线与文字块的垂直中心偏差小于0.5px，水平中心位于28px留白的中点。已目检 `test-results/setting-children/open.png`；UI审计与格式检查通过。
+- 前端生产和Windows调试构建通过（Rust37.37秒），日志为 `.test-runtime/setting-guide-center-debug.log`，调试版已更新。本轮为共享布局修正，未重复运行原生整窗交互或生成安装包，没有提交/推送Git。
+
+## 上一轮子设置直线与分隔
+
+- 左侧弯曲引导线改为22px竖直短线，沿用28px缩进；子设置组尾与下一设置项之间补齐全宽1px浅色分隔线，对齐组内其他行。分隔层不占布局高度，收起后随子组隐藏，末尾没有后续设置项时不额外画线。
+- 8项相关浏览器回归、4项UI覆盖契约及UI审计通过；前端生产与Windows调试构建通过（Rust36.73秒）。Windows原生定向用例通过（19.9秒），保留弹出回弹、菜单返回不重播、连续着色及重启记忆；已目检浏览器的新直线和分隔线。实机屏幕截图被其他前台窗口遮挡，已丢弃，不计为本轮外观目检证据。
+- 证据为 `.test-runtime/setting-straight-guide-debug.log`、`setting-straight-guide-native.log`、`test-results/setting-children/open.png` 和 `test-results/native/mica-shell-real.json`。调试版已更新；未生成安装包或提交/推送Git。
+
+## 上一轮子设置弹出修正
+
+- 引导线从32×40px缩至20×24px，弯角半径8px、线宽1.25px，缩进从40px收为28px。手动开启采用90%→100%的350ms弹簧、bounce0.4，保留渐弱模糊；关闭200ms无回弹收起。
+- SettingChildren初次挂载即时呈现；新增通用animated属性，宿主只为开关操作启用动画。首次进入、异步读取偏好、切换菜单及返回外观不重播，导航同时清除待播放意图。通用组件继续向插件开放。
+- 实机逐帧检查发现系统云母重建可暂停WebView绘制数百毫秒，旧动画直接越过回弹。桌面端增加材质完成状态，在原生调用完成并恢复连续3个响应帧后释放本次弹出，不阻塞原生串行队列；后续减少透明等偏好变化不重新触发子项。Windows行为未进入共享库。
+- 8项浏览器回归、4项UI覆盖契约、类型检查与UI审计通过；最终前端与Windows调试构建通过（Rust28.05秒）。原生定向用例通过（19秒），两次菜单返回83/82帧均保持scale1且无opening；手动开启记录25个opening帧，缩放峰1.0085后回到1，着色连续拖动、整数保存、关闭/重启记忆及减少透明仍通过。
+- 已目检缩小引导线的实机截图。证据为 `.test-runtime/mica-reveal-responsive-debug.log`、`mica-reveal-responsive-native.log`、`test-results/native/mica-shell-real.json`、`mica-settings-real.png`。调试版已更新；没有生成安装包或提交/推送Git。
+
+## 上一轮云母着色子设置
+
+- “启用 Windows 云母材质”开启后才显示“着色程度”，缩进40px并加圆角引导线。子内容以300ms、bounce0.2弹簧缩放弹出，6px高斯模糊在200ms内渐弱；占位高度平稳变化，快速反向切换从当前呈现继续，关闭立即移出键盘和辅助阅读，应用/系统减少动态即时落位。
+- 连续滑块调节0–100%，数字与持久化值四舍五入；默认56%保持原有44%白色覆盖。拖动实时更新桌面端非继承CSS属性，不反复重设原生DWM；关闭父项保留着色，重启后恢复。通用SettingChildren及类型向插件共享，Windows云母逻辑和着色CSS仍仅属于桌面端。UI清单现为62个宿主组合、81个共享呈现组件、313个公共样式类。
+- 类型检查、66项单测、19项相关浏览器用例经分轮回归通过；新增5项覆盖实际弹簧超调、模糊消退、中断、焦点、窄窗口/RTL和应用/系统减少动态。最终前端生产及Windows调试构建通过（Rust27.86秒），真实WebView2定向用例1项通过（18.1秒，`native-PP22go`）：真实拖动63.8298%预览并保存64%，关闭/重启/重开保留64%，DWM启用为4、关闭为1，减少透明仍生效。原生测试初次因inert布尔属性读法失败，改读DOM属性后通过。
+- 已目检真实设置页与共享组件截图；证据为 `.test-runtime/mica-children-debug-final.log`、`mica-children-unit.log`、`mica-children-native-final.log`、`test-results/setting-children/spring-frames.json` 和 `test-results/native/mica-settings-real.png`。UI审计与格式检查通过；更新 `target/debug/islune.exe`，未生成安装包或提交/推送Git。
+
+## 上一轮云母着色与副标题
 
 - 名称为“启用 Windows 云母材质”，副标题改为“为标题栏和侧边栏添加柔和的壁纸色彩”；不支持的环境显示“仅 Windows 11 桌面版支持云母材质”。桌面端框架白色覆盖从32%提高到44%，进一步减弱壁纸着色。继续使用只取壁纸的Mica Alt，材质实现与CSS仍仅存在于桌面端。
 - UI审计、前端生产与调试桌面构建通过；实际开关、减少透明及重启记忆复验1项通过，已目检新实机画面。日志为 `.test-runtime/mica-soft-caption-debug.log`、`mica-soft-caption-native.log`，截图为 `test-results/native/mica-settings-real.png`。未生成安装包或提交/推送Git。

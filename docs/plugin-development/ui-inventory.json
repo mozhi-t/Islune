@@ -557,6 +557,7 @@
         "Button",
         "Empty",
         "GlassSlider",
+        "SettingChildren",
         "SettingGroup",
         "SettingRow",
         "Toggle"
@@ -662,7 +663,7 @@
     "apps/desktop/src/pages/notes/Notes.tsx": "454e3c35bce43499ec459453ca9613911cf16b98b34a9646845015cddc01e59b",
     "apps/desktop/src/pages/plugins/Plugins.tsx": "d09471e222d139a2fa7ccc6d998fb06b4c9d451ba83fe0ad99be6e102dd3fa6d",
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "bed3afee657ca59043ccfcf41a695e2572208bbcdd320c5a88ceb95890c1d17e",
-    "apps/desktop/src/pages/settings/Settings.tsx": "5fbda2a684481100a6ca66d15fa0605c0bafe609b4d2e4afaf89697d9a6b38ed",
+    "apps/desktop/src/pages/settings/Settings.tsx": "adf9c21a1fa07ce8b27c32c2ff2e75a0520490a29d3abe5653d7b3ba6b72ba58",
     "apps/desktop/src/pages/settings/SyncSettings.tsx": "a5d9206bdb1973f738cacd68a335fdf2fc9533b41a8f28fc416b953606e5bbc8",
     "apps/desktop/src/pages/subscriptions/Subscriptions.tsx": "904aff65f8de2651d4753fe2ce9ea290b13c1f9755461b4cc4e428890dfecb9f",
     "apps/desktop/src/pages/whiteboard/Whiteboard.tsx": "e1b41093ec7ea27f048768b8364d8cfb156f03d522f850afd3c3f3598e9a358b",
@@ -750,7 +751,7 @@
     "apps/desktop/src/styles/window-material.css": {
       "platform": "windows",
       "reason": "用户明确要求 Windows 壁纸材质只在桌面端实现，不进入共享 UI；样式例外须单独复核。",
-      "hash": "438927cdc640d69ef08b330a9e8f1ad5fcd1718e47611dfa52e5a4422670ae23"
+      "hash": "f51fcd019492f05a4b0acca0f839bb6afab9ef483381cd36fc4dc3b2d8bd52b3"
     }
   }
 }

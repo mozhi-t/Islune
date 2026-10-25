@@ -174,7 +174,7 @@ describe('the real wallpaper-based Windows window frame', () => {
     assert.ok((await invoke('data_info')).databasePath.includes('native-'));
   });
 
-  it('switches the native material from settings, respects solid preferences and persists disabled across restart', async () => {
+  it('pops its dependent tint setting, previews and persists tint, and restores material preferences across restart', async () => {
     const previous = await invoke('setting_get', { key: 'ui.preferences' });
     const toggle = () =>
       $(
@@ -185,10 +185,132 @@ describe('the real wallpaper-based Windows window frame', () => {
       await $('//nav[contains(@class,"settings-nav")]//button[normalize-space(.)="外观"]').click();
       await toggle().waitForEnabled();
     };
+    const checkMenuReturn = async () => {
+      await $('//nav[contains(@class,"settings-nav")]//button[normalize-space(.)="通用"]').click();
+      const frames = await browser.execute(
+        () =>
+          new Promise((done) => {
+            const frames = [];
+            const start = performance.now();
+            Array.from(document.querySelectorAll('.settings-nav button'))
+              .find((button) => button.textContent === '外观')
+              .click();
+            const sample = () => {
+              const shell = document.querySelector('.setting-children');
+              if (shell) {
+                const style = getComputedStyle(shell.firstElementChild);
+                const guide = shell.querySelector('svg').getBoundingClientRect();
+                frames.push({
+                  phase: shell.dataset.revealPhase,
+                  scale: new DOMMatrixReadOnly(style.transform).a,
+                  blur: style.filter,
+                  guideWidth: guide.width,
+                  guideHeight: guide.height,
+                });
+              }
+              if (performance.now() - start < 420) requestAnimationFrame(sample);
+              else done(frames);
+            };
+            requestAnimationFrame(sample);
+          }),
+      );
+      assert.ok(frames.length > 5);
+      assert.ok(
+        frames.every(
+          (frame) => frame.phase === 'open' && frame.scale === 1 && frame.blur === 'blur(0px)',
+        ),
+        'Returning to appearance must not replay the popup',
+      );
+      assert.ok(frames.every((frame) => frame.guideWidth === 20 && frame.guideHeight === 24));
+      observations.push({ action: 'appearance-menu-return', frames });
+    };
     try {
       await openAppearance();
       assert.equal(await toggle().isSelected(), true);
+      const children = () => $('.setting-children');
+      const slider = () => $('input[aria-label="云母材质着色程度"]');
+      await browser.waitUntil(
+        async () => (await children().getAttribute('data-reveal-phase')) === 'open',
+      );
+      assert.equal(await toggle().getAttribute('aria-expanded'), 'true');
+      assert.equal(await slider().getValue(), '56');
+      await checkMenuReturn();
+      const tint = () =>
+        browser.execute(() => ({
+          value: Number(document.querySelector('input[aria-label="云母材质着色程度"]').value),
+          background: getComputedStyle(document.querySelector('.app')).backgroundColor,
+          variable: Number(
+            document.querySelector('.app').style.getPropertyValue('--windows-mica-tint'),
+          ),
+        }));
+      const originalTint = await tint();
+      const geometry = await browser.execute(() => {
+        const input = document.querySelector('input[aria-label="云母材质着色程度"]');
+        const range = input.getBoundingClientRect();
+        const thumb = input.parentElement
+          .querySelector('[class$="__thumb"]')
+          .getBoundingClientRect();
+        return {
+          x: Math.round(thumb.x + thumb.width / 2),
+          y: Math.round(thumb.y + thumb.height / 2),
+          target: Math.round(range.x + 20 + 0.638 * (range.width - 40)),
+        };
+      });
+      await browser.performActions([
+        {
+          type: 'pointer',
+          id: 'mica-tint-pointer',
+          parameters: { pointerType: 'mouse' },
+          actions: [
+            { type: 'pointerMove', duration: 0, origin: 'viewport', x: geometry.x, y: geometry.y },
+            { type: 'pointerDown', button: 0 },
+            {
+              type: 'pointerMove',
+              duration: 160,
+              origin: 'viewport',
+              x: geometry.target,
+              y: geometry.y,
+            },
+          ],
+        },
+      ]);
+      const preview = await tint();
+      assert.ok(preview.value > 63 && preview.value < 65);
+      assert.notEqual(
+        preview.value,
+        Math.round(preview.value),
+        'Thumb movement must remain continuous',
+      );
+      assert.ok(Math.abs(preview.variable - preview.value / 100) < 0.00001);
+      assert.notEqual(
+        preview.background,
+        originalTint.background,
+        'Wallpaper tint must preview before release',
+      );
+      assert.equal(
+        (await invoke('setting_get', { key: 'ui.preferences' }))?.windowsBackdropTint,
+        undefined,
+      );
+      await browser.releaseActions();
+      const savedTint = Math.round(preview.value);
+      await browser.waitUntil(
+        async () =>
+          (await invoke('setting_get', { key: 'ui.preferences' }))?.windowsBackdropTint ===
+          savedTint,
+      );
+      assert.equal(
+        Number(await slider().getValue()),
+        preview.value,
+        'The integer save must not snap the continuous thumb',
+      );
+      assert.equal((await inspect()).backdropType, 4);
+      observations.push({ action: 'tint-preview', originalTint, preview, savedTint });
       await toggle().click();
+      assert.equal(await children().getProperty('inert'), true);
+      await browser.waitUntil(
+        async () => (await children().getAttribute('data-reveal-phase')) === 'closed',
+      );
+      assert.equal(await toggle().getAttribute('aria-expanded'), 'false');
       await browser.waitUntil(
         async () =>
           (await invoke('setting_get', { key: 'ui.preferences' }))?.windowsBackdrop === false,
@@ -201,12 +323,63 @@ describe('the real wallpaper-based Windows window frame', () => {
       await completeOnboarding();
       await openAppearance();
       assert.equal(await toggle().isSelected(), false);
+      assert.equal(await children().isDisplayed(), false);
+      assert.equal(
+        (await invoke('setting_get', { key: 'ui.preferences' }))?.windowsBackdropTint,
+        savedTint,
+      );
       assert.ok((await inspect()).backdropType < 2);
+      await browser.execute(() => {
+        window.__micaReveal = new Promise((resolve) => {
+          document.querySelector('input[aria-controls]').addEventListener(
+            'change',
+            () => {
+              const frames = [];
+              const start = performance.now();
+              let openedAt;
+              const sample = () => {
+                const now = performance.now();
+                const phase = document.querySelector('.setting-children').dataset.revealPhase;
+                if (phase === 'opening' && openedAt === undefined) openedAt = now;
+                const style = getComputedStyle(document.querySelector('.setting-children-inner'));
+                frames.push({
+                  time: performance.now() - start,
+                  scale: new DOMMatrixReadOnly(style.transform).a,
+                  blur: style.filter,
+                  phase,
+                  rootClasses: document.documentElement.className,
+                });
+                if (openedAt === undefined ? now - start < 3000 : now - openedAt < 450)
+                  requestAnimationFrame(sample);
+                else resolve(frames);
+              };
+              requestAnimationFrame(sample);
+            },
+            { once: true },
+          );
+        });
+      });
       await toggle().click();
+      const reveal = await browser.execute(() => window.__micaReveal);
+      observations.push({ action: 'user-mica-reveal', frames: reveal });
+      const maximumScale = Math.max(...reveal.map((frame) => frame.scale));
+      assert.ok(
+        maximumScale > 1.007,
+        `User activation must produce a visible elastic overshoot: peak=${maximumScale}, frames=${reveal.length}`,
+      );
+      await browser.waitUntil(
+        async () => (await children().getAttribute('data-reveal-phase')) === 'open',
+      );
+      assert.equal(Number(await slider().getValue()), savedTint);
+      assert.equal(
+        await toggle().getAttribute('aria-controls'),
+        await children().getAttribute('id'),
+      );
       await browser.waitUntil(
         async () => (await $('html').getAttribute('data-window-material')) === 'mica',
       );
       assert.equal((await inspect()).backdropType, 4);
+      await checkMenuReturn();
       const solid = $(
         '//div[contains(@class,"setting-row")][.//strong[normalize-space(.)="减少透明效果"]]//input',
       );

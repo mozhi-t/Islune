@@ -40,6 +40,10 @@ for (const viewport of [
     const material = page.getByRole('switch', { name: '启用 Windows 云母材质', exact: true });
     await expect(material).toBeDisabled();
     await expect(material).not.toBeChecked();
+    await expect(page.getByRole('slider', { name: '云母材质着色程度', exact: true })).toHaveCount(
+      0,
+    );
+    await expect(page.locator('.setting-children')).toHaveAttribute('inert', '');
     for (const element of await page.locator('.sidebar a, .sidebar button').all()) {
       expect(
         await element.evaluate((node) => {

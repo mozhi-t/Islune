@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { open, save } from '@tauri-apps/plugin-dialog';
@@ -23,6 +23,7 @@ import {
   Input,
   SettingRow,
   SettingGroup,
+  SettingChildren,
   Toggle,
 } from '@islune/ui';
 export { SettingRow, Toggle } from '@islune/ui';
@@ -34,7 +35,12 @@ import { SyncSettings } from './SyncSettings';
 import { AttachmentCleanup } from './AttachmentCleanup';
 import { ShortcutSettings } from '../../components/ShortcutSettings';
 import { PluginSettings } from '../../components/PluginContributions';
-import { useWindowsMaterialSupport } from '../../shell/window-material';
+import {
+  previewWindowsTint,
+  useWindowMaterialReady,
+  useWindowsMaterialSupport,
+  windowsTint,
+} from '../../shell/window-material';
 
 const sections = [
   ['general', '通用'],
@@ -64,6 +70,7 @@ interface Preferences {
   highContrast?: boolean;
   glassBlur?: number;
   windowsBackdrop?: boolean;
+  windowsBackdropTint?: number;
   hiddenNavigation?: string[];
   navigationOrder?: string[];
 }
@@ -73,6 +80,9 @@ export default function SettingsPage() {
   const client = useQueryClient();
   const store = useAppStore();
   const windowMaterial = useWindowsMaterialSupport();
+  const micaChildrenId = useId();
+  const [animateMica, setAnimateMica] = useState(false);
+  const [waitForMaterial, setWaitForMaterial] = useState(false);
   const settingWrites = useRef(
     new Map<
       string,
@@ -85,11 +95,33 @@ export default function SettingsPage() {
   );
   const [busy, setBusy] = useState(false);
   const [glassBlur, setGlassBlur] = useState(10);
+  const [micaTint, setMicaTint] = useState(56);
   const [integrity, setIntegrity] = useState<{ ok: boolean; checkedAt?: string } | null>(null);
   const preferences = useQuery({
     queryKey: ['preferences'],
     queryFn: () => settings.get<Preferences>('ui.preferences'),
   });
+  const micaOpen =
+    windowMaterial.supported &&
+    !preferences.isPending &&
+    preferences.data?.windowsBackdrop !== false;
+  const materialReady = useWindowMaterialReady(micaOpen);
+  useEffect(() => {
+    setAnimateMica(false);
+    setWaitForMaterial(false);
+  }, [section]);
+  useEffect(() => {
+    if (materialReady) setWaitForMaterial(false);
+  }, [materialReady]);
+  useEffect(() => {
+    const value = windowsTint(preferences.data?.windowsBackdropTint);
+    setMicaTint((current) => (Math.round(current) === Math.round(value) ? current : value));
+  }, [preferences.data?.windowsBackdropTint]);
+  function changeMicaTint(value: number) {
+    const next = windowsTint(value);
+    setMicaTint(next);
+    previewWindowsTint(next);
+  }
   useEffect(() => {
     const value = preferences.data?.glassBlur;
     const next = typeof value === 'number' ? Math.max(0, Math.min(20, value)) : 10;
@@ -276,13 +308,55 @@ export default function SettingsPage() {
                       }
                     >
                       <Toggle
-                        checked={
-                          windowMaterial.supported && preferences.data?.windowsBackdrop !== false
-                        }
+                        checked={micaOpen}
+                        aria-expanded={micaOpen}
+                        aria-controls={micaChildrenId}
                         disabled={!windowMaterial.supported || preferences.isPending}
-                        onChange={(value) => setPreference({ windowsBackdrop: value })}
+                        onChange={(value) => {
+                          setAnimateMica(true);
+                          setWaitForMaterial(value);
+                          return setPreference({ windowsBackdrop: value });
+                        }}
                       />
                     </SettingRow>
+                    <SettingChildren
+                      open={micaOpen && (!waitForMaterial || materialReady)}
+                      animated={animateMica}
+                      id={micaChildrenId}
+                      label="云母材质子设置"
+                    >
+                      <SettingRow title="着色程度" description="调节壁纸色彩的显示强度">
+                        <div className="setting-slider-control">
+                          <GlassSlider
+                            aria-label="云母材质着色程度"
+                            min={0}
+                            max={100}
+                            step="any"
+                            value={micaTint}
+                            aria-valuetext={`${Math.round(micaTint)}%`}
+                            onChange={(event) => changeMicaTint(event.currentTarget.valueAsNumber)}
+                            onKeyDown={(event) => {
+                              if (
+                                !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(
+                                  event.key,
+                                )
+                              )
+                                return;
+                              event.preventDefault();
+                              const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+                              const increasing =
+                                event.key === 'ArrowUp' ||
+                                event.key === (rtl ? 'ArrowLeft' : 'ArrowRight');
+                              changeMicaTint(Math.round(micaTint) + (increasing ? 1 : -1));
+                            }}
+                            onValueCommit={(value) =>
+                              void setPreference({ windowsBackdropTint: Math.round(value) })
+                            }
+                          />
+                          <output aria-hidden="true">{Math.round(micaTint)}%</output>
+                        </div>
+                      </SettingRow>
+                    </SettingChildren>
                     <SettingRow title="界面背景" description="页面采用纯白背景">
                       <Badge color="gray">纯白</Badge>
                     </SettingRow>
