@@ -226,7 +226,7 @@ test('the range activates glass only when grabbing the thumb, while track clicks
   await expect(slider).toBeEnabled();
   await expect(slider).toHaveAttribute('min', '0');
   await expect(slider).toHaveAttribute('max', '20');
-  await expect(slider).toHaveAttribute('step', '1');
+  await expect(slider).toHaveAttribute('step', 'any');
   await rest(slider);
   await slider.focus();
   await page.keyboard.press('Home');
@@ -253,6 +253,85 @@ test('the range activates glass only when grabbing the thumb, while track clicks
   await expect(slider).toHaveValue('0');
   await expect(slider).toHaveAttribute('aria-valuetext', '0 像素');
   await rest(slider);
+});
+
+test('the settings range moves continuously while its displayed and saved values are rounded', async ({
+  page,
+}) => {
+  await page.goto('/settings?section=appearance');
+  await page.evaluate(async () => {
+    const main = Array.from(document.scripts).find((script) =>
+      script.src.includes('/src/main.tsx'),
+    )!.src;
+    const core = performance
+      .getEntriesByType('resource')
+      .find((entry) => /\/services\/core\.ts(?:\?|$)/.test(entry.name))!.name;
+    const { queryClient } = await import(/* @vite-ignore */ main);
+    const { settings } = await import(/* @vite-ignore */ core);
+    const originalGet = settings.get;
+    const originalSet = settings.set;
+    let saved: Record<string, unknown> = { glassBlur: 10 };
+    const probe = window as unknown as {
+      __sliderWrites: number[];
+      __sliderRefresh: () => Promise<void>;
+    };
+    probe.__sliderWrites = [];
+    settings.get = async (key: string) =>
+      key === 'ui.preferences' ? structuredClone(saved) : originalGet(key);
+    settings.set = async (key: string, value: Record<string, unknown>) => {
+      if (key !== 'ui.preferences') return originalSet(key, value);
+      saved = structuredClone(value);
+      probe.__sliderWrites.push(Number(value.glassBlur));
+    };
+    probe.__sliderRefresh = () => queryClient.refetchQueries({ queryKey: ['preferences'] });
+    await queryClient.cancelQueries({ queryKey: ['preferences'] });
+    queryClient.setQueryData(['preferences'], saved);
+  });
+  const slider = page.getByRole('slider', { name: '背景柔和度', exact: true });
+  const output = page.locator('.setting-slider-control output');
+  const writes = () =>
+    page.evaluate(() => (window as unknown as { __sliderWrites: number[] }).__sliderWrites);
+  await expect(slider).toHaveValue('10');
+  const bounds = (await slider.boundingBox())!;
+  const from = await center(thumbOf(slider));
+  const moveTo = (value: number) =>
+    page.mouse.move(bounds.x + 20 + (value / 20) * (bounds.width - 40), from.y);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await moveTo(13.2);
+  const firstValue = Number(await slider.inputValue());
+  const firstPosition = await center(thumbOf(slider));
+  expect(firstValue).toBeGreaterThan(13);
+  expect(firstValue).toBeLessThan(13.5);
+  await expect(output).toHaveText('13 px');
+  await moveTo(13.4);
+  const secondValue = Number(await slider.inputValue());
+  expect(secondValue).toBeGreaterThan(firstValue);
+  expect(secondValue).toBeLessThan(13.5);
+  expect((await center(thumbOf(slider))).x).toBeGreaterThan(firstPosition.x + 0.5);
+  await expect(output).toHaveText('13 px');
+  await moveTo(13.8);
+  const finalValue = Number(await slider.inputValue());
+  expect(finalValue).toBeGreaterThan(13.5);
+  expect(finalValue).toBeLessThan(14);
+  await expect(output).toHaveText('14 px');
+  await expect(slider).toHaveAttribute('aria-valuetext', '14 像素');
+  expect(await writes()).toEqual([]);
+  await page.mouse.up();
+  await expect.poll(writes).toEqual([14]);
+  await page.evaluate(() =>
+    (window as unknown as { __sliderRefresh: () => Promise<void> }).__sliderRefresh(),
+  );
+  expect(Number(await slider.inputValue())).toBeCloseTo(finalValue, 8);
+  await page.keyboard.press('ArrowLeft');
+  await expect(slider).toHaveValue('13');
+  await expect(output).toHaveText('13 px');
+  await expect.poll(writes).toEqual([14, 13]);
+  await page.keyboard.press('Home');
+  await expect(slider).toHaveValue('0');
+  await page.keyboard.press('End');
+  await expect(slider).toHaveValue('20');
+  await expect.poll(writes).toEqual([14, 13, 0, 20]);
 });
 
 test('real settings navigation exposes a responsive switch and range without hover highlights', async ({

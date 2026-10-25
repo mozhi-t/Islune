@@ -89,7 +89,9 @@ export default function SettingsPage() {
   });
   useEffect(() => {
     const value = preferences.data?.glassBlur;
-    setGlassBlur(typeof value === 'number' ? Math.max(0, Math.min(20, value)) : 10);
+    const next = typeof value === 'number' ? Math.max(0, Math.min(20, value)) : 10;
+    // Saving an integer must not snap the continuously positioned thumb back.
+    setGlassBlur((current) => (Math.round(current) === Math.round(next) ? current : next));
   }, [preferences.data?.glassBlur]);
   const general = useQuery({
     queryKey: ['general'],
@@ -274,14 +276,35 @@ export default function SettingsPage() {
                           aria-label="背景柔和度"
                           min={0}
                           max={20}
-                          step={1}
+                          step="any"
                           disabled={preferences.isPending}
                           value={glassBlur}
-                          aria-valuetext={`${glassBlur} 像素`}
+                          aria-valuetext={`${Math.round(glassBlur)} 像素`}
                           onChange={(event) => setGlassBlur(event.currentTarget.valueAsNumber)}
-                          onValueCommit={(value) => void setPreference({ glassBlur: value })}
+                          onKeyDown={(event) => {
+                            if (
+                              !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(
+                                event.key,
+                              )
+                            )
+                              return;
+                            event.preventDefault();
+                            const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+                            const increasing =
+                              event.key === 'ArrowUp' ||
+                              event.key === (rtl ? 'ArrowLeft' : 'ArrowRight');
+                            setGlassBlur((current) =>
+                              Math.max(
+                                0,
+                                Math.min(20, Math.round(current) + (increasing ? 1 : -1)),
+                              ),
+                            );
+                          }}
+                          onValueCommit={(value) =>
+                            void setPreference({ glassBlur: Math.round(value) })
+                          }
                         />
-                        <output aria-hidden="true">{glassBlur} px</output>
+                        <output aria-hidden="true">{Math.round(glassBlur)} px</output>
                       </div>
                     </SettingRow>
                   </SettingGroup>
