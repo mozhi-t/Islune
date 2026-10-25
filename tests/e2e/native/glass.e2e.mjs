@@ -352,7 +352,8 @@ describe('real WebView2 liquid glass optics and motion', () => {
           pointerEvents: 'none',
           backgroundImage:
             'repeating-conic-gradient(#062b42 0 25%, #f6f8ff 0 50%, #00c9d8 0 75%, #e74569 0 100%)',
-          backgroundSize: '24px 24px',
+          // Use broad transitions that survive the dialog's 12px diffusion.
+          backgroundSize: '72px 72px',
         });
         document.body.append(backdrop);
       });
@@ -376,7 +377,7 @@ describe('real WebView2 liquid glass optics and motion', () => {
         selector,
       );
       const softening = await compareDockPixels(neutral, sharpBackdrop, material);
-      assert.equal(backdropBlur, 'blur(3px)');
+      assert.equal(backdropBlur, 'blur(12px)');
       assert.ok(softening.centerMean > 2, 'The real desktop glass must soften its backdrop');
       optical = await compareDockPixels(refracted, neutral, material);
       await saveEvidence('dialog-tiles-refracted-real.png', refracted);

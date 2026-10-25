@@ -98,7 +98,9 @@ async function emptyBackdrop(page: Page, striped = false) {
     if (striped) {
       backdrop.style.backgroundImage =
         'repeating-conic-gradient(#062b42 0 25%, #f6f8ff 0 50%, #00c9d8 0 75%, #e74569 0 100%)';
-      backdrop.style.backgroundSize = '24px 24px';
+      // Broad color transitions survive the 12px diffusion. Fine checker text
+      // should disappear; it cannot serve as the refraction contrast probe.
+      backdrop.style.backgroundSize = '72px 72px';
     }
     document.body.append(backdrop);
   }, striped);
@@ -391,8 +393,8 @@ test('the ordinary dialog lens visibly refracts its backdrop at the edge while t
     Math.abs(before.width - after.width) + Math.abs(before.height - after.height),
   ).toBeLessThan(0.1);
   const difference = await compareRim(page, refracted, neutral, radius, tileRectangles);
-  // The small backdrop blur must soften real pixels, while the sibling form
-  // stays unfiltered. Hide only the form to measure the glass's clear center.
+  // Backdrop diffusion must soften real pixels, while the sibling form stays
+  // unfiltered. Hide only the form to measure the optical center.
   const interior = dialog.locator('.dialog-interior');
   await interior.evaluate((element) => (element.style.visibility = 'hidden'));
   const softenedBackdrop = await lens.screenshot({ animations: 'disabled' });

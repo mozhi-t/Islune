@@ -28,8 +28,8 @@
 | --glass-filter             | blur(var(--glass-blur))，用于消息浮层兼容路径         |
 | --glass-background         | #fff，普通内容不透明                                  |
 | --glass-background-strong  | rgb(255 255 255 / 94%)，保留兼容Token                 |
-| --dialog-background        | rgb(255 255 255 / 16%)，弹窗与提示玻璃底色            |
-| --dialog-backdrop-blur     | 3px，仅弹窗玻璃背面轻微模糊；前景文字不受影响         |
+| --dialog-background        | rgb(255 255 255 / 64%)，弹窗与提示玻璃底色            |
+| --dialog-backdrop-blur     | 12px，仅弹窗玻璃背面柔化；前景文字不受影响            |
 | --dialog-edge              | rgb(255 255 255 / 92%)，弹窗白色边缘                  |
 | --dialog-primary           | rgb(0 95 207 / 94%)，弹窗主要按钮，配白字             |
 | --dialog-danger            | rgb(190 42 56 / 94%)，弹窗危险按钮，配白字            |

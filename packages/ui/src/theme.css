@@ -30,8 +30,8 @@
   --glass-border: rgb(0 0 0 / 7%);
   --glass-background: #fff;
   --glass-background-strong: rgb(255 255 255 / 94%);
-  --dialog-background: rgb(255 255 255 / 16%);
-  --dialog-backdrop-blur: 3px;
+  --dialog-background: rgb(255 255 255 / 64%);
+  --dialog-backdrop-blur: 12px;
   --dialog-edge: rgb(255 255 255 / 92%);
   --dialog-primary: rgb(0 95 207 / 94%);
   --dialog-danger: rgb(190 42 56 / 94%);
