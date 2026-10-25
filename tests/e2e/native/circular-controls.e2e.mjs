@@ -582,7 +582,9 @@ describe('real circular page actions and glass setting controls', () => {
         }
         const input = $(selector);
         await input.waitForEnabled();
-        await input.scrollIntoView();
+        // The control already fits the viewport. EdgeDriver's default start
+        // alignment scrolls the document and offsets the native screenshot crop.
+        await input.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         const idle = await controlPresentation(selector);
         assert.equal(idle.active, 'false');
         assert.equal(idle.filter, 'none');

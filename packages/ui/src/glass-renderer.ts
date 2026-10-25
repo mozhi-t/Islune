@@ -544,9 +544,11 @@ export function installGlassRenderer(owner: Document) {
     const amount = material.element.matches('.glass-switch__thumb') ? 10 : 14;
     for (const node of filter.node.querySelectorAll('feDisplacementMap'))
       node.setAttribute('scale', String(amount * 4 * progress));
+    // The lens is enlarged by the control spring. Retain the same subpixel
+    // softening as buttons so magnified spectral samples do not form a jagged rim.
     filter.node
       .querySelector('[data-control-blur]')
-      ?.setAttribute('stdDeviation', String(Math.max(0.25, 8 * (1 - progress))));
+      ?.setAttribute('stdDeviation', String(Math.max(0.65, 8 * (1 - progress))));
     material.element.dataset.glassRenderer = progress > 0.01 ? 'refractive' : 'rest';
     const scene = material.element.querySelector<HTMLElement>('.control-lens-scene');
     if (scene) scene.style.filter = progress > 0.01 ? `url("#${filter.id}")` : 'none';
