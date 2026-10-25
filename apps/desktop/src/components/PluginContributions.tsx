@@ -9,7 +9,15 @@ import './PluginContributions.css';
 export const pluginPagePath = (pluginId: string, pageId: string) =>
   `/plugin/${encodeURIComponent(pluginId)}/${encodeURIComponent(pageId)}`;
 
-function ContributionLinks({ kind, pluginId }: { kind: 'settings' | 'pages'; pluginId?: string }) {
+function ContributionLinks({
+  kind,
+  pluginId,
+  showHeading = true,
+}: {
+  kind: 'settings' | 'pages';
+  pluginId?: string;
+  showHeading?: boolean;
+}) {
   const query = useQuery({
     queryKey: ['plugin-contributions'],
     queryFn: () => call<PluginContributions>('plugin_contributions'),
@@ -21,7 +29,7 @@ function ContributionLinks({ kind, pluginId }: { kind: 'settings' | 'pages'; plu
   const Icon = kind === 'settings' ? Settings2 : LayoutGrid;
   return (
     <div className="plugin-contribution-links">
-      <h3>{kind === 'settings' ? '插件设置' : '插件页面'}</h3>
+      {showHeading && <h3>{kind === 'settings' ? '插件设置' : '插件页面'}</h3>}
       {query.isPending && (
         <p className="muted" role="status">
           正在读取插件入口…
@@ -60,8 +68,14 @@ function ContributionLinks({ kind, pluginId }: { kind: 'settings' | 'pages'; plu
   );
 }
 
-export function PluginSettings({ pluginId }: { pluginId?: string }) {
-  return <ContributionLinks kind="settings" pluginId={pluginId} />;
+export function PluginSettings({
+  pluginId,
+  showHeading,
+}: {
+  pluginId?: string;
+  showHeading?: boolean;
+}) {
+  return <ContributionLinks kind="settings" pluginId={pluginId} showHeading={showHeading} />;
 }
 export function PluginPages({ pluginId }: { pluginId?: string }) {
   return <ContributionLinks kind="pages" pluginId={pluginId} />;

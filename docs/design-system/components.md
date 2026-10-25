@@ -2,13 +2,15 @@
 
 共享 React 组件由 `packages/ui` 提供，包括 Button、Input、Field、Empty、Dialog、DialogFooter、DialogHost、GlassSurface、GlassSwitch、GlassSlider、LiquidGlassGroup、LiquidButton 和 Badge，业务确认使用 confirmDialog。视觉由根 [DESIGN.md](../../DESIGN.md) 与共享样式约束；业务持久化通过应用服务完成，共享 UI 不访问数据库、插件凭据或同步密钥。
 
-完整范围扩展到主程序实际使用的 UI：圆形 GlassIconButton、原生表单、设置行、页面标题、加载/错误/图片状态、虚拟列表、通知、布局、筛选、表格、卡片及日历等呈现原语。全部桌面 CSS 统一存放在 `packages/ui/src/recipes/`，桌面原路径保留导入入口。插件使用相同组件与原始 CSS；图标、图表、编辑器、白板和网格另有按需入口。逐项来源和 78 个呈现组件见 [UI 开放清单](../plugin-development/ui-inventory.md)，更新界面后运行 `pnpm audit:ui` 检查遗漏。
+完整范围扩展到主程序实际使用的 UI：圆形 GlassIconButton、原生表单、设置行、页面标题、加载/错误/图片状态、虚拟列表、通知、布局、筛选、表格、卡片及日历等呈现原语。全部桌面 CSS 统一存放在 `packages/ui/src/recipes/`，桌面原路径保留导入入口。插件使用相同组件与原始 CSS；图标、图表、编辑器、白板和网格另有按需入口。逐项来源和 79 个呈现组件见 [UI 开放清单](../plugin-development/ui-inventory.md)，更新界面后运行 `pnpm audit:ui` 检查遗漏。
 
 ## 普通按钮与内容面
 
 Button 的 default、primary、ghost、danger 共用结构与状态。普通与主要按钮从静止起就是16%薄白层的清透玻璃，主要操作用蓝色文字，ghost保持透明且无投影，danger使用16%浅红与危险色。按住与松手不切换底色，不再松手恢复白膜；按钮不使用浮层的可配置磨砂模糊。悬停不改变边界或高光；按住才出现局部白色光晕和透亮边缘，键盘保留中性色 focus-visible。按压使用随实际高度计算的膨胀弹簧，拉动产生有界阻力位移和方向形变。减少动态时取消弹簧与位移，保留即时静态按住光晕。busy 显示加载图标、设置 aria-busy 并禁用重复操作；默认 type 为 button，激活不等待动画。
 
-GlassSurface 的兼容接口仍存在，但普通 `.glass`、应用 `.surface` 和 Widget 均是纯白内容面，只有细边线，不自动注册背景镜片。设置正文使用直接排版与行分隔，日历任务使用连续列表。普通内容不叠加玻璃投影。
+GlassSurface 的兼容接口仍存在，但普通 `.glass`、应用 `.surface` 和 Widget 均是纯白内容面，只有细边线，不自动注册背景镜片。设置正文使用 SettingGroup 按功能分组，组标题在圆角区块外，组内行以细线分隔；日历任务使用连续列表。普通内容不叠加玻璃投影。
+
+SettingGroup 提供 `title`、`description`、`action`、`footer` 与 `padded`，并通过 aria-labelledby 关联组标题。容器为白底、1px 浅边线、16px 圆角；普通设置行保持左侧标签说明、右侧控件，表单和空状态可使用 padded。组间距 32px，窄窗口为 26px；组内不裁切玻璃控件的按压反馈。主程序各设置菜单与插件 SDK 共用此组件。
 
 ## 玻璃开关与滑条
 

@@ -23,7 +23,7 @@ export { GlassIconButton, type GlassIconButtonProps } from './glass-icon-button'
 export { confirmDialog, type ConfirmDialogOptions } from './dialog-requests';
 export { GlassSwitch, GlassSlider, type GlassSliderProps } from './controls';
 export { Textarea, Select, Checkbox, type CheckboxProps } from './forms';
-export { SettingRow, Toggle } from './settings';
+export { SettingGroup, SettingRow, Toggle, type SettingGroupProps } from './settings';
 export { Loading, QueryError } from './query-state';
 export { PageHeader, type PageHeaderProps } from './page-header';
 export { VirtualList, type VirtualListProps } from './virtual-list';

@@ -792,13 +792,167 @@
   max-width: 880px;
 }
 .settings-panel h2 {
-  font-size: 16px;
-  margin-bottom: 7px;
+  font-size: 22px;
+  line-height: 1.4;
+  margin-bottom: 8px;
 }
 .settings-panel > p {
   font-size: 13px;
   color: var(--muted);
-  margin-bottom: 24px;
+  margin-bottom: 30px;
+}
+.setting-group {
+  margin: 0 0 32px;
+  min-width: 0;
+}
+.setting-group-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.setting-group-title {
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.6;
+}
+.setting-group-description,
+.setting-group-footer {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.setting-group-description {
+  margin-top: 4px;
+}
+.setting-group-panel {
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  min-width: 0;
+}
+.setting-group-panel-padded {
+  padding: 20px;
+}
+.setting-group-panel > .setting-row {
+  gap: 24px;
+  padding: 15px 0;
+  min-height: 72px;
+}
+.setting-group-panel .setting-row > :first-child {
+  min-width: 0;
+  flex: 1;
+}
+.setting-group-panel .setting-row > :not(:first-child) {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+.setting-group-panel .setting-row strong {
+  line-height: 1.6;
+}
+.setting-group-panel .setting-row p {
+  margin-top: 3px;
+}
+.setting-group-panel > .form-grid + .setting-row {
+  margin-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.setting-group-panel > .error-panel {
+  margin: 0;
+}
+.setting-group-panel > .empty {
+  padding: 24px 8px;
+}
+.setting-group-footer {
+  margin-top: 10px;
+}
+.settings-reorder-actions,
+.settings-menu-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.settings-menu-heading {
+  margin-bottom: 8px;
+}
+.settings-menu-heading h2 {
+  margin: 0;
+}
+.settings-config-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: -12px 0 32px;
+}
+.settings-menu-content {
+  min-width: 0;
+}
+.settings-about-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 16px;
+}
+.settings-about-brand .brand-symbol {
+  font-size: 26px;
+}
+.settings-about-brand .brand-name {
+  font-size: 15px;
+  font-weight: 550;
+}
+.settings-about-brand .brand-name small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+.setting-group-panel > .error-panel + p {
+  margin-top: 16px;
+}
+.setting-group-panel .plugin-contribution-links > p {
+  margin: 0;
+}
+.setting-group-panel .plugin-contribution-links {
+  margin: 0;
+}
+.setting-group-panel .plugin-contribution-link strong {
+  overflow-wrap: anywhere;
+}
+.setting-group-panel .plugin-contribution-link:last-child {
+  border-bottom: 0;
+}
+@media (max-width: 600px) {
+  .setting-group {
+    margin-bottom: 26px;
+  }
+  .setting-group-panel {
+    padding-inline: 14px;
+  }
+  .setting-group-panel > .setting-row {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .setting-group-panel .setting-row > :first-child {
+    flex-basis: 180px;
+  }
+  .setting-group-panel .setting-slider-control {
+    width: min(240px, 100%);
+  }
+  .setting-group-panel-padded {
+    padding-block: 16px;
+  }
+  .setting-group-panel .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .setting-group-heading {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
 }
 .setting-row {
   display: flex;

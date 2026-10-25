@@ -10,6 +10,7 @@ import {
   Empty,
   Field,
   SettingRow,
+  SettingGroup,
   Toggle,
   Select,
   Textarea,
@@ -107,9 +108,11 @@ function Page() {
       <details>
         <summary>更多共享组件</summary>
         <PageHeader title="通用呈现组件" description="这里的组件与主程序共用实现和样式。" />
-        <SettingRow title="共享设置行" description="标签自动关联到开关。">
-          <Toggle checked={enabled} onChange={setEnabled} />
-        </SettingRow>
+        <SettingGroup title="共享设置组">
+          <SettingRow title="共享设置行" description="标签自动关联到开关。">
+            <Toggle checked={enabled} onChange={setEnabled} />
+          </SettingRow>
+        </SettingGroup>
         <Field label="查看方式">
           <Select value={mode} onChange={(event) => setMode(event.target.value)}>
             <option value="list">列表</option>

@@ -398,7 +398,7 @@
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/components/ShortcutSettings.tsx#ShortcutSettings": {
-      "presentation": ["Button", "Dialog", "DialogFooter"],
+      "presentation": ["Button", "Dialog", "DialogFooter", "SettingGroup"],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
@@ -552,12 +552,28 @@
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/pages/settings/Settings.tsx#SettingsPage": {
-      "presentation": ["Badge", "Button", "Empty", "GlassSlider", "SettingRow", "Toggle"],
+      "presentation": [
+        "Badge",
+        "Button",
+        "Empty",
+        "GlassSlider",
+        "SettingGroup",
+        "SettingRow",
+        "Toggle"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/pages/settings/SyncSettings.tsx#SyncSettings": {
-      "presentation": ["Badge", "Button", "Dialog", "DialogFooter", "Field", "Input"],
+      "presentation": [
+        "Badge",
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "Field",
+        "Input",
+        "SettingGroup"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
@@ -630,8 +646,8 @@
     "apps/desktop/src/components/DeclarativePlugin.tsx": "3fe2703951c5afa71bafa97d5eebf6fbb8d6f81263d0150ea869d3378c59e0fd",
     "apps/desktop/src/components/PageActions.tsx": "2b5860c464dfab35dd9b037937db364ff68ac7785340a61bc09329d27977240f",
     "apps/desktop/src/components/PageHeader.tsx": "6f74d0e064c15504cce16a66edee8eb6f6c0b9eacb49b16b150996153a40e4f8",
-    "apps/desktop/src/components/PluginContributions.tsx": "9a4e6eaa9bd0d7b5169fe7314a7812d73cecbc0181562c81c0d4b1b058c09379",
-    "apps/desktop/src/components/ShortcutSettings.tsx": "d9ccad77ff21aff583e39302ef802a7c2afe01002e7291fa31d7a7bbaf9b3d04",
+    "apps/desktop/src/components/PluginContributions.tsx": "12caf20cf7b088d19eb4307794d3bffea7851680c2ba37c48417cd1c39d4219d",
+    "apps/desktop/src/components/ShortcutSettings.tsx": "62e43c67babfda7e2216112f423915b3660e1b98ed231a93851253f99b4a1dd4",
     "apps/desktop/src/pages/calendar/Calendar.tsx": "ae887deba9ba6ca056f28eda8978b40bec51580355624349cd7e9e515f62740c",
     "apps/desktop/src/pages/dashboard/Dashboard.tsx": "6072320a3ef3bc0ceb8a19a39c62dd923dce014b3da49518083f43cb8270e826",
     "apps/desktop/src/pages/dashboard/OfficialWidget.tsx": "49c95c749f97c4c46764633b82a97060593e124113ac8349a006f993819b4aa7",
@@ -641,8 +657,8 @@
     "apps/desktop/src/pages/notes/Notes.tsx": "454e3c35bce43499ec459453ca9613911cf16b98b34a9646845015cddc01e59b",
     "apps/desktop/src/pages/plugins/Plugins.tsx": "d09471e222d139a2fa7ccc6d998fb06b4c9d451ba83fe0ad99be6e102dd3fa6d",
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "bed3afee657ca59043ccfcf41a695e2572208bbcdd320c5a88ceb95890c1d17e",
-    "apps/desktop/src/pages/settings/Settings.tsx": "4b68b15343979e8ef6b08d4302fe218eb3fa5a32e5fcad02a3c792c141ce5189",
-    "apps/desktop/src/pages/settings/SyncSettings.tsx": "7ef44ee32fe13b43e6de2a7c45c8ad8e18475b0a8bf955b2bfdb3e16b20f2796",
+    "apps/desktop/src/pages/settings/Settings.tsx": "e574791948fb242982ddf81c131eea6d7a3250f968a84ec23b1802f5a00c5e6a",
+    "apps/desktop/src/pages/settings/SyncSettings.tsx": "a5d9206bdb1973f738cacd68a335fdf2fc9533b41a8f28fc416b953606e5bbc8",
     "apps/desktop/src/pages/subscriptions/Subscriptions.tsx": "904aff65f8de2651d4753fe2ce9ea290b13c1f9755461b4cc4e428890dfecb9f",
     "apps/desktop/src/pages/whiteboard/Whiteboard.tsx": "e1b41093ec7ea27f048768b8364d8cfb156f03d522f850afd3c3f3598e9a358b",
     "apps/desktop/src/shell/CommandPalette.tsx": "743ec9d2542c08396ce03e1afe3f5cd008e5564e4177a7dec29ce8ff77cb14c6"

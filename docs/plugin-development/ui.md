@@ -12,7 +12,7 @@
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
 | 操作与输入         | `Button`、`Input`、`Field`、`Badge`                                                                                      |
 | 原生控件           | `Textarea`、`Select`、`Checkbox`；`Input` 支持原生输入类型，包括日期、时间、颜色和文件                                   |
-| 设置               | `SettingRow`、`Toggle`、`SettingsLayout`、`SettingsNav`、`SettingsPanel`                                                 |
+| 设置               | `SettingGroup`、`SettingRow`、`Toggle`、`SettingsLayout`、`SettingsNav`、`SettingsPanel`                                 |
 | 玻璃控件与容器     | `GlassSurface`、`GlassSwitch`、`GlassSlider`、`LiquidGlassGroup`、`LiquidButton`                                         |
 | 圆形玻璃按钮       | `GlassIconButton`（与主页右下角按钮共用实现及样式）                                                                      |
 | 弹窗与空状态       | `Dialog`、`DialogFooter`、`Empty`、`confirmDialog`                                                                       |

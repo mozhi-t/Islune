@@ -1,0 +1,201 @@
+import { expect, test, type Page } from '@playwright/test';
+import { mkdir } from 'node:fs/promises';
+
+const menus = [
+  ['general', '通用', ['语言与地区', '启动与窗口']],
+  ['appearance', '外观', ['界面与材质', '辅助功能']],
+  ['sidebar', '侧边栏', ['导航入口', '排列顺序']],
+  ['shortcuts', '快捷键', ['应用内操作', '全局收集', '编辑操作']],
+  ['notifications', '通知', ['提醒方式', '勿扰设置']],
+  ['data', '数据管理', ['本地存储', '维护与清理', '导出与恢复']],
+  ['sync', '备份与同步', ['恢复口令', '恢复密钥', '历史备份']],
+  ['plugins', '插件设置', ['插件设置入口']],
+  ['permissions', '插件权限', ['授权管理']],
+  ['privacy', '隐私与安全', ['本地数据', '加密与密钥', '插件隔离']],
+  ['about', '关于', ['应用信息', '技术与生态']],
+] as const;
+
+async function syncFixture(page: Page) {
+  await page.evaluate(async () => {
+    const source = Array.from(document.scripts).find((script) =>
+      script.src.includes('/src/main.tsx'),
+    )!.src;
+    const { queryClient } = await import(/* @vite-ignore */ source);
+    await queryClient.cancelQueries({ queryKey: ['sync.status'] });
+    queryClient.setQueryData(['sync.status'], {
+      config: {
+        vaultId: 'preview',
+        endpoint: 'https://s3.example.com',
+        region: 'local',
+        bucket: 'preview',
+        prefix: 'personal/',
+        pathStyle: true,
+        enabled: false,
+        backupEnabled: true,
+        syncIntervalMinutes: 15,
+        backupIntervalHours: 24,
+      },
+      configured: true,
+      deviceId: 'preview',
+      phase: 'idle',
+      pendingChanges: 2,
+      conflicts: 1,
+      lastSyncAt: null,
+      lastBackupAt: null,
+    });
+    queryClient.setQueryData(['backups', false], []);
+    queryClient.setQueryData(
+      ['sync.conflicts'],
+      [
+        {
+          id: 'preview-conflict',
+          plugin_id: 'official.notes',
+          local_payload: { title: '当前版本' },
+          remote_payload: { title: '传入版本' },
+        },
+      ],
+    );
+  });
+}
+
+test('every settings menu groups its existing functions into labeled white panels', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/settings');
+  const navigation = page.getByRole('navigation', { name: '设置分类' });
+  for (const [, menu, groups] of menus) {
+    await navigation.getByRole('button', { name: menu, exact: true }).click();
+    await expect(navigation.getByRole('button', { name: menu, exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    for (const title of groups) {
+      const group = page.getByRole('region', { name: title, exact: true });
+      await expect(group).toBeVisible();
+      await expect(group.locator('.setting-group-panel')).toHaveCSS('border-radius', '16px');
+      await expect(group.locator('.setting-group-panel')).toHaveCSS(
+        'background-color',
+        'rgb(255, 255, 255)',
+      );
+      await expect(group.locator('.setting-group-panel')).toHaveCSS('box-shadow', 'none');
+    }
+    expect(
+      await page
+        .locator('.settings-menu-content .setting-row')
+        .evaluateAll((rows) => rows.every((row) => !!row.closest('.setting-group-panel'))),
+    ).toBe(true);
+    expect(await page.locator('.settings-menu-content .setting-group .setting-group').count()).toBe(
+      0,
+    );
+  }
+  expect(errors).toEqual([]);
+});
+
+test('groups keep the settings controls labeled and fit a compact desktop window', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 780, height: 700 });
+  await page.goto('/settings?section=appearance');
+  await expect(
+    page
+      .getByRole('region', { name: '界面与材质', exact: true })
+      .getByRole('slider', { name: '背景柔和度' }),
+  ).toBeVisible();
+  const accessibility = page.getByRole('region', { name: '辅助功能', exact: true });
+  for (const label of ['减少动态效果', '减少透明效果', '高对比度'])
+    await expect(accessibility.getByRole('switch', { name: label, exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: '侧边栏', exact: true }).click();
+  await expect(page.getByRole('region', { name: '导航入口' }).getByRole('switch')).toHaveCount(5);
+  await expect(page.getByRole('region', { name: '排列顺序' }).getByRole('button')).toHaveCount(10);
+  await page.getByRole('button', { name: '快捷键', exact: true }).click();
+  await page.getByRole('region', { name: '应用内操作' }).getByRole('button').first().click();
+  await expect(page.getByRole('dialog', { name: '修改搜索与命令快捷键' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  for (const [, menu] of menus) {
+    await page
+      .getByRole('navigation', { name: '设置分类' })
+      .getByRole('button', { name: menu, exact: true })
+      .click();
+    expect(
+      await page
+        .locator('.content')
+        .evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
+      menu,
+    ).toBe(true);
+    expect(
+      await page
+        .locator('.setting-group-panel')
+        .evaluateAll((panels) =>
+          panels.every((panel) => panel.scrollWidth <= panel.clientWidth + 1),
+        ),
+      menu,
+    ).toBe(true);
+  }
+  await page.getByRole('button', { name: '外观', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '外观', exact: true })).toBeVisible();
+  await mkdir('test-results/settings-groups', { recursive: true });
+  await page.screenshot({ path: 'test-results/settings-groups/appearance-compact.png' });
+});
+
+test('sync configuration, recovery, backup history and conflicts use the same groups', async ({
+  page,
+}) => {
+  await page.goto('/settings?section=sync');
+  await syncFixture(page);
+  for (const title of [
+    '对象存储',
+    '访问凭据',
+    '自动任务',
+    '同步与备份状态',
+    '恢复口令',
+    '恢复密钥',
+    '历史备份',
+    '需要你决定的冲突',
+  ]) {
+    await expect(page.getByRole('region', { name: title, exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole('textbox', { name: /^Endpoint/ })).toHaveValue(
+    'https://s3.example.com',
+  );
+  await expect(
+    page.getByRole('region', { name: '访问凭据' }).getByRole('textbox', { name: /^Access Key/ }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole('region', { name: '自动任务' })
+      .getByRole('switch', { name: '自动同步', exact: true }),
+  ).not.toBeChecked();
+  await page.getByRole('textbox', { name: /^Endpoint/ }).fill('https://changed.example.com');
+  await expect(
+    page
+      .getByRole('region', { name: '自动任务' })
+      .getByRole('spinbutton', { name: '同步间隔（分钟）' }),
+  ).toHaveValue('15');
+  await expect(page.getByRole('button', { name: '保存配置', exact: true })).toBeEnabled();
+  await expect(
+    page
+      .getByRole('region', { name: '恢复密钥' })
+      .getByRole('button', { name: '导入密钥', exact: true }),
+  ).toBeEnabled();
+  await mkdir('test-results/settings-groups', { recursive: true });
+  await page.screenshot({ path: 'test-results/settings-groups/sync.png', fullPage: true });
+});
+
+test('the reference-style spacing distinguishes groups from rows', async ({ page }) => {
+  await page.goto('/settings?section=general');
+  const groups = page.locator('.setting-group');
+  await expect(groups).toHaveCount(2);
+  const boxes = await groups.evaluateAll((elements) =>
+    elements.map((element) => {
+      const title = element.querySelector('.setting-group-heading')!.getBoundingClientRect();
+      const panel = element.querySelector('.setting-group-panel')!.getBoundingClientRect();
+      return { headingTop: title.top, panelTop: panel.top, panelBottom: panel.bottom };
+    }),
+  );
+  expect(boxes[0]!.panelTop - boxes[0]!.headingTop).toBeGreaterThan(24);
+  expect(boxes[1]!.headingTop - boxes[0]!.panelBottom).toBeGreaterThanOrEqual(28);
+  await mkdir('test-results/settings-groups', { recursive: true });
+  await page.screenshot({ path: 'test-results/settings-groups/general.png' });
+});

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Dialog, DialogFooter } from '@islune/ui';
+import { Button, Dialog, DialogFooter, SettingGroup } from '@islune/ui';
 import { call, settings } from '../services/core';
 import { defaultShortcuts } from '../services/shortcuts';
 import { useAppStore } from '../stores/app';
@@ -42,27 +42,38 @@ export function ShortcutSettings() {
   }
   return (
     <>
-      {Object.entries(labels).map(([id, label]) => (
-        <div className="setting-row" key={id}>
-          <div>
-            <strong>{label}</strong>
-            {id === 'capture' && <p>后台可用，注册时会检查系统占用</p>}
-          </div>
-          <Button
-            onClick={() => {
-              setEditing(id);
-              setKey('');
-              setError('');
-            }}
-          >
-            {values[id].replaceAll('CommandOrControl', 'Ctrl / ⌘').replaceAll('+', ' + ')}
-          </Button>
-        </div>
+      {[
+        { title: '应用内操作', ids: ['search', 'new', 'settings', 'close', 'restore'] },
+        { title: '全局收集', ids: ['capture'] },
+      ].map((group) => (
+        <SettingGroup key={group.title} title={group.title}>
+          {group.ids
+            .map((id) => [id, labels[id]])
+            .map(([id, label]) => (
+              <div className="setting-row" key={id}>
+                <div>
+                  <strong>{label}</strong>
+                  {id === 'capture' && <p>后台可用，注册时会检查系统占用</p>}
+                </div>
+                <Button
+                  onClick={() => {
+                    setEditing(id);
+                    setKey('');
+                    setError('');
+                  }}
+                >
+                  {values[id].replaceAll('CommandOrControl', 'Ctrl / ⌘').replaceAll('+', ' + ')}
+                </Button>
+              </div>
+            ))}
+        </SettingGroup>
       ))}
-      <div className="setting-row">
-        <strong>撤销 / 重做</strong>
-        <kbd className="badge badge-gray">Ctrl / ⌘ + Z / Shift + Z</kbd>
-      </div>
+      <SettingGroup title="编辑操作">
+        <div className="setting-row">
+          <strong>撤销 / 重做</strong>
+          <kbd className="badge badge-gray">Ctrl / ⌘ + Z / Shift + Z</kbd>
+        </div>
+      </SettingGroup>
       <Dialog
         open={!!editing}
         onOpenChange={(v) => {

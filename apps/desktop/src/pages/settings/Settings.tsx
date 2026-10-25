@@ -22,6 +22,7 @@ import {
   GlassSlider,
   Input,
   SettingRow,
+  SettingGroup,
   Toggle,
 } from '@islune/ui';
 export { SettingRow, Toggle } from '@islune/ui';
@@ -211,6 +212,7 @@ export default function SettingsPage() {
           {sections.map(([id, title]) => (
             <button
               className={section === id ? 'active' : ''}
+              aria-current={section === id ? 'page' : undefined}
               key={id}
               onClick={() => setParams({ section: id })}
             >
@@ -218,7 +220,7 @@ export default function SettingsPage() {
             </button>
           ))}
         </nav>
-        <div>
+        <div className="settings-menu-content">
           {section === 'sync' ? (
             <SyncSettings />
           ) : (
@@ -233,280 +235,323 @@ export default function SettingsPage() {
               </p>
               {section === 'general' && (
                 <>
-                  <SettingRow title="界面语言" description="当前提供简体中文界面">
-                    <Badge color="gray">简体中文</Badge>
-                  </SettingRow>
-                  <SettingRow
-                    title="关闭主窗口后留在托盘"
-                    description="继续接收提醒与执行同步；托盘菜单可完全退出"
-                  >
-                    <Toggle
-                      checked={general.data?.closeToTray !== false}
-                      onChange={(v) => setGeneral('closeToTray', v)}
-                    />
-                  </SettingRow>
-                  <SettingRow title="启动时恢复页面" description="回到上一次打开的工具">
-                    <Toggle
-                      checked={general.data?.restoreSession !== false}
-                      onChange={(v) => setGeneral('restoreSession', v)}
-                    />
-                  </SettingRow>
+                  <SettingGroup title="语言与地区">
+                    <SettingRow title="界面语言" description="当前提供简体中文界面">
+                      <Badge color="gray">简体中文</Badge>
+                    </SettingRow>
+                  </SettingGroup>
+                  <SettingGroup title="启动与窗口">
+                    <SettingRow
+                      title="关闭主窗口后留在托盘"
+                      description="继续接收提醒与执行同步；托盘菜单可完全退出"
+                    >
+                      <Toggle
+                        checked={general.data?.closeToTray !== false}
+                        onChange={(v) => setGeneral('closeToTray', v)}
+                      />
+                    </SettingRow>
+                    <SettingRow title="启动时恢复页面" description="回到上一次打开的工具">
+                      <Toggle
+                        checked={general.data?.restoreSession !== false}
+                        onChange={(v) => setGeneral('restoreSession', v)}
+                      />
+                    </SettingRow>
+                  </SettingGroup>
                 </>
               )}
               {section === 'appearance' && (
                 <>
-                  <SettingRow title="界面背景" description="页面采用纯白背景">
-                    <Badge color="gray">纯白</Badge>
-                  </SettingRow>
-                  <SettingRow
-                    title="背景柔和度"
-                    description="调节顶部消息提示的背景；对话框保持清透玻璃"
-                  >
-                    <div className="setting-slider-control">
-                      <GlassSlider
-                        aria-label="背景柔和度"
-                        min={0}
-                        max={20}
-                        step={1}
-                        disabled={preferences.isPending}
-                        value={glassBlur}
-                        aria-valuetext={`${glassBlur} 像素`}
-                        onChange={(event) => setGlassBlur(event.currentTarget.valueAsNumber)}
-                        onValueCommit={(value) => void setPreference({ glassBlur: value })}
+                  <SettingGroup title="界面与材质">
+                    <SettingRow title="界面背景" description="页面采用纯白背景">
+                      <Badge color="gray">纯白</Badge>
+                    </SettingRow>
+                    <SettingRow
+                      title="背景柔和度"
+                      description="调节顶部消息提示的背景；对话框保持清透玻璃"
+                    >
+                      <div className="setting-slider-control">
+                        <GlassSlider
+                          aria-label="背景柔和度"
+                          min={0}
+                          max={20}
+                          step={1}
+                          disabled={preferences.isPending}
+                          value={glassBlur}
+                          aria-valuetext={`${glassBlur} 像素`}
+                          onChange={(event) => setGlassBlur(event.currentTarget.valueAsNumber)}
+                          onValueCommit={(value) => void setPreference({ glassBlur: value })}
+                        />
+                        <output aria-hidden="true">{glassBlur} px</output>
+                      </div>
+                    </SettingRow>
+                  </SettingGroup>
+                  <SettingGroup title="辅助功能">
+                    <SettingRow title="减少动态效果" description="关闭复杂动画，保留即时操作反馈">
+                      <Toggle
+                        checked={!!preferences.data?.reduceMotion}
+                        onChange={(v) => setPreference({ reduceMotion: v })}
                       />
-                      <output aria-hidden="true">{glassBlur} px</output>
-                    </div>
-                  </SettingRow>
-                  <SettingRow title="减少动态效果" description="关闭复杂动画，保留即时操作反馈">
-                    <Toggle
-                      checked={!!preferences.data?.reduceMotion}
-                      onChange={(v) => setPreference({ reduceMotion: v })}
-                    />
-                  </SettingRow>
-                  <SettingRow title="减少透明效果" description="为玻璃面板使用实色背景">
-                    <Toggle
-                      checked={!!preferences.data?.reduceTransparency}
-                      onChange={(v) => setPreference({ reduceTransparency: v })}
-                    />
-                  </SettingRow>
-                  <SettingRow title="高对比度" description="增强边界与辅助文字的可读性">
-                    <Toggle
-                      checked={!!preferences.data?.highContrast}
-                      onChange={(v) => setPreference({ highContrast: v })}
-                    />
-                  </SettingRow>
+                    </SettingRow>
+                    <SettingRow title="减少透明效果" description="为玻璃面板使用实色背景">
+                      <Toggle
+                        checked={!!preferences.data?.reduceTransparency}
+                        onChange={(v) => setPreference({ reduceTransparency: v })}
+                      />
+                    </SettingRow>
+                    <SettingRow title="高对比度" description="增强边界与辅助文字的可读性">
+                      <Toggle
+                        checked={!!preferences.data?.highContrast}
+                        onChange={(v) => setPreference({ highContrast: v })}
+                      />
+                    </SettingRow>
+                  </SettingGroup>
                 </>
               )}
               {section === 'sidebar' && (
                 <>
-                  {order
-                    .map((path) => [path, tools.find(([id]) => id === path)![1]])
-                    .map(([path, title]) => (
-                      <SettingRow
-                        key={path}
-                        title={`显示${title}`}
-                        description="隐藏入口不会删除插件或数据"
-                      >
-                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                          <Button
-                            aria-label={`上移${title}`}
-                            title={`上移${title}`}
-                            disabled={order.indexOf(path) === 0}
-                            onClick={() => moveTool(path, -1)}
-                          >
-                            <ArrowUp size={15} />
-                          </Button>
-                          <Button
-                            aria-label={`下移${title}`}
-                            title={`下移${title}`}
-                            disabled={order.indexOf(path) === order.length - 1}
-                            onClick={() => moveTool(path, 1)}
-                          >
-                            <ArrowDown size={15} />
-                          </Button>
+                  <SettingGroup title="导航入口" description="隐藏入口不会删除插件或数据">
+                    {order.map((path) => {
+                      const title = tools.find(([id]) => id === path)![1];
+                      return (
+                        <SettingRow key={path} title={`显示${title}`}>
                           <Toggle
                             checked={!preferences.data?.hiddenNavigation?.includes(path)}
-                            onChange={(v) =>
+                            onChange={(value) =>
                               setPreference({
-                                hiddenNavigation: v
+                                hiddenNavigation: value
                                   ? (preferences.data?.hiddenNavigation || []).filter(
-                                      (p) => p !== path,
+                                      (item) => item !== path,
                                     )
                                   : [...(preferences.data?.hiddenNavigation || []), path],
                               })
                             }
                           />
-                        </div>
-                      </SettingRow>
-                    ))}
+                        </SettingRow>
+                      );
+                    })}
+                  </SettingGroup>
+                  <SettingGroup title="排列顺序">
+                    {order
+                      .map((path) => [path, tools.find(([id]) => id === path)![1]])
+                      .map(([path, title]) => (
+                        <SettingRow key={path} title={title}>
+                          <div className="settings-reorder-actions">
+                            <Button
+                              aria-label={`上移${title}`}
+                              title={`上移${title}`}
+                              disabled={order.indexOf(path) === 0}
+                              onClick={() => moveTool(path, -1)}
+                            >
+                              <ArrowUp size={15} />
+                            </Button>
+                            <Button
+                              aria-label={`下移${title}`}
+                              title={`下移${title}`}
+                              disabled={order.indexOf(path) === order.length - 1}
+                              onClick={() => moveTool(path, 1)}
+                            >
+                              <ArrowDown size={15} />
+                            </Button>
+                          </div>
+                        </SettingRow>
+                      ))}
+                  </SettingGroup>
                 </>
               )}
-              {section === 'plugins' && <PluginSettings />}
+              {section === 'plugins' && (
+                <SettingGroup title="插件设置入口" padded>
+                  <PluginSettings showHeading={false} />
+                </SettingGroup>
+              )}
               {section === 'shortcuts' && <ShortcutSettings />}
               {section === 'notifications' && (
                 <>
-                  <SettingRow title="系统通知" description="向操作系统发送日程、订阅和插件提醒">
-                    <Toggle
-                      checked={notifications.data?.enabled !== false}
-                      onChange={(enabled) =>
-                        writeSetting('notifications.preferences', 'notification.preferences', {
-                          enabled,
-                        })
-                      }
-                    />
-                  </SettingRow>
-                  <SettingRow title="勿扰模式" description="暂缓系统通知，应用内通知仍会保留">
-                    <Toggle
-                      checked={!!notifications.data?.doNotDisturb}
-                      onChange={(doNotDisturb) =>
-                        writeSetting('notifications.preferences', 'notification.preferences', {
-                          doNotDisturb,
-                        })
-                      }
-                    />
-                  </SettingRow>
-                  <p className="muted" style={{ marginTop: 20 }}>
-                    完全退出程序后将停止提醒，下一次启动时会检查错过的通知。
-                  </p>
+                  <SettingGroup title="提醒方式">
+                    <SettingRow title="系统通知" description="向操作系统发送日程、订阅和插件提醒">
+                      <Toggle
+                        checked={notifications.data?.enabled !== false}
+                        onChange={(enabled) =>
+                          writeSetting('notifications.preferences', 'notification.preferences', {
+                            enabled,
+                          })
+                        }
+                      />
+                    </SettingRow>
+                  </SettingGroup>
+                  <SettingGroup
+                    title="勿扰设置"
+                    footer="完全退出程序后将停止提醒，下一次启动时会检查错过的通知。"
+                  >
+                    <SettingRow title="勿扰模式" description="暂缓系统通知，应用内通知仍会保留">
+                      <Toggle
+                        checked={!!notifications.data?.doNotDisturb}
+                        onChange={(doNotDisturb) =>
+                          writeSetting('notifications.preferences', 'notification.preferences', {
+                            doNotDisturb,
+                          })
+                        }
+                      />
+                    </SettingRow>
+                  </SettingGroup>
                 </>
               )}
               {section === 'data' && (
                 <>
                   <QueryError error={info.error} retry={info.refetch} />
-                  <SettingRow
-                    title="数据库位置"
-                    description={info.data?.databasePath || '正在读取…'}
-                  >
-                    <Button
-                      onClick={() =>
-                        call('open_data_directory').catch((e) => store.notify(e.message, 'error'))
+                  <SettingGroup title="本地存储">
+                    <SettingRow
+                      title="数据库位置"
+                      description={info.data?.databasePath || '正在读取…'}
+                    >
+                      <Button
+                        onClick={() =>
+                          call('open_data_directory').catch((e) => store.notify(e.message, 'error'))
+                        }
+                      >
+                        <FolderOpen size={14} />
+                        打开目录
+                      </Button>
+                    </SettingRow>
+                    <SettingRow
+                      title="数据库大小"
+                      description={`${((info.data?.databaseSize || 0) / 1024 / 1024).toFixed(2)} MB`}
+                    />
+                    <SettingRow
+                      title="附件"
+                      description={`${info.data?.attachmentCount || 0} 个 · ${((info.data?.attachmentBytes || 0) / 1024 / 1024).toFixed(2)} MB`}
+                    />
+                  </SettingGroup>
+                  <SettingGroup title="维护与清理">
+                    <SettingRow
+                      title="数据完整性检查"
+                      description={
+                        integrity
+                          ? integrity.ok
+                            ? '检查通过，数据完整'
+                            : '检查发现问题，请保留备份并检查日志'
+                          : '检查 SQLite 数据库及外键关系'
                       }
                     >
-                      <FolderOpen size={14} />
-                      打开目录
-                    </Button>
-                  </SettingRow>
-                  <SettingRow
-                    title="数据库大小"
-                    description={`${((info.data?.databaseSize || 0) / 1024 / 1024).toFixed(2)} MB`}
-                  />
-                  <SettingRow
-                    title="附件"
-                    description={`${info.data?.attachmentCount || 0} 个 · ${((info.data?.attachmentBytes || 0) / 1024 / 1024).toFixed(2)} MB`}
-                  />
-                  <SettingRow
-                    title="数据完整性检查"
-                    description={
-                      integrity
-                        ? integrity.ok
-                          ? '检查通过，数据完整'
-                          : '检查发现问题，请保留备份并检查日志'
-                        : '检查 SQLite 数据库及外键关系'
-                    }
-                  >
-                    <Button
-                      busy={busy}
-                      onClick={async () => {
-                        setBusy(true);
-                        try {
-                          setIntegrity(await call('data_integrity'));
-                        } catch (e) {
-                          store.notify((e as Error).message, 'error');
-                        } finally {
-                          setBusy(false);
-                        }
-                      }}
+                      <Button
+                        busy={busy}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            setIntegrity(await call('data_integrity'));
+                          } catch (e) {
+                            store.notify((e as Error).message, 'error');
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                      >
+                        立即检查
+                      </Button>
+                    </SettingRow>
+                    <SettingRow
+                      title="清理缓存"
+                      description="仅清理当前应用缓存，不删除个人数据和附件"
                     >
-                      立即检查
-                    </Button>
-                  </SettingRow>
-                  <SettingRow
-                    title="清理缓存"
-                    description="仅清理当前应用缓存，不删除个人数据和附件"
-                  >
-                    <Button
-                      onClick={async () => {
-                        await call('cache_clear');
-                        store.notify('缓存已清理');
-                      }}
+                      <Button
+                        onClick={async () => {
+                          await call('cache_clear');
+                          store.notify('缓存已清理');
+                        }}
+                      >
+                        清理缓存
+                      </Button>
+                    </SettingRow>
+                    <AttachmentCleanup />
+                  </SettingGroup>
+                  <SettingGroup title="导出与恢复">
+                    <SettingRow
+                      title="导出完整加密备份"
+                      description="包含数据库、附件、主页布局与插件 Schema"
                     >
-                      清理缓存
-                    </Button>
-                  </SettingRow>
-                  <AttachmentCleanup />
-                  <SettingRow
-                    title="导出完整加密备份"
-                    description="包含数据库、附件、主页布局与插件 Schema"
-                  >
-                    <Button busy={busy} onClick={backupExport}>
-                      <Download size={14} />
-                      导出
-                    </Button>
-                  </SettingRow>
-                  <SettingRow
-                    title="恢复备份"
-                    description="先保存当前数据的安全快照，再恢复；需要对应恢复密钥"
-                  >
-                    <Button busy={busy} onClick={restore}>
-                      <Upload size={14} />
-                      选择备份
-                    </Button>
-                  </SettingRow>
+                      <Button busy={busy} onClick={backupExport}>
+                        <Download size={14} />
+                        导出
+                      </Button>
+                    </SettingRow>
+                    <SettingRow
+                      title="恢复备份"
+                      description="先保存当前数据的安全快照，再恢复；需要对应恢复密钥"
+                    >
+                      <Button busy={busy} onClick={restore}>
+                        <Upload size={14} />
+                        选择备份
+                      </Button>
+                    </SettingRow>
+                  </SettingGroup>
                 </>
               )}
               {section === 'permissions' && (
-                <Empty
-                  title="按插件管理授权"
-                  description="可以查看插件声明的权限，并随时撤销授权。"
-                  action={
-                    <Button
-                      onClick={() => {
-                        window.history.pushState({}, '', '/plugins');
-                        window.dispatchEvent(new PopStateEvent('popstate'));
-                      }}
-                    >
-                      打开插件管理
-                    </Button>
-                  }
-                />
+                <SettingGroup title="授权管理" padded>
+                  <Empty
+                    title="按插件管理授权"
+                    description="可以查看插件声明的权限，并随时撤销授权。"
+                    action={
+                      <Button
+                        onClick={() => {
+                          window.history.pushState({}, '', '/plugins');
+                          window.dispatchEvent(new PopStateEvent('popstate'));
+                        }}
+                      >
+                        打开插件管理
+                      </Button>
+                    }
+                  />
+                </SettingGroup>
               )}
               {section === 'privacy' && (
                 <>
-                  <SettingRow title="本地优先" description="离线时笔记、日程和其他本地功能继续可用">
-                    <CheckCircle2 color="#62a07a" size={18} />
-                  </SettingRow>
-                  <SettingRow
-                    title="云端数据加密"
-                    description="上传前完成客户端认证加密，S3 凭据和加密密钥独立保存"
+                  <SettingGroup
+                    title="本地数据"
+                    footer="本机数据库采用 SQLite，由当前操作系统用户权限保护。请妥善保管设备和导出的恢复密钥。"
                   >
-                    <Shield size={18} />
-                  </SettingRow>
-                  <SettingRow
-                    title="第三方插件权限"
-                    description="插件代码隔离运行，不能直接访问数据库文件或其他插件表"
-                  >
-                    <Shield size={18} />
-                  </SettingRow>
-                  <p className="muted" style={{ marginTop: 20 }}>
-                    本机数据库采用
-                    SQLite，由当前操作系统用户权限保护。请妥善保管设备和导出的恢复密钥。
-                  </p>
+                    <SettingRow
+                      title="本地优先"
+                      description="离线时笔记、日程和其他本地功能继续可用"
+                    >
+                      <CheckCircle2 color="#62a07a" size={18} />
+                    </SettingRow>
+                  </SettingGroup>
+                  <SettingGroup title="加密与密钥">
+                    <SettingRow
+                      title="云端数据加密"
+                      description="上传前完成客户端认证加密，S3 凭据和加密密钥独立保存"
+                    >
+                      <Shield size={18} />
+                    </SettingRow>
+                  </SettingGroup>
+                  <SettingGroup title="插件隔离">
+                    <SettingRow
+                      title="第三方插件权限"
+                      description="插件代码隔离运行，不能直接访问数据库文件或其他插件表"
+                    >
+                      <Shield size={18} />
+                    </SettingRow>
+                  </SettingGroup>
                 </>
               )}
               {section === 'about' && (
                 <>
-                  <div className="brand" style={{ padding: '15px 0 24px' }}>
-                    <div className="brand-symbol">✦</div>
-                    <div className="brand-name">
-                      Islune - 星序<small>0.1.0 · LOCAL FIRST</small>
+                  <SettingGroup title="应用信息" padded>
+                    <div className="brand settings-about-brand">
+                      <div className="brand-symbol">✦</div>
+                      <div className="brand-name">
+                        Islune - 星序<small>0.1.0 · LOCAL FIRST</small>
+                      </div>
                     </div>
-                  </div>
-                  <p className="muted">一个属于自己的、有序而自由的个人桌面工具。</p>
-                  <SettingRow title="技术栈" description="Tauri 2 · React · Rust · SQLite" />
-                  <SettingRow
-                    title="插件生态"
-                    description="官方功能可自由启用，第三方插件通过受控 API 扩展"
-                  />
+                    <p className="muted">一个属于自己的、有序而自由的个人桌面工具。</p>
+                  </SettingGroup>
+                  <SettingGroup title="技术与生态">
+                    <SettingRow title="技术栈" description="Tauri 2 · React · Rust · SQLite" />
+                    <SettingRow
+                      title="插件生态"
+                      description="官方功能可自由启用，第三方插件通过受控 API 扩展"
+                    />
+                  </SettingGroup>
                 </>
               )}
             </section>
