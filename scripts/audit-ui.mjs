@@ -45,7 +45,7 @@ export function cssClasses(css) {
   return [...names].sort();
 }
 export async function scanUI() {
-  const report = { host: [], shared: [], styles: [], classes: [], vendors: {} };
+  const report = { host: [], shared: [], styles: [], nativeStyles: [], classes: [], vendors: {} };
   for (const [directory, output] of [
     ['apps/desktop/src', report.host],
     ['packages/ui/src', report.shared],
@@ -128,10 +128,21 @@ export async function scanUI() {
     }
   }
   const publicStyles = await readFile(join(root, 'packages/ui/src/recipes.css'), 'utf8');
+  const inventory = JSON.parse(
+    await readFile(join(root, 'docs/plugin-development/ui-inventory.json'), 'utf8'),
+  );
   for (const file of (await files(join(root, 'apps/desktop/src'))).filter((path) =>
     path.endsWith('.css'),
   )) {
     const content = await readFile(file, 'utf8');
+    const source = slash(relative(root, file));
+    if (Object.hasOwn(inventory.nativeStyles ?? {}, source)) {
+      report.nativeStyles.push({
+        source,
+        hash: createHash('sha256').update(content).digest('hex'),
+      });
+      continue;
+    }
     const match = content.trim().match(/^@import '@islune\/ui\/recipes\/([^']+)';$/);
     if (!match || !publicStyles.includes(`./recipes/${match[1]}`))
       throw new Error(`Desktop-only style: ${slash(relative(root, file))}`);
@@ -173,6 +184,14 @@ export async function verifyUIInventory(report) {
     .flatMap((entry) => entry.components.map((name) => `${entry.file}#${name}`))
     .sort();
   const reviewed = Object.keys(inventory.compositions).sort();
+  if (
+    JSON.stringify(report.nativeStyles.map((item) => item.source).sort()) !==
+    JSON.stringify(Object.keys(inventory.nativeStyles ?? {}).sort())
+  )
+    throw new Error('Native-only style inventory changed; review the platform exception.');
+  for (const style of report.nativeStyles)
+    if (inventory.nativeStyles[style.source].hash !== style.hash)
+      throw new Error(`Native platform style changed; review ${style.source}.`);
   if (JSON.stringify(discovered) !== JSON.stringify(reviewed))
     throw new Error(
       `UI inventory changed; review and update ui-inventory.json. Missing: ${discovered.filter((name) => !reviewed.includes(name)).join(', ')}; stale: ${reviewed.filter((name) => !discovered.includes(name)).join(', ')}`,
@@ -208,7 +227,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   } else {
     await verifyUIInventory(report);
     console.log(
-      `UI audit passed: ${report.host.reduce((n, entry) => n + entry.components.length, 0)} host compositions, ${report.shared.reduce((n, entry) => n + entry.components.length, 0)} shared components, ${report.styles.length} style sources, ${report.classes.length} public style classes.`,
+      `UI audit passed: ${report.host.reduce((n, entry) => n + entry.components.length, 0)} host compositions, ${report.shared.reduce((n, entry) => n + entry.components.length, 0)} shared components, ${report.styles.length} shared style sources, ${report.nativeStyles.length} native-only style sources, ${report.classes.length} public style classes.`,
     );
   }
 }

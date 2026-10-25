@@ -1,6 +1,6 @@
 # Islune - 星序 开发进度
 
-更新日期：2026-10-26。本轮按参考图将共享弹窗调整为乳白透光材质，进一步提升文字可读性。最新结果见下节。历史发行及各轮验证证据见 [验收矩阵](docs/acceptance.md)、[性能基线](docs/performance.md)、[开发说明](DEVELOPMENT.md)。
+更新日期：2026-10-26。本轮进一步减弱云母壁纸着色，并精简开关副标题。最新结果见下节。历史发行及各轮验证证据见 [验收矩阵](docs/acceptance.md)、[性能基线](docs/performance.md)、[开发说明](DEVELOPMENT.md)。
 
 ## 固定约束
 
@@ -10,7 +10,27 @@
 - 根 .gitignore 排除依赖、工具、构建产物、凭据和运行数据；保留锁文件、源码、迁移和必要测试夹具。
 - 继续使用现有 dev 分支；按用户最新要求，后续不再自动提交 Git，也不推送。保留用户自行提交的 Skills 记录。
 
-## 当前参考图乳白弹窗
+## 当前云母着色与副标题
+
+- 名称为“启用 Windows 云母材质”，副标题改为“为标题栏和侧边栏添加柔和的壁纸色彩”；不支持的环境显示“仅 Windows 11 桌面版支持云母材质”。桌面端框架白色覆盖从32%提高到44%，进一步减弱壁纸着色。继续使用只取壁纸的Mica Alt，材质实现与CSS仍仅存在于桌面端。
+- UI审计、前端生产与调试桌面构建通过；实际开关、减少透明及重启记忆复验1项通过，已目检新实机画面。日志为 `.test-runtime/mica-soft-caption-debug.log`、`mica-soft-caption-native.log`，截图为 `test-results/native/mica-settings-real.png`。未生成安装包或提交/推送Git。
+
+## 上一轮壁纸云母与桌面端边界
+
+- 按用户反馈将会采样后方窗口/图标的 Acrylic 换成 Mica Alt 壁纸云母，使用 Tauri `tabbedLight`（Windows DWM背景类型4）。框架仅保留壁纸的柔和色彩层次，不采用桌面图标或后方窗口作为透明来源。右侧白色内容面板补齐四角12px圆角，右侧与底部各留8px。
+- 设置→外观新增“Windows 壁纸材质”，即时切换并保存 `ui.preferences.windowsBackdrop`；关闭后使用纯色框架，重启继续关闭。减少透明、高对比和系统实色偏好会停用原生材质。依据Edge平台版本提示判断Windows11，其他平台和浏览器禁用该开关并使用纯色背景。
+- 原生材质逻辑和CSS移至桌面端 `shell/window-material.ts`、`styles/window-material.css`，不进入共享UI或SDK。共享标题栏仅保留通用呈现与回调；Toggle新增通用disabled能力。UI审计登记1个经独立hash复核的桌面原生样式例外，其余8个通用样式来源继续共享，新增边界测试防止Windows材质流入共享库。
+- 66项单测、14项相关浏览器回归、类型检查、前端生产与调试桌面构建、UI审计通过。原生4项通过，实读DWM材质类型4，设置关闭及重启后为类型1，再开启恢复类型4；同时验证拖动、边缘缩放、自绘窗口按钮、托盘关闭和减少透明。当前Windows11实机通过，其他Windows版本不计为实测。
+- 证据为 `.test-runtime/mica-shell-debug.log`、`mica-unit-final.log`、`mica-shell-native-final.log`；截图和原生状态为 `test-results/native/mica-shell-real.png/json`、`mica-settings-real.png`。未生成安装包或提交/推送Git。
+
+## 上一轮亚克力窗口框架
+
+- Windows 主窗口取消系统标题栏，采用36px共享自绘标题栏，提供原生拖动、双击最大化/还原、最小化、最大化/还原和关闭；关闭继续走原有托盘及保存退出流程。主窗口透明并使用 Tauri 的系统 acrylic 效果，顶部与64px左侧图标栏连为一体；右侧内容保留白底，左上/左下12px圆角。浏览器及无亚克力的平台使用浅灰框架，减少透明/高对比使用实色。
+- `WindowTitleBar` 与 props 从共享 UI 和插件 SDK 导出，调用方提供窗口动作；主程序的 `WindowChrome` 只持有 Tauri 事件和生命周期。公开清单复核为62个宿主组合、80个共享呈现组件和309个样式类。无标题栏的现有 AppLayout 保留完整高度。
+- 类型检查、65项单测、19项相关浏览器用例、生产前端与调试桌面构建及UI审计通过；涵盖780×600窗口、全部导航入口、设置分组、浮动按钮、键盘和实色降级。原生5项通过：系统DWM背景类型实读为3、物理指针拖动与边缘缩放、自绘按钮和双击、关闭到托盘、重启后的尺寸/居中和最大化恢复。仅在当前Windows实机验证，没有把其他平台或多显示器视作已实测。
+- 实机截图与窗口状态为 `test-results/native/acrylic-shell-real.png/json`；日志为 `.test-runtime/acrylic-shell-native-final.log`、`acrylic-shell-placement.log` 和 `acrylic-shell-debug-final.log`。已目检实机和宽窄浏览器截图；原有白色侧栏断言更新为透明侧栏与实色框架降级检查。未生成安装包或提交/推送Git。
+
+## 上一轮参考图乳白弹窗
 
 - 按用户新参考图，白色覆盖从 28% 提高到 64%，弹窗背面柔化从 3px 提高到 12px。后方文字淡化为柔和色块，前景标题、说明和表单保持清晰；有色背景仍能透出颜色。主程序与插件共用 token，Dialog、确认框、顶部提示及白板弹窗同步使用乳白底色，弹窗背景柔化统一更新。
 - 9 项相关浏览器用例、前端生产与调试桌面构建、UI 防遗漏审计通过；实际 WebView2 弹窗光学检查 1 项通过。已目检普通表单前后对照、有色背景中的确认框及原生截图。12px 柔化会抹平旧 24px 细棋盘的纹理，光学探针改用 72px 色块验证仍可分辨的边缘折射，各边、接缝及前景清晰断言通过。

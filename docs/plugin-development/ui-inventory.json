@@ -638,10 +638,15 @@
       "presentation": ["Button", "Dialog", "DialogFooter"],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
+    },
+    "apps/desktop/src/shell/WindowChrome.tsx#WindowChrome": {
+      "styles": "./ui/recipes.css",
+      "note": "窗口生命周期与 Tauri 操作保留在宿主，标题栏呈现由开放的 WindowTitleBar 和共享 CSS 提供。",
+      "presentation": ["WindowTitleBar"]
     }
   },
   "presentations": {
-    "apps/desktop/src/app/App.tsx": "c04e623bfaa5428d1e2866d9908a397569032bcbb8bfbb5a96e5d0c0b18639db",
+    "apps/desktop/src/app/App.tsx": "9d13bda4ba3c647dbf55ba8bc7b80693b91b746a114221fa73c3be16c6f9550e",
     "apps/desktop/src/components/Bookmarks.tsx": "cb738d3996fdf00f1aaccfafbe96f9184fa0834aa5bd8d651ecb7c377f7a0d88",
     "apps/desktop/src/components/DeclarativePlugin.tsx": "3fe2703951c5afa71bafa97d5eebf6fbb8d6f81263d0150ea869d3378c59e0fd",
     "apps/desktop/src/components/PageActions.tsx": "2b5860c464dfab35dd9b037937db364ff68ac7785340a61bc09329d27977240f",
@@ -657,11 +662,12 @@
     "apps/desktop/src/pages/notes/Notes.tsx": "454e3c35bce43499ec459453ca9613911cf16b98b34a9646845015cddc01e59b",
     "apps/desktop/src/pages/plugins/Plugins.tsx": "d09471e222d139a2fa7ccc6d998fb06b4c9d451ba83fe0ad99be6e102dd3fa6d",
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "bed3afee657ca59043ccfcf41a695e2572208bbcdd320c5a88ceb95890c1d17e",
-    "apps/desktop/src/pages/settings/Settings.tsx": "da93a5b0ea6e0358f722511a7d707b658104538e02da90ea3f80782e8ab6a49e",
+    "apps/desktop/src/pages/settings/Settings.tsx": "5fbda2a684481100a6ca66d15fa0605c0bafe609b4d2e4afaf89697d9a6b38ed",
     "apps/desktop/src/pages/settings/SyncSettings.tsx": "a5d9206bdb1973f738cacd68a335fdf2fc9533b41a8f28fc416b953606e5bbc8",
     "apps/desktop/src/pages/subscriptions/Subscriptions.tsx": "904aff65f8de2651d4753fe2ce9ea290b13c1f9755461b4cc4e428890dfecb9f",
     "apps/desktop/src/pages/whiteboard/Whiteboard.tsx": "e1b41093ec7ea27f048768b8364d8cfb156f03d522f850afd3c3f3598e9a358b",
-    "apps/desktop/src/shell/CommandPalette.tsx": "743ec9d2542c08396ce03e1afe3f5cd008e5564e4177a7dec29ce8ff77cb14c6"
+    "apps/desktop/src/shell/CommandPalette.tsx": "743ec9d2542c08396ce03e1afe3f5cd008e5564e4177a7dec29ce8ff77cb14c6",
+    "apps/desktop/src/shell/WindowChrome.tsx": "404d7b244a23ff457a50760ed28146ce87161d0d7d2e510e82c0476084031638"
   },
   "dependencies": {
     "lucide-react": {
@@ -739,5 +745,12 @@
     "thead",
     "tr",
     "ul"
-  ]
+  ],
+  "nativeStyles": {
+    "apps/desktop/src/styles/window-material.css": {
+      "platform": "windows",
+      "reason": "用户明确要求 Windows 壁纸材质只在桌面端实现，不进入共享 UI；样式例外须单独复核。",
+      "hash": "438927cdc640d69ef08b330a9e8f1ad5fcd1718e47611dfa52e5a4422670ae23"
+    }
+  }
 }

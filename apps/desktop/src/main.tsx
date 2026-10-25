@@ -6,6 +6,7 @@ import { App } from './app/App';
 import { DialogHost, GlassEffects } from '@islune/ui';
 import '@islune/ui/styles.css';
 import './styles/app.css';
+import './styles/window-material.css';
 
 export const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 5_000 } },

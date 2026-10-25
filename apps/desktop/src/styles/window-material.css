@@ -1,0 +1,22 @@
+/* Native Windows material: intentionally excluded from the shared UI package. */
+:root[data-window-material='mica'],
+:root[data-window-material='mica'] body {
+  background: transparent;
+}
+:root[data-window-material='mica'] .app {
+  background: rgb(250 250 250 / 44%);
+}
+:root.reduce-transparency .app,
+:root.high-contrast .app {
+  background: #f3f3f3;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root[data-window-material='mica'] .app {
+    background: #f3f3f3;
+  }
+}
+@media (forced-colors: active) {
+  :root[data-window-material='mica'] .app {
+    background: Canvas;
+  }
+}

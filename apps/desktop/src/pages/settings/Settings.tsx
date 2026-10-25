@@ -34,6 +34,7 @@ import { SyncSettings } from './SyncSettings';
 import { AttachmentCleanup } from './AttachmentCleanup';
 import { ShortcutSettings } from '../../components/ShortcutSettings';
 import { PluginSettings } from '../../components/PluginContributions';
+import { useWindowsMaterialSupport } from '../../shell/window-material';
 
 const sections = [
   ['general', '通用'],
@@ -62,6 +63,7 @@ interface Preferences {
   reduceTransparency?: boolean;
   highContrast?: boolean;
   glassBlur?: number;
+  windowsBackdrop?: boolean;
   hiddenNavigation?: string[];
   navigationOrder?: string[];
 }
@@ -70,6 +72,7 @@ export default function SettingsPage() {
   const section = params.get('section') || 'general';
   const client = useQueryClient();
   const store = useAppStore();
+  const windowMaterial = useWindowsMaterialSupport();
   const settingWrites = useRef(
     new Map<
       string,
@@ -264,6 +267,22 @@ export default function SettingsPage() {
               {section === 'appearance' && (
                 <>
                   <SettingGroup title="界面与材质">
+                    <SettingRow
+                      title="启用 Windows 云母材质"
+                      description={
+                        windowMaterial.supported
+                          ? '为标题栏和侧边栏添加柔和的壁纸色彩'
+                          : '仅 Windows 11 桌面版支持云母材质'
+                      }
+                    >
+                      <Toggle
+                        checked={
+                          windowMaterial.supported && preferences.data?.windowsBackdrop !== false
+                        }
+                        disabled={!windowMaterial.supported || preferences.isPending}
+                        onChange={(value) => setPreference({ windowsBackdrop: value })}
+                      />
+                    </SettingRow>
                     <SettingRow title="界面背景" description="页面采用纯白背景">
                       <Badge color="gray">纯白</Badge>
                     </SettingRow>

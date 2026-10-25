@@ -8,13 +8,23 @@ import { scanUI, verifyUIInventory } from '../scripts/audit-ui.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 
 describe('complete host UI coverage', () => {
+  it('keeps native Windows materials inside the desktop host', async () => {
+    const report = await verifyUIInventory(await scanUI());
+    expect(report.nativeStyles.map((style) => style.source)).toEqual([
+      'apps/desktop/src/styles/window-material.css',
+    ]);
+    const shared = await readFile(resolve(root, 'packages/ui/src/recipes/styles-app.css'), 'utf8');
+    expect(shared).not.toMatch(/data-window-material|acrylic|mica/i);
+    const sdk = await readFile(resolve(root, 'packages/plugin-sdk/src/ui/index.tsx'), 'utf8');
+    expect(sdk).not.toContain('window-material');
+  });
   it('also exposes every declarative node as a directly reusable React component', async () => {
     const protocol = await readFile(resolve(root, 'packages/plugin-protocol/src/index.ts'), 'utf8');
     const types = protocol.match(/export type UiComponent =([\s\S]*?);/)![1];
     for (const [, component] of types.matchAll(/'([^']+)'/g))
       expect(ui, component).toHaveProperty(component);
   });
-  it('reviews every host composition and shares every actual desktop stylesheet', async () => {
+  it('reviews every host composition and shares every portable desktop stylesheet', async () => {
     const report = await verifyUIInventory(await scanUI());
     for (const module of report.shared) {
       for (const component of module.components)

@@ -151,7 +151,7 @@ test('the redesigned light pages have a white canvas and pointer hover never pai
     await page.goto(path);
     await expect(page.getByRole('heading', { name: title, exact: true }).first()).toBeVisible();
     await expect(page.locator('main.content')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-    await expect(page.locator('.sidebar')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(page.locator('.sidebar')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     expect(
       await page
         .locator('main.content')
@@ -376,7 +376,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
         element.classList.remove('reduce-transparency', 'high-contrast');
         element.classList.add(fallback);
       }, fallback);
-      for (const surface of [page.locator('.sidebar'), edit]) {
+      for (const surface of [page.locator('.app'), edit]) {
         await expect(surface).toHaveCSS('backdrop-filter', 'none');
         const backgroundAlpha = await surface.evaluate((element) => {
           const canvas = document.createElement('canvas');

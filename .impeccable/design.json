@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-10-25T16:03:49.504Z",
+  "generatedAt": "2026-10-25T17:03:15.493Z",
   "title": "Design System: Islune - 星序",
   "extensions": {
     "colorMeta": {
@@ -333,11 +333,19 @@
       "description": "64%乳白底提升文字可读性，清透折射玻璃、12px背景柔化、40px圆角、水滴弹性入场；48px无描边长胶囊按钮，主操作蓝底白字。",
       "html": "<section class=\"ds-dialog\"><h3>保存更改？</h3><p>确认后保存当前内容，也可以取消继续编辑。</p><footer><button>取消</button><button class=\"ds-dialog-primary\">保存</button></footer></section>",
       "css": ".ds-dialog{width:360px;max-width:100%;padding:28px;border-radius:40px;background:var(--dialog-background,rgb(255 255 255 / 64%));backdrop-filter:blur(12px) saturate(1.15);border:1px solid rgb(255 255 255 / 92%);box-shadow:0 16px 56px rgb(0 0 0 / 12%);color:#202124;font:14px system-ui,sans-serif}.ds-dialog h3{font-size:21px;margin:0}.ds-dialog p{margin:18px 0 24px;line-height:1.7;color:#686b70}.ds-dialog footer{display:flex;gap:12px}.ds-dialog button{flex:1;min-height:48px;padding:12px 20px;border-radius:999px;border:1px solid transparent;background:rgb(255 255 255 / 16%);font:inherit;color:inherit}.ds-dialog .ds-dialog-primary{background:rgb(0 95 207 / 94%);color:#fff}"
+    },
+    {
+      "name": "窗口标题栏",
+      "kind": "navigation",
+      "refersTo": "window-titlebar",
+      "description": "36px通用自绘标题栏；共享组件只提供呈现与事件回调。Windows 原生壁纸云母由桌面端单独实现，不包含在此预览或共享样式中。",
+      "html": "<div class=\"ds-window-titlebar\"><span>Islune - 星序</span><button aria-label=\"最小化窗口\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\"><path d=\"M5 12h14\"/></svg></button><button aria-label=\"最大化窗口\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\"><rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"1\"/></svg></button><button class=\"ds-window-close\" aria-label=\"关闭窗口\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\"><path d=\"m6 6 12 12M6 18 18 6\"/></svg></button></div>",
+      "css": ".ds-window-titlebar{display:flex;align-items:center;width:420px;max-width:100%;height:36px;background:#f3f3f3;color:#34373b;font:12px system-ui,sans-serif;user-select:none}.ds-window-titlebar>span{flex:1;padding-left:18px}.ds-window-titlebar>button{display:inline-flex;align-items:center;justify-content:center;width:46px;height:36px;padding:0;border:0;background:transparent;color:inherit}.ds-window-titlebar>button:hover{background:rgb(0 0 0 / 6%)}.ds-window-titlebar>button:focus-visible{outline:2px solid #202124;outline-offset:-4px}.ds-window-titlebar>.ds-window-close:hover{background:#c42b1c;color:#fff}"
     }
   ],
   "narrative": {
     "northStar": "纯白背景上的液态控件",
-    "overview": "这是供单个当前用户持续操作的桌面工具。页面、侧栏与普通内容保持纯白，用文字层级、间距和极浅边界组织记录。背景不使用旧蓝粉渐变、轨道装饰或整页磨砂；导航只显示图标，右侧直接呈现当前工具。\n\n液态表现集中在可操作的局部。按钮通过背景折射、按压膨胀和独立光效反馈操作；开关与滑条的滑块静止时是没有玻璃高光的白色实体，只有实际抓住滑块才显露折射与弹性变形。按钮悬停不改变底色或高光，按住才出现局部光晕；键盘焦点继续清晰可见。",
+    "overview": "这是供单个当前用户持续操作的桌面工具。右侧页面与普通内容保持纯白，用文字层级、间距和极浅边界组织记录；顶部自绘标题栏与左侧图标导航共用 Windows 壁纸云母窗口背景。内容面板以四角12px圆角衔接窗口框架。背景不使用旧蓝粉渐变或整页磨砂；导航只显示图标，右侧直接呈现当前工具。\n\n液态表现集中在可操作的局部。按钮通过背景折射、按压膨胀和独立光效反馈操作；开关与滑条的滑块静止时是没有玻璃高光的白色实体，只有实际抓住滑块才显露折射与弹性变形。按钮悬停不改变底色或高光，按住才出现局部光晕；键盘焦点继续清晰可见。",
     "keyCharacteristics": [
       "纯白内容背景与中性导航状态。",
       "静止白色滑块，抓取后才显露液态光学。",
@@ -347,7 +355,7 @@
     "rules": [
       {
         "name": "The White Ground Rule",
-        "body": "页面背景始终保持纯白；系统深色偏好不重新引入旧暗色或彩色背景。",
+        "body": "右侧内容背景始终保持纯白；Windows 壁纸云母只用于顶部和左侧窗口框架，系统深色偏好不重新引入旧暗色内容背景。",
         "section": "colors"
       },
       {

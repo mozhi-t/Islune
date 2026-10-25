@@ -303,5 +303,11 @@ export const uiClassNames = [
   'widget-option',
   'widget-picker',
   'widget-tag',
+  'window-control',
+  'window-control-close',
+  'window-controls',
+  'window-drag-region',
+  'window-title',
+  'window-titlebar',
 ] as const;
 export type UiClassName = (typeof uiClassNames)[number];

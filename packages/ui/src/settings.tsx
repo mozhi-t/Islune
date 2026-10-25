@@ -64,13 +64,16 @@ export function SettingRow({
 export function Toggle({
   checked,
   onChange,
+  disabled = false,
 }: {
   checked: boolean;
   onChange: (value: boolean) => unknown;
+  disabled?: boolean;
 }) {
   const labelId = useContext(SettingLabel);
   return (
     <GlassSwitch
+      disabled={disabled}
       aria-labelledby={labelId}
       checked={checked}
       onChange={(event) => {

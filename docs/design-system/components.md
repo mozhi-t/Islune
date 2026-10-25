@@ -2,7 +2,7 @@
 
 共享 React 组件由 `packages/ui` 提供，包括 Button、Input、Field、Empty、Dialog、DialogFooter、DialogHost、GlassSurface、GlassSwitch、GlassSlider、LiquidGlassGroup、LiquidButton 和 Badge，业务确认使用 confirmDialog。视觉由根 [DESIGN.md](../../DESIGN.md) 与共享样式约束；业务持久化通过应用服务完成，共享 UI 不访问数据库、插件凭据或同步密钥。
 
-完整范围扩展到主程序实际使用的 UI：圆形 GlassIconButton、原生表单、设置行、页面标题、加载/错误/图片状态、虚拟列表、通知、布局、筛选、表格、卡片及日历等呈现原语。全部桌面 CSS 统一存放在 `packages/ui/src/recipes/`，桌面原路径保留导入入口。插件使用相同组件与原始 CSS；图标、图表、编辑器、白板和网格另有按需入口。逐项来源和 79 个呈现组件见 [UI 开放清单](../plugin-development/ui-inventory.md)，更新界面后运行 `pnpm audit:ui` 检查遗漏。
+完整范围扩展到主程序实际使用的 UI：圆形 GlassIconButton、原生表单、设置行、页面标题、加载/错误/图片状态、虚拟列表、通知、布局、筛选、表格、卡片及日历等呈现原语。通用呈现 CSS 存放在 `packages/ui/src/recipes/`，桌面原路径保留导入入口；Windows 原生材质按用户要求保留在桌面端的 `window-material.css`，不作为插件共享样式。插件使用相同组件与原始 CSS；图标、图表、编辑器、白板和网格另有按需入口。逐项来源和 80 个呈现组件见 [UI 开放清单](../plugin-development/ui-inventory.md)，更新界面后运行 `pnpm audit:ui` 检查遗漏。
 
 ## 普通按钮与内容面
 
@@ -27,6 +27,12 @@ GlassSwitch 保留原生 checkbox 及 role=switch，GlassSlider 保留原生 ran
 ## Dialog
 
 Dialog使用Radix的标题、描述、焦点约束与关闭行为。外层`.dialog-content`只负责固定定位和焦点，独立`.dialog-lens`提供40px圆角、64%乳白层、边缘反射和三通道背景折射，文字在另一层`.dialog-interior`保持原尺寸。镜片背面通过独立伪元素加入固定12px背景柔化，抑制背景文字干扰，边缘仍有0.65px末端光学柔化；不对正文或整页增加filter。宽度默认560px，确认框420px，均限制在视口内。
+
+## WindowTitleBar
+
+主窗口采用36px自绘标题栏、64px透明图标栏和四角12px圆角的白色内容面板。Windows 通过透明主窗口及 Tauri `tabbedLight` 显示只取壁纸的 Mica Alt，只在顶部与左侧露出，不采样桌面图标和后方窗口。外观设置中的“启用 Windows 云母材质”开关可即时切换，并保存 `ui.preferences.windowsBackdrop`；减少透明或高对比会关闭原生材质。浏览器和其他平台使用浅灰框架，减少透明和高对比使用实色。`AppLayout` 内可以直接组合 `WindowTitleBar`、`Sidebar` 与 `Main`；省略标题栏的已有布局不预留顶部空行。
+
+`WindowTitleBar` / `WindowTitleBarProps` 从插件 SDK 同步导出，接受 title、maximized、focused、draggable 及 onMinimize/onToggleMaximize/onClose 回调。未提供回调的按钮禁用；仅宿主负责原生窗口 API 与权限。主程序的关闭回调调用正常 window.close，继续触发原有托盘与保存退出流程。
 
 入场为64px玻璃水滴从下方进入，到中心立即向四周弹性展开。移动和展开使用400ms/bounce0.2的独立弹簧，速度驱动轻微体积补偿形变；途中反向保留位置和速度。只改变空玻璃面的尺寸，正文布局固定，不缩放文字。关闭反向收成水滴后向下退出。按下正文或非Esc键立即完成入场，输入不等待动画；减少动态立即落位，减少透明和高对比使用实色。
 

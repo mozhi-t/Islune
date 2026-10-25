@@ -4,19 +4,19 @@
 
 ## 基础色
 
-| CSS Token                            | 当前值                     | 用途                     |
-| ------------------------------------ | -------------------------- | ------------------------ |
-| --background / --sidebar / --surface | #fff                       | 页面、侧栏和普通内容     |
-| --text                               | #202124                    | 主文字                   |
-| --muted                              | #686b70                    | 辅助文字                 |
-| --accent                             | #086ad8                    | 主要动作、光标、选中内容 |
-| --accent-soft                        | #f2f5f8                    | 轻量业务元信息           |
-| --surface-hover                      | #f5f5f5                    | 中性表面                 |
-| --border                             | #ebebec                    | 分隔与输入边界           |
-| --danger                             | #c84650                    | 危险操作与错误           |
-| --input-background                   | #fff                       | 输入底色                 |
-| 控件 --control-fill                  | 开关 #29c64f；滑条 #0088ff | 轨道状态与进度           |
-| 控件 --control-track                 | #e5e5e5                    | 未填充轨道               |
+| CSS Token                            | 当前值                     | 用途                         |
+| ------------------------------------ | -------------------------- | ---------------------------- |
+| --background / --sidebar / --surface | #fff                       | 页面、普通内容及兼容侧栏底色 |
+| --text                               | #202124                    | 主文字                       |
+| --muted                              | #686b70                    | 辅助文字                     |
+| --accent                             | #086ad8                    | 主要动作、光标、选中内容     |
+| --accent-soft                        | #f2f5f8                    | 轻量业务元信息               |
+| --surface-hover                      | #f5f5f5                    | 中性表面                     |
+| --border                             | #ebebec                    | 分隔与输入边界               |
+| --danger                             | #c84650                    | 危险操作与错误               |
+| --input-background                   | #fff                       | 输入底色                     |
+| 控件 --control-fill                  | 开关 #29c64f；滑条 #0088ff | 轨道状态与进度               |
+| 控件 --control-track                 | #e5e5e5                    | 未填充轨道                   |
 
 页面选中面使用 #f1f2f3，中性浅灰用于导航或内容状态。按钮悬停不改变底色、边界或高光，按住才通过圆形mask局部提亮已有背景。焦点为中性深灰2px outline，来自focus-visible，不能将鼠标悬停误用为键盘焦点。
 
@@ -50,6 +50,8 @@
 渲染器维护data-liquid-glass的button / control / sheet用途。data-glass-renderer的refractive表示单镜片增强路径，tiled表示弹窗边缘的分区折射，nested表示Dialog内避免重复折射，frosted表示兼容/偏好降级；滑块rest表示当前无压力。声明这些属性本身不构成像素验收。
 
 ## 尺寸与文字
+
+窗口框架新增 `--window-titlebar-height:36px`、`--rail-width:64px` 和 `--window-chrome-background`：普通预览为#f3f3f3，Windows 壁纸云母样式独立放在桌面端，使用44%白色覆盖露出系统合成材质，进一步减弱壁纸着色；共享 UI 只保留通用框架底色。右侧内容仍为白色，四角圆角12px，右侧与底部各留8px。透明仅用于窗口框架；减少透明及高对比使用实色背景。
 
 | 对象                       | 当前尺寸                                        |
 | -------------------------- | ----------------------------------------------- |

@@ -34,6 +34,7 @@ import { flushAll } from '../services/autosave';
 import { defaultShortcuts, matchesShortcut } from '../services/shortcuts';
 import { PluginWidget } from '../components/DeclarativePlugin';
 import { BookmarksSidebar } from '../components/Bookmarks';
+import { WindowChrome } from '../shell/WindowChrome';
 import { z } from 'zod';
 
 const Dashboard = lazy(() => import('../pages/dashboard/Dashboard'));
@@ -251,6 +252,7 @@ function DesktopApp() {
   }
   return (
     <div className="app">
+      <WindowChrome />
       <aside className="sidebar" aria-label="应用侧栏">
         <nav aria-label="主要导航">
           <NavLink
