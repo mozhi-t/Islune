@@ -17,6 +17,7 @@ export type {
   ResourceRef,
   SearchProviderHit,
   SearchProviderRequest,
+  UiComponent,
   UiNode,
 } from '@workspace/plugin-protocol';
 

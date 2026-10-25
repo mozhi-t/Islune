@@ -5,6 +5,11 @@ node_modules/
 .cache/
 .build/
 plugins/examples/**/engine.wasm
+plugins/examples/**/ui/plugin-ui.js
+plugins/examples/**/ui/plugin-ui.css
+plugins/examples/**/ui/assets/
+plugins/examples/**/ui/licenses/
+plugins/examples/**/ui/excalidraw/
 apps/desktop/public/excalidraw/
 apps/desktop/src-tauri/icons/android/
 apps/desktop/src-tauri/icons/ios/

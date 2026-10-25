@@ -1,6 +1,7 @@
+/// <reference path="./styles.d.ts" />
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { X, LoaderCircle, Sparkles } from 'lucide-react';
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react';
+import { X, Sparkles } from 'lucide-react';
+import type { InputHTMLAttributes, ReactNode } from 'react';
 import {
   createContext,
   useCallback,
@@ -16,8 +17,21 @@ import { createPortal } from 'react-dom';
 import { installGlassRenderer } from './glass-renderer';
 import { dialogRequests } from './dialog-requests';
 import { installDialogMotion } from './dialog-motion';
+import { Button, FooterForm } from './button';
+export { Button, type ButtonProps } from './button';
+export { GlassIconButton, type GlassIconButtonProps } from './glass-icon-button';
 export { confirmDialog, type ConfirmDialogOptions } from './dialog-requests';
 export { GlassSwitch, GlassSlider, type GlassSliderProps } from './controls';
+export { Textarea, Select, Checkbox, type CheckboxProps } from './forms';
+export { SettingRow, Toggle } from './settings';
+export { Loading, QueryError } from './query-state';
+export { PageHeader, type PageHeaderProps } from './page-header';
+export { VirtualList, type VirtualListProps } from './virtual-list';
+export * from './recipes';
+export { ImagePreview, type ImagePreviewProps } from './image-preview';
+export { Chart, Progress, type ChartProps, type ProgressProps } from './data-display';
+export { uiClassNames, type UiClassName } from './style-catalog';
+export { Text, Icon, Card, List, Layout, type LayoutProps } from './declarative-primitives';
 
 export function GlassEffects() {
   useEffect(() => installGlassRenderer(document), []);
@@ -26,33 +40,6 @@ export function GlassEffects() {
 
 const dialogDismissers = new WeakMap<HTMLElement, () => void>();
 const DialogFooterTarget = createContext<HTMLElement | null>(null);
-const FooterForm = createContext<string | undefined>(undefined);
-
-export function Button({
-  children,
-  variant = 'default',
-  busy,
-  className = '',
-  ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'default' | 'primary' | 'ghost' | 'danger';
-  busy?: boolean;
-}) {
-  const footerForm = useContext(FooterForm);
-  return (
-    <button
-      {...props}
-      form={props.form ?? footerForm}
-      type={props.type ?? 'button'}
-      aria-busy={busy || props['aria-busy']}
-      disabled={props.disabled || busy}
-      className={`button button-${variant} ${className}`}
-    >
-      {busy && <LoaderCircle size={15} className="spin" aria-hidden="true" />}
-      {children}
-    </button>
-  );
-}
 export function Input({ className = '', ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
@@ -309,13 +296,15 @@ export function LiquidButton({
   children,
   onClick,
   label,
+  disabled,
 }: {
   children: ReactNode;
   onClick?: () => void;
   label?: string;
+  disabled?: boolean;
 }) {
   return (
-    <Button aria-label={label} className="liquid-button" onClick={onClick}>
+    <Button aria-label={label} className="liquid-button" onClick={onClick} disabled={disabled}>
       <span className="liquid-content">{children}</span>
     </Button>
   );

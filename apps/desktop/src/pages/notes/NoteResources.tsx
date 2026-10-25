@@ -11,7 +11,7 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
-import { Button, Dialog, Empty, Input } from '@islune/ui';
+import { Button, Dialog, Empty, Input, ResourceRow, ResourceSection } from '@islune/ui';
 import { useRecords } from '../../hooks/useRecords';
 import { QueryError } from '../../components/QueryState';
 import { call, text, type Row } from '../../services/core';
@@ -194,17 +194,7 @@ export function NoteResources({
     const href = noteResourceHref(reference);
     const title = resourceLabel(reference);
     return (
-      <div
-        key={link.id}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 9,
-          padding: '8px 0',
-          fontSize: 11,
-          borderBottom: '1px solid var(--border)',
-        }}
-      >
+      <ResourceRow key={link.id}>
         <Icon size={13} className="muted" />
         {href ? (
           <Link
@@ -236,14 +226,11 @@ export function NoteResources({
             <Trash2 size={12} />
           </Button>
         )}
-      </div>
+      </ResourceRow>
     );
   }
   return (
-    <section
-      className="note-resources"
-      style={{ marginTop: 26, paddingTop: 18, borderTop: '1px solid var(--border)' }}
-    >
+    <ResourceSection>
       <div
         style={{
           display: 'flex',
@@ -410,7 +397,7 @@ export function NoteResources({
             ) && <Empty title="没有匹配的资源" description="创建对应内容或调整搜索条件后再试。" />}
         </div>
       </Dialog>
-    </section>
+    </ResourceSection>
   );
 }
 

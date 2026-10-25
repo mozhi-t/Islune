@@ -1,0 +1,39 @@
+.glass-icon-button.button {
+  width: 56px;
+  height: 56px;
+  min-height: 56px;
+  padding: 0;
+  border-radius: 50%;
+  border-color: transparent;
+  pointer-events: auto;
+  user-select: none;
+  box-shadow: var(--glass-shadow-raised, var(--shadow));
+}
+.glass-icon-button > svg {
+  width: 22px;
+  height: 22px;
+}
+.glass-icon-button[data-dragging='true'] {
+  cursor: grabbing;
+  box-shadow:
+    var(--glass-shadow-raised, var(--shadow)),
+    0 6px 18px rgb(0 0 0 / 8%);
+}
+.glass-icon-button.button[data-glass-pressed='true']:not(:disabled) {
+  box-shadow:
+    inset 0 0 0 0.5px rgb(255 255 255 / 86%),
+    inset 0 0 12px rgb(255 255 255 / 42%),
+    0 0 0 1px rgb(255 255 255 / 48%),
+    var(--glass-shadow-raised, var(--shadow));
+}
+.glass-icon-button:disabled {
+  pointer-events: auto;
+}
+:root.high-contrast .glass-icon-button.button {
+  border-color: var(--text);
+}
+@media (forced-colors: active) {
+  .glass-icon-button.button {
+    border-color: ButtonText;
+  }
+}

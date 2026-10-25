@@ -15,7 +15,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { PencilLine, X } from 'lucide-react';
-import { Button } from '@islune/ui';
+import { Button, GlassIconButton } from '@islune/ui';
 import { FloatingSpring, paintLiquidBridge } from './floating-physics';
 import './action-island.css';
 
@@ -350,12 +350,21 @@ export function PageActions({
           const props = action.props;
           const name = props['aria-label'] || textIn(props.children) || props.title || '操作';
           const icon = Children.toArray(props.children).filter(isValidElement);
-          const circle = cloneElement(action, {
+          const circleProps = {
             className: `${props.className || ''} floating-action-circle`,
             'aria-label': name,
             title: props.title || name,
             children: icon,
-          });
+          };
+          const circle =
+            action.type === Button || action.type === GlassIconButton ? (
+              <GlassIconButton {...props} {...circleProps} />
+            ) : (
+              cloneElement(action, {
+                ...circleProps,
+                className: `${circleProps.className} glass-icon-button`,
+              })
+            );
           return (
             <div className="floating-action-slot" data-action-slot="" key={action.key ?? index}>
               <DraggableCircle action={circle} enabled={open} reduced={reduced} />
@@ -369,7 +378,7 @@ export function PageActions({
             enabled
             reduced={reduced}
             action={
-              <Button
+              <GlassIconButton
                 className={`floating-action-circle floating-action-toggle ${open ? 'is-open' : ''}`}
                 aria-label={open ? `收起${menu.label}操作` : `编辑${menu.label}`}
                 title={open ? '收起操作' : `编辑${menu.label}`}
@@ -382,7 +391,7 @@ export function PageActions({
                 ) : (
                   <PencilLine size={23} strokeWidth={1.7} />
                 )}
-              </Button>
+              </GlassIconButton>
             }
           />
         </div>

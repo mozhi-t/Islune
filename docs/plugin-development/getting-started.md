@@ -20,8 +20,12 @@ CLI 使用 esbuild 输出 **CommonJS + ES2020**，再使用 [Extism JS PDK](http
 
 `src/plugin.d.ts` 中 `declare module 'main'` 必须声明 `src/index.ts` 导出的全部入口函数，名字完全一致。CLI 在编译 WASM 前静态比对声明、源码导出和 Manifest 入口，不执行插件代码。遗漏声明可能导致 Extism JS 的索引跳板调用错误函数，因此编译会直接拒绝不一致的插件。
 
+使用 SDK 访问存储等宿主服务时，还需保留脚手架生成的 Host Function 声明：`declare module 'extism:host' { interface user { islune_request(ptr: I64): I64; } }`，其中 `I64` 定义为 `bigint`。缺少该声明时 WASM 无法调用 `Host.getFunctions().islune_request`。
+
 本机验证固定使用 Extism JS PDK 发布包 `v1.7.0` 与 Binaryen `version_133`。下载至 `.tools/` 并验证发布的 SHA-256；可使用本目录的 `install-tools.ps1`。CLI 自动将 `.tools/`、`.tools/binaryen-version_133/bin/` 加入子进程 PATH。官方 v1.7.0 Windows 可执行文件目前报告内部版本 1.6.1，以发布包及校验和作为复现依据。
 
 `dev` 监听 `src/` 并重新编译、打包，不自动获得宿主权限。逻辑没有 DOM、Node.js、文件系统或 setTimeout；后台定时任务使用 Core Scheduler。
 
 Focus Timer 的完整示例位于 `plugins/examples/focus-timer`。只授予自身存储也能手动计时；通知及后台完成分别需要额外权限。
+
+插件可复用星序全部共享 UI 组件（包括玻璃控件），也可以使用第三方组件库或自定义 HTML/CSS。`pnpm plugin create <目录> --ui` 可生成带独立 React 页面的插件；构建时自动打包页面、官方样式及依赖。完整说明见 [插件 UI 开发](ui.md)，示例位于 `plugins/examples/ui-components`。

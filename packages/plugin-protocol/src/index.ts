@@ -222,7 +222,17 @@ export type UiComponent =
   | 'Select'
   | 'Checkbox'
   | 'Chart'
-  | 'Layout';
+  | 'Layout'
+  | 'Field'
+  | 'Empty'
+  | 'GlassSurface'
+  | 'LiquidGlassGroup'
+  | 'LiquidButton'
+  | 'GlassSwitch'
+  | 'GlassIconButton'
+  | 'GlassSlider'
+  | 'Dialog'
+  | 'DialogFooter';
 export interface UiNode {
   type: UiComponent;
   id?: string;

@@ -279,6 +279,55 @@ fn compiled_focus_timer_runs_without_recompiling_host() {
 }
 
 #[test]
+#[ignore = "Build and pack plugins/examples/ui-components first"]
+fn compiled_shared_ui_plugin_saves_through_the_bound_window() {
+    let (temp, db, manager) = setup();
+    let package = Path::new(env!("CARGO_MANIFEST_DIR")).join(
+        "../../../plugins/examples/ui-components/dist/com.example.uicomponents-1.0.0.workspace-plugin",
+    );
+    let id = "com.example.uicomponents";
+    manager
+        .install(&package, &["storage.own".into()], true)
+        .unwrap();
+    for asset in [
+        "ui/index.html",
+        "ui/plugin-ui.js",
+        "ui/plugin-ui.css",
+        "ui/licenses/NOTICE.txt",
+        "ui/licenses/AndroidLiquidGlass-LICENSE.txt",
+    ] {
+        assert!(manager.ui_asset(id, asset).unwrap().is_file(), "{asset}");
+    }
+    let view = manager.invoke(id, "render", Value::Null).unwrap();
+    assert_eq!(view["type"], "GlassSurface");
+    assert_eq!(view["children"][1]["props"]["checked"], true);
+    let token = manager.bind_window("plugin-shared-ui", id).unwrap();
+    let saved = manager
+        .invoke_bound(
+            "plugin-shared-ui",
+            &token,
+            "save",
+            json!({"enabled":false,"value":37,"name":"Shared UI"}),
+        )
+        .unwrap();
+    assert_eq!(saved["message"], "插件设置已保存");
+    manager
+        .invoke(
+            id,
+            "save",
+            json!({"fieldId":"value","value":38,"values":{"value":38}}),
+        )
+        .unwrap();
+    drop(manager);
+    let manager = PluginManager::new(temp.path().join("plugins"), db).unwrap();
+    let view = manager.invoke(id, "render", Value::Null).unwrap();
+    assert_eq!(view["children"][1]["type"], "GlassSwitch");
+    assert_eq!(view["children"][1]["props"]["checked"], false);
+    assert_eq!(view["children"][2]["type"], "GlassSlider");
+    assert_eq!(view["children"][2]["props"]["value"], 38);
+}
+
+#[test]
 #[ignore = "Build Focus Timer with pnpm plugin build plugins/examples/focus-timer first"]
 fn compiled_focus_timer_scheduler_survives_restart_and_respects_revocation() {
     use crate::core::services::CoreServices;

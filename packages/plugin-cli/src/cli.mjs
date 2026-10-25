@@ -6,6 +6,7 @@ import { createHash, sign, createPrivateKey } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { build as esbuild, transform } from 'esbuild';
 import { assertExportContract } from './export-contract.mjs';
+import { buildPluginUI } from './ui-build.mjs';
 import { zipSync, strToU8 } from 'fflate';
 import { ManifestSchema } from '@workspace/plugin-protocol';
 
@@ -13,7 +14,8 @@ const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const args = process.argv.slice(2);
 const command = args.shift() ?? 'help';
 const positional = args.filter(
-  (arg, i) => !arg.startsWith('--') && (i === 0 || !args[i - 1].startsWith('--')),
+  (arg, i) =>
+    !arg.startsWith('--') && (i === 0 || !args[i - 1].startsWith('--') || args[i - 1] === '--ui'),
 );
 const option = (name) => {
   const index = args.indexOf(`--${name}`);
@@ -140,6 +142,7 @@ async function compile(dir) {
     ],
     dir,
   );
+  await buildPluginUI(dir, manifest);
   await validate(dir);
   console.log(`Built ${manifest.id}@${manifest.version}`);
   return manifest;
@@ -225,6 +228,7 @@ async function create(dir) {
     if (error.code !== 'ENOENT') throw error;
   }
   const id = option('id') ?? 'com.example.myplugin';
+  const withUi = args.includes('--ui');
   const dbNamespace = id.split('.').at(-1).replaceAll('-', '_').slice(0, 32).padEnd(2, '_');
   const manifest = {
     id,
@@ -232,10 +236,11 @@ async function create(dir) {
     version: '1.0.0',
     apiVersion: '1.x',
     dbNamespace,
-    entrypoints: { wasm: 'engine.wasm' },
+    entrypoints: { wasm: 'engine.wasm', ...(withUi ? { ui: 'ui/index.html' } : {}) },
     permissions: ['storage.own'],
     contributes: {
       widgets: [{ id: 'hello', name: 'Hello', entrypoint: 'render', defaultSize: { w: 4, h: 3 } }],
+      ...(withUi ? { pages: [{ id: 'main', name: option('name') ?? 'My Plugin' }] } : {}),
     },
   };
   ManifestSchema.parse(manifest);
@@ -252,8 +257,54 @@ async function create(dir) {
   );
   await writeFile(
     join(dir, 'src/plugin.d.ts'),
-    'declare module "main" { export function render(): I32; }\n',
+    `declare type I32 = number;
+declare type I64 = bigint;
+declare module 'main' { export function render(): I32; }
+declare module 'extism:host' {
+  interface user { islune_request(ptr: I64): I64; }
+}
+`,
   );
+  if (withUi) {
+    await mkdir(join(dir, 'ui'), { recursive: true });
+    await writeFile(
+      join(dir, 'ui/index.html'),
+      `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Islune Plugin</title>
+  <link rel="stylesheet" href="./plugin-ui.css" />
+</head>
+<body><div id="root"></div><script type="module" src="./plugin-ui.js"></script></body>
+</html>
+`,
+    );
+    await writeFile(
+      join(dir, 'src/ui.tsx'),
+      `import { useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { Button, Field, GlassSlider, GlassSwitch, PluginUIProvider } from '@workspace/plugin-sdk/ui';
+import '@workspace/plugin-sdk/ui/styles.css';
+import { invokePlugin } from '@workspace/plugin-sdk/web';
+
+function Page() {
+  const [enabled, setEnabled] = useState(true);
+  const [value, setValue] = useState(50);
+  const [message, setMessage] = useState('Hello, Islune!');
+  return <main style={{ maxWidth: 640, margin: '40px auto', padding: 24, display: 'grid', gap: 24 }}>
+    <h1>{message}</h1>
+    <Field label="启用"><GlassSwitch checked={enabled} onChange={e => setEnabled(e.target.checked)} /></Field>
+    <Field label={'数值 ' + value}><GlassSlider value={value} onChange={e => setValue(e.target.valueAsNumber)} /></Field>
+    <Button onClick={() => { void invokePlugin<{ props: { text: string } }>('render').then(result => setMessage(result.props.text)).catch(error => setMessage(String(error))); }}>调用插件逻辑</Button>
+    <label>自定义界面<textarea placeholder="在这里使用自己的 HTML、CSS 或其他组件库" /></label>
+  </main>;
+}
+createRoot(document.getElementById('root')!).render(<PluginUIProvider><Page /></PluginUIProvider>);
+`,
+    );
+  }
   await writeFile(
     join(dir, 'package.json'),
     JSON.stringify(
@@ -261,7 +312,10 @@ async function create(dir) {
         name: id,
         private: true,
         type: 'module',
-        dependencies: { '@workspace/plugin-sdk': 'workspace:*' },
+        dependencies: {
+          '@workspace/plugin-sdk': 'workspace:*',
+          ...(withUi ? { react: '^19.0.0', 'react-dom': '^19.0.0' } : {}),
+        },
       },
       null,
       2,
@@ -301,7 +355,7 @@ try {
   else if (command === 'dev') await development(directory);
   else
     console.log(
-      'workspace-plugin <create|dev|build|validate|pack> [directory] [--out file] [--id com.example.plugin] [--sign-key key.pem --key-id publisher]',
+      'workspace-plugin <create|dev|build|validate|pack> [directory] [--ui] [--out file] [--id com.example.plugin] [--sign-key key.pem --key-id publisher]',
     );
 } catch (error) {
   console.error(error.message);

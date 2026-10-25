@@ -23,12 +23,14 @@
     "test:desktop:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/e2e/native/run-windows.ps1",
     "test:installer:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/e2e/release/run-installer.ps1",
     "check": "pnpm typecheck && pnpm test && pnpm build",
+    "audit:ui": "node scripts/audit-ui.mjs",
     "format": "prettier --ignore-path .gitignore --ignore-path .prettierignore --write .",
     "format:check": "prettier --ignore-path .gitignore --ignore-path .prettierignore --check .",
     "plugin": "pnpm --filter @workspace/plugin-cli start",
     "doctor": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/doctor.ps1"
   },
   "devDependencies": {
+    "acorn": "^8.19.0",
     "@playwright/test": "1.64.1",
     "@types/node": "^24.0.0",
     "@wdio/cli": "10.1.0",

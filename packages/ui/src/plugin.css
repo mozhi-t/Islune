@@ -1,0 +1,9 @@
+@import './theme.css';
+@import './controls.css';
+@import './glass-icon-button.css';
+@import './recipes.css';
+
+/* Match the host app's body scale without requiring its shell/layout stylesheet. */
+body {
+  font-size: 14px;
+}

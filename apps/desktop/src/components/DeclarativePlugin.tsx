@@ -9,25 +9,31 @@ import {
   type ReactNode,
 } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { RotateCcw } from 'lucide-react';
 import {
-  Activity,
-  BookOpen,
-  CalendarDays,
-  Check,
-  Circle,
-  Clock,
-  FileText,
-  Lightbulb,
-  Play,
-  Plus,
-  RotateCcw,
-  Settings2,
-  Shapes,
-  Star,
-  Timer,
-  Wallet,
-} from 'lucide-react';
-import { Badge, Button, Input } from '@islune/ui';
+  Badge,
+  Text,
+  Icon,
+  Card,
+  List,
+  Layout,
+  Chart,
+  Progress,
+  Select,
+  Checkbox,
+  Button,
+  Dialog,
+  DialogFooter,
+  Empty,
+  Field,
+  GlassSlider,
+  GlassIconButton,
+  GlassSurface,
+  GlassSwitch,
+  Input,
+  LiquidButton,
+  LiquidGlassGroup,
+} from '@islune/ui';
 import type { Json, UiNode } from '@workspace/plugin-protocol';
 import { call } from '../services/core';
 import './DeclarativePlugin.css';
@@ -53,24 +59,16 @@ const allowedProps: Record<string, string[]> = {
   Checkbox: ['label', 'checked'],
   Chart: ['labels', 'values', 'chartType'],
   Layout: ['direction', 'gap', 'align'],
-};
-const iconNames = {
-  activity: Activity,
-  'book-open': BookOpen,
-  calendar: CalendarDays,
-  'calendar-days': CalendarDays,
-  check: Check,
-  clock: Clock,
-  'file-text': FileText,
-  lightbulb: Lightbulb,
-  play: Play,
-  plus: Plus,
-  'rotate-ccw': RotateCcw,
-  settings: Settings2,
-  shapes: Shapes,
-  star: Star,
-  timer: Timer,
-  wallet: Wallet,
+  Field: ['label', 'hint'],
+  Empty: ['title', 'description'],
+  GlassSurface: [],
+  LiquidGlassGroup: [],
+  LiquidButton: ['text', 'label'],
+  GlassSwitch: ['label', 'checked', 'disabled'],
+  GlassIconButton: ['text', 'label', 'variant', 'disabled'],
+  GlassSlider: ['label', 'value', 'min', 'max', 'step', 'disabled'],
+  Dialog: ['open', 'title', 'description', 'size'],
+  DialogFooter: [],
 };
 const string = (value: unknown, fallback = '') => (typeof value === 'string' ? value : fallback);
 const finite = (value: unknown, fallback = 0) =>
@@ -114,7 +112,12 @@ function validateNode(value: unknown, depth = 0, budget = { left: 512 }): assert
   }
 }
 function validProp(type: string, key: string, value: Json): boolean {
-  if (['muted', 'disabled', 'checked'].includes(key)) return typeof value === 'boolean';
+  if (['muted', 'disabled', 'checked', 'open'].includes(key)) return typeof value === 'boolean';
+  if (type === 'GlassSlider' && ['value', 'min', 'max', 'step'].includes(key))
+    return (
+      (key === 'step' && value === 'any') ||
+      (typeof value === 'number' && Number.isFinite(value) && (key !== 'step' || value > 0))
+    );
   if (key === 'value' && type === 'Progress')
     return typeof value === 'number' && Number.isFinite(value) && value >= 0;
   if (key === 'max') return typeof value === 'number' && Number.isFinite(value) && value > 0;
@@ -152,6 +155,7 @@ function validProp(type: string, key: string, value: Json): boolean {
     chartType: ['bar', 'line', 'donut'],
     inputType: ['text', 'number', 'search'],
     tone: ['neutral', 'blue', 'green', 'orange', 'red'],
+    size: ['default', 'compact'],
   };
   if (key === 'variant')
     return (
@@ -336,23 +340,14 @@ export function DeclarativeNode({
   switch (node.type) {
     case 'Text':
       return (
-        <p
-          className={`plugin-ui-text plugin-ui-text-${string(props.variant, 'body')} ${props.muted ? 'muted' : ''}`}
-        >
-          {string(props.text)}
-        </p>
-      );
-    case 'Icon': {
-      const Icon = iconNames[string(props.name) as keyof typeof iconNames] ?? Circle;
-      return (
-        <Icon
-          className="plugin-ui-icon"
-          size={20}
-          role="img"
-          aria-label={string(props.label, string(props.name, '图标'))}
+        <Text
+          text={string(props.text)}
+          variant={string(props.variant, 'body') as 'body' | 'caption' | 'heading' | 'display'}
+          muted={!!props.muted}
         />
       );
-    }
+    case 'Icon':
+      return <Icon name={string(props.name)} label={string(props.label) || undefined} />;
     case 'Button':
       return (
         <Button
@@ -363,9 +358,63 @@ export function DeclarativeNode({
           disabled={context.busy || !!props.disabled || !node.action || !onAction}
           onClick={() => trigger()}
         >
-          {string(props.text, '操作')}
+          {children?.length ? children : string(props.text, '操作')}
         </Button>
       );
+    case 'Field':
+      return (
+        <Field label={string(props.label)} hint={string(props.hint) || undefined}>
+          {children}
+        </Field>
+      );
+    case 'Empty':
+      return (
+        <Empty
+          title={string(props.title)}
+          description={string(props.description) || undefined}
+          action={children}
+        />
+      );
+    case 'GlassSurface':
+      return <GlassSurface>{children}</GlassSurface>;
+    case 'LiquidGlassGroup':
+      return <LiquidGlassGroup>{children}</LiquidGlassGroup>;
+    case 'LiquidButton':
+      return (
+        <LiquidButton
+          label={string(props.label) || undefined}
+          disabled={context.busy || !node.action || !onAction}
+          onClick={() => trigger()}
+        >
+          {children?.length ? children : string(props.text, '操作')}
+        </LiquidButton>
+      );
+    case 'GlassSwitch':
+      return <PluginCheckbox node={node} id={id} trigger={trigger} glass />;
+    case 'GlassIconButton':
+      return (
+        <GlassIconButton
+          aria-label={string(props.label, string(props.text, '插件操作'))}
+          variant={
+            (props.variant === 'secondary' ? 'default' : string(props.variant, 'default')) as
+              'default' | 'primary' | 'ghost' | 'danger'
+          }
+          disabled={context.busy || !!props.disabled || !node.action || !onAction}
+          onClick={() => trigger()}
+        >
+          {children?.length ? children : string(props.text)}
+        </GlassIconButton>
+      );
+    case 'GlassSlider':
+      return <PluginSlider node={node} id={id} trigger={trigger} />;
+    case 'Dialog':
+      return (
+        <PluginDialog node={node} trigger={trigger}>
+          {children}
+        </PluginDialog>
+      );
+    case 'DialogFooter':
+      return <DialogFooter>{children}</DialogFooter>;
     case 'Badge':
       return (
         <Badge color={props.tone === 'neutral' ? 'gray' : string(props.tone, 'blue')}>
@@ -374,34 +423,19 @@ export function DeclarativeNode({
       );
     case 'Card':
       return (
-        <section className="plugin-ui-card">
-          {props.title && <h3>{string(props.title)}</h3>}
-          {props.description && (
-            <p className="muted plugin-ui-description">{string(props.description)}</p>
-          )}
-          <div className="plugin-ui-card-content">{children}</div>
-        </section>
+        <Card
+          title={string(props.title) || undefined}
+          description={string(props.description) || undefined}
+        >
+          {children}
+        </Card>
       );
     case 'List':
-      return children?.length ? (
-        <ul className="plugin-ui-list">
-          {children.map((child, index) => (
-            <li key={node.children?.[index]?.id ?? index}>{child}</li>
-          ))}
-        </ul>
-      ) : (
-        <p className="muted">{string(props.emptyText, '暂无内容')}</p>
-      );
+      return <List emptyText={string(props.emptyText, '暂无内容')}>{children}</List>;
     case 'Progress': {
       const max = Math.max(1, finite(props.max, 100));
       const value = Math.max(0, Math.min(max, finite(props.value)));
-      return (
-        <label className="plugin-ui-progress">
-          {props.label && <span>{string(props.label)}</span>}
-          <progress max={max} value={value} aria-label={string(props.label, '进度')} />
-          <small>{Math.round((value / max) * 100)}%</small>
-        </label>
-      );
+      return <Progress max={max} value={value} label={string(props.label) || undefined} />;
     }
     case 'Input':
       return <PluginInput node={node} id={id} trigger={trigger} />;
@@ -413,23 +447,13 @@ export function DeclarativeNode({
       return <PluginChart props={props} />;
     case 'Layout':
       return (
-        <div
-          className="plugin-ui-layout"
-          style={{
-            flexDirection: props.direction === 'row' ? 'row' : 'column',
-            gap: Math.max(0, Math.min(48, finite(props.gap, 10))),
-            alignItems: (
-              {
-                start: 'flex-start',
-                end: 'flex-end',
-                center: 'center',
-                stretch: 'stretch',
-              } as const
-            )[string(props.align, 'stretch') as 'start' | 'end' | 'center' | 'stretch'],
-          }}
+        <Layout
+          direction={props.direction === 'row' ? 'row' : 'column'}
+          gap={finite(props.gap, 10)}
+          align={string(props.align, 'stretch') as 'start' | 'end' | 'center' | 'stretch'}
         >
           {children}
-        </div>
+        </Layout>
       );
     default:
       return null;
@@ -496,7 +520,7 @@ function PluginSelect({
   return (
     <label className="plugin-ui-field">
       {props.label && <span>{string(props.label)}</span>}
-      <select
+      <Select
         value={value}
         aria-label={string(props.label, '插件选择')}
         disabled={context.busy}
@@ -515,7 +539,7 @@ function PluginSelect({
             {string(option.label)}
           </option>
         ))}
-      </select>
+      </Select>
     </label>
   );
 }
@@ -523,21 +547,24 @@ function PluginCheckbox({
   node,
   id,
   trigger,
+  glass = false,
 }: {
   node: UiNode;
   id: string;
   trigger: (event?: EventValues) => void;
+  glass?: boolean;
 }) {
   const context = useContext(WidgetContext);
   const props = node.props ?? {};
   const [checked, setChecked] = useState(!!props.checked);
   useEffect(() => setChecked(!!props.checked), [props.checked]);
+  const Control = glass ? GlassSwitch : Checkbox;
   return (
     <label className="plugin-ui-checkbox">
-      <input
-        type="checkbox"
+      <Control
         checked={checked}
-        disabled={context.busy}
+        disabled={context.busy || !!props.disabled}
+        aria-label={string(props.label, '插件开关')}
         onChange={(event) => {
           const next = event.target.checked;
           setChecked(next);
@@ -549,84 +576,73 @@ function PluginCheckbox({
     </label>
   );
 }
-function PluginChart({ props }: { props: Record<string, Json> }) {
-  const values = Array.isArray(props.values)
-    ? props.values
-        .filter((value): value is number => typeof value === 'number' && Number.isFinite(value))
-        .slice(0, 256)
-    : [];
-  const labels = Array.isArray(props.labels) ? props.labels.map((value) => string(value)) : [];
-  if (!values.length) return <p className="muted">暂无图表数据</p>;
-  const low = Math.min(0, ...values);
-  const high = Math.max(1, ...values);
-  const range = high - low;
-  const y = (value: number) => 110 - ((value - low) / range) * 100;
-  const summary = values
-    .map((value, index) => `${labels[index] ?? index + 1}: ${value}`)
-    .join('，');
-  const total = values.reduce((sum, value) => sum + Math.max(0, value), 0);
-  let offset = 0;
+function PluginSlider({
+  node,
+  id,
+  trigger,
+}: {
+  node: UiNode;
+  id: string;
+  trigger: (event?: EventValues) => void;
+}) {
+  const context = useContext(WidgetContext);
+  const props = node.props ?? {};
+  const external = finite(props.value);
+  const [value, setValue] = useState(external);
+  useEffect(() => setValue(external), [external]);
   return (
-    <figure className="plugin-ui-chart">
-      <svg viewBox="0 0 240 128" role="img" aria-label={summary}>
-        <title>{summary}</title>
-        {props.chartType === 'donut' ? (
-          <g transform="translate(120 64) rotate(-90)">
-            <circle r="42" fill="none" stroke="var(--border)" strokeWidth="16" />
-            {values.map((value, index) => {
-              const fraction = total ? Math.max(0, value) / total : 0;
-              const start = offset;
-              offset += fraction;
-              return (
-                <circle
-                  key={index}
-                  r="42"
-                  pathLength="1"
-                  fill="none"
-                  stroke={`hsl(${210 + index * 47} 42% 58%)`}
-                  strokeWidth="16"
-                  strokeDasharray={`${fraction} ${1 - fraction}`}
-                  strokeDashoffset={-start}
-                />
-              );
-            })}
-          </g>
-        ) : props.chartType === 'line' ? (
-          <polyline
-            points={values
-              .map(
-                (value, index) =>
-                  `${12 + (index / Math.max(1, values.length - 1)) * 216},${y(value)}`,
-              )
-              .join(' ')}
-            fill="none"
-            stroke="var(--accent)"
-            strokeWidth="2.5"
-            strokeLinejoin="round"
-          />
-        ) : (
-          values.map((value, index) => (
-            <rect
-              key={index}
-              x={12 + (index / values.length) * 216}
-              y={Math.min(y(value), y(0))}
-              width={Math.max(0.5, 216 / values.length - 5)}
-              height={Math.max(0.5, Math.abs(y(value) - y(0)))}
-              rx="2"
-              fill="var(--accent)"
-              opacity=".75"
-            />
-          ))
-        )}
-      </svg>
-      <figcaption>
-        {values.slice(0, 8).map((value, index) => (
-          <span key={index}>
-            {labels[index] ?? index + 1}
-            <strong>{value}</strong>
-          </span>
-        ))}
-      </figcaption>
-    </figure>
+    <label className="plugin-ui-field">
+      {props.label && <span>{string(props.label)}</span>}
+      <GlassSlider
+        value={value}
+        min={finite(props.min, 0)}
+        max={finite(props.max, 100)}
+        step={props.step === 'any' ? 'any' : finite(props.step, 1)}
+        disabled={context.busy || !!props.disabled}
+        aria-label={string(props.label, '插件滑块')}
+        onChange={(event) => {
+          const next = event.target.valueAsNumber;
+          setValue(next);
+          context.change(id, next);
+        }}
+        onValueCommit={(next) => trigger({ value: next, fieldId: id })}
+      />
+    </label>
+  );
+}
+function PluginDialog({
+  node,
+  trigger,
+  children,
+}: {
+  node: UiNode;
+  trigger: (event?: EventValues) => void;
+  children: ReactNode;
+}) {
+  const props = node.props ?? {};
+  const [open, setOpen] = useState(!!props.open);
+  useEffect(() => setOpen(!!props.open), [props.open]);
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        trigger({ open: next });
+      }}
+      title={string(props.title)}
+      description={string(props.description) || undefined}
+      size={props.size === 'compact' ? 'compact' : 'default'}
+    >
+      {children}
+    </Dialog>
+  );
+}
+function PluginChart({ props }: { props: Record<string, Json> }) {
+  return (
+    <Chart
+      values={props.values as number[] | undefined}
+      labels={props.labels as string[] | undefined}
+      chartType={props.chartType as 'bar' | 'line' | 'donut' | undefined}
+    />
   );
 }

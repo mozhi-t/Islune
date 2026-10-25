@@ -4,12 +4,40 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./ui": "./src/ui/index.tsx",
+    "./ui/styles.css": "./src/ui/styles.css",
+    "./ui/recipes.css": "./src/ui/recipes.css",
+    "./ui/icons": "./src/ui/icons.ts",
+    "./ui/charts": "./src/ui/charts.ts",
+    "./ui/editor": "./src/ui/editor.ts",
+    "./ui/whiteboard": "./src/ui/whiteboard.ts",
+    "./ui/whiteboard/styles.css": "./src/ui/whiteboard.css",
+    "./ui/grid": "./src/ui/grid.ts",
+    "./ui/grid/styles.css": "./src/ui/grid.css",
+    "./web": "./src/web.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@islune/ui": "workspace:*",
     "@workspace/plugin-protocol": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0"
   }
 }

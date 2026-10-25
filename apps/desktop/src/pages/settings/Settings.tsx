@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { open, save } from '@tauri-apps/plugin-dialog';
@@ -14,7 +14,17 @@ import {
   Sun,
   Upload,
 } from 'lucide-react';
-import { Badge, Button, confirmDialog, Empty, GlassSlider, GlassSwitch, Input } from '@islune/ui';
+import {
+  Badge,
+  Button,
+  confirmDialog,
+  Empty,
+  GlassSlider,
+  Input,
+  SettingRow,
+  Toggle,
+} from '@islune/ui';
+export { SettingRow, Toggle } from '@islune/ui';
 import { PageHeader } from '../../components/PageHeader';
 import { QueryError } from '../../components/QueryState';
 import { call, settings } from '../../services/core';
@@ -504,45 +514,5 @@ export default function SettingsPage() {
         </div>
       </div>
     </>
-  );
-}
-const SettingLabel = createContext<string | undefined>(undefined);
-
-export function SettingRow({
-  title,
-  description,
-  children,
-}: {
-  title: string;
-  description?: string;
-  children?: React.ReactNode;
-}) {
-  const labelId = useId();
-  return (
-    <div className="setting-row">
-      <div>
-        <strong id={labelId}>{title}</strong>
-        {description && <p style={{ overflowWrap: 'anywhere' }}>{description}</p>}
-      </div>
-      <SettingLabel.Provider value={labelId}>{children}</SettingLabel.Provider>
-    </div>
-  );
-}
-export function Toggle({
-  checked,
-  onChange,
-}: {
-  checked: boolean;
-  onChange: (v: boolean) => unknown;
-}) {
-  const labelId = useContext(SettingLabel);
-  return (
-    <GlassSwitch
-      aria-labelledby={labelId}
-      checked={checked}
-      onChange={(e) => {
-        void onChange(e.target.checked);
-      }}
-    />
   );
 }

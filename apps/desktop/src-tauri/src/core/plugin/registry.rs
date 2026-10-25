@@ -94,6 +94,14 @@ fn validate_node(node: &Value, depth: usize, remaining: &mut usize) -> CoreResul
         "Checkbox" => &["label", "checked"],
         "Chart" => &["labels", "values", "chartType"],
         "Layout" => &["direction", "gap", "align"],
+        "Field" => &["label", "hint"],
+        "Empty" => &["title", "description"],
+        "GlassSurface" | "LiquidGlassGroup" | "DialogFooter" => &[],
+        "LiquidButton" => &["text", "label"],
+        "GlassSwitch" => &["label", "checked", "disabled"],
+        "GlassIconButton" => &["text", "label", "variant", "disabled"],
+        "GlassSlider" => &["label", "value", "min", "max", "step", "disabled"],
+        "Dialog" => &["open", "title", "description", "size"],
         _ => return Err(invalid("插件使用了未允许的界面组件")),
     };
     if let Some(props) = node.get("props") {
@@ -146,7 +154,13 @@ fn validate_node(node: &Value, depth: usize, remaining: &mut usize) -> CoreResul
 
 fn valid_prop(component: &str, key: &str, value: &Value) -> bool {
     match key {
-        "muted" | "disabled" | "checked" => value.is_boolean(),
+        "muted" | "disabled" | "checked" | "open" => value.is_boolean(),
+        "value" | "min" | "max" | "step" if component == "GlassSlider" => {
+            (key == "step" && value.as_str() == Some("any"))
+                || value
+                    .as_f64()
+                    .is_some_and(|v| v.is_finite() && (key != "step" || v > 0.0))
+        }
         "value" if component == "Progress" => {
             value.as_f64().is_some_and(|v| v.is_finite() && v >= 0.0)
         }
@@ -184,11 +198,12 @@ fn valid_prop(component: &str, key: &str, value: &Value) -> bool {
         "align" => matches!(value.as_str(), Some("start" | "center" | "end" | "stretch")),
         "chartType" => matches!(value.as_str(), Some("bar" | "line" | "donut")),
         "inputType" => matches!(value.as_str(), Some("text" | "number" | "search")),
+        "size" => matches!(value.as_str(), Some("default" | "compact")),
         "variant" if component == "Text" => matches!(
             value.as_str(),
             Some("body" | "caption" | "heading" | "display")
         ),
-        "variant" if component == "Button" => matches!(
+        "variant" if component == "Button" || component == "GlassIconButton" => matches!(
             value.as_str(),
             Some("primary" | "secondary" | "default" | "ghost" | "danger")
         ),
@@ -203,6 +218,39 @@ fn valid_prop(component: &str, key: &str, value: &Value) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shared_components_accept_structured_props() {
+        for node in [
+            json!({"type":"GlassSurface","children":[{"type":"Text","props":{"text":"Shared"}}]}),
+            json!({"type":"LiquidGlassGroup"}),
+            json!({"type":"LiquidButton","props":{"text":"Save","label":"Save"},"action":{"entrypoint":"save"}}),
+            json!({"type":"GlassSwitch","props":{"label":"Enabled","checked":true,"disabled":false}}),
+            json!({"type":"GlassIconButton","props":{"label":"Save","variant":"primary"},"children":[{"type":"Icon","props":{"name":"check"}}],"action":{"entrypoint":"save"}}),
+            json!({"type":"GlassSlider","props":{"label":"Level","value":0,"min":-10,"max":10,"step":0.5}}),
+            json!({"type":"GlassSlider","props":{"step":"any"}}),
+            json!({"type":"Field","props":{"label":"Name","hint":"Required"}}),
+            json!({"type":"Empty","props":{"title":"Empty","description":"Add an item"}}),
+            json!({"type":"Dialog","props":{"open":true,"title":"Settings","size":"compact"},"children":[{"type":"DialogFooter"}]}),
+        ] {
+            assert!(validate_ui(&node).is_ok(), "{node}");
+        }
+    }
+    #[test]
+    fn shared_components_keep_property_validation() {
+        for node in [
+            json!({"type":"GlassSwitch","props":{"checked":"true"}}),
+            json!({"type":"GlassIconButton","props":{"variant":"unknown"}}),
+            json!({"type":"GlassSlider","props":{"value":"50"}}),
+            json!({"type":"GlassSlider","props":{"step":0}}),
+            json!({"type":"GlassSlider","props":{"step":-1}}),
+            json!({"type":"Dialog","props":{"open":"true"}}),
+            json!({"type":"Dialog","props":{"size":"huge"}}),
+            json!({"type":"GlassSurface","props":{"style":"background:url(evil)"}}),
+            json!({"type":"LiquidButton","props":{"onClick":"eval()"}}),
+        ] {
+            assert!(validate_ui(&node).is_err(), "{node}");
+        }
+    }
     #[test]
     fn ui_cannot_inject_html_or_events() {
         assert!(

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Image from '@tiptap/extension-image';
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
-import { ImageOff, LoaderCircle } from 'lucide-react';
+import { ImagePreview } from '@islune/ui';
 import { call } from '../../services/core';
 
 import { validAttachmentId, idFromSource, attachmentSource } from './attachments';
@@ -50,60 +50,17 @@ function AttachmentImageView({ node, selected }: NodeViewProps) {
         outline: selected ? '2px solid var(--accent)' : 'none',
       }}
     >
-      {loading ? (
-        <div
-          role="status"
-          style={{
-            minHeight: 90,
-            display: 'flex',
-            gap: 8,
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: 'var(--muted)',
-            fontSize: 12,
-          }}
-        >
-          <LoaderCircle size={17} className="spin" /> 正在读取本地图片…
-        </div>
-      ) : error ? (
-        <div
-          role="alert"
-          style={{
-            minHeight: 90,
-            display: 'flex',
-            gap: 8,
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 12,
-            background: 'var(--background)',
-            color: 'var(--muted)',
-            fontSize: 12,
-          }}
-        >
-          <ImageOff size={18} />
-          <span>{error}</span>
-          {attachmentId && (
-            <button
-              type="button"
-              className="button button-ghost"
-              onClick={() => void attachment.refetch()}
-            >
-              重试
-            </button>
-          )}
-        </div>
-      ) : (
-        <img
-          src={src}
-          alt={String(node.attrs.alt || '')}
-          title={node.attrs.title ? String(node.attrs.title) : undefined}
-          width={node.attrs.width || undefined}
-          height={node.attrs.height || undefined}
-          draggable={false}
-          onError={() => setFailed(true)}
-          style={{ display: 'block', maxWidth: '100%', height: 'auto', borderRadius: 6 }}
-        />
-      )}
+      <ImagePreview
+        loading={loading}
+        error={error}
+        src={src}
+        alt={String(node.attrs.alt || '')}
+        title={node.attrs.title ? String(node.attrs.title) : undefined}
+        width={node.attrs.width || undefined}
+        height={node.attrs.height || undefined}
+        onError={() => setFailed(true)}
+        onRetry={attachmentId ? () => attachment.refetch() : undefined}
+      />
     </NodeViewWrapper>
   );
 }

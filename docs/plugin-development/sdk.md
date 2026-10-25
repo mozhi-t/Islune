@@ -20,3 +20,7 @@ CRUD 使用逻辑表名、结构化 where 和 values。select 支持 orderBy 字
 通知、事件及调度连接到 Core 服务；宿主尚未连接某服务时返回明确的 `UNSUPPORTED_OPERATION`。SDK 抛出 `PluginApiError`，包含原始 code 和用户可读 message。插件应处理权限撤销、调度不可用及保存错误。
 
 声明式页面通过 `output(UiNode)` 返回，事件通过宿主调用已声明的 WASM 导出。独立 HTML 页面使用无原生权限的插件窗口；令牌绑定宿主窗口标签，不能自行选择其他插件身份。
+
+浏览器组件入口 `@workspace/plugin-sdk/ui` 完整导出宿主 `@islune/ui`，包括玻璃控件、弹窗及相关类型；样式入口为 `@workspace/plugin-sdk/ui/styles.css`。独立页面根节点使用 `PluginUIProvider` 初始化玻璃效果和确认弹窗。`@workspace/plugin-sdk/web` 的 `invokePlugin` 负责调用已声明的 WASM 入口。插件可混用官方组件、第三方组件和自行编写的 UI，详见 [UI 开发指南](ui.md)。这些浏览器入口不要导入 WASM 逻辑文件。
+
+完整核对覆盖全部宿主 UI 源文件：呈现组件、原生控件、页面样式以及 icons/charts/editor/whiteboard/grid 五类按需入口均已开放。逐项来源见 [UI 开放清单](ui-inventory.md)。运行 `pnpm audit:ui` 会发现新界面、视觉结构变化和未迁入公共库的桌面 CSS。

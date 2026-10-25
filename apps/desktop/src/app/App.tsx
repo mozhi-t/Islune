@@ -25,7 +25,7 @@ import {
   Shapes,
   Wallet,
 } from 'lucide-react';
-import { Button, Dialog, DialogFooter, Empty, GlassSwitch } from '@islune/ui';
+import { Button, Dialog, DialogFooter, Empty, GlassSwitch, Toast, ToastViewport } from '@islune/ui';
 import { call, db, settings, type PluginInfo } from '../services/core';
 import { useAppStore, type Tab } from '../stores/app';
 import { Loading } from '../components/QueryState';
@@ -116,13 +116,13 @@ function CaptureWindow() {
   return (
     <>
       <QuickCapture />
-      <div className="toasts" aria-live="polite">
+      <ToastViewport aria-live="polite">
         {store.toasts.map((t) => (
-          <div key={t.id} className={`toast ${t.kind}`}>
+          <Toast key={t.id} kind={t.kind}>
             {t.message}
-          </div>
+          </Toast>
         ))}
-      </div>
+      </ToastViewport>
     </>
   );
 }
