@@ -377,7 +377,6 @@ export default function Calendar() {
     <div className="page calendar-page">
       <PageHeader
         title="日程与任务"
-        description="为重要的事留出时间，也给生活一点余白。"
         actions={
           <>
             <Button onClick={() => setDraft(fresh('task', date))}>

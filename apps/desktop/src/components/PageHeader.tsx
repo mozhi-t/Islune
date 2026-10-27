@@ -1,23 +1,19 @@
 import type { ReactNode } from 'react';
-import { PageHeader as SharedPageHeader } from '@islune/ui';
+import { PageHeader as SharedPageHeader, type PageHeaderProps } from '@islune/ui';
 import { PageActions, type ActionMenu } from './PageActions';
 
 export function PageHeader({
   title,
-  description,
   actions,
   meta,
   actionMenu,
-}: {
-  title: string;
-  description?: string;
+}: PageHeaderProps & {
   actions?: ReactNode;
-  meta?: ReactNode;
   actionMenu?: ActionMenu;
 }) {
   return (
     <>
-      <SharedPageHeader title={title} description={description} meta={meta} />
+      <SharedPageHeader title={title} meta={meta} />
       <PageActions label={`${title}操作`} menu={actionMenu}>
         {actions}
       </PageActions>

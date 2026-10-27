@@ -112,7 +112,6 @@ export default function Ideas() {
     <>
       <PageHeader
         title="碎片想法"
-        description="无需想清楚，先把灵感留住。"
         meta={
           <Badge color="orange">
             {records.rows.filter((r) => text(r, 'status', 'inbox') === 'inbox').length} 条待整理

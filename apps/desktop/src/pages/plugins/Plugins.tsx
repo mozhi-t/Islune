@@ -243,7 +243,6 @@ export default function Plugins() {
     <div className="plugins-page">
       <PageHeader
         title="插件管理"
-        description="让常用的工具，各就其位。按需要启用，数据始终留在你的设备。"
         actions={
           <Button
             variant="primary"

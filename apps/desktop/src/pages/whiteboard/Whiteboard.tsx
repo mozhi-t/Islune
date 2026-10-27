@@ -137,7 +137,6 @@ export default function Whiteboard() {
     <div className="whiteboard-page">
       <PageHeader
         title="白板"
-        description="让想法自由展开，再把它们连接起来。"
         actions={
           <Button variant="primary" onClick={() => void create()}>
             <Plus size={16} /> 新建白板

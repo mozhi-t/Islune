@@ -201,7 +201,7 @@
 .content {
   flex: 1;
   overflow: auto;
-  padding: 32px 40px 116px;
+  padding: 24px 40px 116px;
   scrollbar-width: thin;
   scroll-padding-block: 24px 116px;
   background: #fff;
@@ -211,12 +211,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin: 4px 0 28px;
-}
-.page-header p {
-  color: var(--muted);
-  font-size: 13px;
-  margin-top: 9px;
+  margin: 0 0 24px;
 }
 .page-actions {
   display: flex;
@@ -1331,7 +1326,7 @@
 }
 @media (max-width: 1100px) {
   .content {
-    padding: 28px 28px 116px;
+    padding: 20px 28px 116px;
   }
   .calendar-layout {
     grid-template-columns: 1fr;
@@ -1345,7 +1340,7 @@
 }
 @media (max-width: 800px) {
   .content {
-    padding: 24px 22px 116px;
+    padding: 16px 22px 116px;
   }
   .page-header {
     align-items: flex-start;

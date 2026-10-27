@@ -202,12 +202,6 @@ export default function Dashboard() {
     <>
       <PageHeader
         title="主页"
-        description={now.toLocaleDateString('zh-CN', {
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric',
-          weekday: 'long',
-        })}
         actionMenu={{
           label: '主页',
           open: toolsOpen,

@@ -115,7 +115,6 @@ export default function Subscriptions() {
     <>
       <PageHeader
         title="订阅与开销"
-        description="知道钱花在哪里，把持续投入留给值得的事。"
         meta={
           <label className="page-header-meta-label">
             <span>统计币种</span>

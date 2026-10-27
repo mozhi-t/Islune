@@ -9,6 +9,7 @@
         "Empty",
         "GlassSwitch",
         "NavigationItem",
+        "PageHeader",
         "Toast",
         "ToastViewport"
       ],
@@ -23,6 +24,7 @@
         "Empty",
         "GlassSwitch",
         "NavigationItem",
+        "PageHeader",
         "Toast",
         "ToastViewport"
       ],
@@ -37,6 +39,7 @@
         "Empty",
         "GlassSwitch",
         "NavigationItem",
+        "PageHeader",
         "Toast",
         "ToastViewport"
       ],
@@ -51,6 +54,7 @@
         "Empty",
         "GlassSwitch",
         "NavigationItem",
+        "PageHeader",
         "Toast",
         "ToastViewport"
       ],
@@ -65,6 +69,7 @@
         "Empty",
         "GlassSwitch",
         "NavigationItem",
+        "PageHeader",
         "Toast",
         "ToastViewport"
       ],
@@ -79,6 +84,7 @@
         "Empty",
         "GlassSwitch",
         "NavigationItem",
+        "PageHeader",
         "Toast",
         "ToastViewport"
       ],
@@ -93,6 +99,7 @@
         "Empty",
         "GlassSwitch",
         "NavigationItem",
+        "PageHeader",
         "Toast",
         "ToastViewport"
       ],
@@ -654,26 +661,26 @@
     }
   },
   "presentations": {
-    "apps/desktop/src/app/App.tsx": "364908d892507e20047e8d818f11edc485009f5b0e61a67ee78a122c661d038c",
+    "apps/desktop/src/app/App.tsx": "7894355a941a162c980dea24208cf114a6773ab49acce45411ea56ce49092d64",
     "apps/desktop/src/components/Bookmarks.tsx": "a212df40a368f7a52365d8a6def1d0a26a1452a0629aa49e0977e4da0b00e301",
     "apps/desktop/src/components/DeclarativePlugin.tsx": "3fe2703951c5afa71bafa97d5eebf6fbb8d6f81263d0150ea869d3378c59e0fd",
     "apps/desktop/src/components/PageActions.tsx": "2b5860c464dfab35dd9b037937db364ff68ac7785340a61bc09329d27977240f",
-    "apps/desktop/src/components/PageHeader.tsx": "6f74d0e064c15504cce16a66edee8eb6f6c0b9eacb49b16b150996153a40e4f8",
+    "apps/desktop/src/components/PageHeader.tsx": "092473a14fadaa129145e36353a6c3ac8a19782465a684dbbb135d3542548519",
     "apps/desktop/src/components/PluginContributions.tsx": "12caf20cf7b088d19eb4307794d3bffea7851680c2ba37c48417cd1c39d4219d",
     "apps/desktop/src/components/ShortcutSettings.tsx": "62e43c67babfda7e2216112f423915b3660e1b98ed231a93851253f99b4a1dd4",
-    "apps/desktop/src/pages/calendar/Calendar.tsx": "ae887deba9ba6ca056f28eda8978b40bec51580355624349cd7e9e515f62740c",
-    "apps/desktop/src/pages/dashboard/Dashboard.tsx": "6072320a3ef3bc0ceb8a19a39c62dd923dce014b3da49518083f43cb8270e826",
+    "apps/desktop/src/pages/calendar/Calendar.tsx": "63c94782e0174280c967376f7f810c7fd429370021dd13988c0495fb8f45baa0",
+    "apps/desktop/src/pages/dashboard/Dashboard.tsx": "4696de0030a30114a2564a9638b396603837e54c51aac7d68c0103d371647dbb",
     "apps/desktop/src/pages/dashboard/OfficialWidget.tsx": "49c95c749f97c4c46764633b82a97060593e124113ac8349a006f993819b4aa7",
-    "apps/desktop/src/pages/ideas/Ideas.tsx": "833c8deb72d0ca42b7c276b4b07a670eab645d9580bc4993be38e7a2ee277f85",
+    "apps/desktop/src/pages/ideas/Ideas.tsx": "64719720180867cb055e2ca9e53b3334c8cf26d2c7b7a128a17e816fe918350c",
     "apps/desktop/src/pages/notes/AttachmentImage.tsx": "f2385551e6709ba0079c38d84cbfcb50bd6ed610949422dd5fbfd43db184c4f0",
     "apps/desktop/src/pages/notes/NoteResources.tsx": "102d7f59c54807a67a7b85e0b03d88bfad7aad72e0a4dc498844ccc5469de882",
-    "apps/desktop/src/pages/notes/Notes.tsx": "454e3c35bce43499ec459453ca9613911cf16b98b34a9646845015cddc01e59b",
-    "apps/desktop/src/pages/plugins/Plugins.tsx": "d09471e222d139a2fa7ccc6d998fb06b4c9d451ba83fe0ad99be6e102dd3fa6d",
+    "apps/desktop/src/pages/notes/Notes.tsx": "c7d9629e653554cb584862555d0c6f0a481f1aaff48f734550d7efc61705c945",
+    "apps/desktop/src/pages/plugins/Plugins.tsx": "d66cc631eb2dc06f4456fc3b5f952610d391eb35f57db9e9efa665959c5cc9fa",
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "bed3afee657ca59043ccfcf41a695e2572208bbcdd320c5a88ceb95890c1d17e",
-    "apps/desktop/src/pages/settings/Settings.tsx": "adf9c21a1fa07ce8b27c32c2ff2e75a0520490a29d3abe5653d7b3ba6b72ba58",
+    "apps/desktop/src/pages/settings/Settings.tsx": "72f01e2ba36d8d285989c1d9976aa7ad6f145ddf88cbffe6d1e0a8400e0794f5",
     "apps/desktop/src/pages/settings/SyncSettings.tsx": "a5d9206bdb1973f738cacd68a335fdf2fc9533b41a8f28fc416b953606e5bbc8",
-    "apps/desktop/src/pages/subscriptions/Subscriptions.tsx": "904aff65f8de2651d4753fe2ce9ea290b13c1f9755461b4cc4e428890dfecb9f",
-    "apps/desktop/src/pages/whiteboard/Whiteboard.tsx": "e1b41093ec7ea27f048768b8364d8cfb156f03d522f850afd3c3f3598e9a358b",
+    "apps/desktop/src/pages/subscriptions/Subscriptions.tsx": "f7cb24ad04c0af04c157f68648810f6e6c926a17bae46916bb17307e3169c0e3",
+    "apps/desktop/src/pages/whiteboard/Whiteboard.tsx": "eb60c0d4356ae9f075060bae5d8613fed1bcbd46935d4eff1e33e3d53a10c2aa",
     "apps/desktop/src/shell/CommandPalette.tsx": "743ec9d2542c08396ce03e1afe3f5cd008e5564e4177a7dec29ce8ff77cb14c6",
     "apps/desktop/src/shell/WindowChrome.tsx": "404d7b244a23ff457a50760ed28146ce87161d0d7d2e510e82c0476084031638"
   },

@@ -153,7 +153,6 @@ export default function Notes() {
     <>
       <PageHeader
         title="笔记"
-        description="把想法写下来，让思绪慢慢成形。"
         actions={
           <>
             <Button onClick={importMarkdown}>

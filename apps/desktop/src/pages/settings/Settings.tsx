@@ -243,7 +243,7 @@ export default function SettingsPage() {
   }
   return (
     <>
-      <PageHeader title="设置" description="按照自己的习惯，安排每一个细节。" />
+      <PageHeader title="设置" />
       <div className="settings-layout">
         <nav className="settings-nav" aria-label="设置分类">
           {sections.map(([id, title]) => (

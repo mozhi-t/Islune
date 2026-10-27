@@ -31,6 +31,7 @@ import {
   Empty,
   GlassSwitch,
   NavigationItem,
+  PageHeader,
   Toast,
   ToastViewport,
 } from '@islune/ui';
@@ -561,14 +562,16 @@ function PluginPage() {
   if (!page)
     return <Empty title="插件页面不可用" description="插件可能已停用、卸载或尚未注册此页面。" />;
   return page.entrypoint ? (
-    <div className="surface" style={{ padding: 28 }}>
-      <h2 style={{ marginBottom: 20 }}>{page.name || page.id}</h2>
-      <PluginWidget
-        pluginId={pluginId}
-        entrypoint={page.entrypoint}
-        payload={payload.success ? payload.data : undefined}
-      />
-    </div>
+    <>
+      <PageHeader title={page.name || page.id} />
+      <div className="surface" style={{ padding: 28 }}>
+        <PluginWidget
+          pluginId={pluginId}
+          entrypoint={page.entrypoint}
+          payload={payload.success ? payload.data : undefined}
+        />
+      </div>
+    </>
   ) : (
     <Empty
       title={page.name || page.id}
