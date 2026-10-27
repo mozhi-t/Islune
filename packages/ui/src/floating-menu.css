@@ -1,0 +1,119 @@
+.floating-menu {
+  z-index: 1100;
+  min-width: 210px;
+  width: max-content;
+  isolation: isolate;
+  outline: none;
+}
+.floating-menu .floating-menu-lens {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 18px;
+  transform: none;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  background: rgb(255 255 255 / 70%);
+  --dialog-backdrop-blur: 4px;
+  /* Sample on the animated surface itself: opacity isolates descendant backdrops. */
+  -webkit-backdrop-filter: var(--liquid-filter, blur(var(--dialog-backdrop-blur)) saturate(1.15));
+  backdrop-filter: var(--liquid-filter, blur(var(--dialog-backdrop-blur)) saturate(1.15));
+  box-shadow: 0 10px 35px rgb(0 0 0 / 13%);
+}
+.floating-menu-lens::before {
+  display: none;
+}
+.floating-menu-interior {
+  position: relative;
+  padding: 6px;
+  max-height: inherit;
+  overflow: auto;
+  border-radius: 18px;
+}
+.floating-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 32px;
+  border: 0;
+  border-radius: 10px;
+  padding: 6px 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.floating-menu-item > svg {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+}
+.floating-menu-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.floating-menu-item[data-checked] {
+  background: rgb(0 0 0 / 6%);
+  color: var(--accent);
+}
+.floating-menu-item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.floating-menu-separator {
+  height: 1px;
+  background: var(--border);
+  margin: 5px 6px;
+}
+.floating-menu--toolbar {
+  min-width: 0;
+}
+.floating-menu--toolbar > .floating-menu-interior {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  max-width: 560px;
+}
+.floating-menu--toolbar .floating-menu-item {
+  width: auto;
+  padding: 8px;
+  justify-content: center;
+}
+.floating-menu--toolbar .floating-menu-separator {
+  width: 1px;
+  height: 22px;
+  margin: 0 3px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .floating-menu-item:not(:disabled):hover {
+    background: rgb(0 0 0 / 5%);
+  }
+}
+:root.reduce-transparency .floating-menu-lens,
+:root.high-contrast .floating-menu-lens {
+  background: white;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .floating-menu .floating-menu-lens {
+    background: white;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@media (forced-colors: active), (prefers-contrast: more) {
+  .floating-menu .floating-menu-lens {
+    background: Canvas;
+    border: 1px solid CanvasText;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

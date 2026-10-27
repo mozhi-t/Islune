@@ -1,0 +1,940 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react';
+import {
+  DndContext,
+  DragOverlay,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragMoveEvent,
+} from '@dnd-kit/core';
+import {
+  Bookmark,
+  ChevronDown,
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Download,
+  FilePlus2,
+  FileText,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  LocateFixed,
+  MoreHorizontal,
+  PanelLeftClose,
+  Pencil,
+  Star,
+  Trash2,
+} from 'lucide-react';
+import {
+  Button,
+  Dialog,
+  DialogFooter,
+  FloatingMenu,
+  FloatingMenuItem,
+  FloatingMenuSeparator,
+  Input,
+} from '@islune/ui';
+import { db, number, settings, text, type Row } from '../../services/core';
+import { flushAll } from '../../services/autosave';
+import { useAppStore } from '../../stores/app';
+import { blockText, noteBlocks, type NoteDocument } from './note-format';
+import { exportMarkdownNote } from './export-note';
+import {
+  descendantIds,
+  flattenTree,
+  projectTreeMove,
+  sortTreeEntries,
+  treeEntries,
+  ungroupedId,
+  type TreeEntry,
+  type TreeProjection,
+} from './note-tree';
+
+interface Rename {
+  key: string;
+  value: string;
+}
+function useTreeReducedMotion() {
+  const system = useReducedMotion();
+  const [application, setApplication] = useState(() =>
+    window.document.documentElement.classList.contains('reduce-motion'),
+  );
+  useEffect(() => {
+    const root = window.document.documentElement;
+    const observer = new MutationObserver(() =>
+      setApplication(root.classList.contains('reduce-motion')),
+    );
+    observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, []);
+  return !!system || application;
+}
+function TreeRow({
+  entry,
+  open,
+  selected,
+  group,
+  locating,
+  busy,
+  rename,
+  onRenameValue,
+  onRenameCommit,
+  onRenameCancel,
+  onRename,
+  onToggle,
+  onSelect,
+  onMenu,
+  reduced,
+}: {
+  entry: TreeEntry;
+  open: boolean;
+  selected: boolean;
+  group: boolean;
+  locating: boolean;
+  busy: boolean;
+  rename: Rename | null;
+  onRenameValue: (value: string) => void;
+  onRenameCommit: () => void;
+  onRenameCancel: () => void;
+  onRename: () => void;
+  onToggle: () => void;
+  onSelect: () => void;
+  onMenu: (anchor: HTMLElement) => void;
+  reduced: boolean;
+}) {
+  const present = useIsPresent();
+  const editing = rename?.key === entry.key;
+  const drag = useDraggable({
+    id: entry.key,
+    disabled: entry.kind === 'ungrouped' || editing || busy,
+  });
+  const drop = useDroppable({ id: entry.key });
+  const input = useRef<HTMLInputElement>(null);
+  const beforeDoubleClick = useRef(open);
+  useEffect(() => {
+    if (editing) {
+      input.current?.focus();
+      input.current?.select();
+    }
+  }, [editing]);
+  const folder = entry.kind !== 'note';
+  return (
+    <motion.div
+      layout="position"
+      initial={reduced ? false : { height: 0, opacity: 0, transform: 'translateX(-6px)' }}
+      animate={{ height: 32, opacity: 1, transform: 'translateX(0px)' }}
+      exit={
+        reduced
+          ? { height: 0, opacity: 0 }
+          : { height: 0, opacity: 0, transform: 'translateX(-6px)' }
+      }
+      transition={{ duration: reduced ? 0 : 0.18, ease: [0.23, 1, 0.32, 1] }}
+      inert={!present}
+      className="notes-tree-slot"
+    >
+      <div
+        ref={(element) => {
+          drag.setNodeRef(element);
+          drop.setNodeRef(element);
+        }}
+        data-tree-key={entry.key}
+        data-tree-depth={entry.depth}
+        className={`notes-tree-row ${drag.isDragging ? 'is-dragging' : ''}`}
+        style={{ paddingLeft: 6 + entry.depth * 20 }}
+      >
+        {folder ? (
+          <button
+            type="button"
+            className="notes-tree-disclosure"
+            aria-label={
+              entry.kind === 'ungrouped'
+                ? '展开或折叠未分组'
+                : `${open ? '折叠' : '展开'}分组：${entry.name}`
+            }
+            aria-expanded={open}
+            onClick={onToggle}
+          >
+            {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          </button>
+        ) : (
+          <span className="notes-tree-disclosure-space" />
+        )}
+        {editing ? (
+          <input
+            ref={input}
+            className="notes-inline-rename"
+            aria-label={folder ? '重命名分组' : '重命名笔记'}
+            value={rename.value}
+            onChange={(event) => onRenameValue(event.target.value)}
+            onBlur={onRenameCommit}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                onRenameCommit();
+              }
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
+                onRenameCancel();
+              }
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            ref={drag.setActivatorNodeRef}
+            {...drag.attributes}
+            {...drag.listeners}
+            aria-disabled={undefined}
+            className={`notes-tree-link ${selected ? 'selected' : ''} ${group ? 'group-selected' : ''} ${locating ? 'is-located' : ''}`}
+            aria-current={selected ? 'page' : undefined}
+            aria-expanded={folder ? open : undefined}
+            title={entry.name}
+            onPointerDown={(event) => {
+              drag.listeners?.onPointerDown?.(event);
+            }}
+            onMouseDown={(event) => {
+              if (event.detail === 1) beforeDoubleClick.current = open;
+            }}
+            onClick={(event) => {
+              if (event.detail > 1) return;
+              if (folder) onToggle();
+              else onSelect();
+            }}
+            onDoubleClick={(event) => {
+              event.preventDefault();
+              if (entry.kind === 'ungrouped') return;
+              if (folder && open !== beforeDoubleClick.current) onToggle();
+              onRename();
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'F2' && entry.kind !== 'ungrouped') {
+                event.preventDefault();
+                onRename();
+              } else drag.listeners?.onKeyDown?.(event);
+            }}
+          >
+            {folder ? (
+              open ? (
+                <FolderOpen size={16} />
+              ) : (
+                <Folder size={16} />
+              )
+            ) : (
+              <FileText size={16} />
+            )}
+            <span>{entry.name}</span>
+            {entry.row && number(entry.row, 'favorite') ? <Star size={12} /> : null}
+          </button>
+        )}
+        {entry.kind !== 'ungrouped' && !editing && (
+          <button
+            type="button"
+            className="notes-tree-more"
+            aria-label={`管理${folder ? '分组' : '笔记'}：${entry.name}`}
+            onClick={(event) => onMenu(event.currentTarget)}
+          >
+            <MoreHorizontal size={15} />
+          </button>
+        )}
+      </div>
+    </motion.div>
+  );
+}
+
+export function NotesSidebar({
+  rows,
+  allRows = rows,
+  folders,
+  selected,
+  document,
+  group,
+  onGroup,
+  onSelect,
+  onCreate,
+  onRefresh,
+  onLocate,
+  onClose,
+  search,
+  onSearch,
+  filter,
+  onFilter,
+  onImport,
+}: {
+  rows: Row[];
+  allRows?: Row[];
+  folders: Row[];
+  selected?: Row;
+  document: NoteDocument | null;
+  group: string;
+  onGroup: (id: string) => void;
+  onSelect: (id: string) => void;
+  onCreate: () => void;
+  onRefresh: () => Promise<unknown>;
+  onLocate: () => void;
+  onClose: () => void;
+  search: string;
+  onSearch: (value: string) => void;
+  filter: string;
+  onFilter: (value: string) => void;
+  onImport: () => void;
+}) {
+  const [expanded, setExpanded] = useState<string[]>([ungroupedId]);
+  const [ratio, setRatio] = useState(65);
+  const [busy, setBusy] = useState(false);
+  const [rename, setRename] = useState<Rename | null>(null);
+  const [menu, setMenu] = useState<{ entry: TreeEntry; anchor: HTMLElement } | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [views, setViews] = useState<HTMLElement | null>(null);
+  const [moving, setMoving] = useState<{ entry: TreeEntry; parent: string } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [active, setActive] = useState<TreeEntry | null>(null);
+  const [projection, setProjection] = useState<TreeProjection | null>(null);
+  const [optimistic, setOptimistic] = useState<TreeEntry[] | null>(null);
+  const host = useRef<HTMLElement>(null);
+  const initialized = useRef(false);
+  const committing = useRef(false);
+  const cancelled = useRef(false);
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hoverParent = useRef<string | null>(null);
+  const projectionRef = useRef<TreeProjection | null>(null);
+  const notify = useAppStore((state) => state.notify);
+  const reduced = useTreeReducedMotion();
+  const base = useMemo(() => treeEntries(folders, allRows), [folders, allRows]);
+  const entries = optimistic ?? base;
+  const visible = flattenTree(entries, expanded, new Set(rows.map((row) => row.id)), search);
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { delay: 320, tolerance: 6 } }),
+    useSensor(KeyboardSensor, {
+      keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Enter', 'Tab'] },
+      coordinateGetter: (event, { currentCoordinates }) => {
+        const delta = (
+          {
+            ArrowDown: [0, 32],
+            ArrowUp: [0, -32],
+            ArrowLeft: [-20, 0],
+            ArrowRight: [20, 0],
+          } as Record<string, number[]>
+        )[event.code];
+        if (delta) {
+          event.preventDefault();
+          return { x: currentCoordinates.x + delta[0], y: currentCoordinates.y + delta[1] };
+        }
+        return undefined;
+      },
+    }),
+  );
+  useEffect(() => {
+    let mounted = true;
+    void settings
+      .get<{ expanded?: string[]; ratio?: number }>('ui.notes.sidebar')
+      .then((value) => {
+        if (!mounted) return;
+        if (Array.isArray(value?.expanded)) setExpanded(value.expanded);
+        if (typeof value?.ratio === 'number') setRatio(Math.min(80, Math.max(25, value.ratio)));
+        initialized.current = true;
+      })
+      .catch(() => {
+        initialized.current = true;
+      });
+    return () => {
+      mounted = false;
+      if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    };
+  }, []);
+  useEffect(() => {
+    if (!initialized.current) return;
+    const timer = setTimeout(
+      () => void settings.set('ui.notes.sidebar', { expanded, ratio }).catch(() => {}),
+      300,
+    );
+    return () => clearTimeout(timer);
+  }, [expanded, ratio]);
+  const reveal = (id: string) => {
+    const ancestors = [ungroupedId];
+    const seen = new Set<string>();
+    let current = id;
+    while (current && !seen.has(current)) {
+      seen.add(current);
+      ancestors.push(current);
+      current = text(folders.find((row) => row.id === current) ?? { id: current }, 'parent_id');
+    }
+    setExpanded((value) => [...new Set([...value, ...ancestors])]);
+  };
+  useEffect(() => {
+    if (selected) reveal(text(selected, 'folder_id'));
+  }, [selected?.id]);
+  useEffect(() => {
+    if (!locating) return;
+    host.current
+      ?.querySelector<HTMLElement>('[aria-current="page"]')
+      ?.scrollIntoView({ block: 'nearest' });
+    const timer = setTimeout(() => setLocating(false), 800);
+    return () => clearTimeout(timer);
+  }, [locating, rows]);
+  const toggle = (id: string) => {
+    onGroup(id === ungroupedId ? '' : id);
+    setExpanded((value) =>
+      value.includes(id) ? value.filter((item) => item !== id) : [...value, id],
+    );
+  };
+  const run = async (action: () => Promise<unknown>, refresh = true) => {
+    setBusy(true);
+    try {
+      await action();
+      if (refresh) await onRefresh();
+      setMoving(null);
+    } catch (error) {
+      notify((error as Error).message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const startRename = (entry: TreeEntry) => {
+    if (entry.kind === 'note' && number(entry.row!, 'locked')) {
+      notify('请先解锁笔记再重命名');
+      return;
+    }
+    cancelled.current = false;
+    setMenuOpen(false);
+    setRename({ key: entry.key, value: entry.name });
+  };
+  const commitRename = () => {
+    if (!rename || committing.current || cancelled.current) return;
+    const entry = entries.find((item) => item.key === rename.key);
+    if (!entry) {
+      setRename(null);
+      return;
+    }
+    const value = rename.value.trim();
+    if (!value) {
+      cancelled.current = true;
+      setRename(null);
+      return;
+    }
+    committing.current = true;
+    setRename(null);
+    void run(async () => {
+      try {
+        await flushAll();
+        await db.update(
+          'official.notes',
+          entry.kind === 'folder' ? 'folders' : 'documents',
+          entry.id,
+          { [entry.kind === 'folder' ? 'name' : 'title']: value },
+        );
+      } finally {
+        committing.current = false;
+      }
+    });
+  };
+  const createGroup = (parent = group) =>
+    void run(async () => {
+      const names = new Set(
+        folders.filter((row) => text(row, 'parent_id') === parent).map((row) => text(row, 'name')),
+      );
+      let name = '新建分组';
+      for (let i = 2; names.has(name); i++) name = `新建分组 (${i})`;
+      const siblings = entries.filter((entry) => entry.parent === (parent || null) && entry.row);
+      const order =
+        Math.max(0, ...siblings.map((entry) => number(entry.row!, 'sort_order'))) + 1024;
+      const row = await db.insert('official.notes', 'folders', {
+        name,
+        parent_id: parent || null,
+        sort_order: order,
+      });
+      reveal(parent);
+      onGroup(row.id);
+      setExpanded((value) => [...new Set([...value, row.id])]);
+      cancelled.current = false;
+      setRename({ key: `folder:${row.id}`, value: name });
+    });
+  const closeDrag = () => {
+    if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    hoverParent.current = null;
+    setActive(null);
+    setProjection(null);
+    projectionRef.current = null;
+  };
+  const moveDrag = (event: DragMoveEvent) => {
+    if (!active || !event.over) return;
+    const rect = event.active.rect.current.translated;
+    const after =
+      !!rect && rect.top + rect.height / 2 > event.over.rect.top + event.over.rect.height / 2;
+    const next = projectTreeMove(
+      entries,
+      visible,
+      active.key,
+      String(event.over.id),
+      event.delta.x,
+      after,
+    );
+    projectionRef.current = next;
+    setProjection(next);
+    const parent = next?.move.parentId ?? (next?.parentName === '未分组' ? ungroupedId : null);
+    if (parent !== hoverParent.current) {
+      if (hoverTimer.current) clearTimeout(hoverTimer.current);
+      hoverParent.current = parent;
+      if (parent && !expanded.includes(parent))
+        hoverTimer.current = setTimeout(
+          () => setExpanded((value) => [...new Set([...value, parent])]),
+          450,
+        );
+    }
+  };
+  const finishDrag = () => {
+    const next = projectionRef.current;
+    const source = active;
+    closeDrag();
+    if (!next || !source) return;
+    const parent = source.kind === 'note' && !next.move.parentId ? ungroupedId : next.move.parentId;
+    const changed = entries.map((entry) =>
+      entry.key === source.key ? { ...entry, parent } : entry,
+    );
+    const siblings = sortTreeEntries(
+      changed.filter((entry) => entry.parent === parent && entry.key !== source.key),
+    );
+    const index = next.move.before
+      ? siblings.findIndex(
+          (entry) => entry.id === next.move.before!.id && entry.kind === next.move.before!.kind,
+        )
+      : siblings.length;
+    siblings.splice(
+      Math.max(0, index),
+      0,
+      changed.find((entry) => entry.key === source.key)!,
+    );
+    const ranks = new Map(siblings.map((entry, index) => [entry.key, (index + 1) * 1024]));
+    setOptimistic(
+      changed.map((entry) =>
+        ranks.has(entry.key)
+          ? { ...entry, row: { ...entry.row!, sort_order: ranks.get(entry.key) } }
+          : entry,
+      ),
+    );
+    void run(async () => {
+      try {
+        await flushAll();
+        await db.reorderNotes(next.move);
+        if (source.kind === 'note' && selected?.id === source.id) onGroup(next.move.parentId ?? '');
+        if (next.move.parentId) reveal(next.move.parentId);
+        await onRefresh();
+      } finally {
+        setOptimistic(null);
+      }
+    }, false);
+  };
+  const indicator = (slot: string): ReactNode =>
+    projection?.slot === slot ? (
+      <motion.div
+        key="drop-indicator"
+        layoutId="notes-drop-indicator"
+        className="notes-drop-indicator"
+        data-drop-parent={projection.move.parentId ?? ''}
+        data-drop-depth={projection.depth}
+        style={{ marginLeft: 12 + projection.depth * 20 }}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: reduced ? 0 : 0.16, ease: [0.23, 1, 0.32, 1] }}
+      >
+        <span />
+      </motion.div>
+    ) : null;
+  const bookmarks = document ? noteBlocks(document).filter((block) => block.attrs.bookmarked) : [];
+  const selectedMenu = menu
+    ? (entries.find((entry) => entry.key === menu.entry.key) ?? menu.entry)
+    : null;
+  return (
+    <aside className="notes-sidebar" ref={host}>
+      <section className="notes-documents" style={{ flexBasis: `${ratio}%` }} aria-label="文档">
+        <div className="notes-sidebar-heading">
+          <strong>文档</strong>
+          <div>
+            <Button variant="ghost" aria-label="新建笔记" title="新建笔记" onClick={onCreate}>
+              <FilePlus2 size={16} />
+            </Button>
+            <Button
+              variant="ghost"
+              aria-label="新建分组"
+              title="新建分组"
+              disabled={busy}
+              onClick={() => createGroup()}
+            >
+              <FolderPlus size={16} />
+            </Button>
+            <Button
+              variant="ghost"
+              aria-label="定位当前笔记"
+              title="定位当前笔记"
+              disabled={!selected}
+              onClick={() => {
+                onLocate();
+                if (selected) reveal(text(selected, 'folder_id'));
+                setLocating(true);
+              }}
+            >
+              <LocateFixed size={16} />
+            </Button>
+            <Button
+              variant="ghost"
+              aria-label={expanded.length ? '全部折叠' : '全部展开'}
+              title={expanded.length ? '全部折叠' : '全部展开'}
+              onClick={() =>
+                setExpanded(expanded.length ? [] : [...folders.map((row) => row.id), ungroupedId])
+              }
+            >
+              {expanded.length ? <ChevronsDownUp size={16} /> : <ChevronsUpDown size={16} />}
+            </Button>
+          </div>
+          <Button
+            className="notes-close-sidebar"
+            variant="ghost"
+            aria-label="收起文档栏"
+            onClick={onClose}
+          >
+            <PanelLeftClose size={16} />
+          </Button>
+        </div>
+        <div className="notes-tree-filters">
+          <Input
+            aria-label="搜索笔记"
+            placeholder="搜索笔记…"
+            value={search}
+            onChange={(event) => onSearch(event.target.value)}
+          />
+        </div>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragStart={(event) => {
+            const entry = visible.find((entry) => entry.key === event.active.id);
+            if (!entry) return;
+            setMenuOpen(false);
+            setActive(entry);
+            if (entry.kind === 'folder')
+              setExpanded((value) => value.filter((id) => id !== entry.id));
+          }}
+          onDragMove={moveDrag}
+          onDragOver={moveDrag}
+          onDragEnd={finishDrag}
+          onDragCancel={closeDrag}
+          accessibility={{
+            screenReaderInstructions: {
+              draggable:
+                '长按提起项目，或按空格开始拖动，方向键调整位置和层级，回车放下，Escape取消。',
+            },
+          }}
+        >
+          <div className="notes-tree" role="navigation" aria-label="笔记文档树">
+            <AnimatePresence initial={false}>
+              {visible.map((entry) => (
+                <motion.div
+                  layout="position"
+                  key={entry.key}
+                  className="notes-tree-entry"
+                  transition={{ duration: reduced ? 0 : 0.18, ease: [0.23, 1, 0.32, 1] }}
+                >
+                  {indicator(`before:${entry.key}`)}
+                  <TreeRow
+                    entry={entry}
+                    reduced={reduced}
+                    open={expanded.includes(entry.id) || !!search}
+                    selected={entry.kind === 'note' && selected?.id === entry.id}
+                    group={entry.kind !== 'note' && (group || ungroupedId) === entry.id}
+                    locating={locating && selected?.id === entry.id}
+                    busy={busy}
+                    rename={rename}
+                    onRenameValue={(value) =>
+                      setRename((current) => (current ? { ...current, value } : null))
+                    }
+                    onRenameCommit={commitRename}
+                    onRenameCancel={() => {
+                      cancelled.current = true;
+                      setRename(null);
+                    }}
+                    onRename={() => startRename(entry)}
+                    onToggle={() => toggle(entry.id)}
+                    onSelect={() => {
+                      onGroup(entry.parent === ungroupedId ? '' : (entry.parent ?? ''));
+                      onSelect(entry.id);
+                    }}
+                    onMenu={(anchor) => {
+                      setMenuOpen((open) => (menu?.entry.key === entry.key ? !open : true));
+                      setMenu({ entry, anchor });
+                      setViews(null);
+                    }}
+                  />
+                  {indicator(`after:${entry.key}`)}
+                </motion.div>
+              ))}
+            </AnimatePresence>
+          </div>
+          {createPortal(
+            <DragOverlay
+              dropAnimation={
+                reduced ? null : { duration: 180, easing: 'cubic-bezier(0.23,1,0.32,1)' }
+              }
+            >
+              {active ? (
+                <div className="notes-drag-overlay">
+                  {active.kind === 'folder' ? <FolderOpen size={17} /> : <FileText size={17} />}
+                  <div>
+                    <strong>{active.name}</strong>
+                    <AnimatePresence mode="popLayout">
+                      <motion.small
+                        key={projection?.parentName ?? 'original'}
+                        initial={{ opacity: 0, transform: 'translateY(3px)' }}
+                        animate={{ opacity: 1, transform: 'translateY(0px)' }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: reduced ? 0 : 0.12 }}
+                      >
+                        {projection ? `移入 ${projection.parentName}` : '拖动调整位置'}
+                      </motion.small>
+                    </AnimatePresence>
+                  </div>
+                </div>
+              ) : null}
+            </DragOverlay>,
+            window.document.body,
+          )}
+        </DndContext>
+        <div className="notes-tree-footer">
+          <button type="button" className="notes-import" onClick={onImport}>
+            导入 Markdown
+          </button>
+          <Button
+            variant="ghost"
+            aria-label="文档视图与回收站"
+            onClick={(event) => {
+              setViews(views ? null : event.currentTarget);
+              setMenuOpen(false);
+            }}
+          >
+            <MoreHorizontal size={15} />
+          </Button>
+        </div>
+      </section>
+      <div
+        className="notes-section-resizer"
+        role="separator"
+        tabIndex={0}
+        aria-label="调整文档与书签比例"
+        aria-orientation="horizontal"
+        aria-valuenow={Math.round(ratio)}
+        aria-valuemin={25}
+        aria-valuemax={80}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+            event.preventDefault();
+            setRatio((n) => Math.min(80, Math.max(25, n + (event.key === 'ArrowDown' ? 2 : -2))));
+          }
+        }}
+        onPointerDown={(event) => {
+          const target = event.currentTarget;
+          target.setPointerCapture(event.pointerId);
+          const move = (event: PointerEvent) => {
+            const rect = host.current!.getBoundingClientRect();
+            setRatio(Math.min(80, Math.max(25, ((event.clientY - rect.top) / rect.height) * 100)));
+          };
+          const end = () => {
+            target.removeEventListener('pointermove', move);
+            target.removeEventListener('pointerup', end);
+            target.removeEventListener('pointercancel', end);
+          };
+          target.addEventListener('pointermove', move);
+          target.addEventListener('pointerup', end);
+          target.addEventListener('pointercancel', end);
+        }}
+      />
+      <section className="notes-bookmarks" aria-label="段落书签">
+        <div className="notes-sidebar-heading">
+          <strong>书签</strong>
+          <span>{bookmarks.length || ''}</span>
+        </div>
+        <div className="notes-bookmark-list">
+          {bookmarks.length ? (
+            bookmarks.map((block) => (
+              <button
+                type="button"
+                key={block.id}
+                onClick={() => {
+                  const target = window.document.querySelector<HTMLElement>(
+                    `.notes-workspace [data-block-id="${CSS.escape(block.id)}"]`,
+                  );
+                  target?.scrollIntoView({
+                    block: 'center',
+                    behavior: reduced ? 'instant' : 'smooth',
+                  });
+                  if (target) {
+                    target.classList.add('note-bookmark-target');
+                    setTimeout(() => target.classList.remove('note-bookmark-target'), 1000);
+                  }
+                }}
+              >
+                <Bookmark size={14} />
+                <span>{blockText(block) || '空段落'}</span>
+              </button>
+            ))
+          ) : (
+            <p className="notes-sidebar-empty">
+              {selected ? '从段落菜单添加书签' : '打开笔记后查看段落书签'}
+            </p>
+          )}
+        </div>
+      </section>
+      <FloatingMenu
+        open={menuOpen}
+        onOpenChange={setMenuOpen}
+        anchor={menu?.anchor ?? null}
+        label="文档管理"
+      >
+        <FloatingMenuItem
+          disabled={selectedMenu?.kind === 'note' && !!number(selectedMenu.row!, 'locked')}
+          onSelect={() => {
+            if (selectedMenu) startRename(selectedMenu);
+          }}
+        >
+          <Pencil size={16} />
+          {selectedMenu?.kind === 'folder' ? '重命名分组' : '重命名笔记'}
+        </FloatingMenuItem>
+        {selectedMenu?.kind === 'folder' ? (
+          <FloatingMenuItem onSelect={() => createGroup(selectedMenu.id)}>
+            <FolderPlus size={16} />
+            新建子分组
+          </FloatingMenuItem>
+        ) : (
+          <>
+            <FloatingMenuItem
+              onSelect={() =>
+                void run(async () => {
+                  if (!selectedMenu) return;
+                  await flushAll();
+                  await db.update('official.notes', 'documents', selectedMenu.id, {
+                    favorite: number(selectedMenu.row!, 'favorite') ? 0 : 1,
+                  });
+                })
+              }
+            >
+              <Star size={16} />
+              {selectedMenu?.row && number(selectedMenu.row, 'favorite') ? '取消收藏' : '收藏笔记'}
+            </FloatingMenuItem>
+            <FloatingMenuItem
+              onSelect={() =>
+                void run(async () => {
+                  if (selectedMenu && (await exportMarkdownNote(selectedMenu.id)))
+                    notify('笔记和图片附件已导出');
+                })
+              }
+            >
+              <Download size={16} />
+              导出为 Markdown
+            </FloatingMenuItem>
+          </>
+        )}
+        <FloatingMenuItem
+          onSelect={() => {
+            if (selectedMenu)
+              setMoving({
+                entry: selectedMenu,
+                parent: selectedMenu.parent === ungroupedId ? '' : (selectedMenu.parent ?? ''),
+              });
+          }}
+        >
+          移动到分组…
+        </FloatingMenuItem>
+        {selectedMenu?.kind === 'note' && (
+          <>
+            <FloatingMenuSeparator />
+            <FloatingMenuItem
+              onSelect={() =>
+                void run(async () => {
+                  await flushAll();
+                  await db.remove('official.notes', 'documents', selectedMenu.id);
+                })
+              }
+            >
+              <Trash2 size={16} />
+              移入回收站
+            </FloatingMenuItem>
+          </>
+        )}
+      </FloatingMenu>
+      <FloatingMenu
+        open={!!views}
+        onOpenChange={(open) => {
+          if (!open) setViews(null);
+        }}
+        anchor={views}
+        label="文档视图"
+      >
+        {[
+          ['all', '全部文档'],
+          ['recent', '最近访问'],
+          ['favorites', '收藏笔记'],
+          ['trash', '回收站'],
+        ].map(([value, label]) => (
+          <FloatingMenuItem key={value} checked={filter === value} onSelect={() => onFilter(value)}>
+            {label}
+          </FloatingMenuItem>
+        ))}
+      </FloatingMenu>
+      <Dialog
+        open={!!moving}
+        onOpenChange={(open) => {
+          if (!open) setMoving(null);
+        }}
+        title="移动到分组"
+      >
+        <select
+          aria-label="目标分组"
+          value={moving?.parent ?? ''}
+          onChange={(event) =>
+            setMoving((value) => (value ? { ...value, parent: event.target.value } : null))
+          }
+        >
+          <option value="">{moving?.entry.kind === 'folder' ? '根级' : '未分组'}</option>
+          {folders
+            .filter(
+              (folder) =>
+                moving?.entry.kind !== 'folder' ||
+                (folder.id !== moving.entry.id &&
+                  !descendantIds(entries, moving.entry.id).has(folder.id)),
+            )
+            .map((folder) => (
+              <option key={folder.id} value={folder.id}>
+                {text(folder, 'name')}
+              </option>
+            ))}
+        </select>
+        <DialogFooter>
+          <Button onClick={() => setMoving(null)}>取消</Button>
+          <Button
+            variant="primary"
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                if (!moving || moving.entry.kind === 'ungrouped') return;
+                await flushAll();
+                await db.reorderNotes({
+                  kind: moving.entry.kind,
+                  id: moving.entry.id,
+                  parentId: moving.parent || null,
+                });
+                reveal(moving.parent);
+              })
+            }
+          >
+            移动
+          </Button>
+        </DialogFooter>
+      </Dialog>
+    </aside>
+  );
+}

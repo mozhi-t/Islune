@@ -214,7 +214,12 @@ impl Database {
             transaction.commit()?;
             return Ok(RemoteApplyOutcome::Deferred);
         };
-        if schema_version != change.schema_version {
+        // Notes v2/v3 only add fields/tables. Keep pending pre-upgrade changes
+        // replayable; missing fields receive defaults without changing lineage.
+        let compatible_notes = change.plugin_id == "official.notes"
+            && matches!(schema_version, 2 | 3)
+            && (1..=schema_version).contains(&change.schema_version);
+        if schema_version != change.schema_version && !compatible_notes {
             defer(&transaction, change, "schema_version_mismatch")?;
             transaction.commit()?;
             return Ok(RemoteApplyOutcome::Deferred);

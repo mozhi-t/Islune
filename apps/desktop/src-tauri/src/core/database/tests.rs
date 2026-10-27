@@ -204,7 +204,7 @@ fn persists_json_and_searches_chinese_after_reopen() {
     let rows = database
         .dispatch("official.notes", "select", json!({"table":"documents"}))
         .unwrap();
-    assert_eq!(rows[0]["content"]["type"], "doc");
+    assert_eq!(rows[0]["content"]["format"], "islune.note");
     assert_eq!(database.get_setting("appearance").unwrap()["theme"], "dark");
     assert_eq!(database.search("星序").unwrap()[0]["id"], "n1");
 }

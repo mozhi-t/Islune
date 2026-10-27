@@ -486,7 +486,13 @@ export function installGlassRenderer(owner: Document) {
       ...(kind === 'control' ? { sampling: 3 } : {}),
     };
     const sampling = kind === 'sheet' ? sheetTextureGeometry(geometry) : geometry;
-    if (kind === 'sheet' && element.matches('.dialog-lens, .excalidraw .Modal__content')) {
+    // Compact menus use one backdrop readback. Edge tiles would composite the
+    // translucent menu wash twice and expose a rectangular join with its center.
+    if (
+      kind === 'sheet' &&
+      element.matches('.dialog-lens, .excalidraw .Modal__content') &&
+      !element.matches('.floating-menu-lens')
+    ) {
       updateTiles(material, geometry, sampling);
       return;
     }
@@ -505,7 +511,11 @@ export function installGlassRenderer(owner: Document) {
           sampling,
           id,
           kind === 'control',
-          kind === 'sheet' && !element.matches('.toast') ? 0.1 : 0.02,
+          element.matches('.floating-menu-lens')
+            ? 0
+            : kind === 'sheet' && !element.matches('.toast')
+              ? 0.1
+              : 0.02,
         );
         if (!node) {
           element.dataset.glassRenderer = 'frosted';

@@ -397,6 +397,13 @@ pub(crate) fn mutate(
         values.insert("created_at".into(), json!(time));
         values.insert("updated_at".into(), json!(time));
         values.insert("version".into(), json!(1));
+        if plugin_id == "official.notes" && logical == "documents" {
+            values.entry("content").or_insert(json!({}));
+            super::note_format::prepare(connection, &id, None, &mut values)?;
+        }
+        if plugin_id == "official.notes" && logical == "folders" {
+            super::note_format::validate_folder(connection, &id, &values)?;
+        }
         insert_row(connection, &table, &values, false)?;
         let row = read_rows(
             connection,
@@ -469,6 +476,15 @@ pub(crate) fn mutate(
     }
     let mut result = Vec::new();
     for before in records {
+        let mut supplied = supplied.clone();
+        if operation == "update" && plugin_id == "official.notes" {
+            let id = before["id"].as_str().unwrap();
+            if logical == "documents" {
+                super::note_format::prepare(connection, id, Some(&before), &mut supplied)?;
+            } else if logical == "folders" {
+                super::note_format::validate_folder(connection, id, &supplied)?;
+            }
+        }
         if operation == "update" {
             archive_revision(connection, plugin_id, logical, &before)?;
         }

@@ -52,7 +52,7 @@
 | [apps/desktop/src/pages/ideas/Ideas.tsx](../../apps/desktop/src/pages/ideas/Ideas.tsx)                                 | `IdeaImage`、`IdeaImages`、`Ideas`                                                                                                                                                                                |
 | [apps/desktop/src/pages/notes/AttachmentImage.tsx](../../apps/desktop/src/pages/notes/AttachmentImage.tsx)             | `AttachmentImageView`                                                                                                                                                                                             |
 | [apps/desktop/src/pages/notes/NoteResources.tsx](../../apps/desktop/src/pages/notes/NoteResources.tsx)                 | `NoteResources`                                                                                                                                                                                                   |
-| [apps/desktop/src/pages/notes/Notes.tsx](../../apps/desktop/src/pages/notes/Notes.tsx)                                 | `NoteEditor`、`Notes`                                                                                                                                                                                             |
+| [apps/desktop/src/pages/notes/Notes.tsx](../../apps/desktop/src/pages/notes/Notes.tsx)                                 | `NoteEditor`                                                                                                                                                                                                      |
 | [apps/desktop/src/pages/plugins/Plugins.tsx](../../apps/desktop/src/pages/plugins/Plugins.tsx)                         | `PermissionChoices`、`PluginIcon`、`Plugins`                                                                                                                                                                      |
 | [apps/desktop/src/pages/settings/AttachmentCleanup.tsx](../../apps/desktop/src/pages/settings/AttachmentCleanup.tsx)   | `AttachmentCleanup`                                                                                                                                                                                               |
 | [apps/desktop/src/pages/settings/Settings.tsx](../../apps/desktop/src/pages/settings/Settings.tsx)                     | `SettingsPage`                                                                                                                                                                                                    |
@@ -92,3 +92,11 @@
 - 核对实际使用的第三方 UI 依赖及 SDK 入口。
 
 当前逐项记录在 [ui-inventory.json](ui-inventory.json)。界面变化后应审查并更新相应记录；新增公共样式类后运行 `pnpm audit:ui --write-classes` 更新类型清单。构建测试还会实际打包全部第三方入口与白板字体；浏览器测试在现有插件 CSP 下渲染编辑器、图表、网格、白板及通用组件。
+
+## 笔记与通用悬浮菜单
+
+文档／书签分栏及块编辑业务由 NotesWorkspace、NotesSidebar、TreeRow、NoteEditor、NoteMenus 编排，样式在共享 recipes/pages-notes.css。TreeRow 使用 @dnd-kit/core 处理长按、碰撞及键盘拖动，motion/react 处理行展开与层级位置动画；这两项是无预设外观的交互运行时。宿主保留排序、重命名与数据库回调。FloatingMenu、FloatingMenuItem、FloatingMenuSeparator 通过共享 UI 和 SDK 开放；声明式插件也支持同名节点及插件内 anchorId。共享浮层在中断和重复开关后保留完整菜单与清晰文字。
+
+紧凑FloatingMenu使用单片折射表面，避免玻璃边缘分块与中央重复合成；大型Dialog仍分块。NoteMenus的颜色披露层使用共享笔记样式，在工具条宽度内以motion/react弹性展开，不引入独立主题或桌面专属样式。
+
+段落装饰层使用lucide DOM适配，与lucide-react保持同一版本和图标集，SDK的ui/icons提供相同图标的React呈现。标记的悬停显示和锁定隐藏使用共享笔记样式，块身份与指针处理保留在Tiptap业务扩展中。

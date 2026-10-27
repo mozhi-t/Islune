@@ -33,6 +33,9 @@ import {
   Input,
   LiquidButton,
   LiquidGlassGroup,
+  FloatingMenu,
+  FloatingMenuItem,
+  FloatingMenuSeparator,
 } from '@islune/ui';
 import type { Json, UiNode } from '@workspace/plugin-protocol';
 import { call } from '../services/core';
@@ -47,6 +50,9 @@ const WidgetContext = createContext<{
   change: (id: string, value: Json) => void;
 }>({ busy: false, values: {}, change: () => {} });
 const allowedProps: Record<string, string[]> = {
+  FloatingMenu: ['open', 'anchorId', 'label', 'placement', 'layout'],
+  FloatingMenuItem: ['text', 'label', 'disabled', 'checked', 'closeOnSelect'],
+  FloatingMenuSeparator: [],
   Text: ['text', 'variant', 'muted'],
   Icon: ['name', 'label'],
   Button: ['text', 'variant', 'disabled'],
@@ -112,7 +118,8 @@ function validateNode(value: unknown, depth = 0, budget = { left: 512 }): assert
   }
 }
 function validProp(type: string, key: string, value: Json): boolean {
-  if (['muted', 'disabled', 'checked', 'open'].includes(key)) return typeof value === 'boolean';
+  if (['muted', 'disabled', 'checked', 'open', 'closeOnSelect'].includes(key))
+    return typeof value === 'boolean';
   if (type === 'GlassSlider' && ['value', 'min', 'max', 'step'].includes(key))
     return (
       (key === 'step' && value === 'any') ||
@@ -150,6 +157,17 @@ function validProp(type: string, key: string, value: Json): boolean {
       )
     );
   const enums: Record<string, string[]> = {
+    placement: [
+      'top',
+      'top-start',
+      'top-end',
+      'bottom',
+      'bottom-start',
+      'bottom-end',
+      'left',
+      'right',
+    ],
+    layout: ['list', 'toolbar'],
     direction: ['row', 'column'],
     align: ['start', 'center', 'end', 'stretch'],
     chartType: ['bar', 'line', 'donut'],
@@ -313,7 +331,58 @@ export function PluginWidget({
   );
 }
 
-export function DeclarativeNode({
+export function DeclarativeNode(props: { node: UiNode; onAction?: ActionHandler; path?: string }) {
+  if (!props.node.id) return <DeclarativeNodeContents {...props} />;
+  return (
+    <div style={{ display: 'contents' }} data-plugin-node-id={props.node.id}>
+      <DeclarativeNodeContents {...props} />
+    </div>
+  );
+}
+
+function PluginFloatingMenu({
+  node,
+  trigger,
+  children,
+}: {
+  node: UiNode;
+  trigger: (event?: EventValues) => void;
+  children: ReactNode;
+}) {
+  const marker = useRef<HTMLSpanElement>(null);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [open, setOpen] = useState(!!node.props?.open);
+  useEffect(() => {
+    setOpen(!!node.props?.open);
+  }, [node.props?.open]);
+  useEffect(() => {
+    const host = marker.current?.closest('.plugin-ui-host');
+    const wrapper = [...(host?.querySelectorAll<HTMLElement>('[data-plugin-node-id]') ?? [])].find(
+      (element) => element.dataset.pluginNodeId === node.props?.anchorId,
+    );
+    setAnchor((wrapper?.firstElementChild as HTMLElement) ?? null);
+  }, [node.props?.anchorId, node.props?.open]);
+  return (
+    <>
+      <span hidden ref={marker} />
+      <FloatingMenu
+        open={open && !!anchor}
+        onOpenChange={(value) => {
+          setOpen(value);
+          trigger({ open: value });
+        }}
+        anchor={anchor}
+        label={String(node.props?.label ?? '插件菜单')}
+        placement={String(node.props?.placement ?? 'bottom-start') as 'bottom-start'}
+        layout={node.props?.layout === 'toolbar' ? 'toolbar' : 'list'}
+      >
+        {children}
+      </FloatingMenu>
+    </>
+  );
+}
+
+function DeclarativeNodeContents({
   node,
   onAction,
   path = 'root',
@@ -338,6 +407,26 @@ export function DeclarativeNode({
     if (node.action && !context.busy) onAction?.(node.action, event);
   };
   switch (node.type) {
+    case 'FloatingMenu':
+      return (
+        <PluginFloatingMenu node={node} trigger={trigger}>
+          {children}
+        </PluginFloatingMenu>
+      );
+    case 'FloatingMenuItem':
+      return (
+        <FloatingMenuItem
+          aria-label={string(props.label) || undefined}
+          disabled={context.busy || !!props.disabled}
+          checked={typeof props.checked === 'boolean' ? props.checked : undefined}
+          closeOnSelect={props.closeOnSelect !== false}
+          onSelect={() => trigger()}
+        >
+          {children?.length ? children : string(props.text)}
+        </FloatingMenuItem>
+      );
+    case 'FloatingMenuSeparator':
+      return <FloatingMenuSeparator />;
     case 'Text':
       return (
         <Text

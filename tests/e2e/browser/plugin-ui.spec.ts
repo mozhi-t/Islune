@@ -71,6 +71,17 @@ test('bundled plugin uses shared controls, custom UI and dialogs under the nativ
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(button).toBeFocused();
+  await page.getByRole('button', { name: '打开玻璃悬浮菜单' }).click();
+  const floating = page.getByRole('menu', { name: '插件示例菜单' });
+  await expect(floating).toBeVisible();
+  await expect(floating.locator('.floating-menu-lens')).toHaveAttribute(
+    'data-glass-renderer',
+    'refractive',
+  );
+  await floating.getByRole('menuitem', { name: '执行自定义操作' }).click();
+  await expect(page.getByRole('status')).toHaveText('已执行插件自定义操作');
+  await expect(floating).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '打开玻璃悬浮菜单' })).toBeFocused();
   await page.getByRole('button', { name: '恢复默认值' }).click();
   await page.getByRole('button', { name: '取消', exact: true }).click();
   await expect(slider).toHaveValue('51');
@@ -114,6 +125,85 @@ test('bundled plugin uses shared controls, custom UI and dialogs under the nativ
   await expect(page.getByText('这是可重试的错误状态示例')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);
+});
+
+test('declarative menus resolve plugin-local anchors and dispatch custom actions', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: '主页', exact: true })).toBeVisible();
+  await page.evaluate(async () => {
+    const resources = performance.getEntriesByType('resource').map((entry) => entry.name);
+    const source = (pattern: RegExp) => resources.find((url) => pattern.test(url))!;
+    const react = await import(/* @vite-ignore */ source(/\/react\.js(?:\?|$)/));
+    const dom = await import(/* @vite-ignore */ source(/\/react-dom_client\.js(?:\?|$)/));
+    const { createElement } = react.default ?? react;
+    const { createRoot } = dom.default ?? dom;
+    const { DeclarativeNode } = await import(
+      /* @vite-ignore */ source(/\/components\/DeclarativePlugin\.tsx(?:\?|$)/)
+    );
+    const probe = window as unknown as { menuActions: unknown[] };
+    probe.menuActions = [];
+    for (const [index, left] of [100, 600].entries()) {
+      const host = document.createElement('div');
+      host.className = 'plugin-ui-host';
+      host.style.cssText = `position:fixed;left:${left}px;top:300px;width:200px;z-index:20`;
+      document.body.append(host);
+      createRoot(host).render(
+        createElement(DeclarativeNode, {
+          node: {
+            type: 'Layout',
+            children: [
+              {
+                type: 'Button',
+                id: 'same-anchor',
+                props: { text: `插件锚点${index}` },
+                action: { entrypoint: 'open' },
+              },
+              ...(index
+                ? [
+                    {
+                      type: 'FloatingMenu',
+                      props: {
+                        open: true,
+                        anchorId: 'same-anchor',
+                        label: '声明式操作菜单',
+                        placement: 'bottom-start',
+                      },
+                      action: { entrypoint: 'close' },
+                      children: [
+                        {
+                          type: 'FloatingMenuItem',
+                          props: { text: '执行插件操作' },
+                          action: { entrypoint: 'run' },
+                        },
+                        { type: 'FloatingMenuSeparator' },
+                        { type: 'FloatingMenuItem', props: { text: '不可用操作', disabled: true } },
+                      ],
+                    },
+                  ]
+                : []),
+            ],
+          },
+          onAction: (action: unknown, event: unknown) => probe.menuActions.push({ action, event }),
+        }),
+      );
+    }
+  });
+  const menu = page.getByRole('menu', { name: '声明式操作菜单' });
+  await expect(menu).toBeVisible();
+  const anchor = await page.getByRole('button', { name: '插件锚点1' }).boundingBox();
+  const rect = await menu.boundingBox();
+  expect(Math.abs(rect!.x - anchor!.x)).toBeLessThan(3);
+  await expect(menu.getByRole('menuitem', { name: '不可用操作' })).toBeDisabled();
+  await menu.getByRole('menuitem', { name: '执行插件操作' }).click();
+  await expect(menu).toHaveCount(0);
+  expect(
+    await page.evaluate(() => (window as unknown as { menuActions: unknown[] }).menuActions),
+  ).toEqual([
+    { action: { entrypoint: 'run' }, event: undefined },
+    { action: { entrypoint: 'close' }, event: { open: false } },
+  ]);
 });
 
 test('declarative glass controls preserve numeric and boolean action payloads', async ({

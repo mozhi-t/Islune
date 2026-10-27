@@ -29,12 +29,16 @@ import {
   LiquidButton,
   LiquidGlassGroup,
   PluginUIProvider,
+  FloatingMenu,
+  FloatingMenuItem,
+  FloatingMenuSeparator,
 } from '@workspace/plugin-sdk/ui';
 import '@workspace/plugin-sdk/ui/styles.css';
 import { invokePlugin } from '@workspace/plugin-sdk/web';
 import './ui.css';
 
 function Page() {
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const [enabled, setEnabled] = useState(true);
   const [value, setValue] = useState(50);
   const [name, setName] = useState('我的插件');
@@ -171,6 +175,27 @@ function Page() {
           retry={() => setShowError(false)}
         />
       </details>
+      <Button onClick={(event) => setMenuAnchor(event.currentTarget)}>打开玻璃悬浮菜单</Button>
+      <FloatingMenu
+        open={!!menuAnchor}
+        onOpenChange={(value) => {
+          if (!value) setMenuAnchor(null);
+        }}
+        anchor={menuAnchor}
+        label="插件示例菜单"
+      >
+        <FloatingMenuItem onSelect={() => setMessage('已执行插件自定义操作')}>
+          执行自定义操作
+        </FloatingMenuItem>
+        <FloatingMenuSeparator />
+        <FloatingMenuItem
+          checked={enabled}
+          closeOnSelect={false}
+          onSelect={() => setEnabled((value) => !value)}
+        >
+          切换提醒
+        </FloatingMenuItem>
+      </FloatingMenu>
       <Dialog open={open} onOpenChange={setOpen} title="插件共享组件">
         <Empty
           title="开始编写你的插件"

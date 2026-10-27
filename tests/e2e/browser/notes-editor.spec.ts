@@ -1,0 +1,602 @@
+import { expect, test } from '@playwright/test';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildPluginUI } from '../../../packages/plugin-cli/src/ui-build.mjs';
+import { observeMenuOpening, menuBlurDifference, menuSeamDifference } from '../menu-optics.mjs';
+
+const root = fileURLToPath(new URL('../../../', import.meta.url));
+let directory: string;
+test.beforeAll(async () => {
+  directory = await mkdtemp(join(root, '.test-runtime/notes-editor-'));
+  await mkdir(join(directory, 'src'));
+  // The fixture's imports are rooted in tests/e2e/fixtures, so resolve its
+  // entry through a local import instead of moving the source code itself.
+  await writeFile(
+    join(directory, 'src/ui.tsx'),
+    `import ${JSON.stringify(join(root, 'tests/e2e/fixtures/notes-editor.tsx').replaceAll('\\', '/'))};`,
+  );
+  await buildPluginUI(directory, { entrypoints: { ui: 'ui/index.html' } });
+  await writeFile(
+    join(directory, 'ui/index.html'),
+    '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><link rel="stylesheet" href="./plugin-ui.css"></head><body style="margin:0"><div id="root"></div><script type="module" src="./plugin-ui.js"></script></body></html>',
+  );
+});
+test.beforeEach(async ({ page }) => {
+  page.on('console', (message) => {
+    if (message.type() === 'error') console.log(message.text());
+  });
+  await page.route('**/__notes_editor__/**', async (route) => {
+    const path = resolve(
+      directory,
+      'ui',
+      new URL(route.request().url()).pathname.slice('/__notes_editor__/'.length),
+    );
+    if (!path.startsWith(resolve(directory, 'ui') + sep)) return route.abort();
+    await route.fulfill({
+      body: await readFile(path),
+      contentType: path.endsWith('.js')
+        ? 'text/javascript'
+        : path.endsWith('.css')
+          ? 'text/css'
+          : 'text/html',
+    });
+  });
+  await page.goto('/__notes_editor__/index.html');
+});
+test('tree, paragraph bookmarks and independent scrolling render', async ({ page }) => {
+  await expect(page.locator('.note-block-marker')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: '段落格式：¶' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '段落编辑验证', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '全部折叠', exact: true }).click();
+  await page.getByRole('button', { name: '定位当前笔记' }).click();
+  await expect(page.getByRole('button', { name: '段落编辑验证', exact: true })).toBeVisible();
+  await page.locator('.tiptap [data-block-id="first"]').hover();
+  await page.getByRole('button', { name: '段落格式：¶' }).first().click();
+  await page.getByRole('menuitem', { name: '添加书签', exact: true }).click();
+  await expect(
+    page
+      .getByRole('region', { name: '段落书签' })
+      .getByRole('button', { name: '第一段可以独立设置格式' }),
+  ).toBeVisible();
+  await expect(page.locator('.floating-menu')).toHaveCount(0);
+  await page.screenshot({ path: join(root, '.test-runtime/notes-workspace.png'), fullPage: true });
+});
+
+test('only the hovered paragraph shows its Lucide marker and locked notes have none', async ({
+  page,
+}) => {
+  const first = page.locator('.tiptap [data-block-id="first"]');
+  const second = page.locator('.tiptap [data-block-id="second"]');
+  const firstMarker = page.locator('button[data-note-block="first"]');
+  const secondMarker = page.locator('button[data-note-block="second"]');
+  await expect(firstMarker).toBeHidden();
+  await expect(secondMarker).toBeHidden();
+  await first.hover();
+  await expect(firstMarker).toBeVisible();
+  await expect(firstMarker.locator('svg.lucide-pilcrow')).toHaveCount(1);
+  await expect(firstMarker).toHaveText('');
+  await expect(secondMarker).toBeHidden();
+  // Cross the actual nine-pixel gutter before reaching the control.
+  const block = (await first.boundingBox())!;
+  const marker = (await firstMarker.boundingBox())!;
+  await page.mouse.move(block.x - 4, marker.y + marker.height / 2);
+  await expect(firstMarker).toBeVisible();
+  await firstMarker.hover();
+  await expect(firstMarker).toBeVisible();
+  await second.hover();
+  await expect(firstMarker).toBeHidden();
+  await expect(secondMarker).toBeVisible();
+  await page.getByRole('button', { name: '锁定笔记', exact: true }).click();
+  await first.hover();
+  await expect(page.locator('.note-block-marker')).toHaveCount(0);
+  await page.getByRole('button', { name: '解锁笔记', exact: true }).click();
+  await expect(firstMarker).toBeHidden();
+  await first.hover();
+  await expect(firstMarker).toBeVisible();
+  await page.screenshot({ path: join(root, '.test-runtime/note-hover-marker.png') });
+});
+
+test('an opened paragraph menu pins its marker and closing rechecks the stationary pointer', async ({
+  page,
+}) => {
+  const first = page.locator('.tiptap [data-block-id="first"]');
+  const second = page.locator('.tiptap [data-block-id="second"]');
+  const firstMarker = page.locator('button[data-note-block="first"]');
+  const secondMarker = page.locator('button[data-note-block="second"]');
+  const menu = page.getByRole('menu', { name: '段落格式', exact: true });
+  await first.hover();
+  await firstMarker.click();
+  await menu.getByRole('menuitem', { name: '添加书签', exact: true }).hover();
+  await expect(firstMarker).toBeVisible();
+  await expect(firstMarker).toHaveAttribute('aria-expanded', 'true');
+  await second.hover();
+  await expect(firstMarker).toBeVisible();
+  await expect(secondMarker).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(firstMarker).toBeHidden();
+  await expect(secondMarker).toBeVisible();
+  await expect(firstMarker).toHaveAttribute('aria-expanded', 'false');
+
+  await first.hover();
+  await firstMarker.click();
+  await menu.getByRole('menuitem', { name: '段落文字颜色', exact: true }).hover();
+  await first.hover();
+  await page.keyboard.press('Escape');
+  await expect(firstMarker).toBeVisible();
+  await expect(secondMarker).toBeHidden();
+
+  await firstMarker.click();
+  await page.getByRole('heading', { name: '笔记', exact: true }).hover();
+  await expect(firstMarker).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(firstMarker).toBeHidden();
+  await expect(secondMarker).toBeHidden();
+
+  await first.hover();
+  await firstMarker.click();
+  await menu.getByRole('menuitem', { name: '添加书签', exact: true }).click();
+  await expect(menu).toBeHidden();
+  await expect(firstMarker).toBeHidden();
+});
+test('selection toolbar formats text, block menu converts headings, and lock removes editability', async ({
+  page,
+}) => {
+  const editor = page.locator('.tiptap');
+  await editor.locator('p').first().click();
+  await expect(editor).toBeFocused();
+  await page.keyboard.press('Home');
+  await page.keyboard.down('Shift');
+  await page.keyboard.press('End');
+  await page.keyboard.up('Shift');
+  await expect(page.getByRole('toolbar', { name: '文字格式' })).toBeVisible();
+  await page.getByRole('button', { name: '加粗', exact: true }).click();
+  await expect(editor.locator('p').first().locator('strong')).toHaveText('第一段可以独立设置格式');
+  await page.keyboard.press('Escape');
+  await page.locator('.tiptap [data-block-id="first"]').hover();
+  await page.getByRole('button', { name: '段落格式：¶' }).first().click();
+  await page.getByRole('menuitemcheckbox', { name: 'H2 二级标题' }).click();
+  await expect(editor.locator('h2')).toContainText('第一段可以独立设置格式');
+  await editor.locator('h2').hover();
+  await expect(page.locator('button[data-note-block="first"] svg.lucide-heading-2')).toHaveCount(1);
+  await page.getByRole('button', { name: '锁定笔记', exact: true }).click();
+  await expect(editor).toHaveAttribute('contenteditable', 'false');
+  await expect(page.getByRole('heading', { name: '段落编辑验证' })).toBeVisible();
+  await editor.locator('h2').click();
+  await page.keyboard.type('不能写入');
+  await expect(editor).not.toContainText('不能写入');
+  await expect(page.getByRole('toolbar', { name: '文字格式' })).toHaveCount(0);
+  await page.getByRole('button', { name: '解锁笔记', exact: true }).click();
+  await expect(editor).toHaveAttribute('contenteditable', 'true');
+  await editor.locator('p').last().click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('解锁后新段落');
+  await expect(page.locator('[data-note-block]')).toHaveCount(3);
+  expect(
+    await page
+      .locator('[data-note-block]')
+      .evaluateAll(
+        (elements) =>
+          new Set(elements.map((element) => (element as HTMLElement).dataset.noteBlock)).size,
+      ),
+  ).toBe(3);
+});
+
+test('text tools wait for pointer release and keyboard selection completion', async ({ page }) => {
+  const paragraph = page.locator('.tiptap p').first();
+  const rect = (await paragraph.boundingBox())!;
+  await page.mouse.move(rect.x + 2, rect.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(rect.x + 110, rect.y + 12, { steps: 6 });
+  await page.waitForTimeout(100);
+  await expect(page.getByRole('toolbar', { name: '文字格式' })).toHaveCount(0);
+  expect(await page.evaluate(() => getSelection()?.toString().length)).toBeGreaterThan(0);
+  await page.mouse.move(rect.x + 150, rect.y + 12, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.getByRole('toolbar', { name: '文字格式' })).toBeVisible();
+  await paragraph.click();
+  await page.keyboard.press('Home');
+  await page.keyboard.down('Shift');
+  await page.keyboard.press('End');
+  await page.waitForTimeout(100);
+  await expect(page.getByRole('toolbar', { name: '文字格式' })).toHaveCount(0);
+  await page.keyboard.up('Shift');
+  await expect(page.getByRole('toolbar', { name: '文字格式' })).toBeVisible();
+});
+
+test('alignment is first and the editor more trigger toggles its own menu', async ({ page }) => {
+  await page.locator('.tiptap [data-block-id="first"]').hover();
+  await page.getByRole('button', { name: '段落格式：¶' }).first().click();
+  const menu = page.getByRole('menu', { name: '段落格式', exact: true });
+  expect(
+    await menu
+      .locator('.floating-menu-interior')
+      .evaluate((element) => element.firstElementChild?.className),
+  ).toBe('note-align');
+  await menu.getByRole('menuitem', { name: '居中对齐', exact: true }).click();
+  await expect(page.locator('.tiptap p').first()).toHaveCSS('text-align', 'center');
+  const more = page.getByRole('button', { name: '笔记更多操作', exact: true });
+  for (let index = 0; index < 4; index++) {
+    await more.click();
+    await expect(more).toHaveAttribute('aria-expanded', index % 2 ? 'false' : 'true');
+    if (index % 2)
+      await expect(page.getByRole('menu', { name: '笔记更多操作', exact: true })).toBeHidden();
+    else
+      await expect(
+        page.getByRole('menu', { name: '笔记更多操作', exact: true }).getByRole('menuitem'),
+      ).toHaveCount(6);
+  }
+});
+
+for (const width of [1440, 540]) {
+  test(`color disclosure keeps the toolbar width and animates its glass at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.locator('.tiptap p').first().click();
+    await page.keyboard.press('Home');
+    await page.keyboard.down('Shift');
+    await page.keyboard.press('End');
+    await page.keyboard.up('Shift');
+    const toolbar = page.locator('.note-inline-menu');
+    await expect(toolbar).toBeVisible();
+    const original = (await toolbar.boundingBox())!;
+    await page.evaluate(() => {
+      (window as any).paletteFrames = new Promise((resolve) => {
+        document.addEventListener(
+          'click',
+          () => {
+            const start = performance.now(),
+              frames: { width: number; height: number }[] = [];
+            const sample = () => {
+              const rect = document.querySelector('.note-inline-menu')!.getBoundingClientRect();
+              frames.push({ width: rect.width, height: rect.height });
+              if (performance.now() - start < 420) requestAnimationFrame(sample);
+              else resolve(frames);
+            };
+            requestAnimationFrame(sample);
+          },
+          { once: true, capture: true },
+        );
+      });
+    });
+    await page.getByRole('button', { name: '文字颜色', exact: true }).click();
+    await expect(
+      toolbar.getByLabel('文字颜色', { exact: true }).filter({ has: page.locator('button') }),
+    ).toBeVisible();
+    const frames = (await page.evaluate(() => (window as any).paletteFrames)) as {
+      width: number;
+      height: number;
+    }[];
+    expect(Math.max(...frames.map((frame) => frame.width))).toBeLessThanOrEqual(original.width + 1);
+    expect(new Set(frames.map((frame) => Math.round(frame.height))).size).toBeGreaterThan(2);
+    await page.getByRole('button', { name: '设置颜色 #086ad8', exact: true }).click();
+    await page.getByRole('button', { name: '文字背景色', exact: true }).click();
+    await page.getByRole('button', { name: '设置颜色 #fff3c4', exact: true }).click();
+    expect((await toolbar.boundingBox())!.width).toBeCloseTo(original.width, 0);
+    const bounds = (await toolbar.boundingBox())!;
+    const panel = (await toolbar.locator('.note-colors').boundingBox())!;
+    expect(panel.x).toBeGreaterThanOrEqual(bounds.x);
+    expect(panel.x + panel.width).toBeLessThanOrEqual(bounds.x + bounds.width + 1);
+    await page.screenshot({ path: join(root, `.test-runtime/note-color-panel-${width}.png`) });
+  });
+}
+
+test('paragraph colors, tables and reduced motion keep the same editor and menu semantics', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.locator('.tiptap [data-block-id="first"]').hover();
+  await page.getByRole('button', { name: '段落格式：¶' }).first().click();
+  const menu = page.getByRole('menu', { name: '段落格式', exact: true });
+  await expect(menu).toBeVisible();
+  await page.getByRole('menuitem', { name: '段落背景颜色', exact: true }).click();
+  await page.getByRole('button', { name: '设置颜色 #fff3c4', exact: true }).click();
+  await expect(page.locator('.tiptap p').first()).toHaveCSS(
+    'background-color',
+    'rgb(255, 243, 196)',
+  );
+  await page.keyboard.press('Escape');
+  await page.locator('.tiptap [data-block-id="first"]').hover();
+  await page.getByRole('button', { name: '段落格式：¶' }).first().click();
+  await page.getByRole('menuitem', { name: '插入表格', exact: true }).click();
+  await expect(page.locator('.tiptap table')).toHaveCount(1);
+  await expect(page.locator('.tiptap table tr')).toHaveCount(3);
+  await page.locator('.tiptap table').hover({ position: { x: 1, y: 1 } });
+  await expect(page.getByRole('button', { name: '段落格式：表格', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: '段落格式：表格', exact: true }).locator('svg.lucide-table'),
+  ).toHaveCount(1);
+  const viewport = page.viewportSize()!;
+  await page.getByRole('button', { name: '段落格式：表格', exact: true }).click();
+  await expect
+    .poll(async () => {
+      const rect = await page
+        .locator('.floating-menu[aria-label="段落格式"][data-state="open"]')
+        .boundingBox();
+      return !!rect && rect.x >= 0 && rect.y >= 0 && rect.y + rect.height <= viewport.height + 1;
+    })
+    .toBe(true);
+  await page.screenshot({ path: join(root, '.test-runtime/notes-block-menu.png'), fullPage: true });
+});
+
+test('group names toggle, root indentation matches, creation and double-click rename stay inline', async ({
+  page,
+}) => {
+  await expect(page.getByRole('combobox', { name: '笔记分类' })).toHaveCount(0);
+  const group = page.getByRole('button', { name: '工作记录', exact: true });
+  const ungrouped = page.getByRole('button', { name: '未分组', exact: true });
+  expect(
+    await group.evaluate(
+      (element) => getComputedStyle(element.closest('.notes-tree-row')!).paddingLeft,
+    ),
+  ).toBe(
+    await ungrouped.evaluate(
+      (element) => getComputedStyle(element.closest('.notes-tree-row')!).paddingLeft,
+    ),
+  );
+  await group.click();
+  await expect(page.getByRole('button', { name: '段落编辑验证', exact: true })).toBeHidden();
+  await group.click();
+  await expect(page.getByRole('button', { name: '段落编辑验证', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '新建分组', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const rename = page.getByRole('textbox', { name: '重命名分组', exact: true });
+  await rename.fill('新建子组');
+  await rename.press('Enter');
+  await expect(page.getByRole('button', { name: '新建子组', exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(() => {
+      const fixture = (window as any).noteFixture;
+      return fixture.folders.find((row: any) => row.name === '新建子组').parent_id;
+    }),
+  ).toBe('root');
+  await page.getByRole('button', { name: '新建子组', exact: true }).dblclick();
+  await rename.fill('取消改名');
+  await rename.press('Escape');
+  await expect(page.getByRole('button', { name: '新建子组', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '新建子组', exact: true }).dblclick();
+  await rename.fill('原地改名');
+  await rename.press('Enter');
+  await expect(page.getByRole('button', { name: '原地改名', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '段落编辑验证', exact: true }).dblclick();
+  const note = page.getByRole('textbox', { name: '重命名笔记', exact: true });
+  await note.fill('笔记改名');
+  await note.press('Enter');
+  await expect(page.getByRole('textbox', { name: '笔记标题', exact: true })).toHaveValue(
+    '笔记改名',
+  );
+});
+
+test('rapid menu toggles keep every item and the text layer unclipped', async ({ page }) => {
+  const button = page.getByRole('button', { name: '管理分组：工作记录', exact: true });
+  for (let index = 0; index < 5; index++) {
+    await button.click();
+    if (index % 2 === 0)
+      await expect(page.getByRole('menuitem', { name: '新建子分组', exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole('menu', { name: '文档管理' }).getByRole('menuitem')).toHaveCount(3);
+  await expect(page.locator('.floating-menu-interior')).toHaveCSS('clip-path', 'none');
+  await expect(page.locator('.floating-menu-interior')).toHaveCSS('filter', 'none');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '管理笔记：段落编辑验证', exact: true }).click();
+  for (const name of ['重命名笔记', '收藏笔记', '导出为 Markdown', '移动到分组…', '移入回收站'])
+    await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible();
+  await page.getByRole('menuitem', { name: '收藏笔记', exact: true }).click();
+  await page.getByRole('button', { name: '管理笔记：段落编辑验证', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: '取消收藏', exact: true })).toBeVisible();
+  await expect(page.locator('.floating-menu-lens')).toHaveCSS(
+    'background-color',
+    'rgba(255, 255, 255, 0.7)',
+  );
+});
+
+test('the opening glass surface blurs its backdrop before the opacity animation ends', async ({
+  page,
+}) => {
+  await page.evaluate(observeMenuOpening);
+  await page.getByRole('button', { name: '管理分组：工作记录', exact: true }).click();
+  const sample = await page.evaluate(() => (window as any).menuOpticsReady);
+  expect(sample.opacity).toBeGreaterThan(0);
+  expect(sample.opacity).toBeLessThan(1);
+  expect(sample.transform).not.toBe('none');
+  expect(sample.background).toBe('rgba(255, 255, 255, 0.7)');
+  expect(sample.refraction.length).toBeGreaterThan(0);
+  expect(new Set(sample.refraction).size).toBe(1);
+  expect(sample.refraction[0]).toBeGreaterThan(0);
+  expect(sample.filter).toContain('blur(4px)');
+  await expect(page.locator('.floating-menu-lens')).toHaveAttribute(
+    'data-glass-renderer',
+    'refractive',
+  );
+  const soft = await page.screenshot({ path: join(root, '.test-runtime/menu-opening-blur.png') });
+  await page
+    .locator('.floating-menu-lens')
+    .evaluate((element) =>
+      (element as HTMLElement).style.setProperty('--dialog-backdrop-blur', '0px'),
+    );
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+  const sharp = await page.screenshot({ path: join(root, '.test-runtime/menu-opening-sharp.png') });
+  await expect(page.locator('.floating-menu-lens')).toHaveCSS('opacity', String(sample.opacity));
+  const difference = await page.evaluate(menuBlurDifference, {
+    soft: soft.toString('base64'),
+    sharp: sharp.toString('base64'),
+    ...sample,
+  });
+  expect(difference).toBeGreaterThan(3);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => document.querySelector('[data-menu-optics-backdrop]')?.remove());
+});
+
+test('a single menu lens has no rectangular joins against a uniform backdrop', async ({ page }) => {
+  await page.evaluate(() => {
+    const backdrop = document.createElement('div');
+    backdrop.dataset.menuOpticsBackdrop = '';
+    Object.assign(backdrop.style, {
+      position: 'fixed',
+      inset: '0',
+      zIndex: '1000',
+      pointerEvents: 'none',
+      background: '#718da9',
+    });
+    document.body.append(backdrop);
+  });
+  await page.getByRole('button', { name: '管理笔记：段落编辑验证', exact: true }).click();
+  const lens = page.locator('.floating-menu-lens');
+  await expect(lens).toHaveAttribute('data-glass-renderer', 'refractive');
+  await expect(lens.locator('[data-glass-tile]')).toHaveCount(0);
+  await expect(lens).toHaveCSS('opacity', '1');
+  await lens.evaluate((element) => {
+    element.parentElement!.querySelector<HTMLElement>('.floating-menu-interior')!.style.visibility =
+      'hidden';
+  });
+  const source = await page.screenshot({
+    path: join(root, '.test-runtime/menu-uniform-surface.png'),
+  });
+  const bounds = (await lens.boundingBox())!;
+  const difference = await page.evaluate(menuSeamDifference, {
+    source: source.toString('base64'),
+    bounds,
+    viewportWidth: page.viewportSize()!.width,
+  });
+  expect(difference).toBeLessThan(1);
+  await page.evaluate(() => {
+    const backdrop = document.querySelector<HTMLElement>('[data-menu-optics-backdrop]')!;
+    Object.assign(backdrop.style, {
+      background: 'white',
+      font: '13px/24px monospace',
+      color: '#202124',
+      whiteSpace: 'pre',
+    });
+    backdrop.textContent = ('1111111111'.repeat(25) + '\n').repeat(50);
+    document.querySelector<HTMLElement>('.floating-menu-interior')!.style.visibility = '';
+  });
+  await page.screenshot({ path: join(root, '.test-runtime/menu-text-backdrop.png') });
+});
+
+test('Chinese italics, strike and color selection are visible; code marker escapes scrolling clip', async ({
+  page,
+}) => {
+  const editor = page.locator('.tiptap');
+  await editor.locator('p').first().click();
+  await expect(editor).toBeFocused();
+  await page.keyboard.press('Home');
+  await page.keyboard.down('Shift');
+  await page.keyboard.press('End');
+  await page.keyboard.up('Shift');
+  await page.getByRole('button', { name: '斜体', exact: true }).click();
+  await page.getByRole('button', { name: '删除线', exact: true }).click();
+  await expect(editor.locator('em')).toHaveCSS('font-style', 'italic');
+  await expect(editor.locator('s')).toHaveCSS('text-decoration-line', 'line-through');
+  await expect(editor).toHaveCSS('font-synthesis', 'style');
+  await page.getByRole('button', { name: '文字颜色', exact: true }).click();
+  const blue = page.getByRole('button', { name: '设置颜色 #086ad8', exact: true });
+  await blue.click();
+  await expect(blue).toHaveAttribute('aria-pressed', 'true');
+  await expect(blue).toHaveCSS('outline-width', '2px');
+  await page.getByRole('button', { name: '文字背景色', exact: true }).click();
+  const yellow = page.getByRole('button', { name: '设置颜色 #fff3c4', exact: true });
+  await yellow.click();
+  await expect(yellow).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => {
+    (window as any).isTauri = true;
+    (window as any).__TAURI_INTERNALS__ = {
+      invoke: async (command: string, payload: unknown) => {
+        if (command === 'plugin:dialog|save') return 'C:\\fixture\\note.md';
+        if (command === 'note_export') (window as any).noteExport = payload;
+      },
+    };
+  });
+  await page.getByRole('button', { name: '管理笔记：段落编辑验证', exact: true }).click();
+  await page.getByRole('menuitem', { name: '导出为 Markdown', exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).noteExport?.content))
+    .toContain('第一段可以独立设置格式');
+  expect(await page.evaluate(() => (window as any).noteExport.content)).toContain('~~');
+  await page.locator('.tiptap [data-block-id="first"]').hover();
+  await page.getByRole('button', { name: '段落格式：¶' }).first().click();
+  await page.getByRole('menuitem', { name: '代码块', exact: true }).click();
+  const marker = page.getByRole('button', { name: '段落格式：</>', exact: true });
+  await editor.locator('pre').hover();
+  await expect(marker).toBeVisible();
+  await expect(marker.locator('svg.lucide-code-xml')).toHaveCount(1);
+  const markerRect = await marker.boundingBox();
+  const pre = await editor.locator('pre').boundingBox();
+  expect(markerRect!.x + markerRect!.width).toBeLessThanOrEqual(pre!.x);
+  await expect(editor.locator('pre button')).toHaveCount(0);
+  await marker.click();
+  await expect(page.getByRole('menu', { name: '段落格式' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  const title = page.getByRole('textbox', { name: '笔记标题' });
+  await title.focus();
+  await expect(title).toHaveCSS('outline-style', 'none');
+  expect(
+    await page
+      .locator('.notes-title-field')
+      .evaluate((element) => getComputedStyle(element, '::after').transformOrigin.split(' ')[0]),
+  ).toBe('0px');
+});
+
+test('long press lifts only one row and animated indicators move between hierarchy levels', async ({
+  page,
+}) => {
+  const source = page.getByRole('button', { name: '段落编辑验证', exact: true });
+  const box = (await source.boundingBox())!;
+  const start = { x: box.x + Math.min(55, box.width / 2), y: box.y + box.height / 2 };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.waitForTimeout(370);
+  await expect(page.locator('.notes-drag-overlay')).toBeVisible();
+  const target = (await page.getByRole('button', { name: '未分组', exact: true }).boundingBox())!;
+  await page.mouse.move(start.x, target.y + target.height / 2, { steps: 8 });
+  await expect(page.locator('.notes-drop-indicator')).toHaveAttribute('data-drop-parent', '');
+  await expect(page.locator('.notes-drop-indicator')).toHaveAttribute('data-drop-depth', '1');
+  const rootGroup = (await page
+    .getByRole('button', { name: '工作记录', exact: true })
+    .boundingBox())!;
+  await page.mouse.move(start.x + 20, rootGroup.y + rootGroup.height / 2, { steps: 8 });
+  await expect(page.locator('.notes-drop-indicator')).toHaveAttribute('data-drop-parent', 'root');
+  await page.mouse.up();
+  await expect(page.locator('.notes-drag-overlay')).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => (window as any).noteFixture.documents[0].folder_id))
+    .toBe('root');
+});
+
+test('dragging a group carries its subtree and auto-opens the destination', async ({ page }) => {
+  const source = page.getByRole('button', { name: '界面设计', exact: true });
+  const box = (await source.boundingBox())!;
+  const start = { x: box.x + 45, y: box.y + box.height / 2 };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.waitForTimeout(370);
+  await expect(page.locator('.notes-drag-overlay strong')).toHaveText('界面设计');
+  const target = page.getByRole('button', { name: '归档', exact: true });
+  const rect = (await target.boundingBox())!;
+  await page.mouse.move(start.x + 20, rect.y + rect.height / 2, { steps: 8 });
+  await expect(page.locator('.notes-drop-indicator')).toHaveAttribute(
+    'data-drop-parent',
+    'archive',
+  );
+  await expect(target).toHaveAttribute('aria-expanded', 'true');
+  await page.mouse.up();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as any).noteFixture.folders.find((row: any) => row.id === 'nested').parent_id,
+      ),
+    )
+    .toBe('archive');
+  expect(await page.evaluate(() => (window as any).noteFixture.documents[0].folder_id)).toBe(
+    'nested',
+  );
+  await page.getByRole('button', { name: '界面设计', exact: true }).click();
+  await expect(page.getByRole('button', { name: '段落编辑验证', exact: true })).toBeVisible();
+});

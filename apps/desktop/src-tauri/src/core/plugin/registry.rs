@@ -102,6 +102,9 @@ fn validate_node(node: &Value, depth: usize, remaining: &mut usize) -> CoreResul
         "GlassIconButton" => &["text", "label", "variant", "disabled"],
         "GlassSlider" => &["label", "value", "min", "max", "step", "disabled"],
         "Dialog" => &["open", "title", "description", "size"],
+        "FloatingMenu" => &["open", "anchorId", "label", "placement", "layout"],
+        "FloatingMenuItem" => &["text", "label", "disabled", "checked", "closeOnSelect"],
+        "FloatingMenuSeparator" => &[],
         _ => return Err(invalid("插件使用了未允许的界面组件")),
     };
     if let Some(props) = node.get("props") {
@@ -154,7 +157,21 @@ fn validate_node(node: &Value, depth: usize, remaining: &mut usize) -> CoreResul
 
 fn valid_prop(component: &str, key: &str, value: &Value) -> bool {
     match key {
-        "muted" | "disabled" | "checked" | "open" => value.is_boolean(),
+        "muted" | "disabled" | "checked" | "open" | "closeOnSelect" => value.is_boolean(),
+        "placement" => matches!(
+            value.as_str(),
+            Some(
+                "top"
+                    | "top-start"
+                    | "top-end"
+                    | "bottom"
+                    | "bottom-start"
+                    | "bottom-end"
+                    | "left"
+                    | "right"
+            )
+        ),
+        "layout" => matches!(value.as_str(), Some("list" | "toolbar")),
         "value" | "min" | "max" | "step" if component == "GlassSlider" => {
             (key == "step" && value.as_str() == Some("any"))
                 || value
@@ -231,6 +248,7 @@ mod tests {
             json!({"type":"Field","props":{"label":"Name","hint":"Required"}}),
             json!({"type":"Empty","props":{"title":"Empty","description":"Add an item"}}),
             json!({"type":"Dialog","props":{"open":true,"title":"Settings","size":"compact"},"children":[{"type":"DialogFooter"}]}),
+            json!({"type":"FloatingMenu","props":{"open":true,"anchorId":"tools","label":"Tools","placement":"bottom-end","layout":"list"},"children":[{"type":"FloatingMenuItem","props":{"text":"Save","checked":true,"closeOnSelect":false},"action":{"entrypoint":"save"}},{"type":"FloatingMenuSeparator"}]}),
         ] {
             assert!(validate_ui(&node).is_ok(), "{node}");
         }
@@ -245,6 +263,8 @@ mod tests {
             json!({"type":"GlassSlider","props":{"step":-1}}),
             json!({"type":"Dialog","props":{"open":"true"}}),
             json!({"type":"Dialog","props":{"size":"huge"}}),
+            json!({"type":"FloatingMenu","props":{"placement":"outside"}}),
+            json!({"type":"FloatingMenuItem","props":{"closeOnSelect":"false"}}),
             json!({"type":"GlassSurface","props":{"style":"background:url(evil)"}}),
             json!({"type":"LiquidButton","props":{"onClick":"eval()"}}),
         ] {

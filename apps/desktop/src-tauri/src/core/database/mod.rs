@@ -1,9 +1,13 @@
+mod note_format;
+mod note_tree;
 mod official;
 pub(crate) mod query;
 mod records;
 mod schema;
 mod sync;
 
+#[cfg(test)]
+mod note_format_tests;
 #[cfg(test)]
 mod performance;
 #[cfg(test)]
@@ -393,6 +397,13 @@ impl Database {
             return Ok(result);
         }
         require_permission(&connection, plugin_id, "storage.own")?;
+        if operation == "notes.reorder" && plugin_id == "official.notes" {
+            let transaction =
+                connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let result = note_tree::reorder(&transaction, &payload)?;
+            transaction.commit()?;
+            return Ok(result);
+        }
         match operation {
             "select" => query::select(&connection, plugin_id, &payload, false),
             "count" => query::count(&connection, plugin_id, &payload),

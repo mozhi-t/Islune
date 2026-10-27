@@ -91,6 +91,39 @@ CLI 对所有 SDK 导出自动解析。使用白板时会把字体复制到插�
 
 ## 创建与打包独立页面
 
+### 玻璃悬浮菜单
+
+`FloatingMenu`、`FloatingMenuItem`、`FloatingMenuSeparator` 与笔记编辑器共用定位、弹性展开、背景折射与边角扭曲。`PluginUIProvider` 和现有样式入口已包含所需材质，无需额外初始化。
+
+菜单材质为70%白色底与4px背景柔化，镜片和文字分层。紧凑菜单使用整片透镜处理折射和模糊，RGB使用相同采样位移，不增加边缘色散，消除边缘分块与中央重复合成的接缝；背景模糊在展开和退出动画期间持续生效。快速反复开关会重新定位并中断当前动画，前景不使用圆形裁切；关闭期间保留原菜单内容。减少透明和高对比模式自动使用实色并关闭背景滤镜。
+
+```tsx
+const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+<>
+  <Button onClick={(event) => setAnchor(event.currentTarget)}>操作</Button>
+  <FloatingMenu
+    open={!!anchor}
+    onOpenChange={(open) => !open && setAnchor(null)}
+    anchor={anchor}
+    label="记录操作"
+    placement="bottom-start"
+    layout="list"
+  >
+    <FloatingMenuItem onSelect={saveRecord}>保存记录</FloatingMenuItem>
+    <FloatingMenuSeparator />
+    <FloatingMenuItem checked={enabled} closeOnSelect={false} onSelect={toggleEnabled}>
+      启用提醒
+    </FloatingMenuItem>
+  </FloatingMenu>
+</>;
+```
+
+`anchor` 支持元素、具有 `getBoundingClientRect()` 的虚拟元素／选区，以及 `{x,y,width?,height?}` 坐标；虚拟选区应提供 `contextElement` 以跟随内部滚动。`origin` 指定屏幕坐标中的展开原点，默认使用锚点边缘。`layout="toolbar"` 提供横向排列，`preserveFocus` 用于编辑器保留选区；调用方负责保留并恢复编辑器的逻辑选区。内容通过 children 自由组合，菜单项以 `onSelect` 执行业务，支持 disabled、checked 和 closeOnSelect。
+
+声明式页面使用同名三个节点。FloatingMenu props 为 `open`、`anchorId`、`label`、`placement`、`layout`；anchorId 对应同一个插件视图内另一个 UiNode 的 id，宿主不允许跨插件寻找锚点。FloatingMenuItem 支持 text、label、disabled、checked、closeOnSelect，操作通过现有 action 执行；浮层关闭通过 action 发送 `{open:false}`。插件返回更新后的 open 状态即可再次打开。
+
+完整 React 示例见 ui-components 示例插件中的“打开玻璃悬浮菜单”。
+
 ```powershell
 pnpm plugin create plugins/examples/my-plugin --id com.example.myplugin --ui
 pnpm install

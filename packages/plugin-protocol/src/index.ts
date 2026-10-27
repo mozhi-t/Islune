@@ -232,7 +232,11 @@ export type UiComponent =
   | 'GlassIconButton'
   | 'GlassSlider'
   | 'Dialog'
-  | 'DialogFooter';
+  | 'DialogFooter'
+  | 'FloatingMenu'
+  | 'FloatingMenuItem'
+  | 'FloatingMenuSeparator';
+// Floating menus use the same action protocol as buttons.
 export interface UiNode {
   type: UiComponent;
   id?: string;

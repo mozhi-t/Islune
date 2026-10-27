@@ -42,12 +42,14 @@ function AttachmentImageView({ node, selected }: NodeViewProps) {
       contentEditable={false}
       data-drag-handle
       data-attachment-id={attachmentId || undefined}
+      data-block-id={node.attrs.blockId || undefined}
       style={{
         margin: '18px 0',
         position: 'relative',
         padding: 4,
         borderRadius: 9,
         outline: selected ? '2px solid var(--accent)' : 'none',
+        backgroundColor: node.attrs.backgroundColor || undefined,
       }}
     >
       <ImagePreview

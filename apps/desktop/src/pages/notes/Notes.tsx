@@ -1,8 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
+import { TextStyle, Color } from '@tiptap/extension-text-style';
+import Highlight from '@tiptap/extension-highlight';
+import TextAlign from '@tiptap/extension-text-align';
+import UniqueID from '@tiptap/extension-unique-id';
+import { NoteBlocks, noteNodeTypes } from './NoteBlocks';
+import { NoteMenus } from './NoteMenus';
+import {
+  noteFromEditor,
+  noteToEditor,
+  readNote,
+  noteBlocks,
+  type NoteDocument,
+} from './note-format';
 import AttachmentImage, { attachmentImageNode, extractAttachmentIds } from './AttachmentImage';
 import { NoteResources } from './NoteResources';
 import { TableKit } from '@tiptap/extension-table';
@@ -11,33 +24,28 @@ import TaskItem from '@tiptap/extension-task-item';
 import { Markdown } from '@tiptap/markdown';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import {
-  Bold,
-  Code,
   Download,
-  FileText,
-  FolderPlus,
   History,
   ImagePlus,
-  Italic,
-  Link2,
-  List,
-  ListChecks,
-  Plus,
-  Quote,
   Star,
-  Table,
   Trash2,
-  Upload,
+  LockKeyhole,
+  LockKeyholeOpen,
+  MoreHorizontal,
 } from 'lucide-react';
-import { Button, confirmDialog, Dialog, DialogFooter, Empty, Input } from '@islune/ui';
-import { PageHeader } from '../../components/PageHeader';
-import { QueryError } from '../../components/QueryState';
-import { useRecords } from '../../hooks/useRecords';
+import {
+  Button,
+  confirmDialog,
+  Dialog,
+  DialogFooter,
+  Empty,
+  Input,
+  FloatingMenu,
+  FloatingMenuItem,
+} from '@islune/ui';
 import { call, db, jsonArray, number, settings, text, type Row } from '../../services/core';
 import { useAppStore } from '../../stores/app';
 import { registerSave } from '../../services/autosave';
-import { VirtualList } from '../../components/VirtualList';
-import { loadRecentNotes, recordRecentNote, type RecentNote } from '../../services/recent';
 
 const parseTags = (value: string) => [
   ...new Set(
@@ -48,260 +56,29 @@ const parseTags = (value: string) => [
   ),
 ];
 
-export default function Notes() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState('all');
-  const [folderModal, setFolderModal] = useState(false);
-  const [folderName, setFolderName] = useState('');
-  const [recent, setRecent] = useState<RecentNote[]>([]);
-  const visited = useRef<string | undefined>(undefined);
-  const recentMounted = useRef(false);
-  const records = useRecords('official.notes', 'documents', {
-    orderBy: 'updated_at',
-    descending: true,
-    ...(filter === 'trash' ? { includeDeleted: true, deletedOnly: true } : {}),
-  });
-  const folders = useRecords('official.notes', 'folders');
-  const selected = records.rows.find((r) => r.id === searchParams.get('id'));
-  const notify = useAppStore((s) => s.notify);
-  useEffect(() => {
-    recentMounted.current = true;
-    void loadRecentNotes()
-      .then((value) => {
-        if (recentMounted.current) setRecent(value);
-      })
-      .catch((error) => notify(`最近访问读取失败：${error.message}`, 'error'));
-    return () => {
-      recentMounted.current = false;
-    };
-  }, [notify]);
-  useEffect(() => {
-    const id = selected?.id;
-    if (!id || visited.current === id) {
-      if (!id) visited.current = undefined;
-      return;
-    }
-    visited.current = id;
-    void recordRecentNote(id)
-      .then((value) => {
-        if (recentMounted.current) setRecent(value);
-      })
-      .catch((error) => notify(`最近访问保存失败：${error.message}`, 'error'));
-  }, [selected?.id, notify]);
-  const recentOrder = new Map(recent.map((entry, index) => [entry.id, index]));
-  const recentTimes = new Map(recent.map((entry) => [entry.id, entry.time]));
-  const rows = records.rows.filter(
-    (r) =>
-      (filter !== 'recent' || recentOrder.has(r.id)) &&
-      (filter !== 'favorites' || number(r, 'favorite')) &&
-      (!filter.startsWith('folder:') || text(r, 'folder_id') === filter.slice(7)) &&
-      `${text(r, 'title')} ${text(r, 'plain_text')} ${jsonArray(r, 'tags').join(' ')}`
-        .toLowerCase()
-        .includes(search.toLowerCase()),
-  );
-  if (filter === 'recent') rows.sort((a, b) => recentOrder.get(a.id)! - recentOrder.get(b.id)!);
-  async function create() {
-    try {
-      const row = await records.insert.mutateAsync({
-        title: '未命名笔记',
-        content: { type: 'doc', content: [{ type: 'paragraph' }] },
-        plain_text: '',
-        ...(filter.startsWith('folder:') ? { folder_id: filter.slice(7) } : {}),
-      });
-      setFilter('all');
-      setSearchParams({ id: row.id });
-    } catch {
-      /* useRecords reports mutation errors. */
-    }
-  }
-  async function importMarkdown() {
-    try {
-      const path = await open({
-        filters: [{ name: 'Markdown', extensions: ['md', 'markdown', 'txt'] }],
-        multiple: false,
-      });
-      if (typeof path !== 'string') return;
-      const data = await call<{
-        content: string;
-        name: string;
-        importedImages: number;
-        warnings: string[];
-      }>('note_import', { path });
-      const row = await records.insert.mutateAsync({
-        title: data.name.replace(/\.(md|markdown|txt)$/i, ''),
-        content: {
-          type: 'doc',
-          content: [{ type: 'paragraph' }],
-        },
-        plain_text: '',
-        import_markdown: data.content,
-      });
-      setFilter('all');
-      setSearchParams({ id: row.id });
-      notify(
-        data.importedImages
-          ? `Markdown 和 ${data.importedImages} 张本地图片已导入`
-          : 'Markdown 已导入',
-      );
-      if (data.warnings.length) notify(data.warnings.join(' '));
-    } catch (e) {
-      notify((e as Error).message, 'error');
-    }
-  }
-  return (
-    <>
-      <PageHeader
-        title="笔记"
-        actions={
-          <>
-            <Button onClick={importMarkdown}>
-              <Upload size={14} />
-              导入 Markdown
-            </Button>
-            <Button variant="primary" onClick={create}>
-              <Plus size={15} />
-              新建笔记
-            </Button>
-          </>
-        }
-      />
-      <QueryError error={records.error} retry={records.refetch} />
-      <div className="split-view surface">
-        <aside className="list-pane">
-          <div className="list-toolbar">
-            <Input
-              placeholder="搜索笔记…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <Button variant="ghost" aria-label="新建文件夹" onClick={() => setFolderModal(true)}>
-              <FolderPlus size={16} />
-            </Button>
-          </div>
-          <select
-            aria-label="笔记分类"
-            value={filter}
-            onChange={(e) => {
-              setFilter(e.target.value);
-              setSearchParams({});
-            }}
-          >
-            <option value="all">全部笔记</option>
-            <option value="recent">最近访问</option>
-            <option value="favorites">收藏笔记</option>
-            {folders.rows.map((f) => (
-              <option key={f.id} value={`folder:${f.id}`}>
-                {text(f, 'name')}
-              </option>
-            ))}
-            <option value="trash">回收站</option>
-          </select>
-          <div style={{ marginTop: 12, height: 'calc(100vh - 405px)' }}>
-            {rows.length > 0 && (
-              <VirtualList
-                items={rows}
-                rowHeight={105}
-                render={(row) => (
-                  <button
-                    key={row.id}
-                    className={`record-card ${selected?.id === row.id ? 'selected' : ''}`}
-                    onClick={() => setSearchParams({ id: row.id })}
-                  >
-                    <strong>
-                      {number(row, 'favorite') ? '☆ ' : ''}
-                      {text(row, 'title', '未命名笔记')}
-                    </strong>
-                    <p>{text(row, 'plain_text', '开始记录你的想法…').slice(0, 70)}</p>
-                    <small>
-                      {filter === 'recent'
-                        ? `访问于 ${new Date(recentTimes.get(row.id)!).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`
-                        : text(row, 'updated_at').slice(0, 10)}
-                      {jsonArray(row, 'tags').length
-                        ? ` · ${jsonArray(row, 'tags').slice(0, 2).join(' · ')}`
-                        : ''}
-                    </small>
-                  </button>
-                )}
-              />
-            )}
-            {!rows.length && (
-              <Empty
-                title={
-                  filter === 'trash'
-                    ? '回收站是空的'
-                    : filter === 'recent'
-                      ? '还没有访问记录'
-                      : '这里还没有笔记'
-                }
-              />
-            )}
-          </div>
-        </aside>
-        {selected ? (
-          <NoteEditor
-            key={selected.id}
-            note={selected}
-            folders={folders.rows}
-            trash={filter === 'trash'}
-            onDeleted={() => setSearchParams({})}
-          />
-        ) : (
-          <Empty
-            title="给想法一个落点"
-            description="选择一篇笔记继续，或者从空白开始。"
-            action={
-              <Button onClick={create}>
-                <Plus size={14} />
-                写下第一笔
-              </Button>
-            }
-          />
-        )}
-      </div>
-      <Dialog open={folderModal} onOpenChange={setFolderModal} title="新建文件夹">
-        <Input
-          placeholder="文件夹名称"
-          value={folderName}
-          onChange={(e) => setFolderName(e.target.value)}
-        />
-        <DialogFooter>
-          <Button
-            variant="primary"
-            disabled={!folderName.trim()}
-            onClick={async () => {
-              try {
-                await folders.insert.mutateAsync({ name: folderName.trim() });
-                setFolderModal(false);
-                setFolderName('');
-              } catch {
-                /* useRecords reports mutation errors. */
-              }
-            }}
-          >
-            创建
-          </Button>
-        </DialogFooter>
-      </Dialog>
-    </>
-  );
-}
-function NoteEditor({
+export { default } from './NotesWorkspace';
+
+export function NoteEditor({
   note,
   folders,
   trash,
   onDeleted,
+  onDocumentChange,
 }: {
   note: Row;
   folders: Row[];
   trash: boolean;
   onDeleted: () => void;
+  onDocumentChange: (id: string, content: NoteDocument) => void;
 }) {
   const client = useQueryClient();
   const notify = useAppStore((s) => s.notify);
   const navigate = useNavigate();
   const [title, setTitle] = useState(text(note, 'title'));
   const [saveState, setSaveState] = useState('已保存');
+  const [locked, setLocked] = useState(!!number(note, 'locked'));
+  const [more, setMore] = useState<HTMLElement | null>(null);
+  const [metadataOpen, setMetadataOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [revisions, setRevisions] = useState<Row[]>([]);
   const [linkModal, setLinkModal] = useState(false);
@@ -312,7 +89,7 @@ function NoteEditor({
   const saveQueue = useRef(Promise.resolve());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const snapshot = useRef({
-    content: note.content as object,
+    content: readNote(note.content, note.id),
     plain_text: text(note, 'plain_text'),
     tags: jsonArray(note, 'tags'),
   });
@@ -324,6 +101,8 @@ function NoteEditor({
   const editRevision = useRef(0);
   const actionLock = useRef(false);
   const [actionBusy, setActionBusy] = useState(false);
+  const writable = useRef(!trash && !locked);
+  writable.current = !trash && !locked && !actionBusy;
   const [savedEpoch, setSavedEpoch] = useState(0);
   const editor = useEditor({
     extensions: [
@@ -335,20 +114,40 @@ function NoteEditor({
       TaskList,
       TaskItem.configure({ nested: true }),
       Markdown,
+      NoteBlocks,
+      UniqueID.configure({
+        attributeName: 'blockId',
+        types: noteNodeTypes,
+        filterTransaction: () => writable.current,
+      }),
+      TextStyle,
+      Color,
+      Highlight.configure({ multicolor: true }),
+      TextAlign.configure({ types: ['paragraph', 'heading'] }),
     ],
-    content: note.content as object,
-    editable: !trash,
-    onUpdate: ({ editor: current }) => {
+    content: noteToEditor(note.content, note.id),
+    editable: !trash && !locked && !actionBusy,
+    onUpdate: ({ editor: current, transaction }) => {
+      if (!current.isEditable || transaction.getMeta('noteRevisionUpdate')) return;
       snapshot.current = {
         ...snapshot.current,
-        content: current.getJSON(),
+        content: noteFromEditor(current.getJSON(), note.id),
         plain_text: current.getText(),
       };
       editRevision.current++;
       dirty.current = true;
       setSaveState('尚未保存');
+      onDocumentChange(note.id, snapshot.current.content);
     },
   });
+  useEffect(() => {
+    editor?.setEditable(!trash && !locked && !actionBusy, false);
+    if (locked) {
+      editor?.commands.blur();
+      setMore(null);
+    }
+  }, [editor, locked, trash, actionBusy]);
+  useEffect(() => setLocked(!!number(note, 'locked')), [note.locked]);
   const persistDraft = useCallback(() => {
     const value = { title: titleRef.current, ...snapshot.current, version: version.current };
     const write = async () => {
@@ -394,6 +193,22 @@ function NoteEditor({
           version.current,
         );
         version.current = number(saved, 'version');
+        if (editor && !editor.isDestroyed) {
+          const revisions = new Map(
+            noteBlocks(readNote(saved.content, note.id)).map((block) => [block.id, block.revision]),
+          );
+          const transaction = editor.state.tr
+            .setMeta('addToHistory', false)
+            .setMeta('noteRevisionUpdate', true);
+          editor.state.doc.descendants((node, pos) => {
+            const revision = revisions.get(node.attrs.blockId);
+            if (revision && revision !== node.attrs.revision)
+              transaction.setNodeMarkup(pos, undefined, { ...node.attrs, revision });
+          });
+          if (transaction.docChanged) editor.view.dispatch(transaction);
+          snapshot.current.content = noteFromEditor(editor.getJSON(), note.id);
+          onDocumentChange(note.id, snapshot.current.content);
+        }
         if (!dirty.current && pending.current === 1 && editRevision.current === revision) {
           await clearDraft(revision);
           if (!dirty.current) setSaveState('已保存');
@@ -416,7 +231,7 @@ function NoteEditor({
     };
     saveQueue.current = saveQueue.current.catch(() => {}).then(write);
     return saveQueue.current;
-  }, [note.id, trash, persistDraft, clearDraft, client, notify]);
+  }, [note.id, trash, persistDraft, clearDraft, client, notify, editor, onDocumentChange]);
   function scheduleSave() {
     setSaveState('尚未保存');
     void persistDraft().catch(() => {});
@@ -452,11 +267,12 @@ function NoteEditor({
   }, [flush, note.id, persistDraft]);
   useEffect(() => {
     if (!editor) return;
-    const onChange = () => {
+    const onChange = ({ transaction }: { transaction: import('@tiptap/pm/state').Transaction }) => {
+      if (transaction.getMeta('noteRevisionUpdate')) return;
       if (timer.current) clearTimeout(timer.current);
       void persistDraft().catch(() => {});
       timer.current = setTimeout(() => {
-        void flush().catch(() => {});
+        if (!editor.view.composing) void flush().catch(() => {});
       }, 650);
     };
     editor.on('update', onChange);
@@ -485,13 +301,17 @@ function NoteEditor({
         }
         setTitle(draft.title);
         titleRef.current = draft.title;
-        editor.commands.setContent(draft.content, { emitUpdate: false });
+        if (locked) {
+          setSaveState('已锁定，有未保存草稿');
+          return;
+        }
+        editor.commands.setContent(noteToEditor(draft.content, note.id), { emitUpdate: false });
         const draftTags = Array.isArray(draft.tags)
           ? draft.tags.filter((tag) => typeof tag === 'string')
           : jsonArray(note, 'tags');
         setTags(draftTags.join(', '));
         snapshot.current = {
-          content: editor.getJSON(),
+          content: noteFromEditor(editor.getJSON(), note.id),
           plain_text: editor.getText(),
           tags: draftTags,
         };
@@ -507,6 +327,8 @@ function NoteEditor({
           setConflict(true);
           setSaveState('草稿与当前版本不同，请保留副本或载入最新');
         } else setSaveState('已恢复未保存草稿');
+        onDocumentChange(note.id, snapshot.current.content);
+        if (!blocked.current) scheduleSave();
       })
       .catch(() => {});
     return () => {
@@ -514,7 +336,9 @@ function NoteEditor({
     };
   }, [editor, note.id]);
   useEffect(() => {
-    if (!editor || number(note, 'version') === version.current || pending.current) return;
+    // A query can briefly still contain the previous row after our own save.
+    // Never roll the concurrency token or selection back to that stale snapshot.
+    if (!editor || number(note, 'version') <= version.current || pending.current) return;
     if (dirty.current) {
       blocked.current = true;
       setConflict(true);
@@ -525,12 +349,13 @@ function NoteEditor({
       titleRef.current = text(note, 'title');
       setTitle(titleRef.current);
       setTags(jsonArray(note, 'tags').join(', '));
-      editor.commands.setContent(note.content as object, { emitUpdate: false });
+      editor.commands.setContent(noteToEditor(note.content, note.id), { emitUpdate: false });
       snapshot.current = {
-        content: editor.getJSON(),
+        content: noteFromEditor(editor.getJSON(), note.id),
         plain_text: editor.getText(),
         tags: jsonArray(note, 'tags'),
       };
+      onDocumentChange(note.id, snapshot.current.content);
     }
   }, [note.version, editor, savedEpoch]);
   async function updateMetadata(values: Record<string, unknown>) {
@@ -590,9 +415,9 @@ function NoteEditor({
         titleRef.current = text(row, 'title');
         setTitle(titleRef.current);
         setTags(jsonArray(row, 'tags').join(', '));
-        editor?.commands.setContent(row.content as object, { emitUpdate: false });
+        editor?.commands.setContent(noteToEditor(row.content, note.id), { emitUpdate: false });
         snapshot.current = {
-          content: row.content as object,
+          content: readNote(row.content, note.id),
           plain_text: text(row, 'plain_text'),
           tags: jsonArray(row, 'tags'),
         };
@@ -606,11 +431,42 @@ function NoteEditor({
     } finally {
       actionLock.current = false;
       setActionBusy(false);
-      editor?.setEditable(!trash);
+      editor?.setEditable(!trash && !locked);
     }
   }
   const keepCopy = () => resolveDraft(true);
   const loadLatest = () => resolveDraft(false);
+  async function toggleLock() {
+    if (actionLock.current || trash) return;
+    actionLock.current = true;
+    const next = !locked;
+    let committed = locked;
+    editor?.setEditable(false, false);
+    editor?.commands.blur();
+    setMore(null);
+    setActionBusy(true);
+    try {
+      await flush();
+      const row = await db.update(
+        'official.notes',
+        'documents',
+        note.id,
+        { locked: next ? 1 : 0 },
+        version.current,
+      );
+      version.current = number(row, 'version');
+      setLocked(next);
+      committed = next;
+      await client.invalidateQueries({ queryKey: ['records', 'official.notes', 'documents'] });
+    } catch (error) {
+      await persistDraft().catch(() => {});
+      notify((error as Error).message, 'error');
+    } finally {
+      actionLock.current = false;
+      setActionBusy(false);
+      editor?.setEditable(!trash && !committed, false);
+    }
+  }
   async function remove(permanent = false) {
     if (actionLock.current) return;
     const targetId = note.id;
@@ -657,12 +513,15 @@ function NoteEditor({
     }
   }
   async function importImage() {
+    if (!editor?.isEditable) return;
     const path = await open({
       multiple: false,
       filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }],
     });
     if (typeof path === 'string') {
+      if (!editor.isEditable) return;
       const attachment = await call<{ id: string }>('attachment_import', { path });
+      if (!editor.isEditable) return;
       editor
         ?.chain()
         .focus()
@@ -683,84 +542,59 @@ function NoteEditor({
     setHistoryOpen(true);
   }
   return (
-    <section className="editor-pane" aria-busy={actionBusy} inert={actionBusy}>
-      <div className="editor-meta">
-        <FileText size={13} />
-        <span>笔记</span>
-        <span style={{ marginLeft: 'auto' }}>{saveState}</span>
+    <section
+      className="editor-pane notes-editor"
+      data-locked={locked || trash}
+      aria-busy={actionBusy}
+    >
+      <div className="notes-editor-topbar">
+        <span className="notes-save-status" role="status">
+          {saveState}
+        </span>
         <Button
           variant="ghost"
-          aria-label="收藏笔记"
-          onClick={async () => {
-            await updateMetadata({ favorite: number(note, 'favorite') ? 0 : 1 });
-          }}
-        >
-          <Star
-            size={15}
-            fill={number(note, 'favorite') ? '#d5b66f' : 'none'}
-            color={number(note, 'favorite') ? '#b99342' : undefined}
-          />
-        </Button>
-        <Button variant="ghost" aria-label="版本历史" onClick={() => runAction(showHistory)}>
-          <History size={15} />
-        </Button>
-        <Button variant="ghost" aria-label="导出笔记" onClick={() => runAction(exportMarkdown)}>
-          <Download size={15} />
-        </Button>
-        <Button
-          variant="ghost"
-          aria-label="删除笔记"
-          onClick={() => runAction(() => remove(trash))}
-        >
-          <Trash2 size={15} />
-        </Button>
-      </div>
-      <input
-        className="editor-title"
-        aria-label="笔记标题"
-        placeholder="未命名笔记"
-        value={title}
-        disabled={trash || actionBusy}
-        onChange={(e) => {
-          setTitle(e.target.value);
-          titleRef.current = e.target.value;
-          editRevision.current++;
-          dirty.current = true;
-          scheduleSave();
-        }}
-      />
-      <div className="editor-meta">
-        <select
-          aria-label="文件夹"
-          style={{ width: 140, minHeight: 28, padding: 5, fontSize: 10 }}
-          value={text(note, 'folder_id')}
-          onChange={async (e) => {
-            await updateMetadata({ folder_id: e.target.value || null });
-          }}
-        >
-          <option value="">未分类</option>
-          {folders.map((f) => (
-            <option key={f.id} value={f.id}>
-              {text(f, 'name')}
-            </option>
-          ))}
-        </select>
-        <input
-          aria-label="标签"
-          placeholder="标签，用逗号分隔"
-          value={tags}
+          aria-label={locked ? '解锁笔记' : '锁定笔记'}
+          aria-pressed={locked}
           disabled={trash || actionBusy}
-          style={{ background: 'transparent', border: 0, fontSize: 10, color: 'var(--muted)' }}
-          onChange={(e) => {
-            setTags(e.target.value);
-            snapshot.current = { ...snapshot.current, tags: parseTags(e.target.value) };
-            editRevision.current++;
-            dirty.current = true;
-            scheduleSave();
+          title={locked ? '解锁笔记' : '锁定笔记'}
+          onClick={() => runAction(toggleLock)}
+        >
+          {locked ? <LockKeyhole size={17} /> : <LockKeyholeOpen size={17} />}
+        </Button>
+        <Button
+          variant="ghost"
+          aria-label="笔记更多操作"
+          aria-haspopup="menu"
+          aria-expanded={!!more}
+          onClick={(event) => {
+            const anchor = event.currentTarget;
+            setMore((current) => (current === anchor ? null : anchor));
           }}
-        />
+        >
+          <MoreHorizontal size={18} />
+        </Button>
       </div>
-      {trash ? (
+      <div className="notes-title-field">
+        {locked || trash ? (
+          <h1 className="editor-title notes-static-title">{title || '未命名笔记'}</h1>
+        ) : (
+          <input
+            className="editor-title"
+            aria-label="笔记标题"
+            placeholder="未命名笔记"
+            value={title}
+            disabled={actionBusy}
+            onChange={(event) => {
+              setTitle(event.target.value);
+              titleRef.current = event.target.value;
+              editRevision.current++;
+              dirty.current = true;
+              scheduleSave();
+            }}
+          />
+        )}
+      </div>
+      {trash && (
         <Button
           onClick={() =>
             runAction(async () => {
@@ -776,73 +610,85 @@ function NoteEditor({
         >
           从回收站恢复
         </Button>
-      ) : (
-        <div className="editor-toolbar">
-          <Button
-            variant="ghost"
-            aria-label="粗体"
-            onClick={() => editor?.chain().focus().toggleBold().run()}
-          >
-            <Bold size={14} />
-          </Button>
-          <Button
-            variant="ghost"
-            aria-label="斜体"
-            onClick={() => editor?.chain().focus().toggleItalic().run()}
-          >
-            <Italic size={14} />
-          </Button>
-          <Button
-            variant="ghost"
-            onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}
-          >
-            H2
-          </Button>
-          <Button
-            variant="ghost"
-            aria-label="列表"
-            onClick={() => editor?.chain().focus().toggleBulletList().run()}
-          >
-            <List size={14} />
-          </Button>
-          <Button
-            variant="ghost"
-            aria-label="任务列表"
-            onClick={() => editor?.chain().focus().toggleTaskList().run()}
-          >
-            <ListChecks size={14} />
-          </Button>
-          <Button
-            variant="ghost"
-            aria-label="引用"
-            onClick={() => editor?.chain().focus().toggleBlockquote().run()}
-          >
-            <Quote size={14} />
-          </Button>
-          <Button
-            variant="ghost"
-            aria-label="代码块"
-            onClick={() => editor?.chain().focus().toggleCodeBlock().run()}
-          >
-            <Code size={14} />
-          </Button>
-          <Button
-            variant="ghost"
-            aria-label="表格"
-            onClick={() =>
-              editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
-            }
-          >
-            <Table size={14} />
-          </Button>
-          <Button variant="ghost" aria-label="链接" onClick={() => setLinkModal(true)}>
-            <Link2 size={14} />
-          </Button>
-          <Button variant="ghost" aria-label="插入图片" onClick={() => runAction(importImage)}>
-            <ImagePlus size={14} />
-          </Button>
-        </div>
       )}
+      <FloatingMenu
+        open={!!more}
+        onOpenChange={(open) => {
+          if (!open) setMore(null);
+        }}
+        anchor={more}
+        label="笔记更多操作"
+        placement="bottom-end"
+      >
+        <FloatingMenuItem
+          onSelect={() =>
+            runAction(async () => updateMetadata({ favorite: number(note, 'favorite') ? 0 : 1 }))
+          }
+        >
+          <Star size={16} />
+          {number(note, 'favorite') ? '取消收藏' : '收藏笔记'}
+        </FloatingMenuItem>
+        <FloatingMenuItem onSelect={() => setMetadataOpen(true)}>标签与分组</FloatingMenuItem>
+        <FloatingMenuItem onSelect={() => runAction(showHistory)}>
+          <History size={16} />
+          版本历史
+        </FloatingMenuItem>
+        <FloatingMenuItem onSelect={() => runAction(exportMarkdown)}>
+          <Download size={16} />
+          导出 Markdown
+        </FloatingMenuItem>
+        <FloatingMenuItem disabled={locked || trash} onSelect={() => runAction(importImage)}>
+          <ImagePlus size={16} />
+          插入图片
+        </FloatingMenuItem>
+        <FloatingMenuItem onSelect={() => runAction(() => remove(trash))}>
+          <Trash2 size={16} />
+          {trash ? '永久删除' : '移入回收站'}
+        </FloatingMenuItem>
+      </FloatingMenu>
+      <Dialog open={metadataOpen} onOpenChange={setMetadataOpen} title="标签与分组">
+        <label className="field">
+          <span>分组</span>
+          <select
+            aria-label="分组"
+            disabled={trash}
+            value={text(note, 'folder_id')}
+            onChange={(event) => void updateMetadata({ folder_id: event.target.value || null })}
+          >
+            <option value="">未分组</option>
+            {folders.map((folder) => (
+              <option key={folder.id} value={folder.id}>
+                {text(folder, 'name')}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>标签</span>
+          <Input
+            aria-label="标签"
+            placeholder="标签，用逗号分隔"
+            value={tags}
+            disabled={locked || trash}
+            onChange={(event) => {
+              setTags(event.target.value);
+              snapshot.current = { ...snapshot.current, tags: parseTags(event.target.value) };
+              editRevision.current++;
+              dirty.current = true;
+              scheduleSave();
+            }}
+          />
+        </label>
+        <DialogFooter>
+          <Button onClick={() => setMetadataOpen(false)}>完成</Button>
+        </DialogFooter>
+      </Dialog>
+      <NoteMenus
+        editor={editor}
+        disabled={locked || trash || actionBusy}
+        onLink={() => setLinkModal(true)}
+        onImage={() => runAction(importImage)}
+      />
       <>
         {conflict && (
           <div role="alert" className="query-error">
@@ -868,20 +714,28 @@ function NoteEditor({
         </div>
       </>
       {!trash && (
-        <NoteResources
-          noteId={note.id}
-          onInsert={(ref, href) => {
-            editor
-              ?.chain()
-              .focus()
-              .insertContent({
-                type: 'text',
-                text: ref.resourceType + ' 引用',
-                marks: [{ type: 'link', attrs: { href } }],
-              })
-              .run();
-          }}
-        />
+        <details className="notes-resources">
+          <summary>关联与引用</summary>
+          <NoteResources
+            noteId={note.id}
+            onInsert={
+              locked
+                ? undefined
+                : (ref, href) => {
+                    if (!editor?.isEditable) return;
+                    editor
+                      ?.chain()
+                      .focus()
+                      .insertContent({
+                        type: 'text',
+                        text: ref.resourceType + ' 引用',
+                        marks: [{ type: 'link', attrs: { href } }],
+                      })
+                      .run();
+                  }
+            }
+          />
+        </details>
       )}
       <Dialog open={linkModal} onOpenChange={setLinkModal} title="添加链接">
         <Input
@@ -892,8 +746,9 @@ function NoteEditor({
         <DialogFooter>
           <Button
             variant="primary"
-            disabled={!/^(https?:\/\/|islune:\/\/)/.test(url)}
+            disabled={locked || !/^(https?:\/\/|islune:\/\/)/.test(url)}
             onClick={() => {
+              if (!editor?.isEditable) return;
               editor?.chain().focus().setLink({ href: url }).run();
               setLinkModal(false);
               setUrl('');
@@ -913,11 +768,13 @@ function NoteEditor({
           revisions.map((r) => (
             <button
               className="record-card"
+              disabled={locked || trash}
               key={r.id}
               onClick={() =>
                 runAction(async () => {
                   const content = r.content ?? {};
-                  editor?.commands.setContent(content as object);
+                  if (locked || trash) return;
+                  editor?.commands.setContent(noteToEditor(content, note.id));
                   setTitle(text(r, 'title', title));
                   titleRef.current = text(r, 'title', title);
                   dirty.current = true;

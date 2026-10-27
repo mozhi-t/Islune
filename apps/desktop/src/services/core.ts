@@ -36,6 +36,17 @@ export async function call<T>(command: string, args: Record<string, unknown> = {
   }
 }
 export const db = {
+  reorderNotes: (move: {
+    kind: 'folder' | 'note';
+    id: string;
+    parentId: string | null;
+    before?: { kind: 'folder' | 'note'; id: string } | null;
+  }) =>
+    call('database_request', {
+      pluginId: 'official.notes',
+      operation: 'notes.reorder',
+      payload: move,
+    }),
   select: (pluginId: string, table: string, options: Record<string, unknown> = {}) =>
     call<Row[]>('database_request', {
       pluginId,

@@ -147,6 +147,35 @@
       "styles": "./ui/recipes.css",
       "note": "使用共享控件和 Chart/Progress；JSON 校验与 WASM 事件桥接留在宿主。"
     },
+    "apps/desktop/src/components/DeclarativePlugin.tsx#DeclarativeNodeContents": {
+      "presentation": [
+        "Badge",
+        "Button",
+        "Card",
+        "Chart",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Field",
+        "FloatingMenu",
+        "FloatingMenuItem",
+        "FloatingMenuSeparator",
+        "GlassIconButton",
+        "GlassSlider",
+        "GlassSurface",
+        "Icon",
+        "Input",
+        "Layout",
+        "LiquidButton",
+        "LiquidGlassGroup",
+        "List",
+        "Progress",
+        "Select",
+        "Text"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "宿主编排笔记及插件状态，浮层和全部便携样式通过共享UI及插件SDK开放。"
+    },
     "apps/desktop/src/components/DeclarativePlugin.tsx#PluginBoundary": {
       "presentation": [
         "Badge",
@@ -250,6 +279,35 @@
       ],
       "styles": "./ui/recipes.css",
       "note": "使用共享控件和 Chart/Progress；JSON 校验与 WASM 事件桥接留在宿主。"
+    },
+    "apps/desktop/src/components/DeclarativePlugin.tsx#PluginFloatingMenu": {
+      "presentation": [
+        "Badge",
+        "Button",
+        "Card",
+        "Chart",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Field",
+        "FloatingMenu",
+        "FloatingMenuItem",
+        "FloatingMenuSeparator",
+        "GlassIconButton",
+        "GlassSlider",
+        "GlassSurface",
+        "Icon",
+        "Input",
+        "Layout",
+        "LiquidButton",
+        "LiquidGlassGroup",
+        "List",
+        "Progress",
+        "Select",
+        "Text"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "宿主编排笔记及插件状态，浮层和全部便携样式通过共享UI及插件SDK开放。"
     },
     "apps/desktop/src/components/DeclarativePlugin.tsx#PluginInput": {
       "presentation": [
@@ -506,6 +564,16 @@
       "styles": "./ui/recipes.css",
       "note": "图片加载/错误/重试/成功呈现使用共享 ImagePreview；附件读取与编辑器节点协议由调用方提供。"
     },
+    "apps/desktop/src/pages/notes/NoteMenus.tsx#ColorPalette": {
+      "presentation": ["FloatingMenu", "FloatingMenuItem", "FloatingMenuSeparator"],
+      "styles": "./ui/recipes.css",
+      "note": "宿主编排笔记及插件状态，浮层和全部便携样式通过共享UI及插件SDK开放。"
+    },
+    "apps/desktop/src/pages/notes/NoteMenus.tsx#NoteMenus": {
+      "presentation": ["FloatingMenu", "FloatingMenuItem", "FloatingMenuSeparator"],
+      "styles": "./ui/recipes.css",
+      "note": "宿主编排笔记及插件状态，浮层和全部便携样式通过共享UI及插件SDK开放。"
+    },
     "apps/desktop/src/pages/notes/NoteResources.tsx#NoteResources": {
       "presentation": ["Button", "Dialog", "Empty", "Input", "ResourceRow", "ResourceSection"],
       "styles": "./ui/recipes.css",
@@ -516,10 +584,35 @@
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
-    "apps/desktop/src/pages/notes/Notes.tsx#Notes": {
-      "presentation": ["Button", "Dialog", "DialogFooter", "Empty", "Input"],
+    "apps/desktop/src/pages/notes/NotesSidebar.tsx#NotesSidebar": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "FloatingMenu",
+        "FloatingMenuItem",
+        "Input"
+      ],
       "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
+      "note": "宿主编排笔记及插件状态，浮层和全部便携样式通过共享UI及插件SDK开放。"
+    },
+    "apps/desktop/src/pages/notes/NotesSidebar.tsx#TreeRow": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "FloatingMenu",
+        "FloatingMenuItem",
+        "FloatingMenuSeparator",
+        "Input"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "文档树手势、行编辑与分层反馈由宿主编排；材质与全部便携样式通过共享UI及SDK开放。"
+    },
+    "apps/desktop/src/pages/notes/NotesWorkspace.tsx#NotesWorkspace": {
+      "presentation": ["Button", "Empty"],
+      "styles": "./ui/recipes.css",
+      "note": "宿主编排笔记及插件状态，浮层和全部便携样式通过共享UI及插件SDK开放。"
     },
     "apps/desktop/src/pages/plugins/Plugins.tsx#PermissionChoices": {
       "presentation": [
@@ -663,7 +756,7 @@
   "presentations": {
     "apps/desktop/src/app/App.tsx": "7894355a941a162c980dea24208cf114a6773ab49acce45411ea56ce49092d64",
     "apps/desktop/src/components/Bookmarks.tsx": "a212df40a368f7a52365d8a6def1d0a26a1452a0629aa49e0977e4da0b00e301",
-    "apps/desktop/src/components/DeclarativePlugin.tsx": "3fe2703951c5afa71bafa97d5eebf6fbb8d6f81263d0150ea869d3378c59e0fd",
+    "apps/desktop/src/components/DeclarativePlugin.tsx": "c4566595409ee32256e8c67f80a45b2f8798c48551e949afe8598fd3d3b664cf",
     "apps/desktop/src/components/PageActions.tsx": "2b5860c464dfab35dd9b037937db364ff68ac7785340a61bc09329d27977240f",
     "apps/desktop/src/components/PageHeader.tsx": "092473a14fadaa129145e36353a6c3ac8a19782465a684dbbb135d3542548519",
     "apps/desktop/src/components/PluginContributions.tsx": "12caf20cf7b088d19eb4307794d3bffea7851680c2ba37c48417cd1c39d4219d",
@@ -672,9 +765,9 @@
     "apps/desktop/src/pages/dashboard/Dashboard.tsx": "4696de0030a30114a2564a9638b396603837e54c51aac7d68c0103d371647dbb",
     "apps/desktop/src/pages/dashboard/OfficialWidget.tsx": "49c95c749f97c4c46764633b82a97060593e124113ac8349a006f993819b4aa7",
     "apps/desktop/src/pages/ideas/Ideas.tsx": "64719720180867cb055e2ca9e53b3334c8cf26d2c7b7a128a17e816fe918350c",
-    "apps/desktop/src/pages/notes/AttachmentImage.tsx": "f2385551e6709ba0079c38d84cbfcb50bd6ed610949422dd5fbfd43db184c4f0",
+    "apps/desktop/src/pages/notes/AttachmentImage.tsx": "c7dd1fdfab5bcaf134d4718bb36bc07089e101d0c94bc3656f0ef70f4b2ba81c",
     "apps/desktop/src/pages/notes/NoteResources.tsx": "102d7f59c54807a67a7b85e0b03d88bfad7aad72e0a4dc498844ccc5469de882",
-    "apps/desktop/src/pages/notes/Notes.tsx": "c7d9629e653554cb584862555d0c6f0a481f1aaff48f734550d7efc61705c945",
+    "apps/desktop/src/pages/notes/Notes.tsx": "d6b4260bf46c5d7bb61d37ea53855f88c10881123766ebd490512fd21c935474",
     "apps/desktop/src/pages/plugins/Plugins.tsx": "d66cc631eb2dc06f4456fc3b5f952610d391eb35f57db9e9efa665959c5cc9fa",
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "bed3afee657ca59043ccfcf41a695e2572208bbcdd320c5a88ceb95890c1d17e",
     "apps/desktop/src/pages/settings/Settings.tsx": "72f01e2ba36d8d285989c1d9976aa7ad6f145ddf88cbffe6d1e0a8400e0794f5",
@@ -682,7 +775,10 @@
     "apps/desktop/src/pages/subscriptions/Subscriptions.tsx": "f7cb24ad04c0af04c157f68648810f6e6c926a17bae46916bb17307e3169c0e3",
     "apps/desktop/src/pages/whiteboard/Whiteboard.tsx": "eb60c0d4356ae9f075060bae5d8613fed1bcbd46935d4eff1e33e3d53a10c2aa",
     "apps/desktop/src/shell/CommandPalette.tsx": "743ec9d2542c08396ce03e1afe3f5cd008e5564e4177a7dec29ce8ff77cb14c6",
-    "apps/desktop/src/shell/WindowChrome.tsx": "404d7b244a23ff457a50760ed28146ce87161d0d7d2e510e82c0476084031638"
+    "apps/desktop/src/shell/WindowChrome.tsx": "404d7b244a23ff457a50760ed28146ce87161d0d7d2e510e82c0476084031638",
+    "apps/desktop/src/pages/notes/NoteMenus.tsx": "c37701bd915eb13e014c9dcc498f0043302a590f3b8ee1ff0b3d3dd848f97667",
+    "apps/desktop/src/pages/notes/NotesSidebar.tsx": "e4c9ad9565f35791108376eefa3c3d413119537ed2cd1ae7b50ce6b68535111e",
+    "apps/desktop/src/pages/notes/NotesWorkspace.tsx": "90de22707df5eb6a9e6ddf8484eca80d24759c884a6597aad7b2f3311b89599c"
   },
   "dependencies": {
     "lucide-react": {
@@ -714,6 +810,19 @@
     "react-router": {
       "kind": "runtime",
       "note": "宿主路由编排；链接外观由共享样式提供，插件可使用自己的路由。"
+    },
+    "@dnd-kit/core": {
+      "kind": "runtime",
+      "note": "长按激活、碰撞与键盘拖动行为，无预设视觉；行样式使用开放的笔记recipes。"
+    },
+    "motion/react": {
+      "kind": "runtime",
+      "note": "可中断的层级与行位置过渡，无独立视觉主题。"
+    },
+    "lucide": {
+      "entry": "./ui/icons",
+      "kind": "ui",
+      "note": "与 lucide-react 1.61.0 同一套图标；此DOM适配用于Tiptap装饰层，SDK提供相同图标的React呈现。"
     }
   },
   "nativeElements": [

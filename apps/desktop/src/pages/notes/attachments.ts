@@ -53,6 +53,8 @@ export function extractAttachmentIds(json: unknown): string[] {
       type?: unknown;
       attrs?: { attachmentId?: unknown; src?: unknown };
       content?: unknown;
+      blocks?: unknown;
+      children?: unknown;
     };
     if (node.type === 'image' && node.attrs) {
       const id = validAttachmentId(node.attrs.attachmentId)
@@ -61,6 +63,8 @@ export function extractAttachmentIds(json: unknown): string[] {
       if (id) result.add(id);
     }
     if (Array.isArray(node.content)) queue.push(node.content);
+    if (Array.isArray(node.blocks)) queue.push(node.blocks);
+    if (Array.isArray(node.children)) queue.push(node.children);
   }
   return [...result];
 }

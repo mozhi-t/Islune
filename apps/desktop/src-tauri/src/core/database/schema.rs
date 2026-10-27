@@ -247,6 +247,9 @@ pub fn install_schema(
                 quote(&physical)
             ))?;
         }
+        if plugin_id == "official.notes" && table.name == "block_revisions" {
+            connection.execute_batch("CREATE INDEX IF NOT EXISTS idx_notes_block_revisions_identity ON notes_block_revisions(document_id,block_id,revision)")?;
+        }
         connection.execute("INSERT INTO core_plugin_tables(physical_name,plugin_id,logical_name,schema_json,schema_version) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(physical_name) DO UPDATE SET schema_json=excluded.schema_json,schema_version=excluded.schema_version", params![physical,plugin_id,table.name,serde_json::to_string(table)?,schema.schema_version])?;
     }
     Ok(())
