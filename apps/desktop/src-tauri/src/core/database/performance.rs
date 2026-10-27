@@ -173,7 +173,7 @@ fn core_database_ten_thousand_chinese_notes_baseline() {
     let update_with_revision_total_ms = milliseconds(started);
 
     let started = Instant::now();
-    let expected_log_count = (NOTE_COUNT + 2 * UPDATE_COUNT) as i64;
+    let expected_log_count = (2 * NOTE_COUNT + 2 * UPDATE_COUNT) as i64;
     let (document_logs, revision_logs, unlogged_records, log_count, live_digest) = {
         let connection = database.connection.lock().unwrap();
         let document_logs: i64 = connection
@@ -215,7 +215,7 @@ fn core_database_ten_thousand_chinese_notes_baseline() {
         )
     };
     assert_eq!(document_logs, (NOTE_COUNT + UPDATE_COUNT) as i64);
-    assert_eq!(revision_logs, UPDATE_COUNT as i64);
+    assert_eq!(revision_logs, (NOTE_COUNT + UPDATE_COUNT) as i64);
     assert_eq!(unlogged_records, 0);
     assert_eq!(log_count, expected_log_count);
     assert_eq!(live_digest.0, NOTE_COUNT);

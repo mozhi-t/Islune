@@ -9,6 +9,8 @@ import TextAlign from '@tiptap/extension-text-align';
 import UniqueID from '@tiptap/extension-unique-id';
 import { NoteBlocks, noteNodeTypes } from './NoteBlocks';
 import { NoteMenus } from './NoteMenus';
+import { NoteHistory } from './NoteHistory';
+import { AnimatePresence } from 'motion/react';
 import {
   noteFromEditor,
   noteToEditor,
@@ -38,7 +40,6 @@ import {
   confirmDialog,
   Dialog,
   DialogFooter,
-  Empty,
   Input,
   FloatingMenu,
   FloatingMenuItem,
@@ -80,7 +81,7 @@ export function NoteEditor({
   const [more, setMore] = useState<HTMLElement | null>(null);
   const [metadataOpen, setMetadataOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [revisions, setRevisions] = useState<Row[]>([]);
+  const historyHost = useRef<HTMLElement>(null);
   const [linkModal, setLinkModal] = useState(false);
   const [url, setUrl] = useState('');
   const [tags, setTags] = useState(jsonArray(note, 'tags').join(', '));
@@ -102,7 +103,7 @@ export function NoteEditor({
   const actionLock = useRef(false);
   const [actionBusy, setActionBusy] = useState(false);
   const writable = useRef(!trash && !locked);
-  writable.current = !trash && !locked && !actionBusy;
+  writable.current = !trash && !locked && !actionBusy && !historyOpen;
   const [savedEpoch, setSavedEpoch] = useState(0);
   const editor = useEditor({
     extensions: [
@@ -141,12 +142,12 @@ export function NoteEditor({
     },
   });
   useEffect(() => {
-    editor?.setEditable(!trash && !locked && !actionBusy, false);
+    editor?.setEditable(!trash && !locked && !actionBusy && !historyOpen, false);
     if (locked) {
       editor?.commands.blur();
       setMore(null);
     }
-  }, [editor, locked, trash, actionBusy]);
+  }, [editor, locked, trash, actionBusy, historyOpen]);
   useEffect(() => setLocked(!!number(note, 'locked')), [note.locked]);
   const persistDraft = useCallback(() => {
     const value = { title: titleRef.current, ...snapshot.current, version: version.current };
@@ -530,267 +531,302 @@ export function NoteEditor({
     }
   }
   async function showHistory() {
-    await flush();
-    setRevisions(
-      await db.select('official.notes', 'revisions', {
-        where: { document_id: note.id },
-        orderBy: 'created_at',
-        descending: true,
-        limit: 50,
-      }),
-    );
-    setHistoryOpen(true);
+    if (actionLock.current || trash) return;
+    actionLock.current = true;
+    setActionBusy(true);
+    editor?.setEditable(false, false);
+    editor?.commands.blur();
+    setMore(null);
+    try {
+      await flush();
+      await client.invalidateQueries({ queryKey: ['notes-history', note.id] });
+      setHistoryOpen(true);
+    } finally {
+      actionLock.current = false;
+      setActionBusy(false);
+    }
+  }
+  async function restoreHistory(revisionId: string) {
+    if (actionLock.current || locked || trash || blocked.current)
+      throw new Error('请先解锁笔记并处理保存冲突');
+    actionLock.current = true;
+    try {
+      await flush();
+      const saved = await db.restoreNoteHistory(note.id, revisionId, version.current);
+      version.current = number(saved, 'version');
+      snapshot.current = {
+        ...snapshot.current,
+        content: readNote(saved.content, note.id),
+        plain_text: text(saved, 'plain_text'),
+      };
+      if (editor && !editor.isDestroyed)
+        editor.commands.setContent(noteToEditor(saved.content, note.id), { emitUpdate: false });
+      dirty.current = false;
+      editRevision.current++;
+      onDocumentChange(note.id, snapshot.current.content);
+      setSaveState('已保存');
+      await clearDraft(editRevision.current).catch(() => {});
+      // The reader keeps the restored source selected while the new event appears.
+      await client.invalidateQueries({ queryKey: ['records', 'official.notes', 'documents'] });
+      await client.invalidateQueries({ queryKey: ['notes-history', note.id] });
+    } catch (error) {
+      if ((error as { code?: string }).code === 'VERSION_CONFLICT') {
+        blocked.current = true;
+        setConflict(true);
+        setSaveState('版本冲突，请返回文档载入最新版本');
+      }
+      throw error;
+    } finally {
+      actionLock.current = false;
+    }
   }
   return (
-    <section
-      className="editor-pane notes-editor"
-      data-locked={locked || trash}
-      aria-busy={actionBusy}
-    >
-      <div className="notes-editor-topbar">
-        <span className="notes-save-status" role="status">
-          {saveState}
-        </span>
-        <Button
-          variant="ghost"
-          aria-label={locked ? '解锁笔记' : '锁定笔记'}
-          aria-pressed={locked}
-          disabled={trash || actionBusy}
-          title={locked ? '解锁笔记' : '锁定笔记'}
-          onClick={() => runAction(toggleLock)}
-        >
-          {locked ? <LockKeyhole size={17} /> : <LockKeyholeOpen size={17} />}
-        </Button>
-        <Button
-          variant="ghost"
-          aria-label="笔记更多操作"
-          aria-haspopup="menu"
-          aria-expanded={!!more}
-          onClick={(event) => {
-            const anchor = event.currentTarget;
-            setMore((current) => (current === anchor ? null : anchor));
-          }}
-        >
-          <MoreHorizontal size={18} />
-        </Button>
-      </div>
-      <div className="notes-title-field">
-        {locked || trash ? (
-          <h1 className="editor-title notes-static-title">{title || '未命名笔记'}</h1>
-        ) : (
-          <input
-            className="editor-title"
-            aria-label="笔记标题"
-            placeholder="未命名笔记"
-            value={title}
-            disabled={actionBusy}
-            onChange={(event) => {
-              setTitle(event.target.value);
-              titleRef.current = event.target.value;
-              editRevision.current++;
-              dirty.current = true;
-              scheduleSave();
-            }}
-          />
-        )}
-      </div>
-      {trash && (
-        <Button
-          onClick={() =>
-            runAction(async () => {
-              await call('database_request', {
-                pluginId: 'official.notes',
-                operation: 'restore',
-                payload: { table: 'documents', where: { id: note.id } },
-              });
-              await client.invalidateQueries({ queryKey: ['records'] });
-              onDeleted();
-            })
-          }
-        >
-          从回收站恢复
-        </Button>
-      )}
-      <FloatingMenu
-        open={!!more}
-        onOpenChange={(open) => {
-          if (!open) setMore(null);
-        }}
-        anchor={more}
-        label="笔记更多操作"
-        placement="bottom-end"
+    <>
+      <section
+        ref={historyHost}
+        className="editor-pane notes-editor"
+        data-locked={locked || trash}
+        aria-busy={actionBusy}
+        inert={historyOpen}
       >
-        <FloatingMenuItem
-          onSelect={() =>
-            runAction(async () => updateMetadata({ favorite: number(note, 'favorite') ? 0 : 1 }))
-          }
-        >
-          <Star size={16} />
-          {number(note, 'favorite') ? '取消收藏' : '收藏笔记'}
-        </FloatingMenuItem>
-        <FloatingMenuItem onSelect={() => setMetadataOpen(true)}>标签与分组</FloatingMenuItem>
-        <FloatingMenuItem onSelect={() => runAction(showHistory)}>
-          <History size={16} />
-          版本历史
-        </FloatingMenuItem>
-        <FloatingMenuItem onSelect={() => runAction(exportMarkdown)}>
-          <Download size={16} />
-          导出 Markdown
-        </FloatingMenuItem>
-        <FloatingMenuItem disabled={locked || trash} onSelect={() => runAction(importImage)}>
-          <ImagePlus size={16} />
-          插入图片
-        </FloatingMenuItem>
-        <FloatingMenuItem onSelect={() => runAction(() => remove(trash))}>
-          <Trash2 size={16} />
-          {trash ? '永久删除' : '移入回收站'}
-        </FloatingMenuItem>
-      </FloatingMenu>
-      <Dialog open={metadataOpen} onOpenChange={setMetadataOpen} title="标签与分组">
-        <label className="field">
-          <span>分组</span>
-          <select
-            aria-label="分组"
-            disabled={trash}
-            value={text(note, 'folder_id')}
-            onChange={(event) => void updateMetadata({ folder_id: event.target.value || null })}
-          >
-            <option value="">未分组</option>
-            {folders.map((folder) => (
-              <option key={folder.id} value={folder.id}>
-                {text(folder, 'name')}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span>标签</span>
-          <Input
-            aria-label="标签"
-            placeholder="标签，用逗号分隔"
-            value={tags}
-            disabled={locked || trash}
-            onChange={(event) => {
-              setTags(event.target.value);
-              snapshot.current = { ...snapshot.current, tags: parseTags(event.target.value) };
-              editRevision.current++;
-              dirty.current = true;
-              scheduleSave();
-            }}
-          />
-        </label>
-        <DialogFooter>
-          <Button onClick={() => setMetadataOpen(false)}>完成</Button>
-        </DialogFooter>
-      </Dialog>
-      <NoteMenus
-        editor={editor}
-        disabled={locked || trash || actionBusy}
-        onLink={() => setLinkModal(true)}
-        onImage={() => runAction(importImage)}
-      />
-      <>
-        {conflict && (
-          <div role="alert" className="query-error">
-            <p>另一处已修改这篇笔记。本地内容已保留，自动保存已暂停。</p>
-            <Button onClick={keepCopy}>另存本地副本</Button>
-            <Button onClick={loadLatest}>载入最新版本</Button>
-          </div>
-        )}
-        <div
-          onClick={(event) => {
-            const a = (event.target as HTMLElement).closest('a');
-            const href = a?.getAttribute('href');
-            if (href?.startsWith('/')) {
-              event.preventDefault();
-              navigate(href);
-            } else if (href && /^https?:\/\//.test(href)) {
-              event.preventDefault();
-              void call('external_open', { url: href }).catch((e) => notify(e.message, 'error'));
-            }
-          }}
-        >
-          <EditorContent editor={editor} />
-        </div>
-      </>
-      {!trash && (
-        <details className="notes-resources">
-          <summary>关联与引用</summary>
-          <NoteResources
-            noteId={note.id}
-            onInsert={
-              locked
-                ? undefined
-                : (ref, href) => {
-                    if (!editor?.isEditable) return;
-                    editor
-                      ?.chain()
-                      .focus()
-                      .insertContent({
-                        type: 'text',
-                        text: ref.resourceType + ' 引用',
-                        marks: [{ type: 'link', attrs: { href } }],
-                      })
-                      .run();
-                  }
-            }
-          />
-        </details>
-      )}
-      <Dialog open={linkModal} onOpenChange={setLinkModal} title="添加链接">
-        <Input
-          value={url}
-          placeholder="https://… 或 islune://资源引用"
-          onChange={(e) => setUrl(e.target.value)}
-        />
-        <DialogFooter>
+        <div className="notes-editor-topbar">
+          <span className="notes-save-status" role="status">
+            {saveState}
+          </span>
           <Button
-            variant="primary"
-            disabled={locked || !/^(https?:\/\/|islune:\/\/)/.test(url)}
-            onClick={() => {
-              if (!editor?.isEditable) return;
-              editor?.chain().focus().setLink({ href: url }).run();
-              setLinkModal(false);
-              setUrl('');
+            variant="ghost"
+            aria-label={locked ? '解锁笔记' : '锁定笔记'}
+            aria-pressed={locked}
+            disabled={trash || actionBusy}
+            title={locked ? '解锁笔记' : '锁定笔记'}
+            onClick={() => runAction(toggleLock)}
+          >
+            {locked ? <LockKeyhole size={17} /> : <LockKeyholeOpen size={17} />}
+          </Button>
+          <Button
+            variant="ghost"
+            aria-label="查看历史记录"
+            title="查看历史记录"
+            disabled={trash || actionBusy}
+            onClick={() => runAction(showHistory)}
+          >
+            <History size={17} />
+          </Button>
+          <Button
+            variant="ghost"
+            aria-label="笔记更多操作"
+            aria-haspopup="menu"
+            aria-expanded={!!more}
+            onClick={(event) => {
+              const anchor = event.currentTarget;
+              setMore((current) => (current === anchor ? null : anchor));
             }}
           >
-            插入链接
+            <MoreHorizontal size={18} />
           </Button>
-        </DialogFooter>
-      </Dialog>
-      <Dialog
-        open={historyOpen}
-        onOpenChange={setHistoryOpen}
-        title="版本历史"
-        description="恢复历史版本会保留当前版本。"
-      >
-        {revisions.length ? (
-          revisions.map((r) => (
-            <button
-              className="record-card"
-              disabled={locked || trash}
-              key={r.id}
-              onClick={() =>
-                runAction(async () => {
-                  const content = r.content ?? {};
-                  if (locked || trash) return;
-                  editor?.commands.setContent(noteToEditor(content, note.id));
-                  setTitle(text(r, 'title', title));
-                  titleRef.current = text(r, 'title', title);
-                  dirty.current = true;
-                  await flush();
-                  setHistoryOpen(false);
-                })
-              }
-            >
-              <strong>{text(r, 'title', '历史版本')}</strong>
-              <small>{text(r, 'created_at')}</small>
-            </button>
-          ))
-        ) : (
-          <Empty title="还没有历史版本" description="修改笔记后会自动保留版本。" />
+        </div>
+        <div className="notes-title-field">
+          {locked || trash ? (
+            <h1 className="editor-title notes-static-title">{title || '未命名笔记'}</h1>
+          ) : (
+            <input
+              className="editor-title"
+              aria-label="笔记标题"
+              placeholder="未命名笔记"
+              value={title}
+              disabled={actionBusy}
+              onChange={(event) => {
+                setTitle(event.target.value);
+                titleRef.current = event.target.value;
+                editRevision.current++;
+                dirty.current = true;
+                scheduleSave();
+              }}
+            />
+          )}
+        </div>
+        {trash && (
+          <Button
+            onClick={() =>
+              runAction(async () => {
+                await call('database_request', {
+                  pluginId: 'official.notes',
+                  operation: 'restore',
+                  payload: { table: 'documents', where: { id: note.id } },
+                });
+                await client.invalidateQueries({ queryKey: ['records'] });
+                onDeleted();
+              })
+            }
+          >
+            从回收站恢复
+          </Button>
         )}
-      </Dialog>
-    </section>
+        <FloatingMenu
+          open={!!more}
+          onOpenChange={(open) => {
+            if (!open) setMore(null);
+          }}
+          anchor={more}
+          label="笔记更多操作"
+          placement="bottom-end"
+        >
+          <FloatingMenuItem
+            onSelect={() =>
+              runAction(async () => updateMetadata({ favorite: number(note, 'favorite') ? 0 : 1 }))
+            }
+          >
+            <Star size={16} />
+            {number(note, 'favorite') ? '取消收藏' : '收藏笔记'}
+          </FloatingMenuItem>
+          <FloatingMenuItem onSelect={() => setMetadataOpen(true)}>标签与分组</FloatingMenuItem>
+          <FloatingMenuItem onSelect={() => runAction(showHistory)}>
+            <History size={16} />
+            版本历史
+          </FloatingMenuItem>
+          <FloatingMenuItem onSelect={() => runAction(exportMarkdown)}>
+            <Download size={16} />
+            导出 Markdown
+          </FloatingMenuItem>
+          <FloatingMenuItem disabled={locked || trash} onSelect={() => runAction(importImage)}>
+            <ImagePlus size={16} />
+            插入图片
+          </FloatingMenuItem>
+          <FloatingMenuItem onSelect={() => runAction(() => remove(trash))}>
+            <Trash2 size={16} />
+            {trash ? '永久删除' : '移入回收站'}
+          </FloatingMenuItem>
+        </FloatingMenu>
+        <Dialog open={metadataOpen} onOpenChange={setMetadataOpen} title="标签与分组">
+          <label className="field">
+            <span>分组</span>
+            <select
+              aria-label="分组"
+              disabled={trash}
+              value={text(note, 'folder_id')}
+              onChange={(event) => void updateMetadata({ folder_id: event.target.value || null })}
+            >
+              <option value="">未分组</option>
+              {folders.map((folder) => (
+                <option key={folder.id} value={folder.id}>
+                  {text(folder, 'name')}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>标签</span>
+            <Input
+              aria-label="标签"
+              placeholder="标签，用逗号分隔"
+              value={tags}
+              disabled={locked || trash}
+              onChange={(event) => {
+                setTags(event.target.value);
+                snapshot.current = { ...snapshot.current, tags: parseTags(event.target.value) };
+                editRevision.current++;
+                dirty.current = true;
+                scheduleSave();
+              }}
+            />
+          </label>
+          <DialogFooter>
+            <Button onClick={() => setMetadataOpen(false)}>完成</Button>
+          </DialogFooter>
+        </Dialog>
+        <NoteMenus
+          editor={editor}
+          disabled={locked || trash || actionBusy || historyOpen}
+          onLink={() => setLinkModal(true)}
+          onImage={() => runAction(importImage)}
+        />
+        <>
+          {conflict && (
+            <div role="alert" className="query-error">
+              <p>另一处已修改这篇笔记。本地内容已保留，自动保存已暂停。</p>
+              <Button onClick={keepCopy}>另存本地副本</Button>
+              <Button onClick={loadLatest}>载入最新版本</Button>
+            </div>
+          )}
+          <div
+            onClick={(event) => {
+              const a = (event.target as HTMLElement).closest('a');
+              const href = a?.getAttribute('href');
+              if (href?.startsWith('/')) {
+                event.preventDefault();
+                navigate(href);
+              } else if (href && /^https?:\/\//.test(href)) {
+                event.preventDefault();
+                void call('external_open', { url: href }).catch((e) => notify(e.message, 'error'));
+              }
+            }}
+          >
+            <EditorContent editor={editor} />
+          </div>
+        </>
+        {!trash && (
+          <details className="notes-resources">
+            <summary>关联与引用</summary>
+            <NoteResources
+              noteId={note.id}
+              onInsert={
+                locked
+                  ? undefined
+                  : (ref, href) => {
+                      if (!editor?.isEditable) return;
+                      editor
+                        ?.chain()
+                        .focus()
+                        .insertContent({
+                          type: 'text',
+                          text: ref.resourceType + ' 引用',
+                          marks: [{ type: 'link', attrs: { href } }],
+                        })
+                        .run();
+                    }
+              }
+            />
+          </details>
+        )}
+        <Dialog open={linkModal} onOpenChange={setLinkModal} title="添加链接">
+          <Input
+            value={url}
+            placeholder="https://… 或 islune://资源引用"
+            onChange={(e) => setUrl(e.target.value)}
+          />
+          <DialogFooter>
+            <Button
+              variant="primary"
+              disabled={locked || !/^(https?:\/\/|islune:\/\/)/.test(url)}
+              onClick={() => {
+                if (!editor?.isEditable) return;
+                editor?.chain().focus().setLink({ href: url }).run();
+                setLinkModal(false);
+                setUrl('');
+              }}
+            >
+              插入链接
+            </Button>
+          </DialogFooter>
+        </Dialog>
+      </section>
+      <AnimatePresence
+        onExitComplete={() =>
+          historyHost.current
+            ?.querySelector<HTMLButtonElement>('button[aria-label="查看历史记录"]')
+            ?.focus({ preventScroll: true })
+        }
+      >
+        {historyOpen && (
+          <NoteHistory
+            documentId={note.id}
+            title={title}
+            locked={locked || trash}
+            onClose={() => setHistoryOpen(false)}
+            onRestore={restoreHistory}
+          />
+        )}
+      </AnimatePresence>
+    </>
   );
 }

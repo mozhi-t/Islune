@@ -63,6 +63,233 @@ test('tree, paragraph bookmarks and independent scrolling render', async ({ page
   await page.screenshot({ path: join(root, '.test-runtime/notes-workspace.png'), fullPage: true });
 });
 
+test('history reader groups events, marks differences, restores only body and retains a new event', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: '查看历史记录', exact: true }).click();
+  const reader = page.getByRole('region', { name: '笔记历史记录', exact: true });
+  await expect(reader).toBeVisible();
+  await expect(reader.getByText('2 次保存的综合更改')).toBeVisible();
+  await expect(reader.locator('[data-history-inline="delete"]')).toContainText('最初');
+  await expect(reader.locator('[data-history-inline="add"]')).toContainText('新增之后');
+  await reader
+    .getByRole('button', { name: /^展开 .*的详细事件/ })
+    .first()
+    .click();
+  await expect(reader.locator('.notes-history-event')).toHaveCount(2);
+  await reader.locator('.notes-history-event').first().click();
+  await expect(reader.locator('[data-history-inline="delete"]')).toHaveText(['删除', '前']);
+  await reader.getByRole('switch', { name: '显示更改' }).uncheck();
+  await expect(reader.locator('[data-history-inline]')).toHaveCount(0);
+  await expect(reader.getByRole('document', { name: '历史正文预览' })).toContainText(
+    '新增之后的正文',
+  );
+  await reader.getByRole('button', { name: '还原此历史记录', exact: true }).click();
+  await expect(reader.getByRole('button', { name: '已还原', exact: true })).toBeDisabled();
+  const stored = await page.evaluate(() => {
+    const fixture = (window as any).noteFixture;
+    return { document: fixture.documents[0], event: fixture.revisions.at(-1) };
+  });
+  expect(stored.document.title).toBe('段落编辑验证');
+  expect(stored.document.folder_id).toBe('nested');
+  expect(stored.event.operation).toBe('restore');
+  await page.screenshot({ path: join(root, '.test-runtime/notes-history.png'), fullPage: true });
+  await reader.getByRole('button', { name: '返回文档', exact: true }).click();
+  await expect(reader).toHaveCount(0);
+  await expect(page.locator('.notes-editor .tiptap')).toContainText('新增之后的正文');
+  await expect(page.getByRole('button', { name: '查看历史记录', exact: true })).toBeFocused();
+});
+
+test('history supports custom time ranges, read-only locked previews and narrow windows', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: '锁定笔记', exact: true }).click();
+  await expect(page.getByRole('button', { name: '解锁笔记', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '查看历史记录', exact: true }).click();
+  const reader = page.getByRole('region', { name: '笔记历史记录', exact: true });
+  await expect(reader.getByRole('button', { name: '还原此历史记录', exact: true })).toBeDisabled();
+  await expect(reader.getByRole('document', { name: '历史正文预览' })).toHaveAttribute(
+    'contenteditable',
+    'false',
+  );
+  await reader.getByLabel('历史时间范围').selectOption('custom');
+  await reader.getByLabel('历史开始时间').fill('2020-01-02T00:00');
+  await reader.getByLabel('历史结束时间').fill('2020-01-01T00:00');
+  await reader.getByRole('button', { name: '应用时间范围' }).click();
+  await expect(reader.getByRole('alert')).toContainText('开始时间不能晚于结束时间');
+  await reader.getByLabel('历史结束时间').fill('2020-01-03T00:00');
+  await reader.getByRole('button', { name: '应用时间范围' }).click();
+  await expect(reader.getByText('这段时间没有更改记录')).toBeVisible();
+  await reader.getByLabel('历史时间范围').selectOption('all');
+  await expect(reader.getByRole('document', { name: '历史正文预览' })).toBeVisible();
+  await page.setViewportSize({ width: 580, height: 850 });
+  await page.screenshot({
+    path: join(root, '.test-runtime/notes-history-narrow.png'),
+    fullPage: true,
+  });
+  expect(await reader.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(reader).toHaveCount(0);
+});
+
+test('history completes an activity interval across pages before computing its aggregate', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const fixture = (window as any).noteFixture;
+    fixture.revisions.splice(0);
+    const content = (value: string) => ({
+      format: 'islune.note',
+      blocks: [
+        {
+          id: 'first',
+          revision: 1,
+          type: 'paragraph',
+          attrs: {},
+          inlines: [{ text: value }],
+          children: [],
+        },
+      ],
+    });
+    for (let i = 0; i < 211; i++)
+      fixture.revisions.push({
+        id: `paged-${i}`,
+        document_id: 'sample',
+        content: content(`修改前 ${i}`),
+        result_content: content(`修改后 ${i}`),
+        created_at: new Date(Date.now() - i * 1000).toISOString(),
+        document_version: 211 - i,
+        operation: 'edit',
+        summary: { modified: 1 },
+      });
+  });
+  await page.getByRole('button', { name: '查看历史记录', exact: true }).click();
+  const reader = page.getByRole('region', { name: '笔记历史记录', exact: true });
+  await expect(reader.getByText('211 次保存的综合更改')).toBeVisible();
+  await expect(reader.getByRole('button', { name: '加载更多历史记录' })).toHaveCount(0);
+  await expect(reader.getByRole('button', { name: '还原此历史记录', exact: true })).toBeEnabled();
+  await expect(reader.locator('[data-history-inline="delete"]')).toHaveText(['前', '21']);
+});
+
+test('history expansion is interruptible and follows reduced-motion preferences', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: '查看历史记录', exact: true }).click();
+  const reader = page.getByRole('region', { name: '笔记历史记录', exact: true });
+  await expect(reader.getByText('2 次保存的综合更改')).toBeVisible();
+  await page.evaluate(() => {
+    const frames: number[] = [];
+    (window as any).historyExpansionFrames = frames;
+    const trigger = document.querySelector('.notes-history-session-row > .button')!;
+    trigger.addEventListener(
+      'click',
+      () => {
+        function sample() {
+          frames.push(
+            document.querySelector('.notes-history-session-children')?.getBoundingClientRect()
+              .height ?? 0,
+          );
+          if (frames.length < 24) requestAnimationFrame(sample);
+        }
+        requestAnimationFrame(sample);
+      },
+      { once: true, capture: true },
+    );
+  });
+  const toggle = reader.getByRole('button', { name: /^展开 .*的详细事件/ }).first();
+  await toggle.click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).historyExpansionFrames.length))
+    .toBe(24);
+  const frames = await page.evaluate(() => (window as any).historyExpansionFrames as number[]);
+  expect(frames.some((h) => h > 0 && h < frames.at(-1)! - 2)).toBe(true);
+  await reader
+    .getByRole('button', { name: /^收起 .*的详细事件/ })
+    .first()
+    .click();
+  await reader
+    .getByRole('button', { name: /^展开 .*的详细事件/ })
+    .first()
+    .click();
+  await expect(reader.locator('.notes-history-event')).toHaveCount(2);
+  await page.evaluate(() => document.documentElement.classList.add('reduce-motion'));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await reader
+    .getByRole('button', { name: /^收起 .*的详细事件/ })
+    .first()
+    .click();
+  await expect(reader.locator('.notes-history-session-children')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(reader).toHaveCount(0);
+});
+
+test('history preserves rich block schemas during list conversion, table deletion and code edits', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const fixture = (window as any).noteFixture;
+    const node = (id: string, type: string, text = '', children: any[] = [], attrs = {}) => ({
+      id,
+      revision: 1,
+      type,
+      attrs,
+      inlines: text ? [{ text, marks: [] }] : [],
+      children,
+    });
+    const item = (id: string, text: string) =>
+      node(id, 'listItem', '', [node(`${id}-text`, 'paragraph', text)]);
+    const row = (id: string, text: string) =>
+      node(id, 'tableRow', '', [
+        node(`${id}-cell`, 'tableCell', '', [node(`${id}-text`, 'paragraph', text)], {
+          colspan: 1,
+          rowspan: 1,
+          colwidth: null,
+        }),
+      ]);
+    const before = {
+      format: 'islune.note',
+      blocks: [
+        node('list', 'bulletList', '', [item('li-a', '保留列表项'), item('li-b', '删除列表项')]),
+        node('table', 'table', '', [row('row-a', '保留单元格'), row('row-b', '删除单元格')]),
+        node('code', 'codeBlock', '旧代码', [], { language: null }),
+        node('heading', 'paragraph', '类型转换保留文字'),
+      ],
+    };
+    const after = {
+      format: 'islune.note',
+      blocks: [
+        node('list', 'orderedList', '', [item('li-a', '保留列表项')], { start: 1 }),
+        node('table', 'table', '', [row('row-a', '保留单元格')]),
+        node('code', 'codeBlock', '新代码', [], { language: null }),
+        node('heading', 'heading', '类型转换保留文字', [], { level: 2 }),
+      ],
+    };
+    fixture.revisions.splice(0, fixture.revisions.length, {
+      id: 'rich-history',
+      document_id: 'sample',
+      content: before,
+      result_content: after,
+      created_at: new Date().toISOString(),
+      operation: 'edit',
+      document_version: 2,
+      summary: { modified: 3, deleted: 6 },
+    });
+  });
+  await page.getByRole('button', { name: '查看历史记录', exact: true }).click();
+  const reader = page.getByRole('region', { name: '笔记历史记录', exact: true });
+  const body = reader.getByRole('document', { name: '历史正文预览' });
+  await expect(body.locator('ol > li')).toHaveCount(2);
+  await expect(body.locator('tr')).toHaveCount(2);
+  await expect(body.locator('pre')).toHaveCount(2);
+  await expect(body.locator('h2')).toHaveText('类型转换保留文字');
+  await expect(body).toContainText('删除单元格');
+  await reader.getByRole('switch', { name: '显示更改' }).uncheck();
+  await expect(body.locator('ol > li')).toHaveCount(1);
+  await expect(body.locator('tr')).toHaveCount(1);
+  await expect(body.locator('pre')).toHaveText('新代码');
+  await expect(body).not.toContainText('删除单元格');
+});
+
 test('only the hovered paragraph shows its Lucide marker and locked notes have none', async ({
   page,
 }) => {

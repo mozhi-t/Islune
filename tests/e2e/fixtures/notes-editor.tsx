@@ -42,6 +42,79 @@ const folders: Row[] = [
 const store = new Map<string, unknown>([
   ['ui.notes.sidebar', { expanded: ['root', 'nested', '__ungrouped'], ratio: 65 }],
 ]);
+const revisions: Row[] = [];
+const historyNow = Date.now();
+const historyBlock = (value: string) => ({
+  format: 'islune.note',
+  blocks: [block('first', value), block('second', '第二段保留自己的修订号')],
+});
+for (const [index, minutes, previous, current] of [
+  [0, 65, '', '最初正文'],
+  [1, 8, '最初正文', '删除之前的正文'],
+  [2, 2, '删除之前的正文', '新增之后的正文'],
+] as const) {
+  revisions.push({
+    id: `history-${index}`,
+    document_id: 'sample',
+    content: historyBlock(previous),
+    result_content: historyBlock(current),
+    created_at: new Date(historyNow - minutes * 60000).toISOString(),
+    document_version: index + 1,
+    operation: index === 0 ? 'create' : 'edit',
+    summary: { added: index === 0 ? 2 : 0, modified: index === 0 ? 0 : 1 },
+  });
+}
+db.noteHistory = async ({ documentId, from, to, cursor, limit = 100 }) => {
+  const sorted = revisions
+    .filter(
+      (r) =>
+        r.document_id === documentId &&
+        (!from || String(r.created_at) >= from) &&
+        (!to || String(r.created_at) <= to),
+    )
+    .sort(
+      (a, b) =>
+        String(b.created_at).localeCompare(String(a.created_at)) ||
+        Number(b.document_version) - Number(a.document_version) ||
+        b.id.localeCompare(a.id),
+    );
+  const start = cursor ? sorted.findIndex((r) => r.id === cursor.id) + 1 : 0;
+  const items = structuredClone(sorted.slice(start, start + limit));
+  const last = items.at(-1);
+  return {
+    items: items as import('../../../apps/desktop/src/pages/notes/note-history').HistoryEvent[],
+    cursor:
+      sorted.length > start + items.length && last
+        ? { id: last.id, time: String(last.created_at), version: Number(last.document_version) }
+        : null,
+  };
+};
+db.noteHistoryDetail = async (id, revisionId) => {
+  const row = revisions.find((r) => r.document_id === id && r.id === revisionId);
+  if (!row) throw new Error('历史记录不存在');
+  return structuredClone(row);
+};
+db.restoreNoteHistory = async (id, revisionId, expectedVersion) => {
+  const row = documents.find((r) => r.id === id)!;
+  if (row.locked) throw new Error('笔记已锁定');
+  if (row.version !== expectedVersion) throw new Error('数据已在另一处更新');
+  const source = await db.noteHistoryDetail(id, revisionId);
+  const before = structuredClone(row.content);
+  row.content = structuredClone(source.result_content ?? source.content);
+  row.version = expectedVersion + 1;
+  revisions.push({
+    id: crypto.randomUUID(),
+    document_id: id,
+    content: before,
+    result_content: structuredClone(row.content),
+    created_at: new Date().toISOString(),
+    document_version: row.version,
+    operation: 'restore',
+    source_revision_id: revisionId,
+    summary: { modified: 1 },
+  });
+  return structuredClone(row);
+};
 settings.get = async <T,>(key: string) => (store.get(key) ?? null) as T | null;
 settings.set = async (key, value) => {
   store.set(key, structuredClone(value));
@@ -102,7 +175,7 @@ db.update = async (_plugin, table, id, values, expected) => {
   Object.assign(row, structuredClone(values), { version: Number(row.version ?? 0) + 1 });
   return structuredClone(row);
 };
-Object.assign(window, { noteFixture: { documents, folders, store } });
+Object.assign(window, { noteFixture: { documents, folders, store, revisions } });
 const client = new QueryClient({
   defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
 });

@@ -38,12 +38,12 @@ pub fn official_schemas() -> Vec<(String, Value)> {
     vec![
         (
             "official.notes".into(),
-            json!({"schemaVersion":3,"tables":[
+            json!({"schemaVersion":4,"tables":[
                 table("documents",&[text("title"),object("content"),text("plain_text"),optional("import_markdown"),optional("folder_id"),array("tags"),integer("favorite",0),integer("archived",0),optional("last_opened_at"),integer("locked",0),integer("sort_order",0)]),
                 table("folders",&[text("name"),optional("parent_id"),integer("sort_order",0)]),
                 table("block_revisions",&[text("document_id"),text("block_id"),integer("revision",1),object("snapshot"),text("operation")]),
                 table("tags",&[text("name"),text("color")]),
-                table("revisions",&[text("document_id"),text("title"),object("content"),text("plain_text"),integer("document_version",1)]),
+                table("revisions",&[text("document_id"),text("title"),object("content"),text("plain_text"),integer("document_version",1),("result_content","JSON",Value::Null),text("operation"),optional("source_revision_id"),object("summary")]),
                 table("document_tags",&[text("document_id"),text("tag_id")]),
                 table("links",&[text("source_id"),text("target_plugin_id"),text("target_type"),text("target_id")])
             ]}),

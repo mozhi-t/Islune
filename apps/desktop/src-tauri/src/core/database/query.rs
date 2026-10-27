@@ -369,6 +369,32 @@ pub(crate) fn mutate(
     payload: Value,
     allow_all: bool,
 ) -> CoreResult<Value> {
+    mutate_with_history(connection, plugin_id, operation, payload, allow_all, None)
+}
+
+pub(super) fn restore_note_content(
+    connection: &Connection,
+    payload: Value,
+    source: &str,
+) -> CoreResult<Value> {
+    mutate_with_history(
+        connection,
+        "official.notes",
+        "update",
+        payload,
+        false,
+        Some(source),
+    )
+}
+
+fn mutate_with_history(
+    connection: &Connection,
+    plugin_id: &str,
+    operation: &str,
+    payload: Value,
+    allow_all: bool,
+    history_source: Option<&str>,
+) -> CoreResult<Value> {
     let logical = payload["table"]
         .as_str()
         .ok_or_else(|| CoreError::new("INVALID_ARGUMENT", "缺少逻辑表名"))?;
@@ -417,6 +443,9 @@ pub(crate) fn mutate(
         .ok_or_else(|| CoreError::new("DATABASE_ERROR", "新记录读取失败"))?;
         super::sync::append_change(connection, plugin_id, &table, "insert", &row, 0)?;
         index_record(connection, plugin_id, &table, &row)?;
+        if plugin_id == "official.notes" && logical == "documents" {
+            super::note_history::archive(connection, None, &row, "create", None)?;
+        }
         return Ok(row);
     }
     if operation != "update" && operation != "delete" && operation != "restore" {
@@ -485,7 +514,7 @@ pub(crate) fn mutate(
                 super::note_format::validate_folder(connection, id, &supplied)?;
             }
         }
-        if operation == "update" {
+        if operation == "update" && !(plugin_id == "official.notes" && logical == "documents") {
             archive_revision(connection, plugin_id, logical, &before)?;
         }
         let base = before["version"].as_i64().unwrap_or(0);
@@ -503,6 +532,19 @@ pub(crate) fn mutate(
         }
         insert_row(connection, &table, &after, true)?;
         let row = Value::Object(after);
+        if operation == "update" && plugin_id == "official.notes" && logical == "documents" {
+            super::note_history::archive(
+                connection,
+                Some(&before),
+                &row,
+                if history_source.is_some() {
+                    "restore"
+                } else {
+                    "edit"
+                },
+                history_source,
+            )?;
+        }
         super::sync::append_change(
             connection,
             plugin_id,
@@ -574,6 +616,12 @@ pub(crate) fn index_record(
         )?;
     }
     if !row["deleted_at"].is_null() {
+        return Ok(());
+    }
+    // History is reached through its document, not as duplicate global-search hits.
+    if plugin_id == "official.notes"
+        && matches!(table.spec.name.as_str(), "revisions" | "block_revisions")
+    {
         return Ok(());
     }
     if ![
@@ -933,7 +981,7 @@ mod search_index_tests {
             database
                 .dispatch("official.notes", "count", json!({"table":"revisions"}))
                 .unwrap()["count"],
-            0
+            1 // the creation baseline predates the failed transaction
         );
         let key_count: i64 = database
             .connection

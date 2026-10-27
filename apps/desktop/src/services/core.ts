@@ -36,6 +36,30 @@ export async function call<T>(command: string, args: Record<string, unknown> = {
   }
 }
 export const db = {
+  noteHistory: (payload: {
+    documentId: string;
+    from?: string;
+    to?: string;
+    cursor?: { time: string; id: string; version: number } | null;
+    limit?: number;
+  }) =>
+    call<import('../pages/notes/note-history').HistoryPage>('database_request', {
+      pluginId: 'official.notes',
+      operation: 'notes.history',
+      payload,
+    }),
+  noteHistoryDetail: (documentId: string, revisionId: string) =>
+    call<Row>('database_request', {
+      pluginId: 'official.notes',
+      operation: 'notes.historyDetail',
+      payload: { documentId, revisionId },
+    }),
+  restoreNoteHistory: (documentId: string, revisionId: string, expectedVersion: number) =>
+    call<Row>('database_request', {
+      pluginId: 'official.notes',
+      operation: 'notes.restoreHistory',
+      payload: { documentId, revisionId, expectedVersion },
+    }),
   reorderNotes: (move: {
     kind: 'folder' | 'note';
     id: string;

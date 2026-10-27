@@ -218,7 +218,11 @@ impl Database {
         };
         selected["version"] = json!(super::next_version(base)?);
         selected["updated_at"] = json!(now());
-        query::archive_revision(&transaction, &remote.plugin_id, &table.spec.name, &local)?;
+        if remote.plugin_id == "official.notes" && table.spec.name == "documents" {
+            super::note_history::archive(&transaction, Some(&local), &selected, "merge", None)?;
+        } else {
+            query::archive_revision(&transaction, &remote.plugin_id, &table.spec.name, &local)?;
+        }
         query::insert_row(
             &transaction,
             &table,

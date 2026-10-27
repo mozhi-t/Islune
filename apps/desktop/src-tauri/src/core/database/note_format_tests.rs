@@ -231,7 +231,7 @@ fn pending_notes_changes_from_before_the_sorting_upgrade_remain_replayable() {
         )
         .unwrap();
     let mut future = source.pending_sync_changes().unwrap().pop().unwrap();
-    future.schema_version = 4;
+    future.schema_version = 5;
     assert_eq!(
         target.apply_remote_change(&future).unwrap(),
         crate::core::sync::types::RemoteApplyOutcome::Deferred

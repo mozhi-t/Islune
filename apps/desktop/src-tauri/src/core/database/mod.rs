@@ -1,4 +1,5 @@
 mod note_format;
+mod note_history;
 mod note_tree;
 mod official;
 pub(crate) mod query;
@@ -8,6 +9,8 @@ mod sync;
 
 #[cfg(test)]
 mod note_format_tests;
+#[cfg(test)]
+mod note_history_tests;
 #[cfg(test)]
 mod performance;
 #[cfg(test)]
@@ -397,6 +400,20 @@ impl Database {
             return Ok(result);
         }
         require_permission(&connection, plugin_id, "storage.own")?;
+        if plugin_id == "official.notes" {
+            match operation {
+                "notes.history" => return note_history::list(&connection, &payload),
+                "notes.historyDetail" => return note_history::detail(&connection, &payload),
+                "notes.restoreHistory" => {
+                    let transaction =
+                        connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+                    let result = note_history::restore(&transaction, &payload)?;
+                    transaction.commit()?;
+                    return Ok(result);
+                }
+                _ => {}
+            }
+        }
         if operation == "notes.reorder" && plugin_id == "official.notes" {
             let transaction =
                 connection.transaction_with_behavior(TransactionBehavior::Immediate)?;

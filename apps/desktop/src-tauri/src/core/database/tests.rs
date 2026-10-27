@@ -626,7 +626,7 @@ fn backup_is_consistent_and_restore_rotates_device_identity() {
             .len(),
         1
     );
-    assert_eq!(database.pending_sync_changes().unwrap().len(), 1);
+    assert_eq!(database.pending_sync_changes().unwrap().len(), 2); // note + creation history
     let restored: String = database
         .lock()
         .unwrap()
