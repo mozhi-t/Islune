@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { Pencil, Star, X } from 'lucide-react';
-import { Button, Dialog, DialogFooter, Field, Input } from '@islune/ui';
+import { Button, Dialog, DialogFooter, Field, Input, NavigationItem } from '@islune/ui';
 import { bookmarks, bookmarkPath, type Bookmark } from '../services/bookmarks';
 import { useAppStore } from '../stores/app';
 import './bookmarks.css';
@@ -169,15 +169,14 @@ export function BookmarksSidebar({ title }: { title: string }) {
   }
   return (
     <>
-      <Button
-        variant="ghost"
+      <NavigationItem
         className="rail-button"
         aria-label="收藏入口"
         title="我的收藏"
         onClick={() => setOpen(true)}
       >
         <Star size={20} />
-      </Button>
+      </NavigationItem>
       <Dialog
         open={open}
         onOpenChange={setOpen}

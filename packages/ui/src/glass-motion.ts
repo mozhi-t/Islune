@@ -134,8 +134,9 @@ class MotionScheduler {
 const schedulers = new WeakMap<Document, MotionScheduler>();
 
 /**
- * Pointer feedback only. Native activation, focus, dragging and keyboard behavior
- * remain untouched. The host owns a direct child [data-glass-sheen] optical layer.
+ * Native activation and keyboard behavior stay immediate. data-glass-drag opts
+ * navigation into pointer capture and suppresses clicks after a resisted pull.
+ * The host owns a direct child [data-glass-sheen] optical layer.
  */
 export function attachGlassMotion(element: HTMLElement): () => void {
   const document = element.ownerDocument;
@@ -168,6 +169,9 @@ export function attachGlassMotion(element: HTMLElement): () => void {
   let originY = 0;
   let lightSize = 48;
   let disposed = false;
+  let dragging = false;
+  let suppressPointerClick = false;
+  const captureDrag = element.hasAttribute('data-glass-drag');
   const disabled = () =>
     element.matches(':disabled') || element.getAttribute('aria-disabled') === 'true';
   const permitted = () => !disposed && !document.hidden && !disabled();
@@ -190,7 +194,13 @@ export function attachGlassMotion(element: HTMLElement): () => void {
   }
 
   function reset() {
+    const id = pointerId;
+    if (dragging) suppressPointerClick = true;
     pointerId = null;
+    dragging = false;
+    delete element.dataset.dragging;
+    if (captureDrag && id !== null && element.hasPointerCapture(id))
+      element.releasePointerCapture(id);
     delete element.dataset.glassPressed;
     [scale, x, y, light, dragX, dragY].forEach((spring, index) => {
       spring.value = spring.target = index === 0 ? 1 : 0;
@@ -245,7 +255,11 @@ export function attachGlassMotion(element: HTMLElement): () => void {
     release(id, cancel) {
       if (pointerId !== id) return;
       if (cancel || !permitted()) return reset();
+      if (dragging) suppressPointerClick = true;
       pointerId = null;
+      dragging = false;
+      delete element.dataset.dragging;
+      if (captureDrag && element.hasPointerCapture(id)) element.releasePointerCapture(id);
       delete element.dataset.glassPressed;
       scale.target = 1;
       light.target = x.target = y.target = dragX.target = dragY.target = 0;
@@ -254,12 +268,17 @@ export function attachGlassMotion(element: HTMLElement): () => void {
     },
     move(event) {
       if (pointerId !== event.pointerId || !permitted()) return;
+      if (captureDrag && Math.hypot(event.clientX - originX, event.clientY - originY) > 6) {
+        dragging = true;
+        element.dataset.dragging = 'true';
+      }
       track(event);
       // Floating actions own their directional deformation on an outer wrapper.
       // Ordinary buttons get a small resisted pull without changing native clicks.
       if (!driver.reduceMotion && !element.classList.contains('floating-action-circle')) {
-        dragX.target = 3 * Math.tanh((event.clientX - originX) / 48);
-        dragY.target = 3 * Math.tanh((event.clientY - originY) / 48);
+        const limit = captureDrag ? 1 : 3;
+        dragX.target = limit * Math.tanh((event.clientX - originX) / 48);
+        dragY.target = limit * Math.tanh((event.clientY - originY) / 48);
       }
       if (driver.reduceMotion) {
         x.value = x.target;
@@ -307,10 +326,13 @@ export function attachGlassMotion(element: HTMLElement): () => void {
   const down = (event: PointerEvent) => {
     if (!permitted() || event.button !== 0 || !event.isPrimary || pointerId !== null) return;
     pointerId = event.pointerId;
+    dragging = false;
+    suppressPointerClick = false;
     originX = event.clientX;
     originY = event.clientY;
     lightSize = element.offsetHeight;
     element.dataset.glassPressed = 'true';
+    if (captureDrag) element.setPointerCapture(event.pointerId);
     scale.target = driver.reduceMotion ? 1 : 1 + 4 / Math.max(38, element.offsetHeight);
     if (optical()) {
       track(event);
@@ -318,6 +340,16 @@ export function attachGlassMotion(element: HTMLElement): () => void {
     }
     if (driver.reduceMotion) control.preferences();
     else driver.wake(control);
+  };
+  const click = (event: MouseEvent) => {
+    if (event.detail > 0 && suppressPointerClick) {
+      suppressPointerClick = false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  };
+  const lostCapture = () => {
+    if (pointerId !== null) reset();
   };
   const disabledObserver = new MutationObserver(() => {
     if (disabled()) reset();
@@ -330,6 +362,10 @@ export function attachGlassMotion(element: HTMLElement): () => void {
   element.setAttribute('data-glass-motion', '');
   element.addEventListener('pointerdown', down, { passive: true });
   element.addEventListener('blur', reset);
+  if (captureDrag) {
+    element.addEventListener('click', click, true);
+    element.addEventListener('lostpointercapture', lostCapture);
+  }
 
   return () => {
     if (disposed) return;
@@ -338,6 +374,8 @@ export function attachGlassMotion(element: HTMLElement): () => void {
     disabledObserver.disconnect();
     element.removeEventListener('pointerdown', down);
     element.removeEventListener('blur', reset);
+    element.removeEventListener('click', click, true);
+    element.removeEventListener('lostpointercapture', lostCapture);
     if (original.attribute === null) element.removeAttribute('data-glass-motion');
     else element.setAttribute('data-glass-motion', original.attribute);
     driver.controls.delete(control);

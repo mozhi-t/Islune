@@ -71,6 +71,10 @@ import { Plus } from '@workspace/plugin-sdk/ui/icons';
 
 必须提供 `aria-label`；其他属性与 `Button` 相同，包括 `variant`、`disabled`、`busy` 和原生按钮事件。在独立页面根节点导入官方样式并挂载 `PluginUIProvider`，即可启用完整玻璃效果。
 
+### 导航入口
+
+`NavigationItem` 是宿主内置页面和第三方页面共用的侧栏玻璃入口，复用收藏按钮的按压、阻力拉动与回弹。第三方插件只需声明 sidebar 页面贡献，宿主会自动应用组件与材质。SDK 同步导出此组件；插件自建导航时可使用 `asChild` 包裹链接，并提供 `aria-label` 和 `title`。实际拖动后松手不会触发跳转；减少动态、高对比等偏好沿用共享玻璃控件的降级行为。
+
 ### 主程序使用的第三方视图库
 
 这些独立入口重导出主程序所用版本；按需导入，不会把整套编辑器或白板加载进普通插件页面。

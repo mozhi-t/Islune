@@ -20,6 +20,7 @@ import { installDialogMotion } from './dialog-motion';
 import { Button, FooterForm } from './button';
 export { Button, type ButtonProps } from './button';
 export { GlassIconButton, type GlassIconButtonProps } from './glass-icon-button';
+export { NavigationItem, type NavigationItemProps } from './navigation-item';
 export { confirmDialog, type ConfirmDialogOptions } from './dialog-requests';
 export { GlassSwitch, GlassSlider, type GlassSliderProps } from './controls';
 export { Textarea, Select, Checkbox, type CheckboxProps } from './forms';

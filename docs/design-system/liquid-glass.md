@@ -4,7 +4,7 @@ Islune 使用纯白内容背景和局部液态控件。页面、侧栏、Widget 
 
 ## 两条光学路径
 
-普通 Button、右下独立圆按钮与 Dialog 通过 SVG `backdrop-filter` 采样实际 DOM 背景，前景文字和图标保持清晰。渲染器不再注册侧栏导航和整片 `.glass` 内容面，PageActions 容器也不绘制镜片或胶囊底板。Dialog 内普通按钮使用 `nested` 路径，避免对同一背景重复折射。
+普通 Button、NavigationItem、右下独立圆按钮与 Dialog 通过 SVG `backdrop-filter` 采样实际 DOM 背景，前景文字和图标保持清晰。侧栏的内置及第三方页面入口通过共享 NavigationItem 接入与收藏按钮相同的玻璃路径，整片侧栏与 `.glass` 内容面不注册镜片，PageActions 容器也不绘制镜片或胶囊底板。Dialog 内普通按钮使用 `nested` 路径，避免对同一背景重复折射。
 
 弹窗为40px大圆角、64%乳白玻璃面和92%白色反射边缘，以白色覆盖减弱背景对前景文字的干扰；底部按钮为48px高的椭圆长条；普通主操作使用94%蓝色玻璃底和白字。共享Dialog及Excalidraw Modal使用独立空镜片承载光学，文字和表单位于另一层。顶部提示保留sheet路径，白板底部按钮使用nested与共享按住光效，画布工具仍由Excalidraw管理。减少透明、高对比与强制颜色关闭光学并用实色呈现。
 

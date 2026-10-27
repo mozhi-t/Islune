@@ -198,8 +198,7 @@ svg {
   border: 0;
   box-shadow: none;
 }
-.button[data-liquid-glass],
-.sidebar .nav-item[data-liquid-glass] {
+.button[data-liquid-glass] {
   overflow: clip;
 }
 [data-glass-rim],
@@ -241,23 +240,17 @@ svg {
     transparent 100%
   );
 }
-.button[data-glass-motion],
-.sidebar .nav-item[data-glass-motion] {
+.button[data-glass-motion] {
   transition: none;
 }
-.button[data-glass-motion]:active:not(:disabled),
-.sidebar .nav-item[data-glass-motion]:active {
+.button[data-glass-motion]:active:not(:disabled) {
   transform: none;
 }
-.button-ghost[data-liquid-glass]:not([data-glass-pressed='true']):not(:focus-visible),
-.sidebar .nav-item[data-liquid-glass]:not(.active):not(:hover):not(:focus-visible) {
+.button-ghost[data-liquid-glass]:not([data-glass-pressed='true']):not(:focus-visible) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 .button-ghost[data-liquid-glass]:not([data-glass-pressed='true']):not(:focus-visible)
-  > [data-glass-rim],
-.sidebar
-  .nav-item[data-liquid-glass]:not(.active):not(:hover):not(:focus-visible)
   > [data-glass-rim] {
   opacity: 0;
 }

@@ -19,13 +19,21 @@ import {
   Home,
   LayoutGrid,
   Lightbulb,
-  Plus,
   Search,
   Settings,
   Shapes,
   Wallet,
 } from 'lucide-react';
-import { Button, Dialog, DialogFooter, Empty, GlassSwitch, Toast, ToastViewport } from '@islune/ui';
+import {
+  Button,
+  Dialog,
+  DialogFooter,
+  Empty,
+  GlassSwitch,
+  NavigationItem,
+  Toast,
+  ToastViewport,
+} from '@islune/ui';
 import { call, db, settings, type PluginInfo } from '../services/core';
 import { useAppStore, type Tab } from '../stores/app';
 import { Loading } from '../components/QueryState';
@@ -255,15 +263,11 @@ function DesktopApp() {
       <WindowChrome />
       <aside className="sidebar" aria-label="应用侧栏">
         <nav aria-label="主要导航">
-          <NavLink
-            className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-            to="/"
-            end
-            title="主页"
-            aria-label="主页"
-          >
-            <Home size={20} />
-          </NavLink>
+          <NavigationItem asChild title="主页" aria-label="主页">
+            <NavLink to="/" end>
+              <Home size={20} />
+            </NavLink>
+          </NavigationItem>
           {navigation
             .slice(1, 6)
             .sort(
@@ -277,75 +281,55 @@ function DesktopApp() {
                 !installed.data?.some((p) => p.id === item.plugin && !p.enabled),
             )
             .map((item) => (
-              <NavLink
-                key={item.path}
-                className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-                to={item.path}
-                title={item.title}
-                aria-label={item.title}
-              >
-                <item.icon size={20} />
-              </NavLink>
+              <NavigationItem key={item.path} asChild title={item.title} aria-label={item.title}>
+                <NavLink to={item.path}>
+                  <item.icon size={20} />
+                </NavLink>
+              </NavigationItem>
             ))}
           {contributions.data?.sidebar
             ?.filter((n) => !n.pluginId.startsWith('official.'))
             .map((n) => (
-              <button
-                className={`nav-item ${location.pathname === `/plugin/${encodeURIComponent(n.pluginId)}/${encodeURIComponent(n.pageId)}` ? 'active' : ''}`}
+              <NavigationItem
+                asChild
                 key={`${n.pluginId}:${n.id}`}
                 title={n.name || n.title || n.id}
                 aria-label={n.name || n.title || n.id}
-                onClick={() =>
-                  navigate(
-                    `/plugin/${encodeURIComponent(n.pluginId)}/${encodeURIComponent(n.pageId)}`,
-                  )
-                }
               >
-                <LayoutGrid size={20} />
-              </button>
+                <NavLink
+                  to={`/plugin/${encodeURIComponent(n.pluginId)}/${encodeURIComponent(n.pageId)}`}
+                >
+                  <LayoutGrid size={20} />
+                </NavLink>
+              </NavigationItem>
             ))}
         </nav>
         <div className="rail-divider" />
         <BookmarksSidebar title={activePage.title} />
         <div className="sidebar-bottom">
-          <Button
-            variant="ghost"
+          <NavigationItem
             className="rail-button"
             aria-label="搜索与命令"
             title="搜索与命令 · Ctrl K"
             onClick={() => store.setCommand(true)}
           >
             <Search size={20} />
-          </Button>
-          <Button
-            variant="ghost"
-            className="rail-button"
-            aria-label="快速新建"
-            title="快速新建 · Ctrl N"
-            onClick={() => store.setCapture(true)}
-          >
-            <Plus size={20} />
-          </Button>
-          <Button
-            variant="ghost"
+          </NavigationItem>
+          <NavigationItem
             className="rail-button"
             aria-label="通知中心"
             title="通知中心"
             onClick={() => setNotificationsOpen(true)}
           >
             <Bell size={20} />
-          </Button>
+          </NavigationItem>
           <div className="rail-divider" />
           {navigation.slice(6).map((item) => (
-            <NavLink
-              key={item.path}
-              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-              to={item.path}
-              title={item.title}
-              aria-label={item.title}
-            >
-              <item.icon size={20} />
-            </NavLink>
+            <NavigationItem key={item.path} asChild title={item.title} aria-label={item.title}>
+              <NavLink to={item.path}>
+                <item.icon size={20} />
+              </NavLink>
+            </NavigationItem>
           ))}
         </div>
       </aside>

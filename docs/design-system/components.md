@@ -2,7 +2,7 @@
 
 共享 React 组件由 `packages/ui` 提供，包括 Button、Input、Field、Empty、Dialog、DialogFooter、DialogHost、GlassSurface、GlassSwitch、GlassSlider、LiquidGlassGroup、LiquidButton 和 Badge，业务确认使用 confirmDialog。视觉由根 [DESIGN.md](../../DESIGN.md) 与共享样式约束；业务持久化通过应用服务完成，共享 UI 不访问数据库、插件凭据或同步密钥。
 
-完整范围扩展到主程序实际使用的 UI：圆形 GlassIconButton、原生表单、设置行、页面标题、加载/错误/图片状态、虚拟列表、通知、布局、筛选、表格、卡片及日历等呈现原语。通用呈现 CSS 存放在 `packages/ui/src/recipes/`，桌面原路径保留导入入口；Windows 原生材质按用户要求保留在桌面端的 `window-material.css`，不作为插件共享样式。插件使用相同组件与原始 CSS；图标、图表、编辑器、白板和网格另有按需入口。逐项来源和 81 个呈现组件见 [UI 开放清单](../plugin-development/ui-inventory.md)，更新界面后运行 `pnpm audit:ui` 检查遗漏。
+完整范围扩展到主程序实际使用的 UI：圆形 GlassIconButton、原生表单、设置行、页面标题、加载/错误/图片状态、虚拟列表、通知、布局、筛选、表格、卡片及日历等呈现原语。通用呈现 CSS 存放在 `packages/ui/src/recipes/`，桌面原路径保留导入入口；Windows 原生材质按用户要求保留在桌面端的 `window-material.css`，不作为插件共享样式。插件使用相同组件与原始 CSS；图标、图表、编辑器、白板和网格另有按需入口。逐项来源和 82 个呈现组件见 [UI 开放清单](../plugin-development/ui-inventory.md)，更新界面后运行 `pnpm audit:ui` 检查遗漏。
 
 ## 普通按钮与内容面
 
@@ -50,7 +50,7 @@ Dialog使用Radix的标题、描述、焦点约束与关闭行为。外层`.dial
 
 ## 导航与页面操作
 
-应用侧栏宽 64px，只显示图标。入口有 aria-label 和名称提示，当前页面为中性浅灰；没有品牌文字、搜索输入、顶部导航栏或标签栏。底部提供搜索、快速新建、通知、插件与设置。导航入口不注册玻璃镜片。
+应用侧栏宽 64px，只显示图标。入口有 aria-label 和名称提示，当前页面为中性浅灰；没有品牌文字、搜索输入、顶部导航栏或标签栏。底部提供搜索、通知、插件与设置，不显示快速新建加号。所有页面及收藏、搜索、通知入口统一使用 NavigationItem，共用玻璃镜片、每轴最多1px的拉动位移与回弹反馈；通过 asChild 组合路由链接，保留 href、aria-current、键盘和修饰键点击语义。第三方页面贡献由宿主自动使用同一组件呈现。超过6px的拉动松手不跳转；减少动态保留静态按住光效。
 
 PageHeader 展示标题、说明与可选 meta。PageActions 通过 Portal 固定在右下角，作为纵向 toolbar；每个 56px 图标圆按钮独立存在，相隔 14px，容器没有胶囊底板。圆按钮不绘制深色描边，仅用柔和阴影与白色光学边缘呈现厚度；键盘焦点、高对比和强制颜色保留可见边界。正文底部留出滚动空间，按钮保持名称提示与 aria-label。
 

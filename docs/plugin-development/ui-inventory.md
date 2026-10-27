@@ -1,10 +1,12 @@
 # UI 开放核对清单
 
-核对日期：2026-10-26。范围覆盖 `apps/desktop/src` 全部 TSX 与 CSS、`packages/ui/src` 全部共享组件，以及实际渲染的第三方视图库。
+核对日期：2026-10-27。范围覆盖 `apps/desktop/src` 全部 TSX 与 CSS、`packages/ui/src` 全部共享组件，以及实际渲染的第三方视图库。
 
-本轮逐项登记 62 个宿主界面组合，提供 81 个共享呈现组件、8 个通用桌面样式来源和 313 个公共样式类。Windows 壁纸材质按用户要求另保留1个桌面端原生样式来源，单独以hash复核，不进入共享UI和SDK。所有通用导出从 `@workspace/plugin-sdk/ui` 或相应子路径使用。
+本轮逐项登记 62 个宿主界面组合，提供 82 个共享呈现组件、8 个通用桌面样式来源和 313 个公共样式类。Windows 壁纸材质按用户要求另保留1个桌面端原生样式来源，单独以hash复核，不进入共享UI和SDK。所有通用导出从 `@workspace/plugin-sdk/ui` 或相应子路径使用。
 
 ## 共享组件
+
+新增 [NavigationItem](../../packages/ui/src/navigation-item.tsx) 与 `NavigationItemProps`，统一提供内置及第三方页面、收藏、搜索与通知入口的玻璃材质、1px有界拉动和拖后点击抑制；通过 `asChild` 保留路由链接语义，SDK 同步开放。
 
 新增 `SettingChildren` 与 `SettingChildrenProps`，提供父项控制的弹性弹出、渐弱模糊、缩进、竖直引导线和组尾分隔线；从 `@workspace/plugin-sdk/ui` 导出。`Toggle` 可传入通用输入属性以关联子组。云母开关和着色持久化仍属于桌面宿主。
 

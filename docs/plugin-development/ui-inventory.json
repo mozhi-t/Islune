@@ -8,6 +8,7 @@
         "DialogFooter",
         "Empty",
         "GlassSwitch",
+        "NavigationItem",
         "Toast",
         "ToastViewport"
       ],
@@ -21,6 +22,7 @@
         "DialogFooter",
         "Empty",
         "GlassSwitch",
+        "NavigationItem",
         "Toast",
         "ToastViewport"
       ],
@@ -34,6 +36,7 @@
         "DialogFooter",
         "Empty",
         "GlassSwitch",
+        "NavigationItem",
         "Toast",
         "ToastViewport"
       ],
@@ -47,6 +50,7 @@
         "DialogFooter",
         "Empty",
         "GlassSwitch",
+        "NavigationItem",
         "Toast",
         "ToastViewport"
       ],
@@ -60,6 +64,7 @@
         "DialogFooter",
         "Empty",
         "GlassSwitch",
+        "NavigationItem",
         "Toast",
         "ToastViewport"
       ],
@@ -73,6 +78,7 @@
         "DialogFooter",
         "Empty",
         "GlassSwitch",
+        "NavigationItem",
         "Toast",
         "ToastViewport"
       ],
@@ -86,6 +92,7 @@
         "DialogFooter",
         "Empty",
         "GlassSwitch",
+        "NavigationItem",
         "Toast",
         "ToastViewport"
       ],
@@ -93,17 +100,17 @@
       "note": "应用编排、数据和路由保留在宿主；其导航、通知、空状态、弹窗和引导界面使用开放的组件与样式。"
     },
     "apps/desktop/src/components/Bookmarks.tsx#BookmarkEditor": {
-      "presentation": ["Button", "Dialog", "DialogFooter", "Field", "Input"],
+      "presentation": ["Button", "Dialog", "DialogFooter", "Field", "Input", "NavigationItem"],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/components/Bookmarks.tsx#BookmarksSidebar": {
-      "presentation": ["Button", "Dialog", "DialogFooter", "Field", "Input"],
+      "presentation": ["Button", "Dialog", "DialogFooter", "Field", "Input", "NavigationItem"],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/components/Bookmarks.tsx#PageBookmarkToggle": {
-      "presentation": ["Button", "Dialog", "DialogFooter", "Field", "Input"],
+      "presentation": ["Button", "Dialog", "DialogFooter", "Field", "Input", "NavigationItem"],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
@@ -647,8 +654,8 @@
     }
   },
   "presentations": {
-    "apps/desktop/src/app/App.tsx": "9d13bda4ba3c647dbf55ba8bc7b80693b91b746a114221fa73c3be16c6f9550e",
-    "apps/desktop/src/components/Bookmarks.tsx": "cb738d3996fdf00f1aaccfafbe96f9184fa0834aa5bd8d651ecb7c377f7a0d88",
+    "apps/desktop/src/app/App.tsx": "364908d892507e20047e8d818f11edc485009f5b0e61a67ee78a122c661d038c",
+    "apps/desktop/src/components/Bookmarks.tsx": "a212df40a368f7a52365d8a6def1d0a26a1452a0629aa49e0977e4da0b00e301",
     "apps/desktop/src/components/DeclarativePlugin.tsx": "3fe2703951c5afa71bafa97d5eebf6fbb8d6f81263d0150ea869d3378c59e0fd",
     "apps/desktop/src/components/PageActions.tsx": "2b5860c464dfab35dd9b037937db364ff68ac7785340a61bc09329d27977240f",
     "apps/desktop/src/components/PageHeader.tsx": "6f74d0e064c15504cce16a66edee8eb6f6c0b9eacb49b16b150996153a40e4f8",
