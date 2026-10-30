@@ -119,6 +119,37 @@ export const NoteBlocks = Extension.create({
           let active: HTMLButtonElement | null = null;
           let pinned: string | null = null;
           let pointer: { x: number; y: number } | null = null;
+          const alignMarker = () => {
+            const container = active?.offsetParent;
+            if (!active || !(container instanceof HTMLElement)) return;
+            const containerRect = container.getBoundingClientRect();
+            // Keep editor controls in one gutter, independent of list depth,
+            // quote padding, task labels or table cells around the paragraph.
+            const contentLeft =
+              view.dom.getBoundingClientRect().left +
+              view.dom.clientLeft +
+              parseFloat(getComputedStyle(view.dom).paddingLeft);
+            active.style.left = `${
+              contentLeft -
+              containerRect.left -
+              container.clientLeft +
+              container.scrollLeft -
+              active.offsetWidth -
+              9
+            }px`;
+            active.style.right = 'auto';
+            if (target?.tagName === 'HR') {
+              const rule = target.getBoundingClientRect();
+              active.style.top = `${
+                rule.top +
+                rule.height / 2 -
+                containerRect.top -
+                container.clientTop +
+                container.scrollTop -
+                active.offsetHeight / 2
+              }px`;
+            }
+          };
           const clear = () => {
             active?.classList.remove('is-hovered');
             active?.setAttribute('aria-expanded', 'false');
@@ -134,6 +165,7 @@ export const NoteBlocks = Extension.create({
             if (marker) {
               target = block;
               active = marker;
+              alignMarker();
               marker.classList.add('is-hovered');
               marker.setAttribute('aria-expanded', String(!!pinned));
             }
@@ -150,10 +182,10 @@ export const NoteBlocks = Extension.create({
             }
             // Keep the transparent gutter between a block and its marker usable,
             // including code/atom markers placed outside their scrolling node.
-            if (target && pointer) {
+            if (target && active && pointer) {
               const rect = target.getBoundingClientRect();
               if (
-                pointer.x >= rect.left - 40 &&
+                pointer.x >= active.getBoundingClientRect().left &&
                 pointer.x <= rect.right &&
                 pointer.y >= rect.top &&
                 pointer.y <= rect.bottom
@@ -197,6 +229,8 @@ export const NoteBlocks = Extension.create({
             hoverAt(element ?? null);
           };
           markerMenus.set(editor, setMenu);
+          const resize = new ResizeObserver(alignMarker);
+          resize.observe(view.dom);
           owner.addEventListener('pointermove', hover, true);
           view.dom.addEventListener('pointerover', hover);
           view.dom.addEventListener('pointerleave', leaveEditor);
@@ -209,10 +243,11 @@ export const NoteBlocks = Extension.create({
               } else if (active && !active.isConnected) {
                 if (pinned) setMenu(pinned);
                 else clear();
-              }
+              } else alignMarker();
             },
             destroy() {
               markerMenus.delete(editor);
+              resize.disconnect();
               clear();
               owner.removeEventListener('pointermove', hover, true);
               view.dom.removeEventListener('pointerover', hover);

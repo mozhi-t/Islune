@@ -324,6 +324,182 @@ test('only the hovered paragraph shows its Lucide marker and locked notes have n
   await page.screenshot({ path: join(root, '.test-runtime/note-hover-marker.png') });
 });
 
+for (const [label, tag, style] of [
+  ['有序列表', 'ol', 'decimal'],
+  ['无序列表', 'ul', 'disc'],
+] as const) {
+  test(`${label} shows native markers and keeps nested paragraph controls in one column`, async ({
+    page,
+  }) => {
+    // Plugin fixtures omit Tailwind; include the desktop's list reset so this
+    // catches missing markers instead of relying on browser default styles.
+    await page.addStyleTag({ content: '@layer base { ol, ul { list-style: none; } }' });
+    const editor = page.locator('.notes-editor .tiptap');
+    const first = editor.locator('[data-block-id="first"]');
+    const reference = page.locator('button[data-note-block="second"]');
+    await editor.locator('[data-block-id="second"]').hover();
+    const column = (await reference.boundingBox())!.x;
+    await first.hover();
+    await page.locator('button[data-note-block="first"]').click();
+    await page.getByRole('menuitem', { name: label, exact: true }).click();
+    const list = editor.locator(tag).first();
+    await expect(list).toHaveCSS('list-style-type', style);
+    await expect(page.locator('.floating-menu[aria-label="段落格式"]')).toHaveCount(0);
+    await list.locator('p').first().click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('第二项');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('嵌套项目');
+    await expect(list.locator('li')).toHaveCount(3);
+    await expect(list.locator(tag)).toHaveCSS('list-style-type', tag === 'ul' ? 'square' : style);
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('第三级项目');
+    await expect(list.locator('li')).toHaveCount(4);
+    await expect(list.locator(`${tag} ${tag}`)).toHaveCSS(
+      'list-style-type',
+      tag === 'ul' ? 'note-triangle' : style,
+    );
+    const nested = list.locator(`${tag} p`).first();
+    await nested.hover();
+    const control = nested.locator('.note-block-marker');
+    await expect(control).toBeVisible();
+    expect((await control.boundingBox())!.x).toBeCloseTo(column, 1);
+    // The full gutter remains traversable even across several list levels.
+    const paragraph = (await nested.boundingBox())!;
+    const button = (await control.boundingBox())!;
+    await page.mouse.move(button.x + button.width + 4, paragraph.y + button.height / 2);
+    await expect(control).toBeVisible();
+    await control.click();
+    await expect(page.getByRole('menu', { name: '段落格式', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 850, height: 900 });
+    await nested.hover();
+    const resizedColumn = (await control.boundingBox())!.x;
+    await editor.locator('[data-block-id="second"]').hover();
+    expect(resizedColumn).toBeCloseTo((await reference.boundingBox())!.x, 1);
+    await nested.hover();
+    await page.screenshot({ path: join(root, `.test-runtime/notes-${style}-list.png`) });
+    await page.getByRole('button', { name: '锁定笔记', exact: true }).click();
+    await expect(list).toHaveCSS('list-style-type', style);
+    await expect(editor.locator('.note-block-marker')).toHaveCount(0);
+  });
+}
+
+for (const label of ['引用', '任务列表', '插入表格', '代码块']) {
+  test(`${label} keeps its paragraph control aligned with ordinary text`, async ({ page }) => {
+    const first = page.locator('.tiptap [data-block-id="first"]');
+    await page.locator('.tiptap [data-block-id="second"]').hover();
+    const column = (await page.locator('button[data-note-block="second"]').boundingBox())!.x;
+    await first.hover();
+    await page.locator('button[data-note-block="first"]').click();
+    await page.getByRole('menuitem', { name: label, exact: true }).click();
+    const block = page.locator('.tiptap .note-block').first();
+    await block.hover({ position: { x: 2, y: 2 } });
+    const control = page.locator('.note-block-marker.is-hovered');
+    await expect(control).toBeVisible();
+    expect((await control.boundingBox())!.x).toBeCloseTo(column, 1);
+  });
+}
+
+test('dividers occupy a paragraph row with a centered marker and stable locked spacing', async ({
+  page,
+}) => {
+  const editor = page.locator('.notes-editor .tiptap');
+  const before = editor.locator('[data-block-id="first"]');
+  const after = editor.locator('[data-block-id="second"]');
+  await after.hover();
+  await page.locator('button[data-note-block="second"]').click();
+  await page.getByRole('menuitem', { name: '分隔线', exact: true }).click();
+  await expect(page.locator('.floating-menu[aria-label="段落格式"]')).toHaveCount(0);
+  const rule = editor.locator('hr');
+  await expect(rule).toHaveCount(1);
+  for (const width of [1440, 850]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await rule.hover();
+    const marker = page.getByRole('button', { name: '段落格式：—', exact: true });
+    await expect(marker).toBeVisible();
+    const line = (await rule.boundingBox())!;
+    const button = (await marker.boundingBox())!;
+    const previous = (await before.boundingBox())!;
+    const next = (await after.boundingBox())!;
+    expect(line.height).toBeGreaterThanOrEqual(30);
+    expect(line.x).toBeCloseTo(previous.x, 1);
+    expect(line.width).toBeCloseTo(previous.width, 1);
+    expect(button.y + button.height / 2).toBeCloseTo(line.y + line.height / 2, 1);
+    expect(line.y + line.height / 2 - previous.y - previous.height).toBeGreaterThanOrEqual(16);
+    expect(next.y - line.y - line.height / 2).toBeGreaterThanOrEqual(16);
+    await marker.click();
+    await expect(page.getByRole('menu', { name: '段落格式', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+  }
+  await rule.hover();
+  await page.screenshot({ path: join(root, '.test-runtime/notes-divider-spacing.png') });
+  const editableRect = (await rule.boundingBox())!;
+  await page.getByRole('button', { name: '锁定笔记', exact: true }).click();
+  await expect(editor.locator('.note-block-marker')).toHaveCount(0);
+  expect((await rule.boundingBox())!.y).toBeCloseTo(editableRect.y, 1);
+});
+
+test('task checkboxes align with the first text line across wrapping and nested tasks', async ({
+  page,
+}) => {
+  const editor = page.locator('.notes-editor .tiptap');
+  await editor.locator('[data-block-id="first"]').hover();
+  await page.locator('button[data-note-block="first"]').click();
+  await page.getByRole('menuitem', { name: '任务列表', exact: true }).click();
+  await expect(page.locator('.floating-menu[aria-label="段落格式"]')).toHaveCount(0);
+  const tasks = editor.locator('ul[data-type="taskList"] > li');
+  const task = tasks.first();
+  const paragraph = task.locator(':scope > div > p').first();
+  await paragraph.click();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Shift+End');
+  await page.keyboard.insertText('1'.repeat(160));
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await page.keyboard.insertText('子任务保持首行对齐');
+  await expect(tasks).toHaveCount(2);
+  for (const width of [1440, 850]) {
+    await page.setViewportSize({ width, height: 1000 });
+    const rows = await tasks.evaluateAll((items) =>
+      items.map((item) => {
+        const checkbox = item.querySelector(':scope > label > input')!.getBoundingClientRect();
+        const paragraph = item.querySelector(':scope > div > p')!;
+        const text = Array.from(paragraph.childNodes).find(
+          (child) => child.nodeType === Node.TEXT_NODE && child.textContent!.length > 0,
+        )!;
+        const range = document.createRange();
+        range.setStart(text, 0);
+        range.setEnd(text, 1);
+        const firstCharacter = range.getBoundingClientRect();
+        return {
+          offset: Math.abs(
+            checkbox.y + checkbox.height / 2 - firstCharacter.y - firstCharacter.height / 2,
+          ),
+          right: item.getBoundingClientRect().right,
+          height: paragraph.getBoundingClientRect().height,
+          lineHeight: parseFloat(getComputedStyle(paragraph).lineHeight),
+        };
+      }),
+    );
+    const bounds = (await editor.boundingBox())!;
+    for (const row of rows) {
+      expect(row.offset).toBeLessThan(2);
+      expect(row.right).toBeLessThanOrEqual(bounds.x + bounds.width + 1);
+    }
+    expect(rows[0].height).toBeGreaterThan(rows[0].lineHeight * 1.5);
+  }
+  const checkbox = task.locator(':scope > label > input');
+  await checkbox.check();
+  await expect(checkbox).toBeChecked();
+  await paragraph.hover();
+  await page.screenshot({ path: join(root, '.test-runtime/notes-task-alignment.png') });
+});
+
 test('an opened paragraph menu pins its marker and closing rechecks the stationary pointer', async ({
   page,
 }) => {

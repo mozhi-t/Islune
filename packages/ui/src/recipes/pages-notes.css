@@ -142,7 +142,7 @@
 }
 .notes-history-paper .tiptap li[data-type='taskItem'] {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   gap: 9px;
 }
 .notes-history-paper .tiptap li[data-type='taskItem'] > div {
