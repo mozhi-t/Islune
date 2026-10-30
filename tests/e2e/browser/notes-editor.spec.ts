@@ -608,6 +608,202 @@ test('text tools wait for pointer release and keyboard selection completion', as
   await expect(page.getByRole('toolbar', { name: '文字格式' })).toBeVisible();
 });
 
+for (const [direction, width] of [
+  ['forward', 1440],
+  ['backward', 850],
+] as const) {
+  test(`text toolbar follows the actual ${direction} selection on wrapped list lines`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width, height: 700 });
+    const editor = page.locator('.notes-editor .tiptap');
+    const paragraph = editor.locator('[data-block-id="first"]');
+    await paragraph.click();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Shift+End');
+    await page.keyboard.insertText('0123456789'.repeat(60));
+    await paragraph.hover();
+    await page.locator('button[data-note-block="first"]').click();
+    await page.getByRole('menuitem', { name: '有序列表', exact: true }).click();
+    await expect(page.locator('.floating-menu[aria-label="段落格式"]')).toHaveCount(0);
+    const points = await paragraph.evaluate((element) => {
+      const text = Array.from(element.childNodes).find((node) => node.nodeType === Node.TEXT_NODE)!;
+      const range = document.createRange();
+      const lines = new Map<number, number[]>();
+      for (let i = 0; i < text.textContent!.length; i++) {
+        range.setStart(text, i);
+        range.setEnd(text, i + 1);
+        const y = range.getBoundingClientRect().top;
+        const indices = lines.get(y) ?? [];
+        indices.push(i);
+        lines.set(y, indices);
+      }
+      const rows = [...lines.values()];
+      const line = rows[2];
+      const start = line[Math.floor(line.length / 2)];
+      range.setStart(text, start);
+      range.setEnd(text, start + 12);
+      const rect = range.getBoundingClientRect();
+      return {
+        left: rect.left,
+        right: rect.right,
+        y: rect.top + rect.height / 2,
+        multiStart: start,
+        multiEnd: rows[3][Math.floor(rows[3].length / 2)],
+      };
+    });
+    await page.mouse.move(direction === 'forward' ? points.left : points.right, points.y);
+    await page.mouse.down();
+    await page.mouse.move(direction === 'forward' ? points.right : points.left, points.y, {
+      steps: 8,
+    });
+    await page.mouse.up();
+    const toolbar = page.getByRole('toolbar', { name: '文字格式' });
+    const expectNearSelection = async () => {
+      await expect(toolbar).toBeVisible();
+      await expect
+        .poll(async () => {
+          const selected = await page.evaluate(() => {
+            const selection = getSelection()!;
+            const range = selection.getRangeAt(0);
+            const rects = [...range.getClientRects()].filter((rect) => rect.width > 0);
+            const reversed =
+              selection.focusNode === range.startContainer &&
+              selection.focusOffset === range.startOffset;
+            const rect = reversed ? rects[0] : rects.at(-1)!;
+            return { center: rect.left + rect.width / 2, top: rect.top };
+          });
+          const menu = (await toolbar.boundingBox())!;
+          return Math.max(
+            Math.abs(menu.x + menu.width / 2 - selected.center),
+            Math.abs(menu.y + menu.height + 8 - selected.top),
+          );
+        })
+        .toBeLessThan(2);
+    };
+    await expectNearSelection();
+    const firstPosition = (await toolbar.boundingBox())!;
+    await page.getByRole('button', { name: '加粗', exact: true }).click();
+    const formattedPosition = (await toolbar.boundingBox())!;
+    expect(formattedPosition.x).toBeCloseTo(firstPosition.x, 1);
+    expect(formattedPosition.y).toBeCloseTo(firstPosition.y, 1);
+    await page.getByRole('button', { name: '加粗', exact: true }).click();
+    await paragraph.evaluate(
+      (element, { direction, from, to }) => {
+        const text = Array.from(element.childNodes).find(
+          (node) => node.nodeType === Node.TEXT_NODE,
+        )!;
+        getSelection()!.setBaseAndExtent(
+          text,
+          direction === 'forward' ? from : to,
+          text,
+          direction === 'forward' ? to : from,
+        );
+      },
+      { direction, from: points.multiStart, to: points.multiEnd },
+    );
+    await expectNearSelection();
+    await page.screenshot({
+      path: join(root, `.test-runtime/notes-selection-${direction}-multiline.png`),
+    });
+    // A fresh selection gets a fresh position; actions in that menu keep it fixed.
+    await paragraph.evaluate((element) => {
+      const text = Array.from(element.childNodes).find((node) => node.nodeType === Node.TEXT_NODE)!;
+      getSelection()!.setBaseAndExtent(text, 15, text, 27);
+    });
+    await expectNearSelection();
+    let fixed = (await toolbar.boundingBox())!;
+    const expectFixed = async () => {
+      await expect(toolbar).toBeVisible();
+      const bounds = (await toolbar.boundingBox())!;
+      expect(bounds.x).toBeCloseTo(fixed.x, 1);
+      expect(bounds.y).toBeCloseTo(fixed.y, 1);
+    };
+    const scrollWithMenu = async (amount: number) => {
+      const beforeScroll = (await editor.boundingBox())!;
+      const menuBeforeScroll = (await toolbar.boundingBox())!;
+      await page.locator('.notes-main').evaluate((element, amount) => {
+        element.scrollTop += amount;
+      }, amount);
+      const afterScroll = (await editor.boundingBox())!;
+      const delta = afterScroll.y - beforeScroll.y;
+      expect(Math.abs(delta)).toBeGreaterThan(10);
+      await expect
+        .poll(async () => (await toolbar.boundingBox())!.y)
+        .toBeCloseTo(menuBeforeScroll.y + delta, 1);
+      fixed = (await toolbar.boundingBox())!;
+    };
+    await scrollWithMenu(60);
+    await page.screenshot({ path: join(root, `.test-runtime/notes-selection-${direction}.png`) });
+    const selectedText = await page.evaluate(() => getSelection()!.toString());
+    expect(selectedText).toHaveLength(12);
+    await page.getByRole('button', { name: '加粗', exact: true }).click();
+    await expect(paragraph.locator('strong')).toHaveText(selectedText);
+    await expectFixed();
+    for (const label of ['斜体', '下划线', '删除线', '行内代码', '清除格式']) {
+      await page.getByRole('button', { name: label, exact: true }).click();
+      await expectFixed();
+    }
+    await page.getByRole('button', { name: '文字颜色', exact: true }).click();
+    await expect(toolbar.locator('.note-colors')).toBeVisible();
+    await expectFixed();
+    await scrollWithMenu(-30);
+    await page.getByRole('button', { name: '设置颜色 #086ad8', exact: true }).click();
+    await expectFixed();
+  });
+}
+
+test('quick reselection positions the menu at the new range before locking it', async ({
+  page,
+}) => {
+  const paragraph = page.locator('.notes-editor .tiptap p').first();
+  await paragraph.click();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Shift+End');
+  await page.keyboard.insertText('0123456789'.repeat(60));
+  const toolbar = page.locator('.note-inline-menu[data-state="open"]');
+  for (const start of [5, 80, 10, 90, 15, 75]) {
+    const selection = await paragraph.evaluate((element, start) => {
+      const text = Array.from(element.childNodes).find((node) => node.nodeType === Node.TEXT_NODE)!;
+      const range = document.createRange();
+      range.setStart(text, start);
+      range.setEnd(text, start + 12);
+      const rect = range.getBoundingClientRect();
+      return { x: rect.x, y: rect.y, right: rect.right, height: rect.height };
+    }, start);
+    if (start > 70) {
+      await paragraph.evaluate((element, start) => {
+        const text = Array.from(element.childNodes).find(
+          (node) => node.nodeType === Node.TEXT_NODE,
+        )!;
+        getSelection()!.setBaseAndExtent(text, start, text, start + 12);
+      }, start);
+    } else {
+      await page.mouse.move(selection.x, selection.y + selection.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(selection.right, selection.y + selection.height / 2);
+      await page.mouse.up();
+    }
+    await expect(toolbar).toBeVisible();
+    await expect
+      .poll(async () => {
+        const menu = (await toolbar.boundingBox())!;
+        return Math.abs(menu.x + menu.width / 2 - (selection.x + selection.right) / 2);
+      })
+      .toBeLessThan(2);
+    const initial = (await toolbar.boundingBox())!;
+    await page.getByRole('button', { name: '斜体', exact: true }).click();
+    const after = (await toolbar.boundingBox())!;
+    expect(after.x).toBeCloseTo(initial.x, 1);
+    expect(after.y).toBeCloseTo(initial.y, 1);
+    await page.getByRole('button', { name: '斜体', exact: true }).click();
+  }
+  await page.screenshot({
+    path: join(root, '.test-runtime/notes-selection-quick-reselection.png'),
+  });
+});
+
 test('alignment is first and the editor more trigger toggles its own menu', async ({ page }) => {
   await page.locator('.tiptap [data-block-id="first"]').hover();
   await page.getByRole('button', { name: '段落格式：¶' }).first().click();
@@ -638,6 +834,7 @@ for (const width of [1440, 540]) {
   }) => {
     await page.setViewportSize({ width, height: 1000 });
     await page.locator('.tiptap p').first().click();
+    await expect(page.locator('.notes-editor .tiptap')).toBeFocused();
     await page.keyboard.press('Home');
     await page.keyboard.down('Shift');
     await page.keyboard.press('End');
@@ -651,10 +848,10 @@ for (const width of [1440, 540]) {
           'click',
           () => {
             const start = performance.now(),
-              frames: { width: number; height: number }[] = [];
+              frames: { width: number; height: number; x: number; y: number }[] = [];
             const sample = () => {
               const rect = document.querySelector('.note-inline-menu')!.getBoundingClientRect();
-              frames.push({ width: rect.width, height: rect.height });
+              frames.push({ width: rect.width, height: rect.height, x: rect.x, y: rect.y });
               if (performance.now() - start < 420) requestAnimationFrame(sample);
               else resolve(frames);
             };
@@ -671,14 +868,22 @@ for (const width of [1440, 540]) {
     const frames = (await page.evaluate(() => (window as any).paletteFrames)) as {
       width: number;
       height: number;
+      x: number;
+      y: number;
     }[];
     expect(Math.max(...frames.map((frame) => frame.width))).toBeLessThanOrEqual(original.width + 1);
     expect(new Set(frames.map((frame) => Math.round(frame.height))).size).toBeGreaterThan(2);
+    for (const frame of frames) {
+      expect(frame.x).toBeCloseTo(original.x, 1);
+      expect(frame.y).toBeCloseTo(original.y, 1);
+    }
     await page.getByRole('button', { name: '设置颜色 #086ad8', exact: true }).click();
     await page.getByRole('button', { name: '文字背景色', exact: true }).click();
     await page.getByRole('button', { name: '设置颜色 #fff3c4', exact: true }).click();
     expect((await toolbar.boundingBox())!.width).toBeCloseTo(original.width, 0);
     const bounds = (await toolbar.boundingBox())!;
+    expect(bounds.x).toBeCloseTo(original.x, 1);
+    expect(bounds.y).toBeCloseTo(original.y, 1);
     const panel = (await toolbar.locator('.note-colors').boundingBox())!;
     expect(panel.x).toBeGreaterThanOrEqual(bounds.x);
     expect(panel.x + panel.width).toBeLessThanOrEqual(bounds.x + bounds.width + 1);

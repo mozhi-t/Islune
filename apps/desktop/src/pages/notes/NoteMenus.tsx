@@ -48,6 +48,42 @@ const backgrounds = [
   '#202124',
   '#ffffff',
 ];
+function textSelectionRect(editor: Editor): DOMRect {
+  const { from, to, head } = editor.state.selection;
+  const start = editor.view.coordsAtPos(from, 1);
+  const end = editor.view.coordsAtPos(to, -1);
+  if (Math.abs(start.top - end.top) < 1 && Math.abs(start.bottom - end.bottom) < 1) {
+    return DOMRect.fromRect({
+      x: Math.min(start.left, end.left),
+      y: start.top,
+      width: Math.max(1, Math.abs(end.left - start.left)),
+      height: start.bottom - start.top,
+    });
+  }
+  // For a wrapped or multi-block selection, use the selected fragment on the
+  // active end's line. Ignore tall block/widget boxes included by DOM ranges.
+  const focus = head === from ? start : end;
+  const range = editor.view.dom.ownerDocument.createRange();
+  const fromDOM = editor.view.domAtPos(from, 1);
+  const toDOM = editor.view.domAtPos(to, -1);
+  range.setStart(fromDOM.node, fromDOM.offset);
+  range.setEnd(toDOM.node, toDOM.offset);
+  const fragments = Array.from(range.getClientRects()).filter(
+    (rect) =>
+      rect.width > 0 &&
+      rect.bottom > focus.top &&
+      rect.top < focus.bottom &&
+      rect.height <= focus.bottom - focus.top + 2,
+  );
+  const left = fragments.length ? Math.min(...fragments.map((rect) => rect.left)) : focus.left;
+  const right = fragments.length ? Math.max(...fragments.map((rect) => rect.right)) : focus.right;
+  return DOMRect.fromRect({
+    x: left,
+    y: focus.top,
+    width: Math.max(1, right - left),
+    height: focus.bottom - focus.top,
+  });
+}
 function ColorPalette({
   background,
   value,
@@ -107,6 +143,8 @@ export function NoteMenus({
   onImage: () => void;
 }) {
   const [selection, setSelection] = useState<{
+    from: number;
+    to: number;
     x: number;
     y: number;
     width: number;
@@ -137,26 +175,22 @@ export function NoteMenus({
       media.removeEventListener('change', update);
     };
   }, []);
-  const virtualSelection = useMemo(
-    () =>
-      editor
-        ? {
-            contextElement: editor.view.dom,
-            getBoundingClientRect() {
-              if (editor.isDestroyed) return new DOMRect();
-              const end = editor.view.coordsAtPos(editor.state.selection.head);
-              const start = editor.view.coordsAtPos(editor.state.selection.$head.start());
-              return DOMRect.fromRect({
-                x: Math.min(start.left, end.left),
-                y: end.top,
-                width: Math.max(24, Math.abs(end.left - start.left)),
-                height: end.bottom - end.top,
-              });
-            },
-          }
-        : null,
-    [editor],
-  );
+  const virtualSelection = useMemo(() => {
+    if (!editor || !selection) return null;
+    const origin = editor.view.dom.getBoundingClientRect();
+    return {
+      contextElement: editor.view.dom,
+      getBoundingClientRect() {
+        if (editor.isDestroyed) return DOMRect.fromRect(selection);
+        const current = editor.view.dom.getBoundingClientRect();
+        return DOMRect.fromRect({
+          ...selection,
+          x: selection.x + current.left - origin.left,
+          y: selection.y + current.top - origin.top,
+        });
+      },
+    };
+  }, [editor, selection]);
   useEffect(() => {
     if (!editor) return;
     let frame = 0;
@@ -177,22 +211,12 @@ export function NoteMenus({
           return;
         }
         savedSelection.current = { from, to };
-        const end = editor.view.coordsAtPos(editor.state.selection.head);
-        const start = editor.view.coordsAtPos(editor.state.selection.$head.start());
-        const next = {
-          x: Math.min(start.left, end.left),
-          y: end.top,
-          width: Math.max(24, Math.abs(end.left - start.left)),
-          height: end.bottom - end.top,
-        };
+        const rect = textSelectionRect(editor);
+        // Formatting changes text metrics, but only a new range gets a new anchor.
         setSelection((previous) =>
-          previous &&
-          previous.x === next.x &&
-          previous.y === next.y &&
-          previous.width === next.width &&
-          previous.height === next.height
+          previous?.from === from && previous.to === to
             ? previous
-            : next,
+            : { from, to, x: rect.x, y: rect.y, width: rect.width, height: rect.height },
         );
         setBlock(null);
         refresh((n) => n + 1);
@@ -318,6 +342,7 @@ export function NoteMenus({
         anchor={virtualSelection}
         placement="top"
         preserveFocus
+        lockPosition
         layout="toolbar"
         className="note-inline-menu"
         label="文字格式"

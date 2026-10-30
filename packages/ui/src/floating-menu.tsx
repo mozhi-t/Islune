@@ -3,6 +3,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ButtonHTMLAttributes,
@@ -21,6 +22,7 @@ import {
   useInteractions,
   useRole,
   type Placement,
+  type MiddlewareState,
   type VirtualElement,
 } from '@floating-ui/react';
 import { animate } from 'motion';
@@ -35,6 +37,8 @@ export interface FloatingMenuProps {
   placement?: Placement;
   layout?: 'list' | 'toolbar';
   preserveFocus?: boolean;
+  /** Keep the opening position relative to the anchor, including when it scrolls. */
+  lockPosition?: boolean;
   label: string;
   className?: string;
   children: ReactNode;
@@ -50,11 +54,20 @@ export function FloatingMenu({
   placement = 'bottom-start',
   layout = 'list',
   preserveFocus = false,
+  lockPosition = false,
   label,
   className = '',
   children,
 }: FloatingMenuProps) {
   const [present, setPresent] = useState(open);
+  const [lockedPosition, setLockedPosition] = useState<{
+    generation: symbol;
+    placement: Placement;
+    left: number;
+    top: number;
+    referenceLeft: number;
+    referenceTop: number;
+  } | null>(null);
   const lens = useRef<HTMLDivElement>(null);
   const interior = useRef<HTMLDivElement>(null);
   const initialized = useRef(false);
@@ -65,6 +78,21 @@ export function FloatingMenu({
   const lastAnchor = useRef(anchor);
   if (anchor) lastAnchor.current = anchor;
   const retainedAnchor = anchor ?? lastAnchor.current;
+  const positionReference = useMemo(() => {
+    if (!retainedAnchor || 'getBoundingClientRect' in retainedAnchor) return retainedAnchor;
+    return {
+      getBoundingClientRect: () =>
+        DOMRect.fromRect({
+          x: retainedAnchor.x,
+          y: retainedAnchor.y,
+          width: retainedAnchor.width ?? 0,
+          height: retainedAnchor.height ?? 0,
+        }),
+    };
+  }, [retainedAnchor]);
+  const positionCycle = useMemo(() => Symbol('menu-position'), [positionReference, open]);
+  const pinnedPosition =
+    lockPosition && lockedPosition?.generation === positionCycle ? lockedPosition : null;
   const lastOrigin = useRef<{ x: number; y: number } | null>(null);
   const [reducedMotion, setReducedMotion] = useState(false);
   useEffect(() => {
@@ -83,8 +111,11 @@ export function FloatingMenu({
     };
   }, []);
   const {
+    x: floatingX,
+    y: floatingY,
     refs,
     floatingStyles,
+    middlewareData,
     context,
     update,
     placement: actualPlacement,
@@ -104,15 +135,102 @@ export function FloatingMenu({
           : {}),
       }),
       shift({ padding: 10 }),
-      size({
-        padding: 10,
-        apply({ availableWidth, availableHeight, elements }) {
-          elements.floating.style.maxWidth = `${Math.max(0, availableWidth)}px`;
-          elements.floating.style.maxHeight = `${Math.max(0, availableHeight)}px`;
+      size(
+        {
+          padding: 10,
+          apply({ availableWidth, availableHeight, elements }) {
+            const pinned = pinnedPosition;
+            const reference = elements.reference.getBoundingClientRect();
+            const left = pinned ? pinned.left + reference.left - pinned.referenceLeft : 0;
+            const top = pinned ? pinned.top + reference.top - pinned.referenceTop : 0;
+            elements.floating.style.maxWidth = `${Math.max(
+              0,
+              Math.min(availableWidth, pinned ? window.innerWidth - left - 10 : availableWidth),
+            )}px`;
+            elements.floating.style.maxHeight = `${Math.max(
+              0,
+              Math.min(availableHeight, pinned ? window.innerHeight - top - 10 : availableHeight),
+            )}px`;
+          },
         },
-      }),
+        [pinnedPosition],
+      ),
+      ...(lockPosition
+        ? [
+            {
+              name: 'positionCycle',
+              options: positionCycle,
+              fn({ elements }: MiddlewareState) {
+                const current =
+                  elements.reference === positionReference ||
+                  ('contextElement' in elements.reference &&
+                    elements.reference.contextElement === positionReference);
+                const reference = elements.reference.getBoundingClientRect();
+                return {
+                  data: {
+                    generation: current ? positionCycle : null,
+                    referenceLeft: reference.left,
+                    referenceTop: reference.top,
+                  },
+                };
+              },
+            },
+          ]
+        : []),
     ],
   });
+  const referencePosition = middlewareData.positionCycle;
+  const scrollOffset = {
+    x:
+      pinnedPosition && referencePosition?.generation === positionCycle
+        ? referencePosition.referenceLeft - pinnedPosition.referenceLeft
+        : 0,
+    y:
+      pinnedPosition && referencePosition?.generation === positionCycle
+        ? referencePosition.referenceTop - pinnedPosition.referenceTop
+        : 0,
+  };
+  const menuPlacement = pinnedPosition?.placement ?? actualPlacement;
+  const positionReady = isPositioned && (!lockPosition || !!pinnedPosition);
+  useLayoutEffect(() => {
+    if (!lockPosition || !open) {
+      setLockedPosition(null);
+      return;
+    }
+    // isPositioned can still describe the previous reference on a quick reopen.
+    // Only lock coordinates computed for this open cycle and this exact anchor.
+    if (
+      !isPositioned ||
+      middlewareData.positionCycle?.generation !== positionCycle ||
+      floatingX === null ||
+      floatingY === null ||
+      !refs.floating.current
+    )
+      return;
+    setLockedPosition((previous) =>
+      previous?.generation === positionCycle
+        ? previous
+        : {
+            generation: positionCycle,
+            placement: actualPlacement,
+            left: floatingX,
+            top: floatingY,
+            referenceLeft: middlewareData.positionCycle.referenceLeft,
+            referenceTop: middlewareData.positionCycle.referenceTop,
+          },
+    );
+  }, [
+    lockPosition,
+    open,
+    isPositioned,
+    middlewareData.positionCycle,
+    positionCycle,
+    floatingX,
+    floatingY,
+    floatingStyles,
+    actualPlacement,
+    refs.floating,
+  ]);
   const dismiss = useDismiss(context, {
     outsidePress: (event) =>
       !(retainedAnchor instanceof HTMLElement && retainedAnchor.contains(event.target as Node)),
@@ -120,24 +238,8 @@ export function FloatingMenu({
   const role = useRole(context, { role: layout === 'list' ? 'menu' : 'dialog' });
   const { getFloatingProps } = useInteractions([dismiss, role]);
   useLayoutEffect(() => {
-    if (!retainedAnchor) {
-      refs.setPositionReference(null);
-      return;
-    }
-    refs.setPositionReference(
-      'getBoundingClientRect' in retainedAnchor
-        ? retainedAnchor
-        : {
-            getBoundingClientRect: () =>
-              DOMRect.fromRect({
-                x: retainedAnchor.x,
-                y: retainedAnchor.y,
-                width: retainedAnchor.width ?? 0,
-                height: retainedAnchor.height ?? 0,
-              }),
-          },
-    );
-  }, [retainedAnchor, refs]);
+    refs.setPositionReference(positionReference);
+  }, [positionReference, refs]);
   useLayoutEffect(() => {
     // A quick reopen reuses the still-mounted exit surface. Floating UI resets
     // isPositioned on close, so that surface must explicitly be positioned again.
@@ -155,7 +257,7 @@ export function FloatingMenu({
     return () => clearTimeout(timer);
   }, [open]);
   useLayoutEffect(() => {
-    if (!present || (open && !isPositioned) || !lens.current || !interior.current) return;
+    if (!present || (open && !positionReady) || !lens.current || !interior.current) return;
     const surface = lens.current;
     const content = interior.current;
     const epoch = ++animationEpoch.current;
@@ -170,7 +272,7 @@ export function FloatingMenu({
           : rect);
     const candidate = origin ?? {
       x: reference.left + reference.width / 2,
-      y: actualPlacement.startsWith('top') ? reference.top : reference.bottom,
+      y: menuPlacement.startsWith('top') ? reference.top : reference.bottom,
     };
     const point = !open && lastOrigin.current ? lastOrigin.current : candidate;
     if (open) lastOrigin.current = point;
@@ -235,8 +337,8 @@ export function FloatingMenu({
   }, [
     open,
     present,
-    isPositioned,
-    actualPlacement,
+    positionReady,
+    menuPlacement,
     retainedAnchor,
     origin,
     context.elements.domReference,
@@ -257,7 +359,17 @@ export function FloatingMenu({
           ref={refs.setFloating}
           {...getFloatingProps({
             className: `floating-menu floating-menu--${layout} ${className}`,
-            style: floatingStyles,
+            style: {
+              ...(pinnedPosition
+                ? {
+                    position: 'fixed',
+                    left: pinnedPosition.left + scrollOffset.x,
+                    top: pinnedPosition.top + scrollOffset.y,
+                    transform: 'none',
+                  }
+                : floatingStyles),
+              ...(lockPosition && open && !positionReady ? { visibility: 'hidden' } : {}),
+            },
             'aria-label': label,
             'aria-hidden': !open || undefined,
             inert: !open,
@@ -289,7 +401,7 @@ export function FloatingMenu({
               buttons[next].focus();
             },
           })}
-          data-placement={actualPlacement}
+          data-placement={menuPlacement}
           data-state={open ? 'open' : 'closed'}
         >
           <div ref={lens} className="dialog-lens floating-menu-lens" aria-hidden="true" />
