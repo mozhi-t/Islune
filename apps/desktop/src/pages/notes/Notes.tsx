@@ -5,6 +5,7 @@ import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { TextStyle, Color } from '@tiptap/extension-text-style';
 import Highlight from '@tiptap/extension-highlight';
+import { NoteSuperscript, NoteSubscript } from './NoteScriptMarks';
 import TextAlign from '@tiptap/extension-text-align';
 import UniqueID from '@tiptap/extension-unique-id';
 import { NoteBlocks, noteNodeTypes } from './NoteBlocks';
@@ -124,6 +125,8 @@ export function NoteEditor({
       TextStyle,
       Color,
       Highlight.configure({ multicolor: true }),
+      NoteSuperscript,
+      NoteSubscript,
       TextAlign.configure({ types: ['paragraph', 'heading'] }),
     ],
     content: noteToEditor(note.content, note.id),

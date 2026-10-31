@@ -542,6 +542,98 @@ test('an opened paragraph menu pins its marker and closing rechecks the stationa
   await expect(menu).toBeHidden();
   await expect(firstMarker).toBeHidden();
 });
+for (const [label, mark, tag, otherLabel, otherTag] of [
+  ['上标', 'superscript', 'sup', '下标', 'sub'],
+  ['下标', 'subscript', 'sub', '上标', 'sup'],
+] as const) {
+  test(`${mark} toggles, excludes its counterpart and survives save, reopen, history and Markdown`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const editor = page.locator('.notes-editor .tiptap');
+    const first = editor.locator('p').first();
+    await first.click();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Shift+End');
+    await expect(page.locator('.note-inline-menu .floating-menu-interior')).toHaveCSS(
+      'filter',
+      'none',
+    );
+    const button = page.getByRole('button', { name: label, exact: true });
+    await button.click();
+    await expect(first.locator(tag)).toHaveText('第一段可以独立设置格式');
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect(first.locator(tag)).toHaveCSS('font-size', '10.5px');
+    await button.click();
+    await expect(first.locator(tag)).toHaveCount(0);
+    await page.getByRole('button', { name: otherLabel, exact: true }).click();
+    await expect(first.locator(otherTag)).toHaveCount(1);
+    await button.click();
+    await expect(first.locator(otherTag)).toHaveCount(0);
+    await page.getByRole('button', { name: '加粗', exact: true }).click();
+    await expect(first.locator(`${tag} strong, strong ${tag}`)).toHaveCount(1);
+    await page.getByRole('button', { name: '清除格式', exact: true }).click();
+    await expect(first.locator('sup, sub, strong')).toHaveCount(0);
+    await button.click();
+    await page.keyboard.press('Escape');
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => (window as any).noteFixture.documents[0].content.blocks[0].inlines[0].marks,
+        ),
+      )
+      .toContainEqual({ type: mark });
+    await page.getByRole('button', { name: '新建笔记', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: '笔记标题' })).toHaveValue('未命名笔记');
+    await page.getByRole('button', { name: '段落编辑验证', exact: true }).click();
+    await expect(first.locator(tag)).toHaveText('第一段可以独立设置格式');
+    await page.evaluate(() => {
+      const fixture = (window as any).noteFixture;
+      fixture.revisions.at(-1).result_content = structuredClone(fixture.documents[0].content);
+    });
+    await page.getByRole('button', { name: '查看历史记录', exact: true }).click();
+    const reader = page.getByRole('region', { name: '笔记历史记录', exact: true });
+    await reader.getByRole('switch', { name: '显示更改' }).uncheck();
+    await expect(reader.locator(`.tiptap ${tag}`)).toHaveText('第一段可以独立设置格式');
+    await reader.getByRole('button', { name: '返回文档', exact: true }).click();
+    await page.evaluate(() => {
+      (window as any).isTauri = true;
+      (window as any).__TAURI_INTERNALS__ = {
+        invoke: async (command: string, payload: unknown) => {
+          if (command === 'plugin:dialog|save') return 'C:\\fixture\\note.md';
+          if (command === 'note_export') (window as any).noteExport = payload;
+        },
+      };
+    });
+    await page.getByRole('button', { name: '管理笔记：段落编辑验证', exact: true }).click();
+    await page.getByRole('menuitem', { name: '导出为 Markdown', exact: true }).click();
+    await expect
+      .poll(() => page.evaluate(() => (window as any).noteExport?.content))
+      .toContain(`<${tag}>第一段可以独立设置格式</${tag}>`);
+    await first.click();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Shift+End');
+    await expect(page.locator('.note-inline-menu .floating-menu-interior')).toHaveCSS(
+      'filter',
+      'none',
+    );
+    await expect(page.locator('.note-inline-menu .floating-menu-interior')).toHaveCSS(
+      'opacity',
+      '1',
+    );
+    await page.screenshot({
+      path: join(root, `.test-runtime/notes-${mark}.png`),
+      fullPage: true,
+    });
+    await editor.evaluate((element) => {
+      (element as any).editor.commands.setContent((window as any).noteExport.content, {
+        contentType: 'markdown',
+      });
+    });
+    await expect(editor.locator(`p ${tag}`)).toHaveText('第一段可以独立设置格式');
+  });
+}
+
 test('selection toolbar formats text, block menu converts headings, and lock removes editability', async ({
   page,
 }) => {
@@ -675,8 +767,13 @@ for (const [direction, width] of [
             return { center: rect.left + rect.width / 2, top: rect.top };
           });
           const menu = (await toolbar.boundingBox())!;
+          // Wider toolbars shift inward near the viewport edge instead of clipping controls.
+          const center = Math.max(
+            menu.width / 2 + 10,
+            Math.min(selected.center, page.viewportSize()!.width - menu.width / 2 - 10),
+          );
           return Math.max(
-            Math.abs(menu.x + menu.width / 2 - selected.center),
+            Math.abs(menu.x + menu.width / 2 - center),
             Math.abs(menu.y + menu.height + 8 - selected.top),
           );
         })

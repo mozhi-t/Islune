@@ -7,6 +7,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import StarterKit from '@tiptap/starter-kit';
 import { TextStyle, Color } from '@tiptap/extension-text-style';
 import Highlight from '@tiptap/extension-highlight';
+import { NoteSuperscript, NoteSubscript } from './NoteScriptMarks';
 import TextAlign from '@tiptap/extension-text-align';
 import { TableKit } from '@tiptap/extension-table';
 import TaskList from '@tiptap/extension-task-list';
@@ -197,6 +198,8 @@ export function NoteHistory({
       TextStyle,
       Color,
       Highlight.configure({ multicolor: true }),
+      NoteSuperscript,
+      NoteSubscript,
       TextAlign.configure({ types: ['paragraph', 'heading'] }),
       HistoryInline,
       HistoryBlocks,

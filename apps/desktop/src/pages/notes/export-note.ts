@@ -7,6 +7,7 @@ import TaskItem from '@tiptap/extension-task-item';
 import { Markdown } from '@tiptap/markdown';
 import { TextStyle, Color } from '@tiptap/extension-text-style';
 import Highlight from '@tiptap/extension-highlight';
+import { NoteSuperscript, NoteSubscript } from './NoteScriptMarks';
 import { save } from '@tauri-apps/plugin-dialog';
 import { call, db, text } from '../../services/core';
 import { flushAll } from '../../services/autosave';
@@ -40,6 +41,8 @@ export async function exportMarkdownNote(id: string) {
       TextStyle,
       Color,
       Highlight.configure({ multicolor: true }),
+      NoteSuperscript,
+      NoteSubscript,
       Image,
       TableKit,
       TaskList,

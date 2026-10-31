@@ -6,6 +6,8 @@ import {
   Italic,
   Underline,
   Strikethrough,
+  Superscript,
+  Subscript,
   Code,
   Link2,
   Palette,
@@ -365,6 +367,18 @@ export function NoteMenus({
                 () => editor.chain().focus().toggleStrike().run(),
               ],
               ['行内代码', Code, 'code', () => editor.chain().focus().toggleCode().run()],
+              [
+                '上标',
+                Superscript,
+                'superscript',
+                () => editor.chain().focus().toggleSuperscript().run(),
+              ],
+              [
+                '下标',
+                Subscript,
+                'subscript',
+                () => editor.chain().focus().toggleSubscript().run(),
+              ],
             ] as const
           ).map(([label, Icon, mark, action]) => (
             <FloatingMenuItem

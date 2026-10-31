@@ -22,7 +22,7 @@
 }
 ```
 
-顶层没有文章修订号。列表、引用和表格使用嵌套块；换行使用 `{ "type": "hardBreak" }`；行内标记沿用编辑器的 `bold`、`italic`、`underline`、`strike`、`code`、`link`、`textStyle`、`highlight`。编辑器 chrome、选区和菜单不进入正文。
+顶层没有文章修订号。列表、引用和表格使用嵌套块；换行使用 `{ "type": "hardBreak" }`；行内标记沿用编辑器的 `bold`、`italic`、`underline`、`strike`、`code`、`superscript`（上标）、`subscript`（下标）、`link`、`textStyle`、`highlight`。上标和下标互斥，可与加粗、斜体等标记组合；编辑器与历史预览均保留这些标记。编辑器 chrome、选区和菜单不进入正文。
 
 ## 修订的含义
 
