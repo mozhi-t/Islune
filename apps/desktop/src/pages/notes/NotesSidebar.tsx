@@ -146,7 +146,7 @@ function TreeRow({
         }}
         data-tree-key={entry.key}
         data-tree-depth={entry.depth}
-        className={`notes-tree-row ${drag.isDragging ? 'is-dragging' : ''}`}
+        className={`notes-tree-row ${selected ? 'selected' : ''} ${locating ? 'is-located' : ''} ${drag.isDragging ? 'is-dragging' : ''}`}
         style={{ paddingLeft: 6 + entry.depth * 20 }}
       >
         {folder ? (
@@ -193,7 +193,7 @@ function TreeRow({
             {...drag.attributes}
             {...drag.listeners}
             aria-disabled={undefined}
-            className={`notes-tree-link ${selected ? 'selected' : ''} ${group ? 'group-selected' : ''} ${locating ? 'is-located' : ''}`}
+            className={`notes-tree-link ${group ? 'group-selected' : ''}`}
             aria-current={selected ? 'page' : undefined}
             aria-expanded={folder ? open : undefined}
             title={entry.name}

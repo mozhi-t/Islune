@@ -580,8 +580,10 @@
 .notes-tree-row {
   display: flex;
   align-items: center;
-  min-height: 31px;
+  height: 30px;
+  min-height: 30px;
   gap: 2px;
+  border-radius: 6px;
 }
 .notes-tree-link,
 .notes-tree-disclosure,
@@ -599,7 +601,7 @@
 .notes-tree-link {
   flex: 1;
   min-width: 0;
-  padding: 6px;
+  padding: 5px 6px;
   text-align: left;
 }
 .notes-tree-link > svg {
@@ -611,13 +613,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.notes-tree-link.selected {
+.notes-tree-row.selected {
   background: var(--selection, #f1f2f3);
 }
 .notes-tree-link.group-selected {
   font-weight: 600;
 }
-.notes-tree-link.is-located {
+.notes-tree-row.is-located {
   background: #e6effc;
 }
 .notes-tree-disclosure {
@@ -633,6 +635,7 @@
   position: relative;
 }
 .notes-tree-slot {
+  padding-block: 1px;
   overflow: hidden;
 }
 .notes-tree-row.is-dragging {
@@ -1002,6 +1005,7 @@
 .note-heading-options,
 .note-align {
   display: flex;
+  gap: 2px;
 }
 .note-heading-options .floating-menu-item,
 .note-align .floating-menu-item {
@@ -1100,7 +1104,7 @@
   z-index: 2;
 }
 @media (hover: hover) and (pointer: fine) {
-  .notes-tree-link:hover,
+  .notes-tree-row:not(.selected):not(.is-located):hover,
   .notes-bookmark-list button:hover,
   .note-block-marker:hover {
     background: #f5f5f5;
@@ -1130,8 +1134,9 @@
   }
 }
 @media (forced-colors: active) {
-  .notes-tree-link.selected {
+  .notes-tree-row.selected {
     outline: 1px solid Highlight;
+    outline-offset: -1px;
   }
   .note-block-marker {
     color: CanvasText;
