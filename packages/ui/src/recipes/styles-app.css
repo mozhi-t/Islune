@@ -723,6 +723,15 @@
   font-size: 1em;
   font-variant-numeric: lining-nums tabular-nums;
 }
+.tiptap :not(pre) > code {
+  padding: 0.12em 0.35em;
+  border-radius: 4px;
+  background: #f1f2f3;
+  font-family: ui-monospace, 'Cascadia Code', Consolas, 'Liberation Mono', monospace;
+  font-size: 0.95em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
 .tiptap pre {
   background: #f5f5f6;
   border-radius: 10px;

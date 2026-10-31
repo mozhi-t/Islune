@@ -27,6 +27,8 @@ typography:
     fontWeight: 400
   list-marker:
     fontFamily: 'Times New Roman, Times, serif'
+  code:
+    fontFamily: 'ui-monospace, Cascadia Code, Consolas, Liberation Mono, monospace'
   button:
     fontSize: '13px'
     fontWeight: 550
@@ -155,6 +157,7 @@ components:
 - **Headline**：页面一级标题，使用 frontmatter 的 headline 角色。
 - **Title**：章节标题；列表、设置和 Widget 的标题根据密度使用较小字号。
 - **Body**：应用正文；说明通常为 12–13px，段落行高为 1.7。
+- **Inline code**：使用 code 等宽字体栈、正文 95% 字号、浅灰 `#f1f2f3` 背景和 4px 圆角，以少量内边距区分正文；换行时各行保留背景与内边距。
 - **List marker**：笔记列表标记使用动作蓝，字号继承正文；编号采用 Times New Roman、Times、serif 字体栈及等高、等宽数字，与主页和正文的系统字体区分。无序列表前三个缩进层级依次使用圆点、方块和三角形。
 - **Button**：共享按钮文字，不使用全大写装饰或额外眉题。
 - 金额、统计与滑条数值使用等宽数字特性，避免更新时横向跳动。
