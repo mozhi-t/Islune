@@ -18,6 +18,13 @@ import {
   AlignLeft,
   AlignCenter,
   AlignRight,
+  AlignJustify,
+  AlignHorizontalDistributeCenter,
+  Pilcrow,
+  Heading1,
+  Heading2,
+  Heading3,
+  Heading4,
   List,
   ListOrdered,
   ListChecks,
@@ -478,62 +485,64 @@ export function NoteMenus({
         label="段落格式"
       >
         <div className="note-align">
-          <FloatingMenuItem
-            aria-label="左对齐"
-            onSelect={() =>
-              blockAction(() => {
-                editor.chain().focus().setTextAlign('left').run();
-              })
-            }
-          >
-            <AlignLeft size={16} />
-          </FloatingMenuItem>
-          <FloatingMenuItem
-            aria-label="居中对齐"
-            onSelect={() =>
-              blockAction(() => {
-                editor.chain().focus().setTextAlign('center').run();
-              })
-            }
-          >
-            <AlignCenter size={16} />
-          </FloatingMenuItem>
-          <FloatingMenuItem
-            aria-label="右对齐"
-            onSelect={() =>
-              blockAction(() => {
-                editor.chain().focus().setTextAlign('right').run();
-              })
-            }
-          >
-            <AlignRight size={16} />
-          </FloatingMenuItem>
+          {(
+            [
+              ['左对齐', AlignLeft, 'left'],
+              ['居中对齐', AlignCenter, 'center'],
+              ['右对齐', AlignRight, 'right'],
+              ['两端对齐', AlignJustify, 'justify'],
+              ['分散对齐', AlignHorizontalDistributeCenter, 'distribute'],
+            ] as const
+          ).map(([label, Icon, alignment]) => (
+            <FloatingMenuItem
+              key={alignment}
+              aria-label={label}
+              title={label}
+              checked={(active?.attrs.textAlign ?? 'left') === alignment}
+              onSelect={() =>
+                blockAction(() => {
+                  editor.chain().focus().setTextAlign(alignment).run();
+                })
+              }
+            >
+              <Icon size={16} />
+            </FloatingMenuItem>
+          ))}
         </div>
         <FloatingMenuSeparator />
-        <FloatingMenuItem
-          checked={active?.type === 'paragraph'}
-          onSelect={() =>
-            blockAction(() => {
-              editor.chain().focus().clearNodes().setParagraph().run();
-            })
-          }
-        >
-          ¶<span>正文</span>
-        </FloatingMenuItem>
-        {([1, 2, 3, 4, 5, 6] as const).map((level) => (
+        <div className="note-heading-options" role="group" aria-label="段落类型">
           <FloatingMenuItem
-            key={level}
-            checked={active?.type === 'heading' && active.attrs.level === level}
+            aria-label="正文"
+            title="正文"
+            checked={active?.type === 'paragraph'}
             onSelect={() =>
               blockAction(() => {
-                editor.chain().focus().setHeading({ level }).run();
+                editor.chain().focus().clearNodes().setParagraph().run();
               })
             }
           >
-            <span className="note-heading-symbol">H{level}</span>
-            <span>{['一', '二', '三', '四', '五', '六'][level - 1]}级标题</span>
+            <Pilcrow size={16} />
           </FloatingMenuItem>
-        ))}
+          {([Heading1, Heading2, Heading3, Heading4] as const).map((Icon, index) => {
+            const level = (index + 1) as 1 | 2 | 3 | 4;
+            const label = `H${level} ${['一', '二', '三', '四'][index]}级标题`;
+            return (
+              <FloatingMenuItem
+                key={level}
+                aria-label={label}
+                title={label}
+                checked={active?.type === 'heading' && active.attrs.level === level}
+                onSelect={() =>
+                  blockAction(() => {
+                    editor.chain().focus().setHeading({ level }).run();
+                  })
+                }
+              >
+                <Icon size={16} />
+              </FloatingMenuItem>
+            );
+          })}
+        </div>
         <FloatingMenuSeparator />
         {(
           [

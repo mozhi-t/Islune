@@ -6,7 +6,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { TextStyle, Color } from '@tiptap/extension-text-style';
 import Highlight from '@tiptap/extension-highlight';
 import { NoteSuperscript, NoteSubscript } from './NoteScriptMarks';
-import TextAlign from '@tiptap/extension-text-align';
+import { NoteTextAlign } from './NoteTextAlign';
 import UniqueID from '@tiptap/extension-unique-id';
 import { NoteBlocks, noteNodeTypes } from './NoteBlocks';
 import { NoteMenus } from './NoteMenus';
@@ -127,7 +127,7 @@ export function NoteEditor({
       Highlight.configure({ multicolor: true }),
       NoteSuperscript,
       NoteSubscript,
-      TextAlign.configure({ types: ['paragraph', 'heading'] }),
+      NoteTextAlign,
     ],
     content: noteToEditor(note.content, note.id),
     editable: !trash && !locked && !actionBusy,

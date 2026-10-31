@@ -901,6 +901,72 @@ test('quick reselection positions the menu at the new range before locking it', 
   });
 });
 
+for (const [label, alignment, lastLine] of [
+  ['两端对齐', 'justify', 'auto'],
+  ['分散对齐', 'distribute', 'justify'],
+] as const) {
+  test(`${label} lays out the last line correctly and survives save, reopen and history`, async ({
+    page,
+  }) => {
+    const editor = page.locator('.notes-editor .tiptap');
+    const first = editor.locator('[data-block-id="first"]');
+    const openMenu = async () => {
+      await first.hover();
+      await page.locator('button[data-note-block="first"]').click();
+    };
+    await openMenu();
+    await page.getByRole('menuitemcheckbox', { name: label, exact: true }).click();
+    await expect(first).toHaveCSS('text-align', 'justify');
+    await expect(first).toHaveCSS('text-align-last', lastLine);
+    await expect(editor.locator('[data-block-id="second"]')).toHaveCSS('text-align', 'start');
+    const fillsLine = await first.evaluate((element) => {
+      const text = [...element.childNodes].find((node) => node.nodeType === Node.TEXT_NODE)!;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      return Math.abs(range.getBoundingClientRect().width - element.clientWidth) < 2;
+    });
+    expect(fillsLine).toBe(alignment === 'distribute');
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => (window as any).noteFixture.documents[0].content.blocks[0].attrs.textAlign,
+        ),
+      )
+      .toBe(alignment);
+    await page.getByRole('button', { name: '新建笔记', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: '笔记标题' })).toHaveValue('未命名笔记');
+    await page.getByRole('button', { name: '段落编辑验证', exact: true }).click();
+    await expect(first).toHaveCSS('text-align-last', lastLine);
+    await openMenu();
+    await expect(page.getByRole('menuitemcheckbox', { name: label, exact: true })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await page.keyboard.press('Escape');
+    await editor.evaluate((element) => {
+      const current = (element as any).editor;
+      current.commands.setContent(current.getHTML());
+    });
+    await expect(first).toHaveCSS('text-align-last', lastLine);
+    await page.evaluate(() => {
+      const fixture = (window as any).noteFixture;
+      fixture.revisions.at(-1).result_content = structuredClone(fixture.documents[0].content);
+    });
+    await page.getByRole('button', { name: '查看历史记录', exact: true }).click();
+    const reader = page.getByRole('region', { name: '笔记历史记录', exact: true });
+    await reader.getByRole('switch', { name: '显示更改' }).uncheck();
+    await expect(reader.locator('.tiptap [data-block-id="first"]')).toHaveCSS(
+      'text-align-last',
+      lastLine,
+    );
+    await reader.getByRole('button', { name: '返回文档', exact: true }).click();
+    await openMenu();
+    await page.getByRole('menuitemcheckbox', { name: '左对齐', exact: true }).click();
+    await expect(first).toHaveCSS('text-align', 'left');
+    await expect(first).toHaveCSS('text-align-last', 'auto');
+  });
+}
+
 test('alignment is first and the editor more trigger toggles its own menu', async ({ page }) => {
   await page.locator('.tiptap [data-block-id="first"]').hover();
   await page.getByRole('button', { name: '段落格式：¶' }).first().click();
@@ -910,7 +976,7 @@ test('alignment is first and the editor more trigger toggles its own menu', asyn
       .locator('.floating-menu-interior')
       .evaluate((element) => element.firstElementChild?.className),
   ).toBe('note-align');
-  await menu.getByRole('menuitem', { name: '居中对齐', exact: true }).click();
+  await menu.getByRole('menuitemcheckbox', { name: '居中对齐', exact: true }).click();
   await expect(page.locator('.tiptap p').first()).toHaveCSS('text-align', 'center');
   const more = page.getByRole('button', { name: '笔记更多操作', exact: true });
   for (let index = 0; index < 4; index++) {
