@@ -1,3 +1,4 @@
+import { Card as HeroCard } from '@heroui/react';
 import { Children, isValidElement, type ReactNode } from 'react';
 import {
   Activity,
@@ -68,11 +69,11 @@ export function Card({
   children?: ReactNode;
 }) {
   return (
-    <section className="plugin-ui-card">
+    <HeroCard className="plugin-ui-card">
       {title && <h3>{title}</h3>}
       {description && <p className="muted plugin-ui-description">{description}</p>}
-      <div className="plugin-ui-card-content">{children}</div>
-    </section>
+      <HeroCard.Content className="plugin-ui-card-content">{children}</HeroCard.Content>
+    </HeroCard>
   );
 }
 

@@ -14,17 +14,17 @@ describe('plugin component library', () => {
   it('composes host components with arbitrary plugin markup', () => {
     const markup = renderToStaticMarkup(
       createElement(pluginUI.PluginUIProvider, {
-        children: createElement(pluginUI.GlassSurface, {
+        children: createElement(pluginUI.Surface, {
           children: [
             createElement(pluginUI.Button, { key: 'button', variant: 'primary', children: '保存' }),
             createElement('textarea', { key: 'custom', 'aria-label': '自定义编辑器' }),
-            createElement(pluginUI.GlassSwitch, { key: 'switch', 'aria-label': '提醒' }),
-            createElement(pluginUI.GlassIconButton, {
+            createElement(pluginUI.Switch, { key: 'switch', 'aria-label': '提醒' }),
+            createElement(pluginUI.IconButton, {
               key: 'circle',
-              'aria-label': '圆形玻璃按钮',
+              'aria-label': '圆形按钮',
               children: createElement('svg', { 'aria-hidden': true }),
             }),
-            createElement(pluginUI.GlassSlider, {
+            createElement(pluginUI.Slider, {
               key: 'slider',
               min: -10,
               max: 10,
@@ -35,10 +35,10 @@ describe('plugin component library', () => {
         }),
       }),
     );
-    expect(markup).toContain('button-primary');
+    expect(markup).toContain('button--primary');
     expect(markup).toContain('自定义编辑器');
-    expect(markup).toContain('glass-switch');
-    expect(markup).toContain('glass-slider');
-    expect(markup).toContain('glass-icon-button');
+    expect(markup).toContain('data-slot="switch"');
+    expect(markup).toContain('data-slot="slider"');
+    expect(markup).toContain('icon-button');
   });
 });

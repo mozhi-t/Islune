@@ -1,3 +1,4 @@
+import { Checkbox, Select, Textarea } from '@islune/ui';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   addDays,
@@ -339,7 +340,8 @@ export default function Calendar() {
   }
   function eventButton(event: Occurrence, day?: Date) {
     return (
-      <button
+      <Button
+        variant="ghost"
         key={event.key}
         className="calendar-event"
         style={{ borderLeftColor: text(event.row, 'color', '#6688dd') }}
@@ -362,7 +364,7 @@ export default function Calendar() {
         </span>
         {text(event.row, 'title')}
         {recurrenceRule(event.row.recurrence) && <Repeat2 size={11} />}
-      </button>
+      </Button>
     );
   }
   const shift = (direction: number) =>
@@ -396,7 +398,7 @@ export default function Calendar() {
         }}
       />
       <div className="calendar-workspace">
-        <section className="calendar-pane glass">
+        <section className="calendar-pane ui-surface">
           <div className="calendar-toolbar">
             <div className="calendar-nav">
               <Button variant="ghost" aria-label="上一页" onClick={() => shift(-1)}>
@@ -412,13 +414,14 @@ export default function Calendar() {
             </div>
             <div className="segmented">
               {(['month', 'week', 'day'] as View[]).map((mode) => (
-                <button
+                <Button
+                  variant="ghost"
                   key={mode}
                   className={view === mode ? 'active' : ''}
                   onClick={() => setView(mode)}
                 >
                   {{ month: '月', week: '周', day: '日' }[mode]}
-                </button>
+                </Button>
               ))}
             </div>
           </div>
@@ -439,12 +442,13 @@ export default function Calendar() {
                     onDragOver={(e) => e.preventDefault()}
                     onDrop={(e) => dropped(e, day)}
                   >
-                    <button
+                    <Button
+                      variant="ghost"
                       className={`calendar-date ${isSameDay(day, new Date()) ? 'today' : ''}`}
                       onClick={() => setDraft(fresh('event', day))}
                     >
                       {format(day, 'd')}
-                    </button>
+                    </Button>
                     <div>
                       {expanded
                         .filter((event) => inDay(event, day))
@@ -461,12 +465,13 @@ export default function Calendar() {
             >
               {days.map((day) => (
                 <div className="calendar-day-column" key={+day}>
-                  <button
+                  <Button
+                    variant="ghost"
                     className="calendar-day-heading"
                     onClick={() => setDraft(fresh('event', day))}
                   >
                     {format(day, 'M/d EEEE', { locale: zhCN })}
-                  </button>
+                  </Button>
                   {expanded
                     .filter((event) => inDay(event, day) && number(event.row, 'all_day'))
                     .map((event) => eventButton(event, day))}
@@ -477,7 +482,8 @@ export default function Calendar() {
                       onDragOver={(e) => e.preventDefault()}
                       onDrop={(e) => dropped(e, day, hour)}
                     >
-                      <button
+                      <Button
+                        variant="ghost"
                         className="hour-label"
                         onClick={() => {
                           const next = new Date(day);
@@ -489,7 +495,7 @@ export default function Calendar() {
                         }}
                       >
                         {String(hour).padStart(2, '0')}:00
-                      </button>
+                      </Button>
                       {expanded
                         .filter(
                           (event) =>
@@ -512,7 +518,7 @@ export default function Calendar() {
             </h2>
             <Badge>{tasks.rows.filter((row) => !number(row, 'completed')).length}</Badge>
           </div>
-          <select
+          <Select
             className="input"
             aria-label="任务筛选"
             value={taskFilter}
@@ -523,7 +529,7 @@ export default function Calendar() {
             <option value="overdue">已逾期</option>
             <option value="completed">已完成</option>
             <option value="all">全部任务</option>
-          </select>
+          </Select>
           {tasks.isLoading ? (
             <Loading />
           ) : !visibleTasks.length ? (
@@ -537,14 +543,19 @@ export default function Calendar() {
                   draggable
                   onDragStart={(e) => e.dataTransfer.setData('application/islune-task', row.id)}
                 >
-                  <button
+                  <Button
+                    variant="ghost"
                     className="task-check"
                     aria-label={number(row, 'completed') ? '标记未完成' : '完成任务'}
                     onClick={() => void toggleTask(row).catch(() => {})}
                   >
                     {number(row, 'completed') ? <Check size={13} /> : null}
-                  </button>
-                  <button className="task-details" onClick={() => openRow(row, 'task')}>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="task-details"
+                    onClick={() => openRow(row, 'task')}
+                  >
                     <strong>{text(row, 'title')}</strong>
                     <span>
                       {number(row, 'priority') > 0 && (
@@ -560,7 +571,7 @@ export default function Calendar() {
                       )}
                       {recurrenceRule(row.recurrence) && <Repeat2 size={12} />}
                     </span>
-                  </button>
+                  </Button>
                 </div>
               ))}
             </div>
@@ -589,7 +600,7 @@ export default function Calendar() {
               />
             </Field>
             <Field label="描述">
-              <textarea
+              <Textarea
                 className="input"
                 rows={3}
                 value={draft.description}
@@ -647,8 +658,7 @@ export default function Calendar() {
                   </Field>
                 </div>
                 <label className="check-label">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={draft.allDay}
                     onChange={(e) => setDraft({ ...draft, allDay: e.target.checked })}
                   />{' '}
@@ -672,7 +682,7 @@ export default function Calendar() {
                   />
                 </Field>
                 <Field label="优先级">
-                  <select
+                  <Select
                     className="input"
                     value={draft.priority}
                     onChange={(e) => setDraft({ ...draft, priority: Number(e.target.value) })}
@@ -681,13 +691,13 @@ export default function Calendar() {
                     <option value={1}>P1 · 高</option>
                     <option value={2}>P2 · 中</option>
                     <option value={3}>P3 · 低</option>
-                  </select>
+                  </Select>
                 </Field>
               </div>
             )}
             <div className="form-row">
               <Field label="重复规则" hint="遵循 RFC 5545；修改将应用于整个系列">
-                <select
+                <Select
                   className="input"
                   value={
                     ['', 'FREQ=DAILY', 'FREQ=WEEKLY', 'FREQ=MONTHLY', 'FREQ=YEARLY'].includes(
@@ -706,7 +716,7 @@ export default function Calendar() {
                   <option value="FREQ=MONTHLY">每月</option>
                   <option value="FREQ=YEARLY">每年</option>
                   <option value="custom">自定义 RRULE</option>
-                </select>
+                </Select>
                 <Input
                   aria-label="自定义重复规则"
                   value={draft.rule}
@@ -715,7 +725,7 @@ export default function Calendar() {
                 />
               </Field>
               <Field label="提醒">
-                <select
+                <Select
                   className="input"
                   value={draft.reminder}
                   onChange={(e) => setDraft({ ...draft, reminder: Number(e.target.value) })}
@@ -733,11 +743,11 @@ export default function Calendar() {
                       {label}
                     </option>
                   ))}
-                </select>
+                </Select>
               </Field>
             </div>
             <Field label={draft.kind === 'event' ? '分类' : '项目分类'}>
-              <select
+              <Select
                 className="input"
                 value={draft.category}
                 onChange={(e) => setDraft({ ...draft, category: e.target.value })}
@@ -748,7 +758,7 @@ export default function Calendar() {
                     {text(row, 'name')}
                   </option>
                 ))}
-              </select>
+              </Select>
               <div className="inline-form">
                 <Input
                   placeholder="新分类名称"
@@ -778,9 +788,8 @@ export default function Calendar() {
                   .filter((row) => text(row, 'task_id') === draft.id)
                   .map((row) => (
                     <div className="subtask-row" key={row.id}>
-                      <input
+                      <Checkbox
                         aria-label={`完成 ${text(row, 'title')}`}
-                        type="checkbox"
                         checked={!!number(row, 'completed')}
                         onChange={(e) =>
                           subtasks.update.mutate({

@@ -76,7 +76,7 @@ describe('plugin page bundling', () => {
     await buildPluginUI(directory, manifest);
     expect(await readFile(join(directory, 'ui/index.html'), 'utf8')).toContain('./plugin-ui.js');
     expect(await readFile(join(directory, 'ui/plugin-ui.js'), 'utf8')).toContain('IsluneHost');
-  });
+  }, 30000);
   it('preserves plain HTML and WASM-only plugins', async () => {
     expect(await buildPluginUI(await fixture(), { entrypoints: {} })).toBeUndefined();
   });
@@ -94,13 +94,12 @@ describe('plugin page bundling', () => {
     await buildPluginUI(directory, { entrypoints: { ui: 'ui/index.html' } });
     const css = await readFile(join(directory, 'ui/plugin-ui.css'), 'utf8');
     const js = await readFile(join(directory, 'ui/plugin-ui.js'), 'utf8');
-    expect(css).toContain('--dialog-background');
-    expect(css).toContain('.glass-switch');
+    expect(css).toContain('--accent');
+    expect(css).toContain('.switch__thumb');
+    expect(css).toContain('.modal__backdrop');
+    expect(css).not.toContain('@apply');
     expect(css).not.toMatch(/@(?:import|source)\b/);
     expect(js).toContain('PluginUIProvider');
     expect(js).not.toContain('@workspace/plugin-sdk');
-    expect(await readFile(join(directory, 'ui/licenses/NOTICE.txt'), 'utf8')).toContain(
-      'Copyright 2025 Kyant',
-    );
-  });
+  }, 30000);
 });

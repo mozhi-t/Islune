@@ -8,7 +8,7 @@ async function fixture(
   options: { initialOpen?: boolean; hydrate?: boolean; animated?: boolean } = {},
 ) {
   await page.goto('/settings?section=appearance');
-  await expect(page.getByRole('slider', { name: '背景柔和度' })).toBeEnabled();
+  await expect(page.getByRole('heading', { name: '外观', exact: true })).toBeVisible();
   await page.evaluate(async ({ initialOpen = false, hydrate = false, animated = true }) => {
     const resources = performance.getEntriesByType('resource');
     const source = (part: string) => resources.find((entry) => entry.name.includes(part))!.name;
@@ -72,7 +72,7 @@ async function fixture(
                   h(
                     'div',
                     { className: 'setting-slider-control' },
-                    h(ui.GlassSlider, { 'aria-label': '云母材质着色程度', defaultValue: 56 }),
+                    h(ui.Slider, { 'aria-label': '云母材质着色程度', defaultValue: 56 }),
                     h('output', { 'aria-hidden': true }, '56%'),
                   ),
                 ),
@@ -91,6 +91,25 @@ async function fixture(
   );
   return root;
 }
+
+test('material tint slider has a long track and a separate aligned readout', async ({ page }) => {
+  const root = await fixture(page, { initialOpen: true, animated: false });
+  const control = root.locator('.setting-slider-control');
+  const slider = (await control.locator('.islune-slider').boundingBox())!;
+  const output = (await control.locator('output').boundingBox())!;
+  expect(slider.width).toBeGreaterThanOrEqual(240);
+  expect(output.x - slider.x - slider.width).toBeGreaterThanOrEqual(15);
+  expect(Math.abs(slider.y + slider.height / 2 - output.y - output.height / 2)).toBeLessThanOrEqual(
+    1,
+  );
+  await page.screenshot({
+    path: '.test-runtime/settings-slider-round3.png',
+    animations: 'disabled',
+  });
+  await control.getByRole('slider').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(control.getByRole('slider')).toHaveValue('57');
+});
 
 for (const hydrate of [false, true]) {
   test(`an enabled child appears immediately ${hydrate ? 'after preferences load' : 'on first mount'}`, async ({
@@ -113,7 +132,7 @@ for (const hydrate of [false, true]) {
 
 test('returning to a menu does not replay a user-triggered reveal', async ({ page }) => {
   const root = await fixture(page);
-  await root.getByRole('switch').click();
+  await root.getByRole('switch').press('Space');
   await expect(root.locator('.setting-children')).toHaveAttribute('data-reveal-phase', 'open');
   await root.evaluate((element) => {
     (element as HTMLElement & { __phases: string[] }).__phases.length = 0;
@@ -261,7 +280,7 @@ test('the child row fits compact layouts and positions its straight guide in RTL
 }) => {
   await page.setViewportSize({ width: 500, height: 700 });
   const root = await fixture(page);
-  await root.getByRole('switch').click();
+  await root.getByRole('switch').press('Space');
   await expect(root.locator('.setting-children')).toHaveAttribute('data-reveal-phase', 'open');
   expect(await root.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   const label = root.locator('.setting-children-content strong');
@@ -285,12 +304,12 @@ for (const preference of ['application', 'system'] as const) {
     page,
   }) => {
     const root = await fixture(page);
-    await root.getByRole('switch').click();
+    await root.getByRole('switch').press('Space');
     if (preference === 'system') await page.emulateMedia({ reducedMotion: 'reduce' });
     else await page.locator('html').evaluate((element) => element.classList.add('reduce-motion'));
     await expect(root.locator('.setting-children')).toHaveAttribute('data-reveal-phase', 'open');
     await expect(root.locator('.setting-children-inner')).toHaveCSS('filter', 'blur(0px)');
-    await root.getByRole('switch').click();
+    await root.getByRole('switch').press('Space');
     await expect(root.locator('.setting-children')).toHaveAttribute('data-reveal-phase', 'closed');
     await expect(root.locator('.setting-children')).toHaveCSS('height', '0px');
   });

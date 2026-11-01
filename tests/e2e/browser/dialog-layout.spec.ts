@@ -22,7 +22,13 @@ async function bookmarkFixture(page: Page, count: number) {
 
 async function expectSingleScrollSurface(dialog: Locator) {
   await expect(dialog).toBeVisible();
-  await expect(dialog).toHaveAttribute('data-dialog-phase', 'open');
+  await dialog.evaluate(async (element) => {
+    await Promise.all(
+      element
+        .parentElement!.getAnimations({ subtree: true })
+        .map((animation) => animation.finished.catch(() => {})),
+    );
+  });
   const dimensions = await dialog.evaluate((element) => {
     const body = element.querySelector('.dialog-body')!;
     const header = element.querySelector('.dialog-header')!;

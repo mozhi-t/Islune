@@ -285,7 +285,7 @@ declare module 'extism:host' {
       join(dir, 'src/ui.tsx'),
       `import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Button, Field, GlassSlider, GlassSwitch, PluginUIProvider } from '@workspace/plugin-sdk/ui';
+import { Button, Field, Slider, Switch, PluginUIProvider } from '@workspace/plugin-sdk/ui';
 import '@workspace/plugin-sdk/ui/styles.css';
 import { invokePlugin } from '@workspace/plugin-sdk/web';
 
@@ -295,8 +295,8 @@ function Page() {
   const [message, setMessage] = useState('Hello, Islune!');
   return <main style={{ maxWidth: 640, margin: '40px auto', padding: 24, display: 'grid', gap: 24 }}>
     <h1>{message}</h1>
-    <Field label="启用"><GlassSwitch checked={enabled} onChange={e => setEnabled(e.target.checked)} /></Field>
-    <Field label={'数值 ' + value}><GlassSlider value={value} onChange={e => setValue(e.target.valueAsNumber)} /></Field>
+    <Field label="启用"><Switch checked={enabled} onChange={e => setEnabled(e.target.checked)} /></Field>
+    <Field label={'数值 ' + value}><Slider value={value} onChange={e => setValue(e.target.valueAsNumber)} /></Field>
     <Button onClick={() => { void invokePlugin<{ props: { text: string } }>('render').then(result => setMessage(result.props.text)).catch(error => setMessage(String(error))); }}>调用插件逻辑</Button>
     <label>自定义界面<textarea placeholder="在这里使用自己的 HTML、CSS 或其他组件库" /></label>
   </main>;

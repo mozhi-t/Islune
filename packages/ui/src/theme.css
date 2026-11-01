@@ -24,25 +24,6 @@
   --radius: 14px;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-  --glass-blur: 10px;
-  --glass-filter: blur(var(--glass-blur));
-  --glass-highlight: rgb(255 255 255 / 90%);
-  --glass-border: rgb(0 0 0 / 7%);
-  --glass-background: #fff;
-  --glass-background-strong: rgb(255 255 255 / 94%);
-  --dialog-background: rgb(255 255 255 / 64%);
-  --dialog-backdrop-blur: 12px;
-  --dialog-edge: rgb(255 255 255 / 92%);
-  --dialog-primary: rgb(0 95 207 / 94%);
-  --dialog-danger: rgb(190 42 56 / 94%);
-  --glass-shadow: none;
-  --glass-shadow-raised: 0 8px 28px rgb(0 0 0 / 9%), 0 1px 4px rgb(0 0 0 / 4%);
-  --glass-control-background: rgb(255 255 255 / 16%);
-  --glass-control-border: rgb(0 0 0 / 8%);
-  --glass-control-shadow: 0 2px 7px rgb(0 0 0 / 4%);
-  --glass-primary-background: rgb(255 255 255 / 16%);
-  --glass-primary-border: rgb(0 0 0 / 8%);
-  --glass-danger-background: rgb(245 170 180 / 16%);
   --danger: #c84650;
   --input-background: #fff;
 }
@@ -79,16 +60,9 @@ a {
   text-decoration: none;
   text-underline-offset: 3px;
 }
-button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-textarea:focus-visible,
-select:focus-visible {
+:where(button, a, input, textarea, select):not([data-rac]):focus-visible {
   outline: 2px solid #55585d;
   outline-offset: 3px;
-}
-button {
-  color: inherit;
 }
 input,
 textarea {
@@ -143,173 +117,6 @@ svg {
   white-space: nowrap;
   border: 0;
 }
-.button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-height: 38px;
-  border: 1px solid var(--glass-control-border);
-  background: var(--glass-control-background);
-  /* Keep the standard declaration last so production CSS retains it for WebView2. */
-  -webkit-backdrop-filter: saturate(1.15);
-  backdrop-filter: saturate(1.15);
-  box-shadow: var(--glass-control-shadow);
-  border-radius: 12px;
-  padding: 8px 14px;
-  font-size: 13px;
-  font-weight: 550;
-  white-space: nowrap;
-  line-height: 1.4;
-  transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.button:active:not(:disabled) {
-  transform: scale(1.06);
-  transition-duration: 80ms;
-}
-.button[data-glass-pressed='true']:not(:disabled) {
-  border-color: rgb(255 255 255 / 88%);
-  box-shadow:
-    inset 0 0 0 0.5px rgb(255 255 255 / 80%),
-    inset 0 0 10px rgb(255 255 255 / 36%),
-    var(--glass-control-shadow);
-}
-
-/* Refraction samples only the backdrop. DOM text/icons remain outside the filter. */
-[data-liquid-glass] {
-  position: relative;
-  isolation: isolate;
-}
-[data-liquid-glass][data-glass-renderer='refractive'] {
-  -webkit-backdrop-filter: var(--liquid-filter);
-  backdrop-filter: var(--liquid-filter);
-}
-[data-liquid-glass][data-glass-renderer='nested'] {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-[data-liquid-glass][data-glass-renderer='tiled'] {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-[data-glass-tile] {
-  pointer-events: none;
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-}
-.button[data-liquid-glass] {
-  overflow: clip;
-}
-[data-glass-rim],
-[data-glass-sheen] {
-  position: absolute;
-  pointer-events: none;
-  z-index: -1;
-  border-radius: inherit;
-}
-[data-glass-rim] {
-  inset: 0;
-  padding: 1px;
-  background: conic-gradient(
-    from 115deg at 50% 50%,
-    rgba(255, 255, 255, 0.02) 0deg,
-    rgba(255, 255, 255, 0.08) 55deg,
-    rgba(255, 255, 255, 0.98) 125deg,
-    rgba(255, 255, 255, 0.12) 180deg,
-    rgba(255, 255, 255, 0.02) 220deg,
-    rgba(255, 255, 255, 0.82) 300deg,
-    rgba(255, 255, 255, 0.04) 360deg
-  );
-  mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  mask-composite: exclude;
-}
-[data-glass-sheen] {
-  inset: 0;
-  opacity: 0;
-  background: transparent;
-  -webkit-backdrop-filter: brightness(1.3) saturate(1.06);
-  backdrop-filter: brightness(1.3) saturate(1.06);
-  mask-image: radial-gradient(
-    circle var(--glass-light-radius, 56px) at calc(50% + var(--glass-light-x, 0px))
-      calc(50% + var(--glass-light-y, 0px)),
-    #000 0%,
-    rgb(0 0 0 / 78%) 30%,
-    transparent 100%
-  );
-}
-.button[data-glass-motion] {
-  transition: none;
-}
-.button[data-glass-motion]:active:not(:disabled) {
-  transform: none;
-}
-.button-ghost[data-liquid-glass]:not([data-glass-pressed='true']):not(:focus-visible) {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-.button-ghost[data-liquid-glass]:not([data-glass-pressed='true']):not(:focus-visible)
-  > [data-glass-rim] {
-  opacity: 0;
-}
-:root.reduce-transparency [data-liquid-glass],
-:root.high-contrast [data-liquid-glass] {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-:root.reduce-transparency [data-glass-rim],
-:root.high-contrast [data-glass-rim],
-:root.reduce-transparency [data-glass-sheen],
-:root.high-contrast [data-glass-sheen] {
-  display: none;
-}
-.button-primary {
-  background: var(--glass-primary-background);
-  color: var(--accent);
-  border-color: var(--glass-primary-border);
-  font-weight: 650;
-}
-.button-ghost {
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-.button-danger {
-  color: var(--danger);
-  background: var(--glass-danger-background);
-  border-color: color-mix(in srgb, var(--danger) 20%, var(--glass-control-border));
-}
-.input,
-textarea,
-select {
-  background: var(--input-background);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  min-height: 39px;
-  padding: 10px 12px;
-  color: var(--text);
-  width: 100%;
-  font-size: 13px;
-  box-shadow: inset 0 1px 2px rgba(28, 49, 78, 0.025);
-}
-.input::placeholder,
-textarea::placeholder {
-  color: var(--muted);
-  opacity: 1;
-}
-select option {
-  color: var(--text);
-  background: var(--surface);
-}
-textarea {
-  resize: vertical;
-  line-height: 1.7;
-  min-height: 100px;
-}
 .field {
   display: flex;
   flex-direction: column;
@@ -335,247 +142,6 @@ textarea {
   gap: 8px;
   justify-content: flex-end;
   margin-top: 24px;
-}
-.badge {
-  padding: 4px 8px;
-  border-radius: 6px;
-  font-size: 11px;
-  font-weight: 550;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.badge-green {
-  background: color-mix(in srgb, #24734a 12%, var(--surface));
-  color: #24734a;
-}
-.badge-orange {
-  background: color-mix(in srgb, #8e5b15 12%, var(--surface));
-  color: #8e5b15;
-}
-.badge-purple {
-  background: color-mix(in srgb, #7951a7 12%, var(--surface));
-  color: #7951a7;
-}
-.badge-gray {
-  background: var(--surface-hover);
-  color: var(--muted);
-}
-.glass {
-  background: #fff;
-  border: 1px solid var(--border);
-  box-shadow: none;
-  border-radius: var(--radius);
-}
-.dialog-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgb(0 0 0 / 16%);
-  z-index: 90;
-  animation: fade-in 180ms ease-out;
-}
-.dialog-overlay[data-state='closed'] {
-  animation: fade-out 140ms ease-in forwards;
-}
-.dialog-content {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  z-index: 91;
-  width: min(560px, calc(100vw - 32px));
-  max-height: 85vh;
-  max-height: min(85dvh, calc(100dvh - 32px));
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: visible;
-  background: transparent;
-  border-radius: 40px;
-  border: 0;
-  padding: 0;
-  isolation: isolate;
-}
-.dialog-lens {
-  position: absolute;
-  inset: 50% auto auto 50%;
-  transform: translate(-50%, -50%);
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  overflow: clip;
-  z-index: 0;
-  border-radius: 40px;
-  background: var(--dialog-background);
-  -webkit-backdrop-filter: saturate(1.15);
-  backdrop-filter: saturate(1.15);
-  box-shadow:
-    0 16px 56px rgb(0 0 0 / 12%),
-    0 2px 8px rgb(0 0 0 / 4%);
-}
-.dialog-lens > [data-glass-rim] {
-  padding: 1.25px;
-}
-.dialog-lens::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  z-index: -3;
-  pointer-events: none;
-  -webkit-backdrop-filter: blur(var(--dialog-backdrop-blur));
-  backdrop-filter: blur(var(--dialog-backdrop-blur));
-}
-.dialog-lens[data-glass-renderer='frosted']::before,
-:root.reduce-transparency .dialog-lens::before,
-:root.high-contrast .dialog-lens::before {
-  display: none;
-}
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  .dialog-lens::before {
-    display: none;
-  }
-}
-.dialog-interior {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  max-height: inherit;
-  border-radius: inherit;
-  overflow: clip;
-}
-.dialog-content[data-state='closed'] {
-  /* Radix Presence retains the live surface while its reverse spring exits. */
-  animation: dialog-presence 260ms linear;
-}
-.dialog-compact {
-  width: min(420px, calc(100vw - 32px));
-}
-.dialog-header {
-  flex: 0 0 auto;
-  min-width: 0;
-  padding: 24px 28px 20px;
-}
-.dialog-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-width: 0;
-}
-.dialog-heading h2 {
-  font-size: 21px;
-  line-height: 1.4;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.dialog-close {
-  flex: 0 0 auto;
-  width: 38px;
-  height: 38px;
-  padding: 0;
-  border-radius: 50%;
-}
-.dialog-description {
-  color: var(--muted);
-  font-size: 14px;
-  line-height: 1.7;
-  margin-top: 12px;
-  overflow-wrap: anywhere;
-}
-.dialog-compact .dialog-body > .dialog-description {
-  margin-top: 0;
-}
-.dialog-body {
-  min-width: 0;
-  min-height: 0;
-  padding: 0 28px 24px;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  overflow-wrap: anywhere;
-}
-.dialog-body > * {
-  min-width: 0;
-  max-width: 100%;
-}
-.dialog-content :is(.input, textarea, select) {
-  border: 0;
-  box-shadow: none;
-  outline: none;
-}
-.dialog-content :is(.input, textarea, select):focus-visible {
-  background-color: var(--surface-hover);
-}
-.dialog-body .form-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.dialog-body:has(> [hidden]:only-child) {
-  display: none;
-}
-.dialog-footer-slot {
-  flex: 0 0 auto;
-  min-width: 0;
-}
-.dialog-content .dialog-footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin: 0;
-  padding: 4px 28px 26px;
-  min-width: 0;
-}
-.dialog-footer > .button {
-  flex: 1 1 120px;
-  min-width: 0;
-  min-height: 48px;
-  border-radius: 999px;
-  padding: 12px 20px;
-  white-space: normal;
-  font-size: 14px;
-  font-weight: 550;
-  border-color: transparent;
-}
-.dialog-content .button-primary {
-  background: var(--dialog-primary);
-  color: #fff;
-  border-color: transparent;
-  box-shadow: 0 2px 5px rgb(0 75 170 / 8%);
-}
-.dialog-footer > .button-danger {
-  background: var(--dialog-danger);
-  color: #fff;
-  border-color: transparent;
-}
-.dialog-footer > .button[data-glass-pressed='true']:not(:disabled) {
-  border-color: transparent;
-  box-shadow: var(--glass-control-shadow);
-}
-.dialog-footer > .button > [data-glass-rim] {
-  display: none;
-}
-.dialog-footer > select {
-  width: auto;
-  flex: 1 1 140px;
-  border-radius: 999px;
-  min-height: 48px;
-}
-@keyframes dialog-presence {
-  from,
-  to {
-    opacity: 1;
-  }
-}
-@keyframes fade-out {
-  to {
-    opacity: 0;
-  }
 }
 .empty {
   text-align: center;
@@ -610,19 +176,291 @@ textarea {
 .spin {
   animation: spin 1s linear infinite;
 }
-.liquid-group {
+.action-group {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
-.liquid-button {
+.action-button {
   min-height: 40px;
 }
-.liquid-content {
+.action-button-content {
   display: flex;
   align-items: center;
   gap: 7px;
+}
+
+:root,
+.light,
+[data-theme='light'] {
+  --foreground: #202124;
+  --surface-foreground: #202124;
+  --default: #f1f2f4;
+  --default-foreground: #34373b;
+  --field-background: #fff;
+  --field-foreground: #202124;
+  --field-placeholder: #686b70;
+  --accent-foreground: #fff;
+  --focus: #086ad8;
+  --separator: #ebebec;
+  --danger-foreground: #fff;
+  --radius: 12px;
+  --field-radius: 12px;
+  --cursor-interactive: pointer;
+}
+body {
+  font-size: 14px;
+}
+.islune-button {
+  font-size: 13px;
+  min-height: 36px;
+  height: auto;
+}
+.islune-button > svg {
+  margin: 0;
+}
+.islune-button[data-pressed='true'] {
+  transform: scale(0.97);
+}
+.islune-button:disabled {
+  opacity: 0.5;
+}
+.islune-button.icon-button {
+  width: 56px;
+  height: 56px;
+  min-height: 56px;
+  min-width: 56px;
+  padding: 0;
+  border-radius: 50%;
+  pointer-events: auto;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 12%);
+}
+.islune-button.icon-button > svg {
+  width: 22px;
+  height: 22px;
+}
+.islune-button.icon-button:disabled {
+  opacity: 1;
+  color: #96999e;
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 5%);
+}
+.islune-button.floating-action-toggle.is-open {
+  background: #fcecef;
+  color: #b83247;
+}
+.islune-button.window-control {
+  min-width: 46px;
+  min-height: 0;
+  height: 100%;
+  border-radius: 0;
+  transform: none;
+}
+.input,
+.islune-textarea {
+  width: 100%;
+  min-width: 0;
+  font-size: 13px;
+}
+.islune-textarea {
+  min-height: 100px;
+  resize: vertical;
+  line-height: 1.7;
+}
+.islune-select {
+  min-width: 0;
+  width: 100%;
+  font-size: 13px;
+}
+.islune-select > [data-slot='select-trigger'] {
+  width: 100%;
+  min-height: 39px;
+}
+.field {
+  min-width: 0;
+}
+.field > .islune-select {
+  font-weight: 400;
+}
+.islune-switch {
+  display: inline-flex;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.islune-slider {
+  width: 100%;
+  min-width: 100px;
+}
+.islune-checkbox {
+  display: inline-flex;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.islune-tabs {
+  width: max-content;
+  max-width: 100%;
+}
+.islune-tabs [data-slot='tabs-tab'] {
+  font-size: 13px;
+}
+.ui-surface {
+  background: var(--surface);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+}
+.islune-dialog-backdrop {
+  z-index: 1000;
+  background: rgb(0 0 0 / 25%);
+}
+.islune-dialog-container {
+  max-width: none;
+  max-height: 100dvh;
+}
+.dialog-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  width: min(560px, calc(100vw - 32px));
+  max-width: 560px;
+  max-height: min(85dvh, calc(100dvh - 32px));
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 16px 60px rgb(0 0 0 / 18%);
+  padding: 0;
+}
+.dialog-compact {
+  max-width: 420px;
+}
+.dialog-header {
+  flex: 0 0 auto;
+  padding: 24px 24px 16px;
+}
+.dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+}
+.dialog-heading h2 {
+  font-size: 19px;
+  font-weight: 630;
+}
+.dialog-close {
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  min-width: 30px;
+  padding: 0;
+}
+.dialog-description {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  overflow-y: auto;
+  padding: 0 24px 24px;
+}
+.dialog-footer-slot {
+  flex-shrink: 0;
+}
+.dialog-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+  padding: 16px 24px;
+  border-top: 1px solid var(--border);
+}
+.dialog-footer > .islune-button {
+  min-height: 40px;
+}
+.dialog-footer > .islune-select {
+  width: auto;
+  flex: 1 1 140px;
+}
+.dialog-body form {
+  margin: 0;
+}
+.islune-menu-popover {
+  z-index: 1100;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 14%);
+}
+.floating-menu {
+  min-width: 210px;
+  width: max-content;
+  max-width: calc(100vw - 20px);
+  outline: none;
+}
+.floating-menu-interior {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  max-height: inherit;
+}
+.floating-menu-item.islune-button {
+  width: 100%;
+  min-height: 32px;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 6px 10px;
+  font-size: 13px;
+  gap: 10px;
+}
+.floating-menu-item > svg {
+  width: 16px;
+  height: 16px;
+}
+.floating-menu-item[data-checked] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.floating-menu--toolbar {
+  min-width: 0;
+}
+.floating-menu--toolbar .floating-menu-interior {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  max-width: 560px;
+}
+.floating-menu--toolbar .floating-menu-item {
+  width: auto;
+  padding: 8px;
+  justify-content: center;
+}
+.floating-menu-separator {
+  width: auto;
+  height: 1px;
+  background: var(--border);
+  margin: 5px 6px;
+}
+.floating-menu--toolbar .floating-menu-separator {
+  width: 1px;
+  height: 22px;
+  margin: 0 3px;
+}
+:root.high-contrast {
+  --muted: var(--text);
+  --border: var(--text);
+  --field-border: var(--text);
+}
+:root.high-contrast :is(.dialog-content, .icon-button, .islune-menu-popover) {
+  border: 1px solid var(--text);
 }
 .reduce-motion *,
 .reduce-motion *::before,
@@ -631,64 +469,8 @@ textarea {
   transition: none !important;
   scroll-behavior: auto !important;
 }
-.reduce-motion .button {
+.reduce-motion .islune-button {
   transform: none !important;
-}
-:root.reduce-transparency {
-  --dialog-danger: #be2a38;
-  --dialog-background: var(--surface);
-  --dialog-edge: var(--border);
-  --dialog-primary: var(--accent);
-  --glass-filter: none;
-  --glass-background: var(--surface);
-  --glass-background-strong: var(--surface);
-  --glass-control-background: var(--surface);
-  --glass-primary-background: var(--accent-soft);
-  --glass-danger-background: var(--surface);
-  --glass-border: var(--border);
-  --glass-control-border: var(--border);
-  --glass-primary-border: var(--border);
-  --input-background: var(--surface);
-}
-.reduce-transparency .dialog-overlay {
-  backdrop-filter: none;
-}
-:root.high-contrast {
-  --dialog-danger: #be2a38;
-  --dialog-background: var(--surface);
-  --dialog-edge: var(--text);
-  --dialog-primary: var(--accent);
-  --muted: var(--text);
-  --border: var(--text);
-  --glass-filter: none;
-  --glass-background: var(--surface);
-  --glass-background-strong: var(--surface);
-  --glass-control-background: var(--surface);
-  --glass-primary-background: var(--accent-soft);
-  --glass-danger-background: var(--surface);
-  --glass-border: var(--text);
-  --glass-control-border: var(--text);
-  --glass-primary-border: var(--accent);
-  --input-background: var(--surface);
-}
-:root.high-contrast .dialog-footer > .button {
-  border-color: var(--text);
-}
-:root.high-contrast .dialog-content :is(.input, textarea, select) {
-  border: 1px solid var(--text);
-}
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -698,88 +480,82 @@ textarea {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  .button {
+  .islune-button {
     transform: none !important;
   }
 }
-@media (prefers-reduced-transparency: reduce) {
-  :root,
-  :root[data-theme='dark'] {
-    --dialog-danger: #be2a38;
-    --dialog-background: var(--surface);
-    --dialog-edge: var(--border);
-    --dialog-primary: var(--accent);
-    --glass-filter: none;
-    --glass-background: var(--surface);
-    --glass-background-strong: var(--surface);
-    --glass-control-background: var(--surface);
-    --glass-primary-background: var(--accent-soft);
-    --glass-danger-background: var(--surface);
-    --glass-border: var(--border);
-    --glass-control-border: var(--border);
-    --glass-primary-border: var(--border);
-    --input-background: var(--surface);
-  }
-  .dialog-overlay {
-    backdrop-filter: none;
-  }
-}
-@media (prefers-contrast: more) {
-  .dialog-content :is(.input, textarea, select) {
-    border: 1px solid var(--text);
-  }
-  .dialog-footer > .button {
-    border-color: var(--text);
-  }
-  :root,
-  :root[data-theme='dark'] {
-    --dialog-danger: #be2a38;
-    --dialog-background: var(--surface);
-    --dialog-edge: var(--text);
-    --dialog-primary: var(--accent);
-    --muted: var(--text);
-    --border: var(--text);
-    --glass-filter: none;
-    --glass-background: var(--surface);
-    --glass-background-strong: var(--surface);
-    --glass-control-background: var(--surface);
-    --glass-primary-background: var(--accent-soft);
-    --glass-danger-background: var(--surface);
-    --glass-border: var(--text);
-    --glass-control-border: var(--text);
-    --glass-primary-border: var(--accent);
-    --input-background: var(--surface);
-  }
-}
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root,
-  :root[data-theme='dark'] {
-    --dialog-danger: #be2a38;
-    --dialog-background: var(--surface);
-    --dialog-edge: var(--border);
-    --dialog-primary: var(--accent);
-    --glass-background: var(--surface);
-    --glass-background-strong: var(--surface);
-    --glass-control-background: var(--surface);
-    --glass-primary-background: var(--accent-soft);
-    --glass-danger-background: var(--surface);
-    --input-background: var(--surface);
-  }
-}
 @media (forced-colors: active) {
-  .dialog-content :is(.input, textarea, select) {
-    border: 1px solid ButtonText;
-  }
-  .button,
-  .glass,
-  .dialog-content,
-  .dialog-lens,
-  .dialog-content .button-primary,
-  .dialog-footer > .button-danger {
-    border: 1px solid ButtonText;
+  :is(.dialog-content, .icon-button, .islune-menu-popover) {
     background: Canvas;
     color: CanvasText;
+    border: 1px solid CanvasText;
     box-shadow: none;
-    backdrop-filter: none;
   }
+  .islune-button.icon-button:disabled {
+    color: GrayText;
+    background: Canvas;
+    box-shadow: none;
+  }
+}
+
+.islune-select > [aria-hidden='true'] {
+  overflow: hidden;
+}
+
+.floating-menu-content {
+  padding: 0;
+}
+
+/* Keep the same entrance when a color disclosure changes popover placement. */
+.islune-menu-popover {
+  animation: none;
+}
+.islune-menu-popover[data-entering='true'] {
+  animation: islune-menu-in 150ms var(--ease-out) both;
+}
+.islune-menu-popover[data-exiting='true'] {
+  animation: islune-menu-out 100ms var(--ease-out) both;
+  pointer-events: none;
+}
+@keyframes islune-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes islune-menu-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .islune-menu-popover[data-entering],
+  .islune-menu-popover[data-exiting] {
+    animation: none;
+  }
+}
+
+/* React Aria reserves inline placement styles; the editor's virtual coordinates
+   come from Floating UI and stay fixed while its disclosure changes height. */
+.islune-menu-popover {
+  position: fixed !important;
+  left: var(--floating-menu-x) !important;
+  top: var(--floating-menu-y) !important;
+  right: auto !important;
+  bottom: auto !important;
+  max-height: calc(100dvh - 20px) !important;
+}
+
+.islune-menu-popover {
+  overflow-x: hidden;
+  overflow-y: auto;
 }

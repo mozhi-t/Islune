@@ -1,6 +1,15 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Button, Input } from '@islune/ui';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import type { Editor } from '@tiptap/react';
-import { AnimatePresence, motion } from 'motion/react';
+import { motion } from 'motion/react';
 import {
   Bold,
   Italic,
@@ -104,10 +113,12 @@ function ColorPalette({
 }) {
   return (
     <div className="note-colors" aria-label={background ? '背景颜色' : '文字颜色'}>
-      {(background ? backgrounds : colors).map((color) => (
-        <button
+      {(background ? backgrounds : colors).map((color, index) => (
+        <Button
+          preventFocusOnPress
+          variant="ghost"
           type="button"
-          key={color}
+          key={index}
           title={color}
           aria-label={`设置颜色 ${color}`}
           aria-pressed={value?.toLowerCase() === color}
@@ -122,24 +133,159 @@ function ColorPalette({
         title="自定义颜色"
       >
         <Palette size={16} />
-        <input
+        <Input
           aria-label="自定义颜色"
           type="color"
           value={value && /^#[0-9a-f]{6}$/i.test(value) ? value : '#202124'}
           onChange={(event) => onChange(event.target.value)}
         />
       </label>
-      <button
+      <Button
+        preventFocusOnPress
+        variant="ghost"
         type="button"
         className="note-color-reset"
         onPointerDown={(e) => e.preventDefault()}
         onClick={() => onChange(null)}
       >
         默认
-      </button>
+      </Button>
     </div>
   );
 }
+
+function ColorDisclosure({
+  open,
+  reducedMotion,
+  children,
+}: {
+  open: boolean;
+  reducedMotion: boolean;
+  children: ReactNode;
+}) {
+  const [present, setPresent] = useState(open);
+  if (open && !present) setPresent(true);
+  return (
+    <motion.div
+      className="note-inline-palette"
+      hidden={!present}
+      inert={!open}
+      aria-hidden={!open}
+      initial={false}
+      animate={{ opacity: open ? 1 : 0, transform: open ? 'translateY(0px)' : 'translateY(-4px)' }}
+      transition={{ duration: reducedMotion ? 0 : 0.16, ease: [0.23, 1, 0.32, 1] }}
+      onAnimationComplete={() => {
+        if (!open) setPresent(false);
+      }}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+/** Fixed rounded caps move independently from the stretching, square middle. */
+function NoteMenuBackdrop({
+  reducedMotion,
+  expanded,
+}: {
+  reducedMotion: boolean;
+  expanded: boolean;
+}) {
+  const surface = useRef<HTMLDivElement>(null);
+  const middle = useRef<HTMLDivElement>(null);
+  const bottom = useRef<HTMLDivElement>(null);
+  const animations = useRef<Animation[]>([]);
+  const targetHeight = useRef(0);
+  const isExpanded = useRef(expanded);
+  isExpanded.current = expanded;
+  const draw = useCallback(
+    (height: number) => {
+      if (!middle.current || !bottom.current || Math.abs(targetHeight.current - height) < 0.1)
+        return;
+      const previous = targetHeight.current
+        ? new DOMMatrixReadOnly(getComputedStyle(bottom.current).transform).m42 + 14
+        : height;
+      animations.current.forEach((animation) => animation.cancel());
+      animations.current = [];
+      const bodyHeight = Math.max(1, height - 26);
+      middle.current.style.height = `${bodyHeight}px`;
+      middle.current.style.transform = 'scaleY(1)';
+      bottom.current.style.transform = `translateY(${height - 14}px)`;
+      if (!reducedMotion && targetHeight.current && Math.abs(previous - height) > 0.1) {
+        const options: KeyframeAnimationOptions = {
+          duration: 180,
+          easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
+          fill: 'both',
+        };
+        animations.current = [
+          middle.current.animate(
+            [
+              { transform: `scaleY(${Math.max(1, previous - 26) / bodyHeight})` },
+              { transform: 'scaleY(1)' },
+            ],
+            options,
+          ),
+          bottom.current.animate(
+            [
+              { transform: `translateY(${previous - 14}px)` },
+              { transform: `translateY(${height - 14}px)` },
+            ],
+            options,
+          ),
+        ];
+      }
+      targetHeight.current = height;
+    },
+    [reducedMotion],
+  );
+  useLayoutEffect(() => {
+    const element = surface.current;
+    const menu = element?.parentElement;
+    if (!element || !menu) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const nextHeight = entry.borderBoxSize[0]?.blockSize ?? menu.offsetHeight;
+      const tools = menu.querySelector<HTMLElement>('.note-inline-tools');
+      const style = getComputedStyle(menu);
+      draw(
+        isExpanded.current || !tools
+          ? nextHeight
+          : tools.offsetHeight +
+              parseFloat(style.paddingTop) +
+              parseFloat(style.paddingBottom) +
+              parseFloat(style.borderTopWidth) +
+              parseFloat(style.borderBottomWidth),
+      );
+    });
+    observer.observe(menu);
+    return () => {
+      observer.disconnect();
+      animations.current.forEach((animation) => animation.cancel());
+    };
+  }, [draw]);
+  useLayoutEffect(() => {
+    const element = surface.current;
+    const menu = element?.parentElement;
+    const tools = menu?.querySelector<HTMLElement>('.note-inline-tools');
+    if (!element || !menu || !tools) return;
+    const height = menu.offsetHeight;
+    const style = getComputedStyle(menu);
+    const collapsed =
+      tools.offsetHeight +
+      parseFloat(style.paddingTop) +
+      parseFloat(style.paddingBottom) +
+      parseFloat(style.borderTopWidth) +
+      parseFloat(style.borderBottomWidth);
+    draw(expanded ? height : collapsed);
+  }, [expanded, draw]);
+  return (
+    <div ref={surface} className="note-menu-backdrop" aria-hidden="true">
+      <div className="note-menu-cap note-menu-cap-top" />
+      <div ref={middle} className="note-menu-middle" />
+      <div ref={bottom} className="note-menu-cap note-menu-cap-bottom" />
+    </div>
+  );
+}
+
 export function NoteMenus({
   editor,
   disabled,
@@ -160,8 +306,13 @@ export function NoteMenus({
     height: number;
   } | null>(null);
   const [block, setBlock] = useState<{ id: string; anchor: HTMLElement } | null>(null);
+  const blockRef = useRef(block);
+  blockRef.current = block;
   const [palette, setPalette] = useState<'text' | 'background' | null>(null);
+  const paletteKind = useRef<'text' | 'background'>('text');
+  if (palette) paletteKind.current = palette;
   const savedSelection = useRef<{ from: number; to: number } | null>(null);
+  const dismissedSelection = useRef<{ from: number; to: number } | null>(null);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [, refresh] = useState(0);
   useLayoutEffect(() => {
@@ -204,6 +355,7 @@ export function NoteMenus({
     if (!editor) return;
     let frame = 0;
     let pointerSelecting = false;
+    let pointerStart: { x: number; y: number } | null = null;
     let keyboardSelecting = false;
     const update = () => {
       cancelAnimationFrame(frame);
@@ -213,12 +365,31 @@ export function NoteMenus({
           setBlock(null);
           return;
         }
+        const currentBlock = blockRef.current;
+        if (currentBlock) {
+          const anchor = editor.view.dom.querySelector<HTMLElement>(
+            `[data-note-block="${CSS.escape(currentBlock.id)}"]`,
+          );
+          if (!anchor) setBlock(null);
+          else if (anchor !== currentBlock.anchor) setBlock({ id: currentBlock.id, anchor });
+          refresh((n) => n + 1);
+        }
         if (pointerSelecting || keyboardSelecting) return;
         const { from, to, empty } = editor.state.selection;
-        if (empty || !editor.isFocused) {
+        const native = editor.view.dom.ownerDocument.getSelection();
+        const hasNativeRange =
+          native &&
+          !native.isCollapsed &&
+          editor.view.dom.contains(native.anchorNode) &&
+          editor.view.dom.contains(native.focusNode);
+        // ProseMirror can still report the old range while a native click collapses it.
+        if (empty || !hasNativeRange || !editor.isFocused) {
           if (!document.activeElement?.closest('.floating-menu')) setSelection(null);
           return;
         }
+        if (dismissedSelection.current?.from === from && dismissedSelection.current.to === to)
+          return;
+        dismissedSelection.current = null;
         savedSelection.current = { from, to };
         const rect = textSelectionRect(editor);
         // Formatting changes text metrics, but only a new range gets a new anchor.
@@ -233,7 +404,16 @@ export function NoteMenus({
     };
     const click = (event: MouseEvent) => {
       const marker = (event.target as HTMLElement).closest<HTMLElement>('[data-note-block]');
-      if (!marker || disabled || !editor.isEditable) return;
+      if (disabled || !editor.isEditable) return;
+      if (!marker) {
+        // Double/triple click deliberately selects a word/paragraph, even when
+        // it exactly matches the range dismissed by the previous single click.
+        if (event.detail > 1) {
+          dismissedSelection.current = null;
+          update();
+        }
+        return;
+      }
       setSelection(null);
       setPalette(null);
       setBlock({ id: marker.dataset.noteBlock!, anchor: marker });
@@ -241,12 +421,20 @@ export function NoteMenus({
     const beginPointer = (event: PointerEvent) => {
       if (event.button !== 0 || (event.target as HTMLElement).closest('[data-note-block]')) return;
       pointerSelecting = true;
+      pointerStart = { x: event.clientX, y: event.clientY };
+      dismissedSelection.current = savedSelection.current;
       setSelection(null);
       setPalette(null);
     };
-    const endPointer = () => {
+    const endPointer = (event: PointerEvent) => {
       if (!pointerSelecting) return;
       pointerSelecting = false;
+      if (
+        pointerStart &&
+        Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) > 3
+      )
+        dismissedSelection.current = null;
+      pointerStart = null;
       update();
     };
     const beginKeyboard = (event: KeyboardEvent) => {
@@ -256,6 +444,7 @@ export function NoteMenus({
         ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a')
       ) {
         keyboardSelecting = true;
+        dismissedSelection.current = null;
         setSelection(null);
         setPalette(null);
       }
@@ -274,6 +463,7 @@ export function NoteMenus({
     editor.on('selectionUpdate', update);
     editor.on('transaction', update);
     editor.on('focus', update);
+    editor.on('blur', update);
     window.document.addEventListener('selectionchange', update);
     editor.view.dom.addEventListener('click', click);
     editor.view.dom.addEventListener('pointerdown', beginPointer, true);
@@ -286,12 +476,13 @@ export function NoteMenus({
     if (disabled) {
       setSelection(null);
       setBlock(null);
-    }
+    } else update();
     return () => {
       cancelAnimationFrame(frame);
       editor.off('selectionUpdate', update);
       editor.off('transaction', update);
       editor.off('focus', update);
+      editor.off('blur', update);
       window.document.removeEventListener('selectionchange', update);
       editor.view.dom.removeEventListener('click', click);
       editor.view.dom.removeEventListener('pointerdown', beginPointer, true);
@@ -313,12 +504,32 @@ export function NoteMenus({
     if (restore()) action();
   };
   const locateBlock = () => {
-    let result: { pos: number; type: string; attrs: Record<string, unknown> } | null = null;
+    type Target = {
+      pos: number;
+      type: string;
+      attrs: Record<string, unknown>;
+      list: string | null;
+      quoted: boolean;
+    };
+    let result: Target | null = null;
     editor.state.doc.descendants((node, pos) => {
-      if (node.attrs.blockId === block?.id)
-        result = { pos, type: node.type.name, attrs: node.attrs };
+      if (node.attrs.blockId !== block?.id) return;
+      const path = editor.state.doc.resolve(pos);
+      const ancestors = Array.from(
+        { length: path.depth },
+        (_, index) => path.node(path.depth - index).type.name,
+      );
+      result = {
+        pos,
+        type: node.type.name,
+        attrs: node.attrs,
+        list:
+          ancestors.find((type) => ['bulletList', 'orderedList', 'taskList'].includes(type)) ??
+          null,
+        quoted: ancestors.includes('blockquote'),
+      };
     });
-    return result as { pos: number; type: string; attrs: Record<string, unknown> } | null;
+    return result as Target | null;
   };
   const blockAction = (action: () => void) => {
     if (disabled || !editor.isEditable) return;
@@ -338,12 +549,23 @@ export function NoteMenus({
     );
   };
   const active = locateBlock();
+  const formatStates: Record<string, boolean> = {
+    无序列表: active?.list === 'bulletList',
+    有序列表: active?.list === 'orderedList',
+    任务列表: active?.list === 'taskList',
+    引用: active?.quoted ?? false,
+    代码块: active?.type === 'codeBlock',
+    分隔线: active?.type === 'horizontalRule',
+    插入图片: active?.type === 'image',
+    插入表格: active?.type === 'table',
+  };
   return (
     <>
       <FloatingMenu
         open={!!selection && !disabled}
         onOpenChange={(open) => {
           if (!open) {
+            if (selection) dismissedSelection.current = { from: selection.from, to: selection.to };
             setSelection(null);
             setPalette(null);
           }
@@ -354,37 +576,70 @@ export function NoteMenus({
         lockPosition
         layout="toolbar"
         className="note-inline-menu"
+        backdrop={<NoteMenuBackdrop reducedMotion={reducedMotion} expanded={!!palette} />}
         label="文字格式"
       >
         <div className="note-inline-tools">
           {(
             [
-              ['加粗', Bold, 'bold', () => editor.chain().focus().toggleBold().run()],
-              ['斜体', Italic, 'italic', () => editor.chain().focus().toggleItalic().run()],
+              [
+                '加粗',
+                Bold,
+                'bold',
+                () => editor.chain().focus(undefined, { scrollIntoView: false }).toggleBold().run(),
+              ],
+              [
+                '斜体',
+                Italic,
+                'italic',
+                () =>
+                  editor.chain().focus(undefined, { scrollIntoView: false }).toggleItalic().run(),
+              ],
               [
                 '下划线',
                 Underline,
                 'underline',
-                () => editor.chain().focus().toggleUnderline().run(),
+                () =>
+                  editor
+                    .chain()
+                    .focus(undefined, { scrollIntoView: false })
+                    .toggleUnderline()
+                    .run(),
               ],
               [
                 '删除线',
                 Strikethrough,
                 'strike',
-                () => editor.chain().focus().toggleStrike().run(),
+                () =>
+                  editor.chain().focus(undefined, { scrollIntoView: false }).toggleStrike().run(),
               ],
-              ['行内代码', Code, 'code', () => editor.chain().focus().toggleCode().run()],
+              [
+                '行内代码',
+                Code,
+                'code',
+                () => editor.chain().focus(undefined, { scrollIntoView: false }).toggleCode().run(),
+              ],
               [
                 '上标',
                 Superscript,
                 'superscript',
-                () => editor.chain().focus().toggleSuperscript().run(),
+                () =>
+                  editor
+                    .chain()
+                    .focus(undefined, { scrollIntoView: false })
+                    .toggleSuperscript()
+                    .run(),
               ],
               [
                 '下标',
                 Subscript,
                 'subscript',
-                () => editor.chain().focus().toggleSubscript().run(),
+                () =>
+                  editor
+                    .chain()
+                    .focus(undefined, { scrollIntoView: false })
+                    .toggleSubscript()
+                    .run(),
               ],
             ] as const
           ).map(([label, Icon, mark, action]) => (
@@ -428,48 +683,55 @@ export function NoteMenus({
             aria-label="清除格式"
             title="清除格式"
             closeOnSelect={false}
-            onSelect={() => inline(() => editor.chain().focus().unsetAllMarks().run())}
+            onSelect={() =>
+              inline(() =>
+                editor.chain().focus(undefined, { scrollIntoView: false }).unsetAllMarks().run(),
+              )
+            }
           >
             <Eraser size={16} />
           </FloatingMenuItem>
         </div>
-        <AnimatePresence initial={false}>
-          {palette && (
-            <motion.div
-              key="inline-palette"
-              className="note-inline-palette"
-              initial={{ height: 0, opacity: 0, filter: 'blur(6px)' }}
-              animate={{ height: 'auto', opacity: 1, filter: 'blur(0px)' }}
-              exit={{ height: 0, opacity: 0, filter: 'blur(6px)' }}
-              transition={
-                reducedMotion ? { duration: 0 } : { type: 'spring', duration: 0.25, bounce: 0.2 }
-              }
-            >
-              <ColorPalette
-                background={palette === 'background'}
-                value={
-                  palette === 'background'
-                    ? editor.getAttributes('highlight').color
-                    : (editor.getAttributes('textStyle').color ??
-                      editor.getAttributes('paragraph').textColor ??
-                      editor.getAttributes('heading').textColor ??
-                      '#202124')
+        <ColorDisclosure open={!!palette} reducedMotion={reducedMotion}>
+          <ColorPalette
+            background={paletteKind.current === 'background'}
+            value={
+              paletteKind.current === 'background'
+                ? editor.getAttributes('highlight').color
+                : (editor.getAttributes('textStyle').color ??
+                  editor.getAttributes('paragraph').textColor ??
+                  editor.getAttributes('heading').textColor ??
+                  '#202124')
+            }
+            onChange={(color) =>
+              inline(() => {
+                if (palette === 'background') {
+                  if (color)
+                    editor
+                      .chain()
+                      .focus(undefined, { scrollIntoView: false })
+                      .setHighlight({ color })
+                      .run();
+                  else
+                    editor
+                      .chain()
+                      .focus(undefined, { scrollIntoView: false })
+                      .unsetHighlight()
+                      .run();
+                } else {
+                  if (color)
+                    editor
+                      .chain()
+                      .focus(undefined, { scrollIntoView: false })
+                      .setColor(color)
+                      .run();
+                  else
+                    editor.chain().focus(undefined, { scrollIntoView: false }).unsetColor().run();
                 }
-                onChange={(color) =>
-                  inline(() => {
-                    if (palette === 'background') {
-                      if (color) editor.chain().focus().setHighlight({ color }).run();
-                      else editor.chain().focus().unsetHighlight().run();
-                    } else {
-                      if (color) editor.chain().focus().setColor(color).run();
-                      else editor.chain().focus().unsetColor().run();
-                    }
-                  })
-                }
-              />
-            </motion.div>
-          )}
-        </AnimatePresence>
+              })
+            }
+          />
+        </ColorDisclosure>
       </FloatingMenu>
       <FloatingMenu
         open={!!block && !disabled}
@@ -501,7 +763,11 @@ export function NoteMenus({
               checked={(active?.attrs.textAlign ?? 'left') === alignment}
               onSelect={() =>
                 blockAction(() => {
-                  editor.chain().focus().setTextAlign(alignment).run();
+                  editor
+                    .chain()
+                    .focus(undefined, { scrollIntoView: false })
+                    .setTextAlign(alignment)
+                    .run();
                 })
               }
             >
@@ -514,10 +780,15 @@ export function NoteMenus({
           <FloatingMenuItem
             aria-label="正文"
             title="正文"
-            checked={active?.type === 'paragraph'}
+            checked={active?.type === 'paragraph' && !active.list && !active.quoted}
             onSelect={() =>
               blockAction(() => {
-                editor.chain().focus().clearNodes().setParagraph().run();
+                editor
+                  .chain()
+                  .focus(undefined, { scrollIntoView: false })
+                  .clearNodes()
+                  .setParagraph()
+                  .run();
               })
             }
           >
@@ -534,7 +805,11 @@ export function NoteMenus({
                 checked={active?.type === 'heading' && active.attrs.level === level}
                 onSelect={() =>
                   blockAction(() => {
-                    editor.chain().focus().setHeading({ level }).run();
+                    editor
+                      .chain()
+                      .focus(undefined, { scrollIntoView: false })
+                      .setHeading({ level })
+                      .run();
                   })
                 }
               >
@@ -546,22 +821,68 @@ export function NoteMenus({
         <FloatingMenuSeparator />
         {(
           [
-            ['无序列表', List, () => editor.chain().focus().toggleBulletList().run()],
-            ['有序列表', ListOrdered, () => editor.chain().focus().toggleOrderedList().run()],
-            ['任务列表', ListChecks, () => editor.chain().focus().toggleTaskList().run()],
-            ['引用', Quote, () => editor.chain().focus().toggleBlockquote().run()],
-            ['代码块', CodeXml, () => editor.chain().focus().toggleCodeBlock().run()],
-            ['分隔线', Minus, () => editor.chain().focus().setHorizontalRule().run()],
+            [
+              '无序列表',
+              List,
+              () =>
+                editor.chain().focus(undefined, { scrollIntoView: false }).toggleBulletList().run(),
+            ],
+            [
+              '有序列表',
+              ListOrdered,
+              () =>
+                editor
+                  .chain()
+                  .focus(undefined, { scrollIntoView: false })
+                  .toggleOrderedList()
+                  .run(),
+            ],
+            [
+              '任务列表',
+              ListChecks,
+              () =>
+                editor.chain().focus(undefined, { scrollIntoView: false }).toggleTaskList().run(),
+            ],
+            [
+              '引用',
+              Quote,
+              () =>
+                editor.chain().focus(undefined, { scrollIntoView: false }).toggleBlockquote().run(),
+            ],
+            [
+              '代码块',
+              CodeXml,
+              () =>
+                editor.chain().focus(undefined, { scrollIntoView: false }).toggleCodeBlock().run(),
+            ],
+            [
+              '分隔线',
+              Minus,
+              () =>
+                editor
+                  .chain()
+                  .focus(undefined, { scrollIntoView: false })
+                  .setHorizontalRule()
+                  .run(),
+            ],
             ['插入图片', ImagePlus, onImage],
             [
               '插入表格',
               Table,
               () =>
-                editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
+                editor
+                  .chain()
+                  .focus(undefined, { scrollIntoView: false })
+                  .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
+                  .run(),
             ],
           ] as const
         ).map(([label, Icon, action]) => (
-          <FloatingMenuItem key={label} onSelect={() => blockAction(action)}>
+          <FloatingMenuItem
+            key={label}
+            checked={formatStates[label]}
+            onSelect={() => blockAction(action)}
+          >
             <Icon size={16} />
             {label}
           </FloatingMenuItem>

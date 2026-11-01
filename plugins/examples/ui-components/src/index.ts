@@ -5,17 +5,17 @@ const context = createPluginContext();
 export function render() {
   const state = context.storage.get<Record<string, Json>>('preferences') ?? {};
   output({
-    type: 'GlassSurface',
+    type: 'Surface',
     children: [
-      { type: 'Text', props: { text: '插件玻璃控件', variant: 'heading' } },
+      { type: 'Text', props: { text: '插件共享控件', variant: 'heading' } },
       {
-        type: 'GlassSwitch',
+        type: 'Switch',
         id: 'enabled',
         props: { label: '启用提醒', checked: state.enabled !== false },
         action: { entrypoint: 'save' },
       },
       {
-        type: 'GlassSlider',
+        type: 'Slider',
         id: 'value',
         props: { label: '强度', value: typeof state.value === 'number' ? state.value : 50 },
         action: { entrypoint: 'save' },

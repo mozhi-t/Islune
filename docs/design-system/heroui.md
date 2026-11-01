@@ -1,0 +1,71 @@
+# HeroUI 组件系统
+
+桌面基础组件采用 `@heroui/react` 与 `@heroui/styles` 3.2.7，运行于 React 19、Tailwind CSS 4。现行视觉规则见 [DESIGN.md](../../DESIGN.md)。页面结构、白色内容区、图标轨道、Windows 云母窗口框架和右下圆形操作入口沿用原有布局。
+
+## 共享 API
+
+| 宿主／SDK 入口                            | 当前实现                                                                 |
+| ----------------------------------------- | ------------------------------------------------------------------------ |
+| Button、Input、Textarea、Select、Checkbox | 对应 HeroUI 控件；保留业务与插件使用的原生值回调和 option 子项           |
+| Switch、Toggle                            | HeroUI Switch；保留原生输入回调                                          |
+| Slider                                    | HeroUI Slider；即时 onChange 与结束后的 onValueCommit                    |
+| SegmentedControl                          | HeroUI Tabs；点击和键盘选择立即提交                                      |
+| IconButton、ActionButton                  | HeroUI Button；保留圆形入口和既有业务回调                                |
+| Surface                                   | HeroUI Surface，使用实色背景                                             |
+| Dialog、DialogFooter、confirmDialog       | HeroUI Modal 与固定底部操作；保留异步确认及 portal 表单关联              |
+| FloatingMenu、FloatingMenuItem            | HeroUI Popover 与 Button；Floating UI 定位，共享封装处理关闭与编辑器焦点 |
+| Card、Badge、Progress、Toast              | HeroUI Card、Chip、ProgressBar、Toast                                    |
+
+旧光学内核、背景捕获、液桥、专用样式与测试已删除，现用 API 不再保留 Glass／Liquid 前缀或空 GlassEffects 入口。Excalidraw、Tiptap、图表与网格等成熟专业视图继续负责其内容交互。
+
+## 共享控件的布局与编辑器约定
+
+共享 Button 保留最小高度，并让实际高度随内容增长，避免搜索结果的标题和说明被固定按钮高度裁切。图标使用所在组件指定的尺寸，清除 HeroUI 默认 SVG 外边距。搜索结果显式左对齐，文字区域可换行，快捷键保持独立占位；文档树也显式左对齐，长标题在可用宽度内省略。
+
+设置导航在宽度超过 800px 时使用 170px 等宽入口与左对齐文字，通过中间的 1px 分割线区分导航和内容；不超过 800px 时改为可横向滚动的 120px 等宽入口，分割线移到导航下方。入口宽度由导航容器决定，不随名称长度变化。导航以 align-self: start 保持自然高度，竖直分割线不随右侧内容伸长。
+
+设置滑条的共享布局为 320px flex 行，间隔 16px，数值读数固定占 38px；滑条填满其余宽度，整行受父容器宽度约束。不超过 600px 时，滑条与读数换到完整一行，不让滑条被右侧读数或说明文字挤短。
+
+大纲、段落书签和历史条目显式左对齐，筛选框的宽度约束放在控件根容器。小组件选择卡片撑满所在网格列，并允许标题和说明换行。日历日期、事件和任务勾选保留各自的紧凑尺寸；任务标题与时间、优先级等元信息上下排列。收藏行操作固定为 32px 方形。旧任务勾选样式限定在 input.task-check，避免覆盖同名 Button 或 HeroUI Checkbox 容器。
+
+笔记侧栏顶部将目录／大纲切换收为 84px 并放在左侧，与四个目录功能键同排；窄窗的侧栏收起键仍保留。NoteEditor 使用 memo，扩展列表和当前文档的初始内容使用 useMemo，工作区稳定传入 rows 和 onDeleted，减少格式操作引起的无关编辑器配置更新。验证时区分父组件重渲染、editor.setOptions、编辑器或根节点重建与真正的页面重载，不能将配置刷新统称为页面重载。
+
+段落格式状态依据目标块及其最近的列表祖先、引用祖先判断；普通正文只在目标为 paragraph 且不属于列表或引用时选中。无序列表、有序列表、任务列表、引用、代码块、分隔线、图片和表格八项使用 menuitemcheckbox 及对应 checked 状态，反映目标段落实际格式。
+
+Floating UI 负责元素、选区与坐标锚点的定位、避让和滚动跟随；锁定位置的编辑器菜单在色盘展开时保持开口位置。关闭时冻结最后有效的 x/y 坐标，避免格式转换移除原段落锚点后，退出菜单跳到页面原点。HeroUI Popover 提供浮层载体，共享 FloatingMenu 为非模态菜单补充外部 pointerdown 和 Escape 关闭：只处理最上层浮层，菜单内部和元素锚点的点击不作为外部关闭。preserveFocus 路径不自动聚焦浮层，菜单操作保留编辑器焦点与选区。
+
+React Aria 的非模态浮层默认会在祖先或文档滚动时关闭，与虚拟选区工具条需要跟随滚动的行为冲突。因此 preserveFocus 路径不把关闭委托给 React Aria 的自动滚动／失焦回调，改由共享层的 pointerdown、Escape 和 focusin 处理。focusin 仍在菜单、打开时的有效原焦点元素及其子元素，或真实锚点内时不关闭，移到这些范围外才关闭；body 和 documentElement 不作为原焦点范围。普通菜单继续保留 React Aria 的关闭回调。
+
+NoteMenus 安装选区监听器时先同步当前选区，已有有效选区无需等待下一次事件才能显示工具条。文字格式工具条关闭后记录当前选区，避免旧 selectionchange 事件将同一范围立即重新打开。用户主动拖选、键盘扩选，或双击／三击重新选择同一词或段落时，可以再次显示工具条。退出中的段落菜单暂时保留 DOM；段落标记判断指针位置时忽略已关闭菜单的遮挡，关闭后即可恢复正确的悬停状态。
+
+## 动画与可访问性
+
+按钮保留轻量按压，弹窗沿用 HeroUI 的短进出动画，Tabs 使用选中指示器；主页圆形操作保留可中断的展开过渡。菜单由共享样式统一为 150ms 进入、100ms 退出，使用项目 ease-out 曲线；进入和退出各执行一次，以 both 填充模式保持端点，退出阶段禁用指针事件。菜单换边或色盘展开不另触发一轮入场。移除液态透镜、光学压力形变、背景捕获和短液桥，不等待动画提交业务状态。
+
+文字色板由 ColorDisclosure 保留八个固定色板按钮实例，切换文字颜色与背景颜色时只更新对应槽位的颜色和选中状态。色板内容以 160ms transform／opacity 过渡展开和收起；收起阶段立即设为 inert、aria-hidden，过渡结束后再 hidden。菜单键盘移动过滤隐藏和 inert 按钮，收起的色板不会成为焦点目标。
+
+FloatingMenu 的可选 backdrop 插槽供笔记工具条放置独立装饰背景。NoteMenuBackdrop 将背景拆成固定 14px 的上下圆角端片与中间的方形矩形：上端片固定，中段以 scaleY 伸缩，下端片只做 translateY，阴影由整体 drop-shadow 呈现。180ms WAAPI 过渡只改变中段和下端片，圆角、文字和按钮不随背景高度缩放。
+
+反向切换从当前呈现高度继续，同一目标不重复启动动画；收起期间 ResizeObserver 始终采用收起目标，避免延迟的尺寸回调重新撑开背景。布局在展开与收起的状态边界更新，不逐帧动画化 height 或 blur，避免 ResizeObserver 与浮层定位相互触发。减少动态时，色板内容和三片背景直接采用最终状态。
+
+HeroUI 承担弹窗焦点限制、Escape、焦点恢复和表单控件键盘操作；共享 FloatingMenu 补充上述非模态关闭、菜单键盘移动与编辑器焦点策略。Field 保留标签关联，显式 aria-label／aria-labelledby 优先。应用与系统的减少动态设置均生效；高对比保留边界，减少透明用于窗口框架。
+
+设置中移除已无作用的“背景柔和度”，保留云母着色、减少动态、减少透明和高对比。未使用的 glassBlur 偏好类型已移除；已有持久化记录中的未知字段按原存储机制保留，不需要数据迁移。
+
+## 插件样式
+
+宿主样式按 Tailwind、HeroUI、项目主题的顺序加载。独立插件继续导入共享 SDK 的 styles.css；插件 CLI 内置 Tailwind／HeroUI 编译并输出离线 CSS，插件作者不需要自行安装或配置 Tailwind。原有 CSP、宿主桥接和本地资源边界继续有效。
+
+## 测试迁移
+
+当前浏览器回归位于 `tests/e2e/browser/`，新增 HeroUI 用例覆盖键盘、值回调、FormData、校验、嵌套弹窗、菜单、通知和减少动态布局。插件 CSP、共享控件、编辑器及固定弹窗底部等业务回归继续维护。
+
+只验证旧光学行为的测试及夹具已移除。验证结果以 [PROGRESS.md](../../PROGRESS.md) 与实际测试日志为准。
+
+## 命名迁移
+
+旧 GlassIconButton／GlassSwitch／GlassSlider／GlassSegmentedControl／GlassSurface 改为 IconButton／Switch／Slider／SegmentedControl／Surface，相关 props 类型同步更名。LiquidButton／LiquidGlassGroup 改为 ActionButton／ActionGroup。React SDK、声明式 UiComponent、Rust 校验、脚手架和示例统一使用新名称，旧插件需要更新源代码并重新打包。
+
+Surface 与 SegmentedControl 合并同名旧布局包装器，分别提供 HeroUI Surface 和可交互 Tabs；仅需原样式容器时使用 UiElement 的 surface／segmented recipe。IconButton 使用 56px 实色圆面，禁用时保持 opacity: 1，只弱化图标和阴影，避免透出下层内容。Windows 原生 Mica 独立于组件样式；其代码与减少透明偏好继续保留。
+
+桌面浮动操作仍使用 FloatingSpring；其参考来源许可留在 third-party/NOTICE.txt，插件 UI 不再复制桌面动画的许可。

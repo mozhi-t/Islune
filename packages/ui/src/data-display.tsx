@@ -1,3 +1,4 @@
+import { ProgressBar, Label } from '@heroui/react';
 const string = (value: unknown, fallback = '') => (typeof value === 'string' ? value : fallback);
 export interface ChartProps {
   values?: number[];
@@ -95,10 +96,17 @@ export function Progress({ value = 0, max = 100, label }: ProgressProps) {
   const limit = Math.max(1, max);
   const current = Math.max(0, Math.min(limit, value));
   return (
-    <label className="plugin-ui-progress">
-      {label && <span>{label}</span>}
-      <progress max={limit} value={current} aria-label={label || '进度'} />
-      <small>{Math.round((current / limit) * 100)}%</small>
-    </label>
+    <ProgressBar
+      className="plugin-ui-progress"
+      value={current}
+      maxValue={limit}
+      aria-label={label || '进度'}
+    >
+      {label && <Label>{label}</Label>}
+      <ProgressBar.Track>
+        <ProgressBar.Fill />
+      </ProgressBar.Track>
+      <ProgressBar.Output />
+    </ProgressBar>
   );
 }

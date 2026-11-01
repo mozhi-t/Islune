@@ -40,7 +40,6 @@ export const AppLayout = recipe('div', 'app');
 export const Sidebar = recipe('aside', 'sidebar');
 export const Main = recipe('div', 'main');
 export const Content = recipe('main', 'content');
-export const Surface = recipe('section', 'surface');
 export const SectionTitle = recipe('div', 'section-title');
 export const Toolbar = recipe('div', 'page-actions');
 export const SplitView = recipe('div', 'split-view');
@@ -53,7 +52,6 @@ export const CardsGrid = recipe('div', 'cards-grid');
 export const StatsGrid = recipe('div', 'stats-grid');
 export const StatCard = recipe('div', 'stat-card');
 export const FilterTabs = recipe('div', 'filter-tabs');
-export const SegmentedControl = recipe('div', 'segmented');
 export const PluginTabs = recipe('div', 'plugin-tabs');
 export const SettingsLayout = recipe('div', 'settings-layout');
 export const SettingsNav = recipe('nav', 'settings-nav');
@@ -82,10 +80,4 @@ export const ResourceRow = recipe('div', 'resource-row');
 export const ResourceSection = recipe('section', 'note-resources');
 export const ToastViewport = recipe('div', 'toasts');
 
-export function Toast({
-  kind = 'success',
-  className = '',
-  ...props
-}: HTMLAttributes<HTMLDivElement> & { kind?: string }) {
-  return <div {...props} className={`toast ${kind} ${className}`} />;
-}
+export { Toast } from './toast';

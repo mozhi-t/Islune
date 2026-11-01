@@ -29,7 +29,7 @@ import {
   Dialog,
   DialogFooter,
   Empty,
-  GlassSwitch,
+  Switch,
   NavigationItem,
   PageHeader,
   Toast,
@@ -90,7 +90,6 @@ interface Preferences {
   collapsed: boolean;
   reduceMotion?: boolean;
   reduceTransparency?: boolean;
-  glassBlur?: number;
   highContrast?: boolean;
   hiddenNavigation?: string[];
   navigationOrder?: string[];
@@ -219,10 +218,6 @@ function DesktopApp() {
       !!prefs.data?.reduceTransparency,
     );
     document.documentElement.classList.toggle('high-contrast', !!prefs.data?.highContrast);
-    document.documentElement.style.setProperty(
-      '--glass-blur',
-      `${Math.max(0, Math.min(20, prefs.data?.glassBlur ?? 10))}px`,
-    );
   }, [prefs.data]);
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {
@@ -388,9 +383,9 @@ function DesktopApp() {
       <Onboarding ready={ready} />
       <div className="toasts" aria-live="polite">
         {store.toasts.map((t) => (
-          <div key={t.id} className={`toast ${t.kind}`}>
+          <Toast key={t.id} kind={t.kind}>
             {t.message}
-          </div>
+          </Toast>
         ))}
       </div>
     </div>
@@ -426,7 +421,8 @@ function NotificationPanel({ close }: { close: () => void }) {
         <p className="muted">{query.error.message}</p>
       ) : query.data?.length ? (
         query.data.map((n) => (
-          <button
+          <Button
+            variant="ghost"
             className="record-card"
             key={n.id}
             onClick={async () => {
@@ -448,7 +444,7 @@ function NotificationPanel({ close }: { close: () => void }) {
               {n.title}
             </strong>
             <p>{n.body}</p>
-          </button>
+          </Button>
         ))
       ) : (
         <Empty title="目前没有新通知" description="日程、任务和订阅提醒会在这里汇集。" />
@@ -509,7 +505,7 @@ function Onboarding({ ready }: { ready: boolean }) {
           {navigation.slice(1, 6).map((n) => (
             <label className="setting-row" key={n.path}>
               <span>{n.title}</span>
-              <GlassSwitch
+              <Switch
                 checked={!disabled.includes(n.plugin!)}
                 onChange={(e) =>
                   setDisabled((v) =>

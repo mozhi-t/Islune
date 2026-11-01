@@ -1,8 +1,10 @@
-import { copyFile, cp, mkdir, readFile, stat } from 'node:fs/promises';
+import { cp, readFile, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import postcss from 'postcss';
+import tailwindcss from '@tailwindcss/postcss';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 
@@ -66,16 +68,22 @@ export async function buildPluginUI(directory, manifest) {
           builder.onResolve({ filter: /^@workspace\/plugin-sdk(?:\/|$)/ }, ({ path }) =>
             imports.has(path) ? { path: imports.get(path) } : undefined,
           );
+          // Independent plugins receive compiled HeroUI CSS and need no Tailwind setup.
+          builder.onLoad(
+            { filter: /[\\/]packages[\\/]ui[\\/]src[\\/]plugin\.css$/ },
+            async ({ path }) => {
+              const css = await postcss([tailwindcss({ base: root })]).process(
+                await readFile(path, 'utf8'),
+                { from: path },
+              );
+              return { contents: css.css, loader: 'css', resolveDir: dirname(path) };
+            },
+          );
         },
       },
     ],
     logLevel: 'info',
   });
-  const licenses = join(directory, 'ui/licenses');
-  await mkdir(licenses, { recursive: true });
-  for (const file of ['NOTICE.txt', 'AndroidLiquidGlass-LICENSE.txt']) {
-    await copyFile(join(root, 'packages/ui/third-party', file), join(licenses, file));
-  }
   if (Object.keys(result.metafile.inputs).some((path) => path.includes('@excalidraw'))) {
     const uiRequire = createRequire(join(root, 'packages/ui/package.json'));
     const fonts = join(dirname(uiRequire.resolve('@excalidraw/excalidraw')), 'fonts');

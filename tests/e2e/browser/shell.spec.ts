@@ -26,6 +26,21 @@ test('command palette and quick capture work from the keyboard', async ({ page }
   await page.keyboard.press('Control+k');
   const palette = page.getByRole('dialog', { name: '搜索与命令' });
   await expect(palette).toBeVisible();
+  const rows = await palette.locator('.command-result').evaluateAll((elements) =>
+    elements.map((element) => ({
+      height: element.getBoundingClientRect().height,
+      iconOffset:
+        element.querySelector('svg')!.getBoundingClientRect().left -
+        element.getBoundingClientRect().left,
+      overflow: element.scrollWidth - element.clientWidth,
+    })),
+  );
+  for (const row of rows) {
+    expect(row.height).toBeGreaterThanOrEqual(56);
+    expect(row.iconOffset).toBeLessThanOrEqual(14);
+    expect(row.overflow).toBeLessThanOrEqual(0);
+  }
+  await visualSnapshot(page, 'command-palette-layout.png');
   await page.keyboard.press('ArrowDown');
   await expect(palette.getByRole('button', { name: /快速新建/ })).toBeFocused();
   await page.keyboard.press('End');
@@ -58,6 +73,17 @@ test('dashboard editing offers undo and restores its local preview state', async
   await page.goto('/');
   await page.getByRole('button', { name: '编辑主页', exact: true }).click();
   await expect(page.getByRole('button', { name: '保存布局', exact: true })).toBeVisible();
+  for (const name of ['撤销', '重做']) {
+    const button = page.getByRole('button', { name, exact: true });
+    await expect(button).toBeDisabled();
+    await expect(button).toHaveClass(/icon-button/);
+    await expect(button).toHaveCSS('opacity', '1');
+    await expect(button).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(button).toHaveCSS('backdrop-filter', 'none');
+  }
+  await expect(page.locator('[data-action-island]')).toHaveAttribute('data-action-phase', 'open');
+  await expect(page.locator('.widget-empty').filter({ hasText: '正在读取' })).toHaveCount(0);
+  await visualSnapshot(page, 'dashboard-actions-opaque.png');
   const before = await page.locator('.widget').count();
   await page.getByRole('button', { name: '删除组件', exact: true }).first().click();
   await expect(page.locator('.widget')).toHaveCount(before - 1);

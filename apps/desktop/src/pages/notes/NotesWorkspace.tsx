@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -64,14 +64,19 @@ export default function NotesWorkspace() {
       active = false;
     };
   }, [selected?.id]);
-  const rows = records.rows.filter(
-    (row) =>
-      (filter !== 'recent' || recent.some((item) => item.id === row.id)) &&
-      (filter !== 'favorites' || number(row, 'favorite')) &&
-      `${text(row, 'title')} ${text(row, 'plain_text')} ${jsonArray(row, 'tags').join(' ')}`
-        .toLowerCase()
-        .includes(search.toLowerCase()),
+  const rows = useMemo(
+    () =>
+      records.rows.filter(
+        (row) =>
+          (filter !== 'recent' || recent.some((item) => item.id === row.id)) &&
+          (filter !== 'favorites' || number(row, 'favorite')) &&
+          `${text(row, 'title')} ${text(row, 'plain_text')} ${jsonArray(row, 'tags').join(' ')}`
+            .toLowerCase()
+            .includes(search.toLowerCase()),
+      ),
+    [records.rows, filter, recent, search],
   );
+  const onDeleted = useCallback(() => setParams({}), [setParams]);
   const onDocumentChange = useCallback(
     (id: string, content: NoteDocument) => setLive({ id, content }),
     [],
@@ -239,7 +244,7 @@ export default function NotesWorkspace() {
               note={selected}
               folders={folders.rows}
               trash={filter === 'trash'}
-              onDeleted={() => setParams({})}
+              onDeleted={onDeleted}
               onDocumentChange={onDocumentChange}
             />
           ) : (

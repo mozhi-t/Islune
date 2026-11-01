@@ -1,6 +1,6 @@
 # Islune - 星序 开发进度
 
-更新日期：2026-10-28。本轮实现笔记文档／书签布局、私有块格式、段落修订与通用玻璃菜单。最新结果见下节。历史发行及各轮验证证据见 [验收矩阵](docs/acceptance.md)、[性能基线](docs/performance.md)、[开发说明](DEVELOPMENT.md)。
+更新日期：2026-11-02。桌面基础组件已迁移 HeroUI，本轮修复段落格式、高亮状态、色板圆角和侧栏／设置布局。最新结果见文末。历史发行及各轮验证证据见 [验收矩阵](docs/acceptance.md)、[性能基线](docs/performance.md)、[开发说明](DEVELOPMENT.md)。
 
 ## 2026-10-28：段落菜单保持触发标记
 
@@ -269,7 +269,7 @@
 
 ## 上一轮玻璃光学与动效修订
 
-- 研究用户指定的 AndroidLiquidGlass 与 liquid-glass-webgl 固定源码版本；改写 Android Apache-2.0 许可下的边缘透镜曲线，保留完整许可和版权。WebGL 项目用于视觉与交互参考，未复制其代码。详情见 [设计来源](docs/design-system/glass-sources.md)。
+- 研究用户指定的 AndroidLiquidGlass 与 liquid-glass-webgl 固定源码版本；改写 Android Apache-2.0 许可下的边缘透镜曲线，保留完整许可和版权。WebGL 项目用于视觉与交互参考，未复制其代码。设计来源文档已在 HeroUI 清理时移除；保留许可见 packages/ui/third-party/NOTICE.txt。
 - 玻璃从透明底色/模糊升级为真实 DOM 背景折射：圆角 SDF 法线、边缘向内采样、R/G/B 三路轻微色散与独立方向高光；文字和图标不参与变形。浮岛、按钮、选中侧栏与弹窗采用局部透镜，大内容面保留清楚的磨砂层。
 - 修复多通道合成在半透明祖先上重复叠加 alpha 导致镜片变灰的问题，明暗主题中性光度比较均为0差异。嵌套按钮避免重复背景采样。
 - 指针按下采用保留速度的临界阻尼弹簧，目标缩放0.96；独立高光跟随细指针。单文档共享调度、静止零rAF，不通过React逐帧渲染。偏好变化、禁用、指针取消、失焦与页面隐藏立即复位。
@@ -348,8 +348,69 @@
 - 本轮执行：77 项 Vitest、109 项 Rust（10 项专用环境用例忽略）、20 项笔记浏览器回归及 1 项新增富文本历史用例、3 项 Windows 历史测试与 4 项编辑器回归；类型检查、Clippy、fmt、UI 审计和生产／调试构建通过。证据：`test-results/native/notes-history/`、`.test-runtime/notes-history-build.log`、`.test-runtime/notes-history-rust.log`。
 - 未编造旧快照缺失的修改后数据；未实现独立段落历史筛选面板。本轮无安装包、Git 提交或推送。
 
+## 2026-11-01：统一 WebGL 液态玻璃
+
+- 按用户选择，将按钮、侧栏入口、开关、滑块、目录／大纲导航、GlassSurface、Dialog、FloatingMenu、Toast、白板弹窗与操作按钮、主页短液桥统一接入共享 WebGL 内核。一个 Document 只保留一个 GPU 上下文，原生 DOM 继续承载文字、编辑、焦点与命中测试。
+- 七波段折射与色散、圆角透镜、背景柔化、边缘反射及按住光点均在 shader 中完成。导航保留阻尼跟随、速度拉伸、点击移动、落位提交及取消逻辑，输出分辨率补偿膨胀比例，停稳后停止绘制。修正居中网格背景的采样位置、浮层自身反馈、RTL 填充方向及边框坐标偏移。
+- 真实 DOM 场景按内容、布局、滚动、字体和资源失效更新，抓取时复用缓存。捕获分段让出主线程，源纹理及输出分别有 2MP / 4MP 上限，GPU 预柔化和资源缓存有界；组件卸载释放资源，WebGL 丢失／恢复及减少透明、高对比均有可读降级。不依赖实验性 HTML-in-canvas，不放宽桌面 CSP。
+- 许可记录更新：保留 AndroidLiquidGlass 的 Apache-2.0 光学数学归属，新增 modern-screenshot 4.7.0 的 MIT 许可。参考 AGPL 演示的场景和交互组织，没有引入其 renderer 或运行时源码。
+- 验证：79 项 Vitest、全工作区类型检查、UI 审计、格式检查、生产前端及 Windows 调试构建通过。浏览器全量 134 项首跑 127 项通过，修正旧 SVG 断言、测试数据与异步采样等待，并移除抓取时的重复捕获后，31 项定向回归通过；新增 RTL 后的 11 项 GPU 专用回归通过，合计覆盖 135 个浏览器用例。
+- Windows WebView2 156：真实背景／弹窗光学及按压 3 项、圆形操作和原生开关／滑块 6 项、笔记 4 项、Excalidraw 弹窗及保存重启 1 项通过。证据日志为 `.test-runtime/glass-migration-*.log`，像素产物位于 `test-results/native/` 与 `.test-runtime/navigation-reference-held.png`。调试程序为 `target/debug/islune.exe`。
+- 背景使用按失效更新的缓存；持续变化的第三方 Canvas、视频及跨域不可读图片不计为逐帧镜像。未据此声称所有 GPU 达到固定帧率。实现与边界见 `docs/design-system/liquid-glass.md`。
+
 ## 交付边界
 
 本机已运行的Windows证据不等同于macOS/Linux兼容通过；CI配置尚未触发。AWS与七牛未使用真实账号验证。没有远程插件商店或自动更新服务，首版仅展示真实本地插件来源与更新。
 
 还需区分：进程重启已实测，强制杀进程/断电尚未覆盖；快照损坏和密文损坏已实测，完整网络中断/超时矩阵仍在扩充；开发构建的启动/内存观测不代表发行版冷启动或60FPS承诺。本轮Windows安装包和最终回归均已完成；剩余范围不标记为已验证。
+
+## 2026-11-01：桌面基础组件迁移 HeroUI
+
+- 桌面和共享 SDK 的基础交互改用 HeroUI 3.2.7，保留现有业务页面、白色内容区、图标轨道、Windows 云母框架和圆形页面动作。
+- 桌面不再安装玻璃渲染器；Glass* 等旧入口作为 SDK 兼容名称保留。移除组件级背景采样、液态形变与液桥，以及外观设置中已无作用的背景柔和度。
+- 独立插件 CLI 编译 HeroUI／Tailwind 为离线 CSS；组件与插件回调、表单关联、编辑器焦点和减少动态行为纳入迁移回归。
+- 当前设计、API 映射及历史测试归档说明见 `docs/design-system/heroui.md`。本条记录迁移范围；最终验证结果由本轮测试记录补充，不沿用旧玻璃实现的通过结论。
+
+- 本轮验证结果：79 项 Vitest、全工作区类型检查、UI 审计和生产前端构建通过；67 项 Chromium 浏览器回归串行全部通过，含控件回调、真实 FormData、键盘与焦点、插件 CSP、编辑器选区与颜色面板、历史记录、窗口框架和紧凑布局。完整浏览器日志为 `.test-runtime/heroui-e2e-complete.log`。
+- 本次修改文件的 Prettier 检查和 `git diff --check` 通过。全仓 `format:check` 仍报告 27 个技能、Impeccable 配置／缓存、约定文档与示例生成 HTML 的格式项；未为本轮迁移改写这些文件。
+- 本轮未运行 Windows 原生 WebView2 或安装包回归，不沿用历史玻璃实现的原生通过结论；未提交或推送 Git。
+
+## 2026-11-02：HeroUI 布局与笔记菜单回归修复
+
+- 共享按钮高度随内容增长，清除默认图标外边距；搜索结果显式左对齐，恢复标题／说明的行距和换行。文档树统一行高、左对齐和操作按钮占位，恢复父子层级缩进。
+- 非模态菜单补上最上层外部指针关闭，保留菜单内部交互及编辑焦点；修正分隔线宽度叠加边距造成的横向溢出，菜单只在需要时纵向滚动。
+- 段落标记按首行文字位置垂直居中，覆盖标题、多行正文、空段和代码块。文字工具栏检查原生选区并记录已关闭的范围，防止旧选区事件重复打开；主动拖选、键盘扩选和再次双击同词可正常唤起。进入／退出保持动画端点，避免退出后回闪。
+- 验证：71 项 Chromium 浏览器回归全部通过，覆盖 1440／850px 菜单布局、无横向溢出、点击空白关闭、逐帧退出透明度、连续同词重选与保存／历史／导出后的选区。79 项 Vitest、全工作区类型检查、UI 审计、生产前端构建、修改文件格式及 `git diff --check` 通过。
+- 证据：`.test-runtime/notes-ui-browser.log`、`.test-runtime/notes-ui-check.log`；截图为 `.test-runtime/notes-menu-layout.png`、`notes-menu-layout-narrow.png`、`ui/command-palette-layout.png`。独立复核确认本轮修复清单已解决；技术约定更新于 `docs/design-system/heroui.md`。
+- 开发端口为 1421。本轮未运行原生 WebView2／安装包回归，未提交或推送 Git。
+
+## 2026-11-02：色板动画与桌面格式检查
+
+- 文字／背景色板不再逐帧动画高度和模糊，避免反复触发浮层尺寸观察与定位计算。色板保留八个固定按钮槽位，关闭时 hidden／inert；内容以 160ms transform／opacity 过渡，独立背景层使用 180ms WAAPI scaleY，从中断时的呈现位置反向，文字和控件保持原始比例。减少动态直接呈现终态。
+- 同一 Chromium 笔记夹具、1440×1000 窗口及四倍 CPU 降速下，两种色板的展开布局次数分别由 9／8 降至 2／1，采样内逐帧高度变化由 5 降至 0。记录见 `.test-runtime/palette-profile-{before,current,comparison}.json`；该记录用于说明指定场景的布局工作量。
+- 设置导航恢复 170px 固定宽度高亮及左对齐，中间增加 1px 分割线；不超过 800px 时为 120px 等宽横向入口，分割线置于导航下方。
+- 修复大纲、段落书签及历史条目的对齐，历史时间筛选的实际控件宽度，小组件卡片的列宽与换行，日历日期／事件／小时标签／任务勾选的紧凑尺寸和任务元信息换行，以及收藏动作的 32px 方形尺寸。旧任务勾选 CSS 限定为原生 input，避免覆盖同名按钮和 HeroUI 控件。
+- 编辑器保焦点菜单由共享层处理外部指针、Escape 和外部焦点关闭，不再接受 React Aria 的祖先滚动自动关闭。排除 body／html 作为原焦点范围，初始化同步已有选区；真实文档滚动、未聚焦编辑器便打开段落菜单及外部焦点关闭均已回归。
+- 最终验证：77 项 Chromium 浏览器回归、79 项 Vitest、工作区类型检查、生产构建、UI 审计、修改文件格式及 `git diff --check` 全部通过。日志为 `.test-runtime/palette-layout-browser-final.log` 与 `.test-runtime/palette-layout-check-final.log`，布局机械扫描报告为 `.test-runtime/layout-scan-after.json`。独立复核确认本轮修复清单已解决。
+- 实页截图包括 `.test-runtime/ui/settings-layout-current.png`、`calendar-layout-{1440,780}.png`、`widget-picker-layout.png`，以及 `.test-runtime/notes-outline-layout.png`、`notes-history-layout-{1440,780}.png`、`note-color-panel-{1440,540}.png`。技术约定更新于 `docs/design-system/heroui.md`；现行设计系统文件未因本轮修复改变。
+- 本轮未运行原生 WebView2／安装包回归，未提交或推送 Git；开发端口 1421 的测试服务已退出。
+
+## 2026-11-02：段落格式状态与圆角色板修复
+
+- 稳定 NoteEditor 的扩展配置、初始内容和工作区传入引用，并隔离无关父级渲染。同一离线夹具中，无序列表转换及保存的额外 editor.setOptions 次数由旧版 2 次降为 0；两版 Editor 和根节点身份都保持一致，不将配置更新称为真正页面重载。退出浮层冻结最后坐标，避免格式转换移除原锚点后跳到页面原点。
+- 段落格式高亮读取目标节点的最近列表和引用祖先。普通正文不再误亮；列表、任务、引用、代码等八项格式提供 menuitemcheckbox 状态。段落菜单打开时随编辑器事务刷新当前目标和属性。
+- 色板背景改为三片：上下 14px 圆角端片保持尺寸，下端片平移，中间方矩形伸缩；整体 drop-shadow。收起目标不被 ResizeObserver 重置，相同目标不重启动画。逐帧记录确认圆角端片约 14px、半径 14、表面透明度 1、无重新进入状态，收起高度单调变化。
+- 目录／大纲切换缩至 84px 并置于四个目录功能键左侧，同排显示；窄窗口保留侧栏收起键。设置滑条采用 320px 横排布局，滑条和百分比间隔 16px，读数占 38px；导航自身对齐起始位置，使分割线长度不受右侧内容影响。
+- 最终验证：85 项 Chromium 浏览器回归、79 项 Vitest、工作区类型检查、生产构建、UI 审计、修改文件格式和 git diff --check 全部通过。初次并行打包时四项测试超时，随后错峰以单 worker 执行全部单测通过，未修改超时阈值。最终日志为 `.test-runtime/notes-round3-browser-final.log`、`.test-runtime/notes-round3-check-serial.log`；机械扫描为 `.test-runtime/notes-round3-layout-scan.json`。独立审查确认本轮修复清单通过。
+- 数据证据：`.test-runtime/note-format-config-comparison.json`、`note-palette-close-round3.json`；截图为 `note-format-*-round3.png`、`notes-sidebar-compact-round3.png`、`note-palette-{open,closed}-round3.png`。`settings-slider-round3.png` 来自共享 SettingRow／Slider 浏览器夹具，用于几何和键盘验证，未视为原生云母设置整页验证。
+- 技术约定同步到 `docs/design-system/heroui.md`；本轮没有原生 WebView2／安装包回归、Git 提交或推送。测试服务已退出，开发端口仍为 1421。
+
+## 2026-11-02：实色圆形操作与旧玻璃代码清理
+
+- 撤销／重做原本因禁用态整体 opacity:0.5 透出底层内容。IconButton 禁用时改为 opacity:1、实白底，仅弱化图标和阴影；强制颜色使用 Canvas／GrayText。共享圆钮保留 56px 尺寸及可中断展开动画。
+- 现用 API 统一为 IconButton、Switch、Slider、SegmentedControl、Surface、ActionButton、ActionGroup，相关 props、文件名、CSS 类、SDK、声明式协议、Rust 校验、脚手架和插件示例同步。合并重复的 Surface／SegmentedControl 布局包装器；原纯容器可用 UiElement。旧插件需更新名字并重新打包，详情见 docs/design-system/heroui.md。
+- 删除旧光学渲染链、专用 CSS、无调用的液桥绘制、空 GlassEffects、glassBlur 类型、旧光学浏览器／原生夹具及 9 项光学单测；移除 modern-screenshot 依赖和许可副本。保留实际使用的 FloatingSpring，Apache NOTICE 缩至其参考来源；插件 CLI 不再复制桌面专用动画许可。原生 Windows 云母保持独立。
+- 验证：工作区类型检查、70 项 Vitest、生产构建、UI 审计（71 宿主组合／84 共享组件／397 类）、修改文件格式及 git diff --check 通过。Rust 插件模块 16 项通过、3 项默认忽略；重新 build／pack 共享 UI 示例后，另以 --ignored --exact 执行其真实 WASM／绑定窗口集成 1 项通过。Rust fmt 通过。
+- Chromium 全量首跑 84／85 通过：540px 色板宽度用例在建立文字选区后未显示工具条；未修改相关代码，1440／540px 各连续 3 轮共 6 项复验全部通过。更新示例文案和停稳截图等待后，插件 CSP／声明式控件及主页回归 8 项全部通过。保留首跑失败记录，不将其表述为全量首跑全绿。
+- 日志：.test-runtime/glass-cleanup-{check,browser,notes-repeat,browser-targeted,rust-plugin,rust-shared-ui}.log。稳定截图 .test-runtime/ui/dashboard-actions-opaque.png 已实际查看并经独立评审通过；图为明确标注的浏览器预览，无数据库权限状态不作为真实数据功能验收。
+- 开发端口 1421 在验证后释放。本轮未复测原生 WebView2 窗口／安装包，未提交或推送 Git。

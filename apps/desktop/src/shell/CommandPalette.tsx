@@ -1,3 +1,4 @@
+import { Input, Select, Textarea } from '@islune/ui';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
@@ -186,7 +187,7 @@ export function CommandPalette() {
       <div ref={root} onKeyDown={keyboard}>
         <div className="search-input">
           <Search size={18} />
-          <input
+          <Input
             autoFocus
             maxLength={170}
             placeholder="搜索笔记、任务、想法……"
@@ -197,7 +198,8 @@ export function CommandPalette() {
         </div>
         <div className="command-results" aria-busy={!!busy}>
           {!search && (
-            <button
+            <Button
+              variant="ghost"
               className="command-result"
               onClick={() => {
                 store.setCommand(false);
@@ -208,13 +210,14 @@ export function CommandPalette() {
               <div>
                 快速新建<small>笔记、任务或碎片想法</small>
               </div>
-            </button>
+            </Button>
           )}
           {!search.trim() && !!recent.data?.length && (
             <>
               <p className="command-section-title">最近访问</p>
               {recent.data.map((result) => (
-                <button
+                <Button
+                  variant="ghost"
                   key={`recent:${result.id}`}
                   className="command-result"
                   onClick={() => openResult(result)}
@@ -224,23 +227,29 @@ export function CommandPalette() {
                     {result.title}
                     <small>最近访问的笔记</small>
                   </div>
-                </button>
+                </Button>
               ))}
             </>
           )}
           {navigation
             .filter((n) => !search || n.title.includes(search))
             .map((n) => (
-              <button key={n.path} className="command-result" onClick={() => go(n.path)}>
+              <Button
+                variant="ghost"
+                key={n.path}
+                className="command-result"
+                onClick={() => go(n.path)}
+              >
                 <n.icon size={17} />
                 <div>
                   {n.title}
                   <small>打开页面</small>
                 </div>
-              </button>
+              </Button>
             ))}
           {commands.map((command) => (
-            <button
+            <Button
+              variant="ghost"
               key={`command:${command.pluginId}:${command.id}`}
               className="command-result"
               disabled={!!busy || !command.entrypoint}
@@ -257,13 +266,14 @@ export function CommandPalette() {
                 </small>
               </div>
               {command.shortcut && <kbd>{command.shortcut}</kbd>}
-            </button>
+            </Button>
           ))}
           {pages.map((page) => {
             const setting = settingsIds.has(`${page.pluginId}:${page.id}`);
             const Icon = setting ? Settings2 : LayoutGrid;
             return (
-              <button
+              <Button
+                variant="ghost"
                 key={`page:${page.pluginId}:${page.id}`}
                 className="command-result"
                 onClick={() => go(pluginPagePath(page.pluginId, page.id))}
@@ -275,14 +285,15 @@ export function CommandPalette() {
                     {page.pluginId} · {setting ? '插件设置' : '插件页面'}
                   </small>
                 </div>
-              </button>
+              </Button>
             );
           })}
           {[...resultGroups].map(([title, group]) => (
             <section key={title} aria-label={`${title}搜索结果`}>
               <p className="command-section-title">{title}</p>
               {group.map((result) => (
-                <button
+                <Button
+                  variant="ghost"
                   key={`result:${result.pluginId}:${result.providerId ?? result.resourceType}:${result.id}`}
                   className="command-result"
                   onClick={() => openResult(result)}
@@ -292,7 +303,7 @@ export function CommandPalette() {
                     {result.title || '未命名'}
                     <small>{result.excerpt || result.pluginId}</small>
                   </div>
-                </button>
+                </Button>
               ))}
             </section>
           ))}
@@ -373,7 +384,7 @@ export function QuickCapture() {
       title="捕捉这一刻"
       description="先记下来，稍后再整理。Ctrl + Enter 保存。"
     >
-      <textarea
+      <Textarea
         autoFocus
         placeholder="此刻，你在想什么？"
         value={content}
@@ -383,7 +394,7 @@ export function QuickCapture() {
         }}
       />
       <DialogFooter>
-        <select
+        <Select
           style={{ width: 150, marginRight: 'auto' }}
           value={target}
           onChange={(e) => setTarget(e.target.value)}
@@ -391,7 +402,7 @@ export function QuickCapture() {
           <option value="ideas">碎片想法</option>
           <option value="tasks">待办任务</option>
           <option value="notes">笔记</option>
-        </select>
+        </Select>
         <Button variant="primary" busy={busy} disabled={!content.trim()} onClick={save}>
           保存
           <Command size={12} />

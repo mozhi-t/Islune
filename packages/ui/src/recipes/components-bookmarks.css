@@ -60,15 +60,17 @@
   place-items: center;
   width: 32px;
   height: 32px;
+  min-height: 32px;
+  padding: 0;
   border: 1px solid transparent;
   border-radius: 10px;
   color: var(--muted);
   background: transparent;
 }
 .bookmark-row-actions button:hover {
-  background: var(--glass-control-background);
-  border-color: var(--glass-control-border);
-  box-shadow: var(--glass-control-shadow);
+  background: var(--surface-hover);
+  border-color: var(--border);
+  box-shadow: none;
   color: var(--text);
 }
 .sidebar-bookmarks-status {

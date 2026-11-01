@@ -194,13 +194,14 @@ export function BookmarksSidebar({ title }: { title: string }) {
           {query.isPending ? (
             <p className="sidebar-bookmarks-status">正在读取收藏…</p>
           ) : query.error ? (
-            <button
+            <Button
+              variant="ghost"
               className="sidebar-bookmarks-status bookmark-retry"
               title={query.error.message}
               onClick={() => void query.refetch()}
             >
               收藏暂时不可用，点击重试
-            </button>
+            </Button>
           ) : query.data?.length ? (
             query.data.map((bookmark) => (
               <div className="bookmark-row" key={bookmark.path}>
@@ -216,15 +217,17 @@ export function BookmarksSidebar({ title }: { title: string }) {
                   <span>{bookmark.title}</span>
                 </Link>
                 <div className="bookmark-row-actions">
-                  <button
+                  <Button
+                    variant="ghost"
                     type="button"
                     aria-label={`重命名收藏：${bookmark.title}`}
                     title="重命名"
                     onClick={() => setEditing(bookmark)}
                   >
                     <Pencil size={12} />
-                  </button>
-                  <button
+                  </Button>
+                  <Button
+                    variant="ghost"
                     type="button"
                     aria-label={`移除收藏：${bookmark.title}`}
                     title="移除收藏"
@@ -232,7 +235,7 @@ export function BookmarksSidebar({ title }: { title: string }) {
                     onClick={() => void remove(bookmark)}
                   >
                     <X size={13} />
-                  </button>
+                  </Button>
                 </div>
               </div>
             ))

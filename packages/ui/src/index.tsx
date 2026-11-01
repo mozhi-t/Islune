@@ -1,10 +1,9 @@
 /// <reference path="./styles.d.ts" />
-import * as DialogPrimitive from '@radix-ui/react-dialog';
+import { Chip, Input as HeroInput, Modal, Surface as HeroSurface } from '@heroui/react';
 import { X, Sparkles } from 'lucide-react';
-import type { InputHTMLAttributes, ReactNode } from 'react';
+import type { ComponentPropsWithRef, ReactNode } from 'react';
 import {
   createContext,
-  useCallback,
   useContext,
   useEffect,
   useId,
@@ -14,18 +13,17 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { installGlassRenderer } from './glass-renderer';
 import { dialogRequests } from './dialog-requests';
-import { installDialogMotion } from './dialog-motion';
 import { Button, FooterForm } from './button';
+import { FieldLabelContext } from './field-context';
 export { Button, type ButtonProps } from './button';
-export { GlassIconButton, type GlassIconButtonProps } from './glass-icon-button';
+export { IconButton, type IconButtonProps } from './icon-button';
 export { NavigationItem, type NavigationItemProps } from './navigation-item';
 export {
-  GlassSegmentedControl,
-  type GlassSegmentedControlProps,
-  type GlassSegmentOption,
-} from './glass-segmented-control';
+  SegmentedControl,
+  type SegmentedControlProps,
+  type SegmentOption,
+} from './segmented-control';
 export {
   FloatingMenu,
   FloatingMenuItem,
@@ -35,7 +33,7 @@ export {
   type FloatingMenuItemProps,
 } from './floating-menu';
 export { confirmDialog, type ConfirmDialogOptions } from './dialog-requests';
-export { GlassSwitch, GlassSlider, type GlassSliderProps } from './controls';
+export { Switch, Slider, type SliderProps } from './controls';
 export { Textarea, Select, Checkbox, type CheckboxProps } from './forms';
 export { SettingGroup, SettingRow, Toggle, type SettingGroupProps } from './settings';
 export { SettingChildren, type SettingChildrenProps } from './setting-children';
@@ -49,17 +47,14 @@ export { Chart, Progress, type ChartProps, type ProgressProps } from './data-dis
 export { uiClassNames, type UiClassName } from './style-catalog';
 export { Text, Icon, Card, List, Layout, type LayoutProps } from './declarative-primitives';
 
-export function GlassEffects() {
-  useEffect(() => installGlassRenderer(document), []);
-  return null;
-}
-
-const dialogDismissers = new WeakMap<HTMLElement, () => void>();
 const DialogFooterTarget = createContext<HTMLElement | null>(null);
-export function Input({ className = '', ...props }: InputHTMLAttributes<HTMLInputElement>) {
+export function Input({ className = '', ...props }: ComponentPropsWithRef<'input'>) {
+  const labelId = useContext(FieldLabelContext);
   return (
-    <input
+    <HeroInput
       {...props}
+      id={props.id ?? (labelId ? `${labelId}-control` : undefined)}
+      aria-labelledby={props['aria-labelledby'] ?? (props['aria-label'] ? undefined : labelId)}
       data-autofocus={props.autoFocus ? '' : undefined}
       className={`input ${className}`}
     />
@@ -74,12 +69,15 @@ export function Field({
   children: ReactNode;
   hint?: string;
 }) {
+  const labelId = useId();
   return (
-    <label className="field">
-      <span>{label}</span>
-      {children}
+    <div className="field" role="group" aria-labelledby={labelId}>
+      <label id={labelId} htmlFor={`${labelId}-control`}>
+        {label}
+      </label>
+      <FieldLabelContext.Provider value={labelId}>{children}</FieldLabelContext.Provider>
       {hint && <small>{hint}</small>}
-    </label>
+    </div>
   );
 }
 export function Empty({
@@ -118,116 +116,49 @@ export function Dialog({
   size?: 'default' | 'compact';
 }) {
   const [footerTarget, setFooterTarget] = useState<HTMLDivElement | null>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
-  const motionRef = useRef<ReturnType<typeof installDialogMotion> | null>(null);
-  const openRef = useRef(open);
-  openRef.current = open;
-  const dismissRef = useRef(onOpenChange);
-  dismissRef.current = onOpenChange;
-  const setContentRef = useCallback((node: HTMLDivElement | null) => {
-    motionRef.current?.dispose();
-    motionRef.current = null;
-    if (contentRef.current) dialogDismissers.delete(contentRef.current);
-    contentRef.current = node;
-    if (node) {
-      dialogDismissers.set(node, () => dismissRef.current(false));
-      motionRef.current = installDialogMotion(node);
-      motionRef.current.setOpen(openRef.current);
-    }
-  }, []);
-  useLayoutEffect(() => {
-    motionRef.current?.setOpen(open);
-  }, [open]);
-  const previousOpen = useRef(false);
-  const descriptionInBody = size === 'compact' && !!description;
-  const returnFocus = useRef<HTMLElement | null>(null);
-  if (open && !previousOpen.current && typeof document !== 'undefined') {
-    const active = document.activeElement;
-    if (!contentRef.current?.contains(active))
-      returnFocus.current = active instanceof HTMLElement ? active : null;
-  }
-  previousOpen.current = open;
+  const descriptionId = useId();
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="dialog-overlay" />
-        <DialogPrimitive.Content
+    <Modal.Backdrop
+      isOpen={open}
+      onOpenChange={onOpenChange}
+      className="islune-dialog-backdrop"
+      isDismissable
+    >
+      <Modal.Container
+        placement="center"
+        size={size === 'compact' ? 'sm' : 'md'}
+        scroll="inside"
+        className="islune-dialog-container"
+      >
+        <Modal.Dialog
           className={`dialog-content dialog-${size}`}
-          data-islune-dialog=""
-          ref={setContentRef}
-          onKeyDownCapture={(event) => {
-            if (event.key !== 'Escape') motionRef.current?.finish();
-          }}
-          onPointerDownCapture={(event) => {
-            if ((event.target as Element).closest('.dialog-interior')) motionRef.current?.finish();
-          }}
-          onEscapeKeyDown={(event) => {
-            // A newly mounted inner layer can briefly share the document listener
-            // with its parent. Resolve the currently open top layer at event time.
-            const layers = document.querySelectorAll<HTMLElement>(
-              '[data-islune-dialog][data-state="open"]',
-            );
-            const top = layers.item(layers.length - 1);
-            if (top) {
-              event.preventDefault();
-              event.stopImmediatePropagation();
-              dialogDismissers.get(top)?.();
-            }
-          }}
-          onOpenAutoFocus={(event) => {
-            const content = contentRef.current;
-            const preferred = content?.querySelector<HTMLElement>('[data-autofocus], [autofocus]');
-            if (preferred) {
-              event.preventDefault();
-              preferred.focus({ preventScroll: true });
-            } else if (content?.contains(document.activeElement)) {
-              event.preventDefault();
-            }
-          }}
-          onCloseAutoFocus={(event) => {
-            const target = returnFocus.current;
-            if (target?.isConnected) {
-              event.preventDefault();
-              target.focus({ preventScroll: true });
-            }
-          }}
+          aria-describedby={description ? descriptionId : undefined}
         >
-          <div className="dialog-lens" aria-hidden="true" />
-          <div className="dialog-interior">
-            <div className="dialog-header">
-              <div className="dialog-heading">
-                <DialogPrimitive.Title>{title}</DialogPrimitive.Title>
-                <DialogPrimitive.Close asChild>
-                  <Button variant="ghost" className="dialog-close" aria-label="关闭">
-                    <X size={18} />
-                  </Button>
-                </DialogPrimitive.Close>
-              </div>
-              {!descriptionInBody && (
-                <DialogPrimitive.Description
-                  className={description ? 'dialog-description' : 'sr-only'}
-                >
-                  {description || title}
-                </DialogPrimitive.Description>
-              )}
+          <Modal.Header className="dialog-header">
+            <div className="dialog-heading">
+              <Modal.Heading>{title}</Modal.Heading>
+              <Button
+                variant="ghost"
+                className="dialog-close"
+                aria-label="关闭"
+                onClick={() => onOpenChange(false)}
+              >
+                <X size={18} />
+              </Button>
             </div>
-            <DialogFooterTarget.Provider value={footerTarget}>
-              {(children || descriptionInBody) && (
-                <div className="dialog-body">
-                  {descriptionInBody && (
-                    <DialogPrimitive.Description className="dialog-description">
-                      {description}
-                    </DialogPrimitive.Description>
-                  )}
-                  {children}
-                </div>
-              )}
-            </DialogFooterTarget.Provider>
-            <div className="dialog-footer-slot" ref={setFooterTarget} />
-          </div>
-        </DialogPrimitive.Content>
-      </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+            {description && (
+              <p id={descriptionId} className="dialog-description">
+                {description}
+              </p>
+            )}
+          </Modal.Header>
+          <DialogFooterTarget.Provider value={footerTarget}>
+            {children && <Modal.Body className="dialog-body">{children}</Modal.Body>}
+          </DialogFooterTarget.Provider>
+          <div className="dialog-footer-slot" ref={setFooterTarget} />
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }
 
@@ -286,7 +217,7 @@ export function DialogHost() {
       description={shown.description}
     >
       <DialogFooter>
-        <Button data-autofocus="" onClick={() => settle(false)}>
+        <Button autoFocus onClick={() => settle(false)}>
           {shown.cancelLabel ?? '取消'}
         </Button>
         <Button variant={shown.variant ?? 'primary'} onClick={() => settle(true)}>
@@ -296,19 +227,13 @@ export function DialogHost() {
     </Dialog>
   );
 }
-export function GlassSurface({
-  children,
-  className = '',
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
-  return <div className={`glass ${className}`}>{children}</div>;
+export function Surface({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <HeroSurface className={`ui-surface ${className}`}>{children}</HeroSurface>;
 }
-export function LiquidGlassGroup({ children }: { children: ReactNode }) {
-  return <div className="liquid-group">{children}</div>;
+export function ActionGroup({ children }: { children: ReactNode }) {
+  return <div className="action-group">{children}</div>;
 }
-export function LiquidButton({
+export function ActionButton({
   children,
   onClick,
   label,
@@ -320,11 +245,30 @@ export function LiquidButton({
   disabled?: boolean;
 }) {
   return (
-    <Button aria-label={label} className="liquid-button" onClick={onClick} disabled={disabled}>
-      <span className="liquid-content">{children}</span>
+    <Button aria-label={label} className="action-button" onClick={onClick} disabled={disabled}>
+      <span className="action-button-content">{children}</span>
     </Button>
   );
 }
 export function Badge({ children, color = 'blue' }: { children: ReactNode; color?: string }) {
-  return <span className={`badge badge-${color}`}>{children}</span>;
+  return (
+    <Chip
+      size="sm"
+      variant="soft"
+      color={
+        color === 'green'
+          ? 'success'
+          : color === 'orange'
+            ? 'warning'
+            : color === 'gray'
+              ? 'default'
+              : 'accent'
+      }
+      className={`badge-${color}`}
+    >
+      {children}
+    </Chip>
+  );
 }
+
+export { ToastProvider } from './toast';

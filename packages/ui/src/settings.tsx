@@ -1,5 +1,5 @@
 import { createContext, useContext, useId, type ReactNode, type InputHTMLAttributes } from 'react';
-import { GlassSwitch } from './controls';
+import { Switch } from './controls';
 
 const SettingLabel = createContext<string | undefined>(undefined);
 
@@ -73,7 +73,7 @@ export function Toggle({
 } & Omit<InputHTMLAttributes<HTMLInputElement>, 'checked' | 'onChange'>) {
   const labelId = useContext(SettingLabel);
   return (
-    <GlassSwitch
+    <Switch
       {...props}
       disabled={disabled}
       aria-labelledby={labelId}

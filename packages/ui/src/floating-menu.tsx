@@ -1,31 +1,27 @@
+import { Popover, Separator } from '@heroui/react';
 import {
   createContext,
   useContext,
-  useEffect,
+  useCallback,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ButtonHTMLAttributes,
+  type ComponentProps,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 import {
   autoUpdate,
   flip,
-  FloatingFocusManager,
-  FloatingPortal,
   offset,
   shift,
-  size,
-  useDismiss,
   useFloating,
-  useInteractions,
-  useRole,
   type Placement,
-  type MiddlewareState,
   type VirtualElement,
 } from '@floating-ui/react';
-import { animate } from 'motion';
+import { Button } from './button';
 
 export type FloatingMenuAnchor =
   HTMLElement | VirtualElement | { x: number; y: number; width?: number; height?: number };
@@ -37,343 +33,225 @@ export interface FloatingMenuProps {
   placement?: Placement;
   layout?: 'list' | 'toolbar';
   preserveFocus?: boolean;
-  /** Keep the opening position relative to the anchor, including when it scrolls. */
   lockPosition?: boolean;
   label: string;
   className?: string;
+  backdrop?: ReactNode;
   children: ReactNode;
 }
-const MenuContext = createContext({ close: () => {}, toolbar: false });
+const MenuContext = createContext({ close: () => {}, toolbar: false, preserveFocus: false });
+function anchorBounds(anchor: FloatingMenuAnchor | null) {
+  if (anchor && 'getBoundingClientRect' in anchor) return anchor.getBoundingClientRect();
+  return {
+    left: anchor?.x ?? 0,
+    top: anchor?.y ?? 0,
+    width: anchor?.width ?? 0,
+    height: anchor?.height ?? 0,
+  };
+}
 
-/** Shared material, positioning and keyboard behavior; business actions stay with the caller. */
+/** HeroUI owns the overlay; Floating UI positions editor ranges and canvas points. */
 export function FloatingMenu({
   open,
   onOpenChange,
   anchor,
-  origin,
   placement = 'bottom-start',
   layout = 'list',
   preserveFocus = false,
   lockPosition = false,
   label,
   className = '',
+  backdrop,
   children,
 }: FloatingMenuProps) {
-  const [present, setPresent] = useState(open);
-  const [lockedPosition, setLockedPosition] = useState<{
-    generation: symbol;
-    placement: Placement;
-    left: number;
-    top: number;
-    referenceLeft: number;
-    referenceTop: number;
-  } | null>(null);
-  const lens = useRef<HTMLDivElement>(null);
-  const interior = useRef<HTMLDivElement>(null);
-  const initialized = useRef(false);
-  const previousChildren = useRef(children);
-  if (open) previousChildren.current = children;
-  const shownChildren = open ? children : previousChildren.current;
-  const animationEpoch = useRef(0);
-  const lastAnchor = useRef(anchor);
-  if (anchor) lastAnchor.current = anchor;
-  const retainedAnchor = anchor ?? lastAnchor.current;
+  const trigger = useRef<HTMLSpanElement>(null);
+  const popover = useRef<HTMLDivElement>(null);
+  const focusOwner = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (open) {
+      const active = document.activeElement;
+      focusOwner.current =
+        active === document.body || active === document.documentElement ? null : active;
+    }
+  }, [open]);
+  const retainedAnchor = useRef(anchor);
+  if (anchor) retainedAnchor.current = anchor;
+  const currentAnchor = anchor ?? retainedAnchor.current;
   const positionReference = useMemo(() => {
-    if (!retainedAnchor || 'getBoundingClientRect' in retainedAnchor) return retainedAnchor;
+    if (!currentAnchor || 'getBoundingClientRect' in currentAnchor) return currentAnchor;
     return {
       getBoundingClientRect: () =>
         DOMRect.fromRect({
-          x: retainedAnchor.x,
-          y: retainedAnchor.y,
-          width: retainedAnchor.width ?? 0,
-          height: retainedAnchor.height ?? 0,
+          x: currentAnchor.x,
+          y: currentAnchor.y,
+          width: currentAnchor.width ?? 0,
+          height: currentAnchor.height ?? 0,
         }),
     };
-  }, [retainedAnchor]);
-  const positionCycle = useMemo(() => Symbol('menu-position'), [positionReference, open]);
-  const pinnedPosition =
-    lockPosition && lockedPosition?.generation === positionCycle ? lockedPosition : null;
-  const lastOrigin = useRef<{ x: number; y: number } | null>(null);
-  const [reducedMotion, setReducedMotion] = useState(false);
-  useEffect(() => {
-    const media = matchMedia('(prefers-reduced-motion: reduce)');
-    const update = () =>
-      setReducedMotion(
-        media.matches || document.documentElement.classList.contains('reduce-motion'),
-      );
-    update();
-    media.addEventListener('change', update);
-    const observer = new MutationObserver(update);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-    return () => {
-      media.removeEventListener('change', update);
-      observer.disconnect();
-    };
-  }, []);
-  const {
-    x: floatingX,
-    y: floatingY,
-    refs,
-    floatingStyles,
-    middlewareData,
-    context,
-    update,
-    placement: actualPlacement,
-    isPositioned,
-  } = useFloating({
+  }, [currentAnchor]);
+  const cycle = useMemo(() => Symbol('anchor'), [anchor, open]);
+  const { refs, x, y, isPositioned, middlewareData } = useFloating({
     open,
-    onOpenChange,
     placement,
     strategy: 'fixed',
     whileElementsMounted: autoUpdate,
     middleware: [
       offset(8),
-      flip({
-        padding: 10,
-        ...(placement === 'bottom-start'
-          ? { fallbackPlacements: ['bottom-end', 'top-start', 'top-end'] as Placement[] }
-          : {}),
-      }),
-      shift({ padding: 10 }),
-      size(
-        {
-          padding: 10,
-          apply({ availableWidth, availableHeight, elements }) {
-            const pinned = pinnedPosition;
-            const reference = elements.reference.getBoundingClientRect();
-            const left = pinned ? pinned.left + reference.left - pinned.referenceLeft : 0;
-            const top = pinned ? pinned.top + reference.top - pinned.referenceTop : 0;
-            elements.floating.style.maxWidth = `${Math.max(
-              0,
-              Math.min(availableWidth, pinned ? window.innerWidth - left - 10 : availableWidth),
-            )}px`;
-            elements.floating.style.maxHeight = `${Math.max(
-              0,
-              Math.min(availableHeight, pinned ? window.innerHeight - top - 10 : availableHeight),
-            )}px`;
+      flip({ padding: 10 }),
+      shift({ padding: 10, crossAxis: true }),
+      {
+        name: 'anchorCycle',
+        options: cycle,
+        fn: ({ elements }) => ({
+          data: {
+            cycle:
+              elements.reference === positionReference ||
+              ('contextElement' in elements.reference &&
+                elements.reference.contextElement === positionReference)
+                ? cycle
+                : null,
           },
-        },
-        [pinnedPosition],
-      ),
-      ...(lockPosition
-        ? [
-            {
-              name: 'positionCycle',
-              options: positionCycle,
-              fn({ elements }: MiddlewareState) {
-                const current =
-                  elements.reference === positionReference ||
-                  ('contextElement' in elements.reference &&
-                    elements.reference.contextElement === positionReference);
-                const reference = elements.reference.getBoundingClientRect();
-                return {
-                  data: {
-                    generation: current ? positionCycle : null,
-                    referenceLeft: reference.left,
-                    referenceTop: reference.top,
-                  },
-                };
-              },
-            },
-          ]
-        : []),
+        }),
+      },
     ],
   });
-  const referencePosition = middlewareData.positionCycle;
-  const scrollOffset = {
-    x:
-      pinnedPosition && referencePosition?.generation === positionCycle
-        ? referencePosition.referenceLeft - pinnedPosition.referenceLeft
-        : 0,
-    y:
-      pinnedPosition && referencePosition?.generation === positionCycle
-        ? referencePosition.referenceTop - pinnedPosition.referenceTop
-        : 0,
-  };
-  const menuPlacement = pinnedPosition?.placement ?? actualPlacement;
-  const positionReady = isPositioned && (!lockPosition || !!pinnedPosition);
-  useLayoutEffect(() => {
-    if (!lockPosition || !open) {
-      setLockedPosition(null);
-      return;
-    }
-    // isPositioned can still describe the previous reference on a quick reopen.
-    // Only lock coordinates computed for this open cycle and this exact anchor.
-    if (
-      !isPositioned ||
-      middlewareData.positionCycle?.generation !== positionCycle ||
-      floatingX === null ||
-      floatingY === null ||
-      !refs.floating.current
-    )
-      return;
-    setLockedPosition((previous) =>
-      previous?.generation === positionCycle
-        ? previous
-        : {
-            generation: positionCycle,
-            placement: actualPlacement,
-            left: floatingX,
-            top: floatingY,
-            referenceLeft: middlewareData.positionCycle.referenceLeft,
-            referenceTop: middlewareData.positionCycle.referenceTop,
-          },
-    );
-  }, [
-    lockPosition,
-    open,
-    isPositioned,
-    middlewareData.positionCycle,
-    positionCycle,
-    floatingX,
-    floatingY,
-    floatingStyles,
-    actualPlacement,
-    refs.floating,
-  ]);
-  const dismiss = useDismiss(context, {
-    outsidePress: (event) =>
-      !(retainedAnchor instanceof HTMLElement && retainedAnchor.contains(event.target as Node)),
-  });
-  const role = useRole(context, { role: layout === 'list' ? 'menu' : 'dialog' });
-  const { getFloatingProps } = useInteractions([dismiss, role]);
   useLayoutEffect(() => {
     refs.setPositionReference(positionReference);
-  }, [positionReference, refs]);
+  }, [positionReference, refs.setPositionReference]);
+  const setPopover = useCallback(
+    (node: HTMLDivElement | null) => {
+      popover.current = node;
+      refs.setFloating(node);
+    },
+    [refs.setFloating],
+  );
+  const [pinned, setPinned] = useState<{
+    cycle: symbol;
+    x: number;
+    y: number;
+    left: number;
+    top: number;
+  } | null>(null);
+  const positioned = isPositioned && middlewareData.anchorCycle?.cycle === cycle;
+  const rect = anchorBounds(currentAnchor);
+  const locked = lockPosition && pinned?.cycle === cycle ? pinned : null;
   useLayoutEffect(() => {
-    // A quick reopen reuses the still-mounted exit surface. Floating UI resets
-    // isPositioned on close, so that surface must explicitly be positioned again.
-    if (open && present && retainedAnchor) void update();
-  }, [open, present, retainedAnchor, update]);
-  useEffect(() => {
-    if (open) {
-      setPresent(true);
-      return;
-    }
-    const timer = setTimeout(() => {
-      setPresent(false);
-      initialized.current = false;
-    }, 150);
-    return () => clearTimeout(timer);
-  }, [open]);
+    if (lockPosition && open && positioned && !locked)
+      setPinned({ cycle, x, y, left: rect.left, top: rect.top });
+  }, [lockPosition, open, positioned, locked, cycle, x, y, rect.left, rect.top]);
+  const heroTrigger = useMemo(
+    () => ({
+      get current() {
+        return retainedAnchor.current instanceof HTMLElement
+          ? retainedAnchor.current
+          : trigger.current;
+      },
+    }),
+    [],
+  );
+  const Content = preserveFocus ? 'div' : Popover.Dialog;
   useLayoutEffect(() => {
-    if (!present || (open && !positionReady) || !lens.current || !interior.current) return;
-    const surface = lens.current;
-    const content = interior.current;
-    const epoch = ++animationEpoch.current;
-    content.style.removeProperty('clip-path');
-    const rect = refs.floating.current!.getBoundingClientRect();
-    const reference =
-      context.elements.domReference?.getBoundingClientRect() ??
-      (retainedAnchor && 'getBoundingClientRect' in retainedAnchor
-        ? retainedAnchor.getBoundingClientRect()
-        : retainedAnchor
-          ? DOMRect.fromRect(retainedAnchor)
-          : rect);
-    const candidate = origin ?? {
-      x: reference.left + reference.width / 2,
-      y: menuPlacement.startsWith('top') ? reference.top : reference.bottom,
+    if (!open) return;
+    const isTopLayer = () => {
+      const layers = document.querySelectorAll(
+        '.islune-menu-popover[data-state="open"], .islune-dialog-backdrop:not([data-exiting="true"])',
+      );
+      return layers.item(layers.length - 1) === popover.current;
     };
-    const point = !open && lastOrigin.current ? lastOrigin.current : candidate;
-    if (open) lastOrigin.current = point;
-    const x = point.x - rect.left;
-    const y = point.y - rect.top;
-    surface.style.transformOrigin = `${x}px ${y}px`;
-    const reduced =
-      reducedMotion ||
-      matchMedia('(prefers-reduced-motion: reduce)').matches ||
-      document.documentElement.classList.contains('reduce-motion');
-    if (reduced) {
-      surface.style.transform = 'none';
-      surface.style.opacity = open ? '1' : '0';
-      content.style.opacity = open ? '1' : '0';
-      content.style.filter = 'none';
-      content.style.clipPath = 'none';
-      return;
-    }
-    const compact = `scale(${Math.min(1, 24 / Math.max(1, rect.width))}, ${Math.min(1, 24 / Math.max(1, rect.height))})`;
-    if (!initialized.current) {
-      surface.style.transform = compact;
-      surface.style.opacity = '0';
-      content.style.opacity = '0';
-      content.style.filter = 'blur(6px)';
-      initialized.current = true;
-    }
-    const material = animate(
-      surface,
-      { transform: open ? 'scale(1, 1)' : compact, opacity: open ? 1 : 0 },
-      open
-        ? {
-            type: 'spring',
-            duration: 0.25,
-            bounce: 0.2,
-            onComplete: () => {
-              if (animationEpoch.current === epoch) {
-                surface.style.transform = 'none';
-                surface.style.opacity = '1';
-              }
-            },
-          }
-        : { duration: 0.15, ease: [0.23, 1, 0.32, 1] },
-    );
-    // The final readable state is the underlying style. Cancelling or changing
-    // placement cannot leave a sampled blur/clip permanently on the text layer.
-    const start = getComputedStyle(content);
-    const from = { opacity: start.opacity, filter: start.filter };
-    content.style.opacity = open ? '1' : '0';
-    content.style.filter = open ? 'none' : 'blur(6px)';
-    const foreground = content.animate(
-      [from, { opacity: open ? '1' : '0', filter: open ? 'blur(0px)' : 'blur(6px)' }],
-      { duration: open ? 200 : 150, easing: 'cubic-bezier(0.23,1,0.32,1)', fill: 'none' },
-    );
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !isTopLayer()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onOpenChange(false);
+    };
+    // React Aria's non-modal popovers deliberately omit pointer dismissal.
+    // Editor toolbars need it without moving focus away from the document.
+    const dismissOutside = (event: PointerEvent) => {
+      if (!isTopLayer() || !(event.target instanceof Node)) return;
+      if (event.composedPath().includes(popover.current!)) return;
+      if (currentAnchor instanceof HTMLElement && currentAnchor.contains(event.target)) return;
+      onOpenChange(false);
+    };
+    const dismissOnFocusOutside = (event: FocusEvent) => {
+      if (!preserveFocus || !isTopLayer() || !(event.target instanceof Node)) return;
+      if (popover.current?.contains(event.target) || focusOwner.current?.contains(event.target))
+        return;
+      if (currentAnchor instanceof HTMLElement && currentAnchor.contains(event.target)) return;
+      onOpenChange(false);
+    };
+    document.addEventListener('keydown', dismiss, true);
+    document.addEventListener('pointerdown', dismissOutside, true);
+    document.addEventListener('focusin', dismissOnFocusOutside, true);
     return () => {
-      material.stop();
-      foreground.cancel();
-      if (open) {
-        surface.style.transform = 'none';
-        surface.style.opacity = '1';
-      }
+      document.removeEventListener('keydown', dismiss, true);
+      document.removeEventListener('pointerdown', dismissOutside, true);
+      document.removeEventListener('focusin', dismissOnFocusOutside, true);
     };
-  }, [
-    open,
-    present,
-    positionReady,
-    menuPlacement,
-    retainedAnchor,
-    origin,
-    context.elements.domReference,
-    refs.floating,
-    reducedMotion,
-  ]);
-  if (!present) return null;
+  }, [open, currentAnchor, preserveFocus, onOpenChange]);
+  const lastPosition = useRef({ x, y });
+  const currentX = locked ? locked.x + rect.left - locked.left : x;
+  const currentY = locked ? locked.y + rect.top - locked.top : y;
+  if (open && positioned) lastPosition.current = { x: currentX, y: currentY };
+  const positionStyle = {
+    '--floating-menu-x': `${open ? currentX : lastPosition.current.x}px`,
+    '--floating-menu-y': `${open ? currentY : lastPosition.current.y}px`,
+    position: 'fixed' as const,
+    left: open ? currentX : lastPosition.current.x,
+    top: open ? currentY : lastPosition.current.y,
+    right: 'auto',
+    bottom: 'auto',
+    maxWidth: 'calc(100vw - 20px)',
+    maxHeight: 'calc(100dvh - 20px)',
+    visibility: open && !positioned ? ('hidden' as const) : undefined,
+  };
+  if (typeof document === 'undefined') return null;
   return (
-    <FloatingPortal>
-      <FloatingFocusManager
-        context={context}
-        modal={false}
-        initialFocus={preserveFocus ? -1 : 0}
-        disabled={!open}
-        returnFocus={!preserveFocus}
+    <>
+      {createPortal(
+        <span
+          ref={trigger}
+          aria-hidden="true"
+          style={{
+            position: 'fixed',
+            pointerEvents: 'none',
+            visibility: 'hidden',
+            left: rect.left,
+            top: rect.top,
+            width: Math.max(1, rect.width),
+            height: Math.max(1, rect.height),
+          }}
+        />,
+        document.body,
+      )}
+      <Popover.Content
+        ref={setPopover}
+        triggerRef={heroTrigger}
+        isOpen={open}
+        // React Aria closes non-modal popovers on ancestor scrolling. Editor
+        // ranges track that scrolling, so their dismissal is owned above.
+        onOpenChange={preserveFocus ? undefined : onOpenChange}
+        isNonModal
+        shouldCloseOnInteractOutside={(element) =>
+          !(currentAnchor instanceof HTMLElement && currentAnchor.contains(element))
+        }
+        placement={
+          placement.replace('-', ' ') as ComponentProps<typeof Popover.Content>['placement']
+        }
+        offset={8}
+        containerPadding={10}
+        className={`islune-menu-popover floating-menu floating-menu--${layout} ${className}`}
+        data-state={open ? 'open' : 'closed'}
+        render={(domProps) => (
+          <div {...domProps} style={{ ...domProps.style, ...positionStyle }} aria-label={label} />
+        )}
       >
-        <div
-          ref={refs.setFloating}
-          {...getFloatingProps({
-            className: `floating-menu floating-menu--${layout} ${className}`,
-            style: {
-              ...(pinnedPosition
-                ? {
-                    position: 'fixed',
-                    left: pinnedPosition.left + scrollOffset.x,
-                    top: pinnedPosition.top + scrollOffset.y,
-                    transform: 'none',
-                  }
-                : floatingStyles),
-              ...(lockPosition && open && !positionReady ? { visibility: 'hidden' } : {}),
-            },
-            'aria-label': label,
-            'aria-hidden': !open || undefined,
-            inert: !open,
-            onKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+        {backdrop}
+        <Content aria-label={label} className="floating-menu-content">
+          <div
+            className="floating-menu-interior"
+            role={layout === 'toolbar' ? 'toolbar' : 'menu'}
+            aria-label={label}
+            onKeyDown={(event) => {
               if (
                 !['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(
                   event.key,
@@ -381,47 +259,39 @@ export function FloatingMenu({
                 (event.target as HTMLElement).matches('input, textarea, select')
               )
                 return;
-              const buttons = [
-                ...event.currentTarget.querySelectorAll<HTMLButtonElement>(
-                  '[data-menu-item]:not(:disabled)',
-                ),
-              ];
-              if (!buttons.length) return;
-              event.preventDefault();
-              const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+              const buttons = Array.from(
+                event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'),
+              ).filter((button) => button.getClientRects().length && !button.closest('[inert]'));
+              const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
               const next =
                 event.key === 'Home'
                   ? 0
                   : event.key === 'End'
                     ? buttons.length - 1
-                    : (index +
-                        (event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 1) +
+                    : (current +
+                        (['ArrowUp', 'ArrowLeft'].includes(event.key) ? -1 : 1) +
                         buttons.length) %
                       buttons.length;
-              buttons[next].focus();
-            },
-          })}
-          data-placement={menuPlacement}
-          data-state={open ? 'open' : 'closed'}
-        >
-          <div ref={lens} className="dialog-lens floating-menu-lens" aria-hidden="true" />
-          <div
-            ref={interior}
-            className="floating-menu-interior"
-            role={layout === 'toolbar' ? 'toolbar' : undefined}
-            aria-label={layout === 'toolbar' ? label : undefined}
+              event.preventDefault();
+              buttons[next]?.focus();
+            }}
           >
             <MenuContext.Provider
-              value={{ close: () => onOpenChange(false), toolbar: layout === 'toolbar' }}
+              value={{
+                close: () => onOpenChange(false),
+                toolbar: layout === 'toolbar',
+                preserveFocus,
+              }}
             >
-              {shownChildren}
+              {children}
             </MenuContext.Provider>
           </div>
-        </div>
-      </FloatingFocusManager>
-    </FloatingPortal>
+        </Content>
+      </Popover.Content>
+    </>
   );
 }
+
 export interface FloatingMenuItemProps extends Omit<
   ButtonHTMLAttributes<HTMLButtonElement>,
   'onSelect'
@@ -441,9 +311,10 @@ export function FloatingMenuItem({
 }: FloatingMenuItemProps) {
   const menu = useContext(MenuContext);
   return (
-    <button
+    <Button
       {...props}
-      type="button"
+      variant="ghost"
+      preventFocusOnPress={menu.preserveFocus}
       data-menu-item=""
       role={menu.toolbar ? undefined : checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
       aria-checked={menu.toolbar ? undefined : checked}
@@ -463,9 +334,9 @@ export function FloatingMenuItem({
       }}
     >
       {children}
-    </button>
+    </Button>
   );
 }
 export function FloatingMenuSeparator() {
-  return <div className="floating-menu-separator" role="separator" />;
+  return <Separator className="floating-menu-separator" />;
 }

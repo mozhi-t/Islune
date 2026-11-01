@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { completeOnboarding, invoke, invokeResult, navigate } from './helpers.mjs';
-import { observeMenuOpening, menuBlurDifference, menuSeamDifference } from '../menu-optics.mjs';
+
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const database = (operation, table, rest = {}) =>
   invoke('database_request', {
@@ -60,9 +60,26 @@ describe('block notes in real Windows WebView2 and SQLite', () => {
   });
   it('persists paragraph formatting, bookmarks and read-only state through the normal IPC bridge', async () => {
     await $('.tiptap p[data-block-id="first"]').click();
+    await browser.waitUntil(
+      async () => await browser.execute(() => document.activeElement?.matches('.tiptap') === true),
+    );
     await browser.keys(['Home']);
-    await browser.keys(['Shift', 'End']);
-    await browser.keys(['NULL']);
+    await browser.performActions([
+      {
+        type: 'key',
+        id: 'native-note-selection',
+        actions: [
+          { type: 'keyDown', value: '\uE008' },
+          { type: 'keyDown', value: '\uE010' },
+          { type: 'keyUp', value: '\uE010' },
+          { type: 'keyUp', value: '\uE008' },
+        ],
+      },
+    ]);
+    await browser.releaseActions();
+    await browser.waitUntil(
+      async () => (await browser.execute(() => getSelection()?.toString().length ?? 0)) > 0,
+    );
     await $('button[aria-label="加粗"]').waitForDisplayed();
     await $('button[aria-label="加粗"]').click();
     await browser.waitUntil(
@@ -110,18 +127,7 @@ describe('block notes in real Windows WebView2 and SQLite', () => {
       ),
       'note-align',
     );
-    await browser.waitUntil(
-      async () =>
-        (await $('.floating-menu-lens').getAttribute('data-glass-renderer')) === 'refractive',
-    );
-    const backdrop = await browser.execute(() => {
-      const lens = document.querySelector('.floating-menu-lens');
-      return {
-        rim: lens.querySelectorAll('[data-glass-edge]').length,
-        filters: document.querySelectorAll('[data-glass-definitions] feDisplacementMap').length,
-      };
-    });
-    assert.ok(backdrop.filters > 0, 'the actual native menu must register refraction filters');
+    assert.equal(await $('.islune-menu-popover').isDisplayed(), true);
     await $('button*=添加书签').click();
     await browser.waitUntil(
       async () => (await current()).content.blocks[0].attrs.bookmarked === true,
@@ -369,94 +375,5 @@ describe('block notes in real Windows WebView2 and SQLite', () => {
     await $('button[title="原地笔记"]').click();
     await $('button*=从回收站恢复').click();
     await browser.waitUntil(async () => (await current()).deleted_at === null);
-  });
-  it('keeps the real backdrop blurred during the glass opening animation', async () => {
-    await $('button[aria-label="管理分组：工作记录"]').waitForExist();
-    await browser.execute(observeMenuOpening);
-    try {
-      await $('button[aria-label="管理分组：工作记录"]').click();
-      const sample = await browser.execute(() => window.menuOpticsReady);
-      assert.ok(sample.opacity > 0 && sample.opacity < 1);
-      assert.notEqual(sample.transform, 'none');
-      assert.equal(sample.background, 'rgba(255, 255, 255, 0.7)');
-      assert.ok(sample.refraction.length > 0 && sample.refraction[0] > 0);
-      assert.equal(
-        new Set(sample.refraction).size,
-        1,
-        'The menu RGB samples must have no dispersion',
-      );
-      assert.ok(sample.filter.includes('blur(4px)'));
-      await browser.waitUntil(
-        async () =>
-          (await $('.floating-menu-lens').getAttribute('data-glass-renderer')) === 'refractive',
-      );
-      const soft = await browser.takeScreenshot();
-      await browser.execute(() =>
-        document
-          .querySelector('.floating-menu-lens')
-          .style.setProperty('--dialog-backdrop-blur', '0px'),
-      );
-      await browser.execute(
-        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
-      );
-      const sharp = await browser.takeScreenshot();
-      assert.equal(
-        await browser.execute(() =>
-          Number(getComputedStyle(document.querySelector('.floating-menu-lens')).opacity),
-        ),
-        sample.opacity,
-      );
-      const difference = await browser.execute(menuBlurDifference, { soft, sharp, ...sample });
-      assert.ok(difference > 3, `Opening backdrop blur must alter actual pixels: ${difference}`);
-      const evidence = join(root, 'test-results/native');
-      await writeFile(join(evidence, 'menu-opening-blur.png'), Buffer.from(soft, 'base64'));
-      await writeFile(join(evidence, 'menu-opening-sharp.png'), Buffer.from(sharp, 'base64'));
-      await writeFile(
-        join(evidence, 'menu-opening-blur.json'),
-        JSON.stringify({ ...sample, difference }, null, 2),
-      );
-      await browser.execute(() => {
-        const lens = document.querySelector('.floating-menu-lens');
-        for (const animation of lens.getAnimations()) animation.finish();
-        lens.style.setProperty('--dialog-backdrop-blur', '4px');
-        document.querySelector('[data-menu-optics-backdrop]').style.background = '#718da9';
-      });
-      await browser.waitUntil(
-        async () =>
-          await browser.execute(() =>
-            (() => {
-              const lens = document.querySelector(
-                '.floating-menu[data-state="open"] .floating-menu-lens',
-              );
-              const rect = lens.getBoundingClientRect();
-              return (
-                Math.abs(rect.width - lens.offsetWidth) < 0.1 &&
-                Math.abs(rect.height - lens.offsetHeight) < 0.1
-              );
-            })(),
-          ),
-      );
-      const surface = await browser.execute(() => {
-        const lens = document.querySelector('.floating-menu-lens');
-        const { x, y, width, height } = lens.getBoundingClientRect();
-        return {
-          bounds: { x, y, width, height },
-          viewportWidth: innerWidth,
-          tiles: lens.querySelectorAll('[data-glass-tile]').length,
-        };
-      });
-      assert.equal(surface.tiles, 0);
-      const uniform = await browser.takeScreenshot();
-      const seam = await browser.execute(menuSeamDifference, { source: uniform, ...surface });
-      assert.ok(seam < 1, `The former rim/center join must be continuous: ${seam}`);
-      await writeFile(join(evidence, 'menu-uniform-surface.png'), Buffer.from(uniform, 'base64'));
-      await writeFile(
-        join(evidence, 'menu-seams.json'),
-        JSON.stringify({ ...surface, seam }, null, 2),
-      );
-    } finally {
-      await browser.keys(['Escape']);
-      await browser.execute(() => document.querySelector('[data-menu-optics-backdrop]')?.remove());
-    }
   });
 });

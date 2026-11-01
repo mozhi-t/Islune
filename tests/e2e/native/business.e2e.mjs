@@ -8,9 +8,19 @@ const root = fileURLToPath(new URL('../../../', import.meta.url));
 const marker = `native-business-${Date.now()}`;
 const button = (name) =>
   $(`//div[@role="toolbar"]//button[@aria-label="${name}" or normalize-space(.)="${name}"]`);
-const dialogButton = (name) => $(`//div[@role="dialog"]//button[normalize-space(.)="${name}"]`);
+const dialogButton = (name) => $(`//*[@role="dialog"]//button[normalize-space(.)="${name}"]`);
 const field = (name, tag = 'input') =>
-  $(`//div[@role="dialog"]//label[./span[normalize-space(.)="${name}"]]//${tag}`);
+  $(
+    `//*[@role="dialog"]//div[contains(concat(" ",normalize-space(@class)," ")," field ")][./label[normalize-space(.)="${name}"]]//${tag}`,
+  );
+async function selectValue(control, value) {
+  const trigger = await browser.execute(
+    (element) => (element.closest('.islune-select') ?? element).querySelector('button'),
+    await control,
+  );
+  await $(trigger).click();
+  await $(`[role="option"][data-key="${value}"]`).click();
+}
 const records = (pluginId, table, where = {}, extra = {}) =>
   invoke('database_request', {
     pluginId,
@@ -56,7 +66,7 @@ async function settleModal() {
 async function closeDialog() {
   await $('[role="dialog"]').waitForDisplayed({ reverse: true });
 }
-const bookmarksDialog = () => $('//div[@role="dialog"][.//h2[normalize-space(.)="我的收藏"]]');
+const bookmarksDialog = () => $('//*[@role="dialog"][.//h2[normalize-space(.)="我的收藏"]]');
 async function openBookmarks() {
   if (!(await bookmarksDialog().isDisplayed())) await $('[aria-label="收藏入口"]').click();
   await bookmarksDialog().waitForDisplayed();
@@ -64,7 +74,7 @@ async function openBookmarks() {
 }
 async function closeBookmarkEditor() {
   await $(
-    '//div[@role="dialog"][.//h2[normalize-space(.)="收藏当前页面" or normalize-space(.)="编辑收藏"]]',
+    '//*[@role="dialog"][.//h2[normalize-space(.)="收藏当前页面" or normalize-space(.)="编辑收藏"]]',
   ).waitForDisplayed({ reverse: true });
 }
 async function closeBookmarks() {
@@ -366,7 +376,7 @@ describe('official application UI backed by real SQLite', () => {
     const eventTitle = `${marker}-event`;
     await field('名称').setValue(eventTitle);
     await field('时区').setValue('Asia/Shanghai');
-    await field('提醒', 'select').selectByAttribute('value', '-1');
+    await selectValue(field('提醒', 'select'), '-1');
     await $('[aria-label="自定义重复规则"]').setValue('FREQ=MONTHLY;COUNT=3');
     await dialogButton('保存').click();
     await closeDialog();
@@ -381,8 +391,8 @@ describe('official application UI backed by real SQLite', () => {
     await settleModal();
     const taskTitle = `${marker}-task`;
     await field('名称').setValue(taskTitle);
-    await field('优先级', 'select').selectByAttribute('value', '2');
-    await field('提醒', 'select').selectByAttribute('value', '-1');
+    await selectValue(field('优先级', 'select'), '2');
+    await selectValue(field('提醒', 'select'), '-1');
     await dialogButton('保存').click();
     await closeDialog();
     const task = await persisted('official.calendar', 'tasks', { title: taskTitle });
@@ -391,7 +401,7 @@ describe('official application UI backed by real SQLite', () => {
       `//div[contains(@class,"calendar-task")][.//strong[normalize-space(.)="${taskTitle}"]]//button[@aria-label="完成任务"]`,
     ).click();
     await persisted('official.calendar', 'tasks', { id: task.id }, (row) => row.completed === 1);
-    await $('[aria-label="任务筛选"]').selectByAttribute('value', 'completed');
+    await selectValue($('[aria-label="任务筛选"]'), 'completed');
     await $(`//strong[normalize-space(.)="${taskTitle}"]`).waitForDisplayed();
     await screenshot('calendar-real-event-completed-task');
     await browser.reloadSession();
@@ -401,7 +411,7 @@ describe('official application UI backed by real SQLite', () => {
       (await records('official.calendar', 'events', { id: event.id }))[0].title,
       eventTitle,
     );
-    await $('[aria-label="任务筛选"]').selectByAttribute('value', 'completed');
+    await selectValue($('[aria-label="任务筛选"]'), 'completed');
     await $(`//strong[normalize-space(.)="${taskTitle}"]`).waitForDisplayed();
   });
 
@@ -414,7 +424,7 @@ describe('official application UI backed by real SQLite', () => {
     await field('费用').setValue('12.34');
     await field('分类').setValue('native acceptance');
     await settleModal();
-    await screenshot('subscriptions-glass-form');
+    await screenshot('subscriptions-form');
     await dialogButton('保存订阅').click();
     await closeDialog();
     let service = await persisted('official.subscriptions', 'services', { name });
@@ -453,11 +463,15 @@ describe('official application UI backed by real SQLite', () => {
     await $('[role="dialog"] [aria-label="关闭"]').click();
     await closeDialog();
     await row.$('[aria-label="删除订阅"]').click();
-    const confirmation = $('//div[@role="dialog"][.//h2[normalize-space(.)="删除订阅？"]]');
+    const confirmation = $('//*[@role="dialog"][.//h2[normalize-space(.)="删除订阅？"]]');
     await confirmation.waitForDisplayed();
-    assert.equal(await browser.isAlertOpen(), false, 'Deletion uses the in-app glass dialog');
+    assert.equal(
+      await browser.isAlertOpen(),
+      false,
+      'Deletion uses the in-app confirmation dialog',
+    );
     await settleModal();
-    await screenshot('subscriptions-glass-delete-confirmation');
+    await screenshot('subscriptions-delete-confirmation');
     await confirmation.$('//button[normalize-space(.)="取消"]').click();
     await confirmation.waitForDisplayed({ reverse: true });
     assert.equal(
@@ -504,43 +518,12 @@ describe('official application UI backed by real SQLite', () => {
     await $('.excalidraw button.help-icon[aria-label="帮助"]').click();
     const help = $('.excalidraw .HelpDialog .Modal__content');
     await help.waitForDisplayed();
-    await browser.waitUntil(async () => (await help.getAttribute('data-dialog-phase')) === 'open');
-    const helpLens = help.$(':scope > .dialog-lens');
-    await browser.waitUntil(
-      async () => (await helpLens.getAttribute('data-glass-renderer')) === 'tiled',
-    );
-    const material = await browser.execute(
-      (element) => {
-        const style = getComputedStyle(element);
-        const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = 1;
-        const context = canvas.getContext('2d');
-        context.fillStyle = style.backgroundColor;
-        context.fillRect(0, 0, 1, 1);
-        return {
-          radius: parseFloat(style.borderRadius),
-          alpha: context.getImageData(0, 0, 1, 1).data[3],
-          filters: [...element.querySelectorAll('*')]
-            .map((child) => getComputedStyle(child).backdropFilter)
-            .filter((value) => /url\(/.test(value)),
-          tileCount: [...element.querySelectorAll('[data-glass-tile]')].filter((tile) => {
-            const rect = tile.getBoundingClientRect();
-            return rect.width > 0 && rect.height > 0;
-          }).length,
-        };
-      },
-      await helpLens,
-    );
-    assert.ok(material.radius >= 36);
-    assert.ok(material.alpha > 0 && material.alpha < 255);
-    assert.ok(material.tileCount > 0);
     assert.equal(
-      material.filters.length,
-      material.tileCount,
-      'Every active rim output has a real optical filter',
+      await help.getCSSProperty('background-color').then((style) => style.parsed.hex),
+      '#ffffff',
     );
     await settleModal();
-    await screenshot('whiteboard-glass-help-dialog');
+    await screenshot('whiteboard-solid-help-dialog');
     await browser.keys('Escape');
     await help.waitForDisplayed({ reverse: true });
     await canvas.click();

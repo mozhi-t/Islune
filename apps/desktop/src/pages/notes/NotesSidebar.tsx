@@ -1,3 +1,4 @@
+import { Select } from '@islune/ui';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react';
@@ -40,7 +41,7 @@ import {
   FloatingMenuItem,
   FloatingMenuSeparator,
   Input,
-  GlassSegmentedControl,
+  SegmentedControl,
 } from '@islune/ui';
 import { NoteOutline } from './NoteOutline';
 import { db, number, settings, text, type Row } from '../../services/core';
@@ -152,7 +153,8 @@ function TreeRow({
         style={{ paddingLeft: 6 + entry.depth * 20 }}
       >
         {folder ? (
-          <button
+          <Button
+            variant="ghost"
             type="button"
             className="notes-tree-disclosure"
             aria-label={
@@ -164,12 +166,12 @@ function TreeRow({
             onClick={onToggle}
           >
             {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-          </button>
+          </Button>
         ) : (
           <span className="notes-tree-disclosure-space" />
         )}
         {editing ? (
-          <input
+          <Input
             ref={input}
             className="notes-inline-rename"
             aria-label={folder ? '重命名分组' : '重命名笔记'}
@@ -189,7 +191,8 @@ function TreeRow({
             }}
           />
         ) : (
-          <button
+          <Button
+            variant="ghost"
             type="button"
             ref={drag.setActivatorNodeRef}
             {...drag.attributes}
@@ -234,17 +237,18 @@ function TreeRow({
             )}
             <span>{entry.name}</span>
             {entry.row && number(entry.row, 'favorite') ? <Star size={12} /> : null}
-          </button>
+          </Button>
         )}
         {entry.kind !== 'ungrouped' && !editing && (
-          <button
+          <Button
+            variant="ghost"
             type="button"
             className="notes-tree-more"
             aria-label={`管理${folder ? '分组' : '笔记'}：${entry.name}`}
             onClick={(event) => onMenu(event.currentTarget)}
           >
             <MoreHorizontal size={15} />
-          </button>
+          </Button>
         )}
       </div>
     </motion.div>
@@ -563,8 +567,9 @@ export function NotesSidebar({
     <aside className="notes-sidebar" ref={host}>
       <section className="notes-documents" style={{ flexBasis: `${ratio}%` }} aria-label="文档">
         <div className="notes-sidebar-heading notes-sidebar-navigation">
-          <GlassSegmentedControl
+          <SegmentedControl
             label="笔记导航"
+            className="notes-view-switch"
             value={sidebarView}
             options={[
               { value: 'directory', label: '目录', panelId: `${panelId}-directory` },
@@ -735,9 +740,9 @@ export function NotesSidebar({
             )}
           </DndContext>
           <div className="notes-tree-footer">
-            <button type="button" className="notes-import" onClick={onImport}>
+            <Button variant="ghost" type="button" className="notes-import" onClick={onImport}>
               导入 Markdown
-            </button>
+            </Button>
             <Button
               variant="ghost"
               aria-label="文档视图与回收站"
@@ -802,7 +807,8 @@ export function NotesSidebar({
         <div className="notes-bookmark-list">
           {bookmarks.length ? (
             bookmarks.map((block) => (
-              <button
+              <Button
+                variant="ghost"
                 type="button"
                 key={block.id}
                 onClick={() => {
@@ -821,7 +827,7 @@ export function NotesSidebar({
               >
                 <Bookmark size={14} />
                 <span>{blockText(block) || '空段落'}</span>
-              </button>
+              </Button>
             ))
           ) : (
             <p className="notes-sidebar-empty">
@@ -933,7 +939,7 @@ export function NotesSidebar({
         }}
         title="移动到分组"
       >
-        <select
+        <Select
           aria-label="目标分组"
           value={moving?.parent ?? ''}
           onChange={(event) =>
@@ -953,7 +959,7 @@ export function NotesSidebar({
                 {text(folder, 'name')}
               </option>
             ))}
-        </select>
+        </Select>
         <DialogFooter>
           <Button onClick={() => setMoving(null)}>取消</Button>
           <Button

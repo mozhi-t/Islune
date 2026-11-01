@@ -138,11 +138,35 @@ export const NoteBlocks = Extension.create({
               9
             }px`;
             active.style.right = 'auto';
-            if (target?.tagName === 'HR') {
-              const rule = target.getBoundingClientRect();
+            if (target) {
+              const bounds = target.getBoundingClientRect();
+              let center = bounds.top + active.offsetHeight / 2;
+              if (target.tagName === 'HR') center = bounds.top + bounds.height / 2;
+              else if (target.matches('p, h1, h2, h3, h4, h5, h6, pre')) {
+                const walker = owner.createTreeWalker(target, NodeFilter.SHOW_TEXT, {
+                  acceptNode: (node) =>
+                    node.textContent?.length && !node.parentElement?.closest('.note-block-marker')
+                      ? NodeFilter.FILTER_ACCEPT
+                      : NodeFilter.FILTER_REJECT,
+                });
+                const text = walker.nextNode();
+                if (text) {
+                  const range = owner.createRange();
+                  range.setStart(text, 0);
+                  range.setEnd(text, 1);
+                  const line = range.getBoundingClientRect();
+                  center = line.top + line.height / 2;
+                } else {
+                  const style = getComputedStyle(target);
+                  center =
+                    bounds.top +
+                    parseFloat(style.paddingTop) +
+                    parseFloat(style.borderTopWidth) +
+                    parseFloat(style.lineHeight) / 2;
+                }
+              }
               active.style.top = `${
-                rule.top +
-                rule.height / 2 -
+                center -
                 containerRect.top -
                 container.clientTop +
                 container.scrollTop -

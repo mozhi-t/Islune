@@ -1,3 +1,4 @@
+import { Select } from '@islune/ui';
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { CreditCard, History, Pause, Pencil, Plus, Trash2, Wallet } from 'lucide-react';
@@ -9,7 +10,7 @@ import {
   DialogFooter,
   Empty,
   Field,
-  GlassSwitch,
+  Switch,
   Input,
 } from '@islune/ui';
 import { PageHeader } from '../../components/PageHeader';
@@ -118,7 +119,7 @@ export default function Subscriptions() {
         meta={
           <label className="page-header-meta-label">
             <span>统计币种</span>
-            <select
+            <Select
               aria-label="统计币种"
               value={currency}
               onChange={(e) => setCurrency(e.target.value)}
@@ -126,7 +127,7 @@ export default function Subscriptions() {
               {currencies.map((c) => (
                 <option key={c}>{c}</option>
               ))}
-            </select>
+            </Select>
           </label>
         }
         actions={
@@ -168,12 +169,19 @@ export default function Subscriptions() {
         <section className="surface" style={{ padding: 22 }}>
           <div className="section-title" style={{ marginTop: 0 }}>
             <h2>支出趋势</h2>
-            <input
+            <Input
               type="month"
               aria-label="统计月份"
               value={month}
               onChange={(e) => setMonth(e.target.value)}
-              style={{ border: 0, background: 'transparent', color: 'var(--muted)', fontSize: 11 }}
+              style={{
+                width: 150,
+                flexShrink: 0,
+                border: 0,
+                background: 'transparent',
+                color: 'var(--muted)',
+                fontSize: 11,
+              }}
             />
           </div>
           <div style={{ width: '100%', height: 170 }}>
@@ -226,9 +234,14 @@ export default function Subscriptions() {
           ['cancelled', '已取消'],
           ['all', '全部'],
         ].map(([id, title]) => (
-          <button className={filter === id ? 'active' : ''} key={id} onClick={() => setFilter(id)}>
+          <Button
+            variant="ghost"
+            className={filter === id ? 'active' : ''}
+            key={id}
+            onClick={() => setFilter(id)}
+          >
             {title}
-          </button>
+          </Button>
         ))}
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
           <Button variant="ghost" onClick={() => setView((v) => (v === 'list' ? 'cards' : 'list'))}>
@@ -518,20 +531,20 @@ function ServiceForm({
             />
           </Field>
           <Field label="币种">
-            <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+            <Select value={currency} onChange={(e) => setCurrency(e.target.value)}>
               {['CNY', 'USD', 'EUR', 'JPY', 'HKD', 'GBP', 'KWD'].map((c) => (
                 <option key={c}>{c}</option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field label="计费周期">
-            <select value={cycle} onChange={(e) => setCycle(e.target.value)}>
+            <Select value={cycle} onChange={(e) => setCycle(e.target.value)}>
               {Object.entries(cycleLabels).map(([id, label]) => (
                 <option key={id} value={id}>
                   {label}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field label="每隔几个周期">
             <Input
@@ -567,14 +580,14 @@ function ServiceForm({
             />
           </Field>
           <Field label="状态">
-            <select value={status} onChange={(e) => setStatus(e.target.value)}>
+            <Select value={status} onChange={(e) => setStatus(e.target.value)}>
               <option value="active">有效</option>
               <option value="paused">暂停</option>
               <option value="cancelled">取消</option>
-            </select>
+            </Select>
           </Field>
           <Field label="自动续费">
-            <GlassSwitch checked={renew} onChange={(e) => setRenew(e.target.checked)} />
+            <Switch checked={renew} onChange={(e) => setRenew(e.target.checked)} />
           </Field>
         </div>
         {error && <p style={{ color: '#d54d54', marginTop: 15 }}>{error}</p>}

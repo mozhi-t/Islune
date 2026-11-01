@@ -1,3 +1,4 @@
+import { Textarea } from '@islune/ui';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { open, save } from '@tauri-apps/plugin-dialog';
@@ -465,7 +466,7 @@ export function SyncSettings() {
         title="恢复密钥"
         description="此内容可以解密你的个人数据。请保存到安全位置，不要发送给他人。"
       >
-        <textarea
+        <Textarea
           aria-label="恢复密钥内容"
           value={keyText}
           onChange={(e) => setKeyText(e.target.value)}

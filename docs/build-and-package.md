@@ -74,7 +74,7 @@ Get-FileHash -LiteralPath 'target/release/bundle/nsis/Islune - 星序_0.1.0_x64-
 
 在独立安装目录验证安装、首次启动、实际数据操作和卸载保留数据，再分发对应安装包及其 SHA-256。当前工程没有配置发行代码签名；校验和只能用于核对文件完整性。
 
-Tauri 已配置附带 `licenses/AndroidLiquidGlass-LICENSE.txt` 和 `licenses/NOTICE.txt`，请保留。需要同时提供示例插件时，附上 `pnpm plugin pack` 生成的 `.workspace-plugin` 包及插件使用说明。
+桌面浮动操作仍引用弹簧动画行为，Tauri 随包附带 `licenses/AndroidLiquidGlass-LICENSE.txt` 和 `licenses/NOTICE.txt`。旧光学引擎已删除，插件 UI 不再附带该桌面动画许可。需要同时提供示例插件时，附上 `pnpm plugin pack` 生成的 `.workspace-plugin` 包及插件使用说明。
 
 不要将个人数据库、附件、备份、恢复密钥、云凭据或签名私钥放入交付包。根 `.gitignore` 已排除构建输出和本地运行数据；打包命令不会自动提交或推送 Git。
 

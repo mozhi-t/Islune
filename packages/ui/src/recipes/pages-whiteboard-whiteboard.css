@@ -110,34 +110,14 @@
   --color-primary-darker: #4d6eac;
   --color-primary-light: #edf2fa;
 }
-/* Excalidraw portals are outside the canvas: skin only its dialogs and actions. */
+/* Excalidraw keeps its own accessible dialogs; match the host's solid surfaces. */
 .excalidraw .Modal .Modal__content,
 .excalidraw .ElementLinkDialog {
-  border-radius: 40px;
-  background: var(--dialog-background);
-  border: 1px solid var(--dialog-edge);
-  -webkit-backdrop-filter: var(--liquid-filter, var(--glass-filter));
-  backdrop-filter: var(--liquid-filter, var(--glass-filter));
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 60%),
-    0 16px 56px rgb(0 0 0 / 12%);
+  border-radius: 20px;
+  background: var(--surface);
   color: var(--text);
-}
-.excalidraw .Modal .Modal__content {
+  box-shadow: 0 16px 56px rgb(0 0 0 / 12%);
   max-height: min(85dvh, calc(100dvh - 32px));
-  opacity: 1;
-  transform: none;
-  animation: canvas-dialog-in 220ms var(--ease-out);
-}
-.excalidraw .Modal .Modal__content:has(> .excalidraw-dialog-lens) {
-  overflow: visible;
-  background: transparent;
-  border-color: transparent;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  box-shadow: none;
-  animation: none;
-  isolation: isolate;
 }
 .excalidraw .Modal__content > .Island {
   background: transparent;
@@ -183,9 +163,9 @@
   min-width: 0;
   border-radius: 999px;
   color: var(--text);
-  background: var(--glass-control-background);
+  background: var(--default);
   border: 1px solid transparent;
-  box-shadow: var(--glass-control-shadow);
+  box-shadow: none;
   font-family: inherit;
   font-size: 14px;
   font-weight: 550;
@@ -197,21 +177,14 @@
   .Modal
   :is(.Dialog__action-button--primary, .ExcButton--color-primary.ExcButton--variant-filled),
 .excalidraw .ElementLinkDialog__actions button {
-  background: var(--dialog-primary);
+  background: var(--accent);
   color: #fff;
 }
 .excalidraw
   .Modal
   :is(.Dialog__action-button--danger, .ExcButton--color-danger.ExcButton--variant-filled) {
-  background: var(--dialog-danger);
+  background: var(--danger);
   color: #fff;
-}
-.excalidraw
-  .Modal
-  :is(.Dialog__action-button, .ExcButton:not(.ExcButton--variant-icon))
-  > [data-glass-rim],
-.excalidraw .ElementLinkDialog__actions button > [data-glass-rim] {
-  display: none;
 }
 :root.high-contrast
   .excalidraw

@@ -1,4 +1,5 @@
 import { Copy, Minus, Square, X } from 'lucide-react';
+import { Button } from './button';
 
 export interface WindowTitleBarProps {
   title: string;
@@ -28,7 +29,8 @@ export function WindowTitleBar({
         </span>
       </div>
       <div className="window-controls" role="group" aria-label="窗口控制">
-        <button
+        <Button
+          variant="ghost"
           className="window-control"
           type="button"
           aria-label="最小化窗口"
@@ -37,8 +39,9 @@ export function WindowTitleBar({
           onClick={onMinimize}
         >
           <Minus size={14} strokeWidth={1.4} aria-hidden="true" />
-        </button>
-        <button
+        </Button>
+        <Button
+          variant="ghost"
           className="window-control"
           type="button"
           aria-label={maximized ? '还原窗口' : '最大化窗口'}
@@ -51,8 +54,9 @@ export function WindowTitleBar({
           ) : (
             <Square size={12} strokeWidth={1.4} aria-hidden="true" />
           )}
-        </button>
-        <button
+        </Button>
+        <Button
+          variant="ghost"
           className="window-control window-control-close"
           type="button"
           aria-label="关闭窗口"
@@ -61,7 +65,7 @@ export function WindowTitleBar({
           onClick={onClose}
         >
           <X size={16} strokeWidth={1.4} aria-hidden="true" />
-        </button>
+        </Button>
       </div>
     </header>
   );

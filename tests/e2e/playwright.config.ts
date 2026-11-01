@@ -11,7 +11,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: [['list'], ['html', { outputFolder: join(root, 'playwright-report'), open: 'never' }]],
   use: {
-    baseURL: 'http://127.0.0.1:1420',
+    baseURL: 'http://127.0.0.1:1421',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
@@ -24,7 +24,7 @@ export default defineConfig({
   webServer: {
     command: 'pnpm dev:web',
     cwd: root,
-    url: 'http://127.0.0.1:1420',
+    url: 'http://127.0.0.1:1421',
     reuseExistingServer: !process.env.CI,
     timeout: 90000,
   },

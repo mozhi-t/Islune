@@ -1,3 +1,4 @@
+import { Checkbox } from '@islune/ui';
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -20,7 +21,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { Badge, Button, Dialog, DialogFooter, Empty, GlassSwitch, Input } from '@islune/ui';
+import { Badge, Button, Dialog, DialogFooter, Empty, Switch, Input } from '@islune/ui';
 import { PageHeader } from '../../components/PageHeader';
 import { Loading, QueryError } from '../../components/QueryState';
 import { PluginPages, PluginSettings } from '../../components/PluginContributions';
@@ -103,8 +104,7 @@ function PermissionChoices({
       {requested.length ? (
         requested.map((permission) => (
           <label className="plugin-permission" key={permission}>
-            <input
-              type="checkbox"
+            <Checkbox
               checked={selected.includes(permission)}
               disabled={disabled}
               onChange={(e) =>
@@ -258,7 +258,8 @@ export default function Plugins() {
       <div className="plugin-toolbar">
         <div className="plugin-tabs" role="tablist" aria-label="插件分类">
           {tabs.map((item) => (
-            <button
+            <Button
+              variant="ghost"
               key={item.id}
               role="tab"
               aria-selected={tab === item.id}
@@ -267,7 +268,7 @@ export default function Plugins() {
             >
               {item.title}
               {item.id === 'installed' && plugins.length > 0 && <span>{plugins.length}</span>}
-            </button>
+            </Button>
           ))}
         </div>
         {(tab === 'installed' || tab === 'official') && (
@@ -328,7 +329,7 @@ export default function Plugins() {
                     <Settings2 size={14} />
                     管理
                   </Button>
-                  <GlassSwitch
+                  <Switch
                     aria-label={`启用${plugin.name}`}
                     aria-busy={busy === `enable-${plugin.id}`}
                     checked={Boolean(plugin.enabled)}
@@ -450,8 +451,7 @@ export default function Plugins() {
             />
             {inspection.result.signature === 'unsigned' && (
               <label className="plugin-permission plugin-unsigned-confirm">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={unsignedAccepted}
                   disabled={busy !== null}
                   onChange={(e) => setUnsignedAccepted(e.target.checked)}
@@ -644,8 +644,7 @@ export default function Plugins() {
         {uninstallPlugin && (
           <>
             <label className="plugin-permission">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={purge}
                 disabled={busy !== null}
                 onChange={(e) => setPurge(e.target.checked)}

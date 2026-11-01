@@ -211,6 +211,12 @@
   gap: 10px;
   color: var(--muted);
   font-size: 12px;
+  white-space: nowrap;
+}
+.notes-history-filters .islune-select {
+  width: 180px;
+  max-width: calc(100% - 58px);
+  flex-shrink: 0;
 }
 .notes-history-filters select {
   font: inherit;
@@ -275,6 +281,8 @@
   display: flex;
   flex: 1;
   flex-direction: column;
+  align-items: flex-start;
+  white-space: normal;
   min-width: 0;
   gap: 6px;
   text-align: left;
@@ -316,6 +324,8 @@
   position: relative;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
+  white-space: normal;
   gap: 5px;
   width: calc(100% - 8px);
   margin: 2px 4px 2px 0;
@@ -554,15 +564,27 @@
 }
 .notes-sidebar-navigation {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   flex-shrink: 0;
   gap: 6px;
   padding-bottom: 8px;
 }
-.notes-sidebar-navigation > .glass-segmented {
-  width: 112px;
+.notes-sidebar-navigation > .islune-tabs {
+  width: 84px;
   gap: 0;
-  justify-self: center;
+  justify-self: start;
+}
+.notes-sidebar-navigation .notes-view-switch [data-slot='tabs-list'] {
+  padding: 2px;
+  gap: 0;
+}
+.notes-sidebar-navigation .notes-view-switch [data-slot='tabs-tab'] {
+  flex: 1;
+  min-width: 0;
+  min-height: 24px;
+  padding: 4px 7px;
+  font-size: 11px;
+  line-height: 16px;
 }
 .notes-sidebar-navigation > .notes-sidebar-tools {
   flex: 0 0 auto;
@@ -602,6 +624,7 @@
   position: relative;
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   width: 100%;
   min-height: 32px;
   margin-block: 1px;
@@ -718,6 +741,8 @@
 .notes-tree-more {
   display: flex;
   align-items: center;
+  min-height: 28px;
+  height: 28px;
   gap: 7px;
   background: transparent;
   border: 0;
@@ -729,6 +754,7 @@
 .notes-tree-link {
   flex: 1;
   min-width: 0;
+  justify-content: flex-start;
   padding: 5px 6px;
   text-align: left;
 }
@@ -858,6 +884,8 @@
 }
 .notes-tree-more {
   padding: 5px 3px;
+  width: 22px;
+  flex-shrink: 0;
   opacity: 0;
 }
 .notes-tree-row:focus-within .notes-tree-more,
@@ -910,6 +938,7 @@
 .notes-bookmark-list button {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 8px;
   width: 100%;
   border: 0;
@@ -1142,7 +1171,48 @@
   padding: 6px 10px;
   justify-content: center;
 }
-.note-inline-menu > .floating-menu-interior {
+.note-inline-menu {
+  background: transparent;
+  box-shadow: none;
+  isolation: isolate;
+  overflow: visible;
+}
+.note-menu-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  filter: drop-shadow(0 8px 15px rgb(0 0 0 / 14%));
+  pointer-events: none;
+}
+.note-menu-cap,
+.note-menu-middle {
+  position: absolute;
+  inset-inline: 0;
+  background: var(--surface);
+}
+.note-menu-cap {
+  top: 0;
+  height: 14px;
+}
+.note-menu-cap-top {
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+.note-menu-cap-bottom {
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
+}
+.note-menu-middle {
+  top: 13px;
+  transform-origin: top;
+}
+.note-inline-menu .floating-menu-content {
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  border-radius: 8px;
+}
+.note-inline-menu .floating-menu-interior {
   display: block;
 }
 .note-inline-tools {
@@ -1175,6 +1245,9 @@
 .note-colors > button {
   width: 21px;
   height: 21px;
+  min-width: 21px;
+  min-height: 21px;
+  padding: 0;
   border: 1px solid rgb(0 0 0 / 16%);
   border-radius: 50%;
   cursor: pointer;
@@ -1190,6 +1263,7 @@
 }
 .note-colors .note-color-reset {
   width: auto;
+  min-width: 0;
   border: 0;
   border-radius: 5px;
   background: transparent;

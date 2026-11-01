@@ -1,3 +1,4 @@
+import { Select } from '@islune/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -21,7 +22,7 @@ import {
   History,
   RotateCcw,
 } from 'lucide-react';
-import { Button, Empty, GlassSwitch, Input } from '@islune/ui';
+import { Button, Empty, Switch, Input } from '@islune/ui';
 import { db } from '../../services/core';
 import AttachmentImage from './AttachmentImage';
 import { NoteBlocks, noteNodeTypes } from './NoteBlocks';
@@ -432,7 +433,7 @@ export function NoteHistory({
         <div className="notes-history-filters">
           <label>
             时间范围
-            <select
+            <Select
               aria-label="历史时间范围"
               value={range}
               disabled={restoring}
@@ -443,7 +444,7 @@ export function NoteHistory({
               <option value="7">最近 7 天</option>
               <option value="30">最近 30 天</option>
               <option value="custom">自定义时间</option>
-            </select>
+            </Select>
           </label>
           <AnimatePresence initial={false}>
             {range === 'custom' && (
@@ -537,7 +538,8 @@ export function NoteHistory({
                       }}
                     />
                   </Button>
-                  <button
+                  <Button
+                    variant="ghost"
                     className="notes-history-session-select"
                     aria-pressed={active}
                     onClick={() => choose('group', g.id)}
@@ -549,7 +551,7 @@ export function NoteHistory({
                     <span>
                       {g.events.length} 次更改 · {summaryText(sum)}
                     </span>
-                  </button>
+                  </Button>
                 </div>
                 <AnimatePresence initial={false}>
                   {open && (
@@ -561,7 +563,8 @@ export function NoteHistory({
                       transition={spring}
                     >
                       {g.events.map((e) => (
-                        <button
+                        <Button
+                          variant="ghost"
                           key={e.id}
                           className={`notes-history-event ${selected?.kind === 'event' && selected.id === e.id ? 'is-selected' : ''}`}
                           aria-pressed={selected?.kind === 'event' && selected.id === e.id}
@@ -573,7 +576,7 @@ export function NoteHistory({
                             {time(e.created_at)} · {eventLabel(e)}
                           </strong>
                           <span>{summaryText(e.summary)}</span>
-                        </button>
+                        </Button>
                       ))}
                     </motion.div>
                   )}
@@ -597,7 +600,7 @@ export function NoteHistory({
         <footer className="notes-history-footer">
           <label>
             显示更改
-            <GlassSwitch checked={showChanges} onChange={(e) => setShowChanges(e.target.checked)} />
+            <Switch checked={showChanges} onChange={(e) => setShowChanges(e.target.checked)} />
           </label>
           <div className="notes-history-legend">
             <span data-kind="add">新增</span>

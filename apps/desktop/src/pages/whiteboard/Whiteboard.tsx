@@ -1,3 +1,4 @@
+import { Select } from '@islune/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -165,7 +166,11 @@ export default function Whiteboard() {
         <div className="whiteboard-gallery">
           {rows.map((row) => (
             <article key={row.id} className="whiteboard-card">
-              <button className="whiteboard-card-open" onClick={() => setParams({ id: row.id })}>
+              <Button
+                variant="ghost"
+                className="whiteboard-card-open"
+                onClick={() => setParams({ id: row.id })}
+              >
                 <div className="whiteboard-card-preview">
                   <Shapes size={38} strokeWidth={1} />
                   <span>
@@ -179,7 +184,7 @@ export default function Whiteboard() {
                 </div>
                 <strong>{text(row, 'title', '未命名白板')}</strong>
                 <small>{text(row, 'updated_at').slice(0, 10)} 更新</small>
-              </button>
+              </Button>
               <div className="whiteboard-card-actions">
                 <Button
                   variant="ghost"
@@ -905,7 +910,7 @@ function BoardEditor({
           >
             <Upload size={15} />
           </Button>
-          <select
+          <Select
             className="whiteboard-export"
             aria-label="导出格式"
             value=""
@@ -918,7 +923,7 @@ function BoardEditor({
             <option value="json">Excalidraw 文件</option>
             <option value="svg">SVG 图片</option>
             <option value="png">PNG 图片</option>
-          </select>
+          </Select>
           <Button title="缩放至全部内容" variant="ghost" onClick={() => api?.scrollToContent()}>
             <Expand size={15} />
           </Button>
@@ -1073,7 +1078,7 @@ function BoardEditor({
         description="引用保留原始资源的链接，点击画布中的卡片可返回来源。"
       >
         <div className="whiteboard-resource-tools">
-          <select
+          <Select
             className="input"
             value={resourceKind}
             onChange={(e) => void loadResources(Number(e.target.value))}
@@ -1083,7 +1088,7 @@ function BoardEditor({
                 {option.label}
               </option>
             ))}
-          </select>
+          </Select>
           <Input
             placeholder="搜索资源…"
             value={resourceSearch}
@@ -1099,11 +1104,11 @@ function BoardEditor({
                 `${text(row, 'title')} ${text(row, 'content')}`.includes(resourceSearch),
               )
               .map((row) => (
-                <button key={row.id} onClick={() => void addResource(row)}>
+                <Button variant="ghost" key={row.id} onClick={() => void addResource(row)}>
                   <Link2 size={14} />
                   <span>{text(row, 'title') || text(row, 'content').slice(0, 80) || '未命名'}</span>
                   <Plus size={14} />
-                </button>
+                </Button>
               ))}
             {!resources.length && (
               <Empty title="没有可引用的资源" description="请先启用对应插件并创建内容。" />

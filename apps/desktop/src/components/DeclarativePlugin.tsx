@@ -26,13 +26,13 @@ import {
   DialogFooter,
   Empty,
   Field,
-  GlassSlider,
-  GlassIconButton,
-  GlassSurface,
-  GlassSwitch,
+  Slider,
+  IconButton,
+  Surface,
+  Switch,
   Input,
-  LiquidButton,
-  LiquidGlassGroup,
+  ActionButton,
+  ActionGroup,
   FloatingMenu,
   FloatingMenuItem,
   FloatingMenuSeparator,
@@ -67,12 +67,12 @@ const allowedProps: Record<string, string[]> = {
   Layout: ['direction', 'gap', 'align'],
   Field: ['label', 'hint'],
   Empty: ['title', 'description'],
-  GlassSurface: [],
-  LiquidGlassGroup: [],
-  LiquidButton: ['text', 'label'],
-  GlassSwitch: ['label', 'checked', 'disabled'],
-  GlassIconButton: ['text', 'label', 'variant', 'disabled'],
-  GlassSlider: ['label', 'value', 'min', 'max', 'step', 'disabled'],
+  Surface: [],
+  ActionGroup: [],
+  ActionButton: ['text', 'label'],
+  Switch: ['label', 'checked', 'disabled'],
+  IconButton: ['text', 'label', 'variant', 'disabled'],
+  Slider: ['label', 'value', 'min', 'max', 'step', 'disabled'],
   Dialog: ['open', 'title', 'description', 'size'],
   DialogFooter: [],
 };
@@ -120,7 +120,7 @@ function validateNode(value: unknown, depth = 0, budget = { left: 512 }): assert
 function validProp(type: string, key: string, value: Json): boolean {
   if (['muted', 'disabled', 'checked', 'open', 'closeOnSelect'].includes(key))
     return typeof value === 'boolean';
-  if (type === 'GlassSlider' && ['value', 'min', 'max', 'step'].includes(key))
+  if (type === 'Slider' && ['value', 'min', 'max', 'step'].includes(key))
     return (
       (key === 'step' && value === 'any') ||
       (typeof value === 'number' && Number.isFinite(value) && (key !== 'step' || value > 0))
@@ -464,25 +464,25 @@ function DeclarativeNodeContents({
           action={children}
         />
       );
-    case 'GlassSurface':
-      return <GlassSurface>{children}</GlassSurface>;
-    case 'LiquidGlassGroup':
-      return <LiquidGlassGroup>{children}</LiquidGlassGroup>;
-    case 'LiquidButton':
+    case 'Surface':
+      return <Surface>{children}</Surface>;
+    case 'ActionGroup':
+      return <ActionGroup>{children}</ActionGroup>;
+    case 'ActionButton':
       return (
-        <LiquidButton
+        <ActionButton
           label={string(props.label) || undefined}
           disabled={context.busy || !node.action || !onAction}
           onClick={() => trigger()}
         >
           {children?.length ? children : string(props.text, '操作')}
-        </LiquidButton>
+        </ActionButton>
       );
-    case 'GlassSwitch':
-      return <PluginCheckbox node={node} id={id} trigger={trigger} glass />;
-    case 'GlassIconButton':
+    case 'Switch':
+      return <PluginCheckbox node={node} id={id} trigger={trigger} toggle />;
+    case 'IconButton':
       return (
-        <GlassIconButton
+        <IconButton
           aria-label={string(props.label, string(props.text, '插件操作'))}
           variant={
             (props.variant === 'secondary' ? 'default' : string(props.variant, 'default')) as
@@ -492,9 +492,9 @@ function DeclarativeNodeContents({
           onClick={() => trigger()}
         >
           {children?.length ? children : string(props.text)}
-        </GlassIconButton>
+        </IconButton>
       );
-    case 'GlassSlider':
+    case 'Slider':
       return <PluginSlider node={node} id={id} trigger={trigger} />;
     case 'Dialog':
       return (
@@ -636,18 +636,18 @@ function PluginCheckbox({
   node,
   id,
   trigger,
-  glass = false,
+  toggle = false,
 }: {
   node: UiNode;
   id: string;
   trigger: (event?: EventValues) => void;
-  glass?: boolean;
+  toggle?: boolean;
 }) {
   const context = useContext(WidgetContext);
   const props = node.props ?? {};
   const [checked, setChecked] = useState(!!props.checked);
   useEffect(() => setChecked(!!props.checked), [props.checked]);
-  const Control = glass ? GlassSwitch : Checkbox;
+  const Control = toggle ? Switch : Checkbox;
   return (
     <label className="plugin-ui-checkbox">
       <Control
@@ -682,7 +682,7 @@ function PluginSlider({
   return (
     <label className="plugin-ui-field">
       {props.label && <span>{string(props.label)}</span>}
-      <GlassSlider
+      <Slider
         value={value}
         min={finite(props.min, 0)}
         max={finite(props.max, 100)}

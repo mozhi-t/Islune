@@ -1,11 +1,13 @@
-import { createContext, useContext, type ButtonHTMLAttributes } from 'react';
+import { createContext, useContext, type ComponentProps, type ComponentPropsWithRef } from 'react';
 import { LoaderCircle } from 'lucide-react';
+import { Button as HeroButton } from '@heroui/react';
 
 export const FooterForm = createContext<string | undefined>(undefined);
 
-export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+export type ButtonProps = ComponentPropsWithRef<'button'> & {
   variant?: 'default' | 'primary' | 'ghost' | 'danger';
   busy?: boolean;
+  preventFocusOnPress?: boolean;
 };
 
 export function Button({
@@ -17,16 +19,30 @@ export function Button({
 }: ButtonProps) {
   const footerForm = useContext(FooterForm);
   return (
-    <button
-      {...props}
+    <HeroButton
+      {...(props as ComponentProps<typeof HeroButton>)}
       form={props.form ?? footerForm}
       type={props.type ?? 'button'}
       aria-busy={busy || props['aria-busy']}
-      disabled={props.disabled || busy}
-      className={`button button-${variant} ${className}`}
+      isDisabled={props.disabled || busy}
+      isPending={busy}
+      variant={variant === 'default' ? 'secondary' : variant}
+      className={`islune-button ${className}`}
+      render={
+        props.role
+          ? (domProps) => (
+              <button
+                {...domProps}
+                role={props.role}
+                aria-selected={props['aria-selected']}
+                aria-checked={props['aria-checked']}
+              />
+            )
+          : undefined
+      }
     >
       {busy && <LoaderCircle size={15} className="spin" aria-hidden="true" />}
       {children}
-    </button>
+    </HeroButton>
   );
 }

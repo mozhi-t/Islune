@@ -22,7 +22,7 @@ export default defineConfig({
       },
     },
   ],
-  server: { port: 1420, strictPort: true, watch: { ignored: ['**/src-tauri/**'] } },
+  server: { port: 1421, strictPort: true, watch: { ignored: ['**/src-tauri/**'] } },
   clearScreen: false,
   build: { target: 'es2022', chunkSizeWarningLimit: 1800 },
 });

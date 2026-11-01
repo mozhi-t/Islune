@@ -58,6 +58,30 @@ async function syncFixture(page: Page) {
   });
 }
 
+test('settings navigation keeps equal width highlights and separates the content', async ({
+  page,
+}) => {
+  await page.goto('/settings');
+  const navigation = page.getByRole('navigation', { name: '设置分类' });
+  await navigation.getByRole('button').first().waitFor();
+  const widths = await navigation
+    .getByRole('button')
+    .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().width));
+  await mkdir('.test-runtime/ui', { recursive: true });
+  await page.screenshot({
+    path: `.test-runtime/ui/settings-layout-${process.env.ISLUNE_PALETTE_PROFILE ?? 'current'}.png`,
+    animations: 'disabled',
+  });
+  expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
+  await expect(navigation).toHaveCSS('border-inline-end-width', '1px');
+  await expect(navigation.getByRole('button').first()).toHaveCSS('justify-content', 'flex-start');
+  const height = (await navigation.boundingBox())!.height;
+  for (const name of ['外观', '数据管理', '备份与同步', '隐私与安全', '关于']) {
+    await navigation.getByRole('button', { name, exact: true }).click();
+    expect((await navigation.boundingBox())!.height).toBeCloseTo(height, 0);
+  }
+});
+
 test('every settings menu groups its existing functions into labeled white panels', async ({
   page,
 }) => {
@@ -98,10 +122,11 @@ test('groups keep the settings controls labeled and fit a compact desktop window
 }) => {
   await page.setViewportSize({ width: 780, height: 700 });
   await page.goto('/settings?section=appearance');
+  await expect(page.getByRole('slider', { name: '背景柔和度' })).toHaveCount(0);
   await expect(
     page
       .getByRole('region', { name: '界面与材质', exact: true })
-      .getByRole('slider', { name: '背景柔和度' }),
+      .getByText('纯白', { exact: true }),
   ).toBeVisible();
   const accessibility = page.getByRole('region', { name: '辅助功能', exact: true });
   for (const label of ['减少动态效果', '减少透明效果', '高对比度'])

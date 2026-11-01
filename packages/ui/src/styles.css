@@ -1,6 +1,5 @@
 @import 'tailwindcss';
+@import '@heroui/styles';
+@import './theme.css';
 @source './**/*.{ts,tsx}';
 @source '../../../apps/desktop/src/**/*.{ts,tsx}';
-
-@import './theme.css';
-@import './floating-menu.css';

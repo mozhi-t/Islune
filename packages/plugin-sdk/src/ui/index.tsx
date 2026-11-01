@@ -2,15 +2,15 @@
 export * from '@islune/ui';
 
 import type { ReactNode } from 'react';
-import { DialogHost, GlassEffects } from '@islune/ui';
+import { DialogHost, ToastProvider } from '@islune/ui';
 
 /** Mount once at the root of an independent plugin page. Import ./styles.css too. */
 export function PluginUIProvider({ children }: { children: ReactNode }) {
   return (
     <>
-      <GlassEffects />
       {children}
       <DialogHost />
+      <ToastProvider />
     </>
   );
 }

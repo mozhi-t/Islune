@@ -49,7 +49,7 @@ test('bundled plugin uses shared controls, custom UI and dialogs under the nativ
   await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   const toggle = page.getByRole('switch', { name: '启用提醒' });
   await expect(toggle).toBeChecked();
-  await toggle.uncheck();
+  await toggle.press('Space');
   await expect(toggle).not.toBeChecked();
   const slider = page.getByRole('slider');
   await slider.focus();
@@ -62,8 +62,7 @@ test('bundled plugin uses shared controls, custom UI and dialogs under the nativ
     await page.evaluate(() => (window as unknown as { pluginCall: unknown }).pluginCall),
   ).toEqual({ entrypoint: 'save', payload: { name: '我的插件', enabled: false, value: 51 } });
   const button = page.getByRole('button', { name: '打开弹窗' });
-  await expect(button).toHaveAttribute('data-liquid-glass', 'button');
-  await expect(button).toHaveAttribute('data-glass-renderer', 'refractive');
+  await expect(button).toHaveAttribute('data-slot', 'button');
   await button.click();
   const dialog = page.getByRole('dialog', { name: '插件共享组件' });
   await expect(dialog).toBeVisible();
@@ -71,17 +70,13 @@ test('bundled plugin uses shared controls, custom UI and dialogs under the nativ
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(button).toBeFocused();
-  await page.getByRole('button', { name: '打开玻璃悬浮菜单' }).click();
+  await page.getByRole('button', { name: '打开悬浮菜单' }).click();
   const floating = page.getByRole('menu', { name: '插件示例菜单' });
   await expect(floating).toBeVisible();
-  await expect(floating.locator('.floating-menu-lens')).toHaveAttribute(
-    'data-glass-renderer',
-    'refractive',
-  );
   await floating.getByRole('menuitem', { name: '执行自定义操作' }).click();
   await expect(page.getByRole('status')).toHaveText('已执行插件自定义操作');
   await expect(floating).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '打开玻璃悬浮菜单' })).toBeFocused();
+  await expect(page.getByRole('button', { name: '打开悬浮菜单' })).toBeFocused();
   await page.getByRole('button', { name: '恢复默认值' }).click();
   await page.getByRole('button', { name: '取消', exact: true }).click();
   await expect(slider).toHaveValue('51');
@@ -89,10 +84,8 @@ test('bundled plugin uses shared controls, custom UI and dialogs under the nativ
   await page.getByRole('button', { name: '确认', exact: true }).click();
   await expect(slider).toHaveValue('50');
   const circle = page.getByRole('button', { name: '圆形组件说明', exact: true });
-  await expect(circle).toHaveClass(/glass-icon-button/);
-  await expect(circle).toHaveAttribute('data-glass-renderer', 'refractive');
+  await expect(circle).toHaveClass(/icon-button/);
   await expect(circle).toHaveCSS('border-radius', '50%');
-  await expect(circle).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
   const bounds = (await circle.boundingBox())!;
   expect(bounds.width).toBe(56);
   expect(bounds.height).toBe(56);
@@ -101,7 +94,7 @@ test('bundled plugin uses shared controls, custom UI and dialogs under the nativ
   );
   await page.mouse.move(bounds.x + 28, bounds.y + 28);
   await page.mouse.down();
-  await expect(circle).toHaveAttribute('data-glass-pressed', 'true');
+  await expect(circle).toHaveAttribute('data-pressed', 'true');
   await expect(circle).toHaveCSS('background-color', restingMaterial);
   await page.mouse.up();
   await expect(dialog).toBeVisible();
@@ -113,9 +106,10 @@ test('bundled plugin uses shared controls, custom UI and dialogs under the nativ
   await page.setViewportSize({ width: 640, height: 600 });
   await page.getByText('更多共享组件', { exact: true }).click();
   await expect(page.getByRole('heading', { name: '通用呈现组件' })).toBeVisible();
-  await page.getByRole('switch', { name: '共享设置行' }).check();
+  await page.getByRole('switch', { name: '共享设置行' }).press('Space');
   await expect(toggle).toBeChecked();
-  await page.getByRole('combobox', { name: '查看方式' }).selectOption('table');
+  await page.getByRole('button', { name: '查看方式', exact: false }).click();
+  await page.getByRole('option', { name: '表格', exact: true }).click();
   await expect(page.getByRole('table')).toContainText('主程序共享样式');
   await page.getByRole('button', { name: '列表视图', exact: true }).click();
   await expect(page.getByRole('list', { name: '共享列表示例' })).toBeVisible();
@@ -193,7 +187,7 @@ test('declarative menus resolve plugin-local anchors and dispatch custom actions
   const menu = page.getByRole('menu', { name: '声明式操作菜单' });
   await expect(menu).toBeVisible();
   const anchor = await page.getByRole('button', { name: '插件锚点1' }).boundingBox();
-  const rect = await menu.boundingBox();
+  const rect = await page.locator('.islune-menu-popover').boundingBox();
   expect(Math.abs(rect!.x - anchor!.x)).toBeLessThan(3);
   await expect(menu.getByRole('menuitem', { name: '不可用操作' })).toBeDisabled();
   await menu.getByRole('menuitem', { name: '执行插件操作' }).click();
@@ -206,7 +200,7 @@ test('declarative menus resolve plugin-local anchors and dispatch custom actions
   ]);
 });
 
-test('declarative glass controls preserve numeric and boolean action payloads', async ({
+test('declarative shared controls preserve numeric and boolean action payloads', async ({
   page,
 }) => {
   await page.goto('/');
@@ -231,7 +225,7 @@ test('declarative glass controls preserve numeric and boolean action payloads', 
     createRoot(fixture).render(
       createElement(DeclarativeNode, {
         node: {
-          type: 'GlassSurface',
+          type: 'Surface',
           children: [
             {
               type: 'Card',
@@ -253,29 +247,29 @@ test('declarative glass controls preserve numeric and boolean action payloads', 
               ],
             },
             {
-              type: 'GlassSwitch',
+              type: 'Switch',
               id: 'enabled',
               props: { label: '插件提醒', checked: true },
               action: { entrypoint: 'save' },
             },
             {
-              type: 'GlassSlider',
+              type: 'Slider',
               id: 'level',
               props: { label: '插件强度', min: -10, max: 10, value: 0, step: 0.5 },
               action: { entrypoint: 'save' },
             },
             {
-              type: 'LiquidGlassGroup',
+              type: 'ActionGroup',
               children: [
                 {
-                  type: 'LiquidButton',
+                  type: 'ActionButton',
                   props: { text: '插件操作' },
                   action: { entrypoint: 'save' },
                 },
               ],
             },
             {
-              type: 'GlassIconButton',
+              type: 'IconButton',
               props: { label: '插件圆形操作' },
               action: { entrypoint: 'circle' },
               children: [{ type: 'Icon', props: { name: 'check' } }],
@@ -307,14 +301,14 @@ test('declarative glass controls preserve numeric and boolean action payloads', 
   await expect(fixture.getByRole('heading', { name: '共享卡片' })).toBeVisible();
   await expect(fixture.getByRole('listitem')).toHaveCount(2);
   await expect(fixture.locator('.plugin-ui-layout').first()).toHaveCSS('flex-direction', 'row');
-  await fixture.getByRole('switch', { name: '插件提醒' }).uncheck();
+  await fixture.getByRole('switch', { name: '插件提醒' }).press('Space');
   const slider = fixture.getByRole('slider', { name: '插件强度' });
   await slider.focus();
   await slider.press('ArrowRight');
   await expect(slider).toHaveValue('0.5');
   await fixture.getByRole('button', { name: '插件操作' }).click();
   const circle = fixture.getByRole('button', { name: '插件圆形操作' });
-  await expect(circle).toHaveClass(/glass-icon-button/);
+  await expect(circle).toHaveClass(/icon-button/);
   await expect(circle).toHaveCSS('border-radius', '50%');
   await circle.click();
   const actions = await page.evaluate(

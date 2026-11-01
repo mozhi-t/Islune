@@ -1,3 +1,4 @@
+import { Textarea } from '@islune/ui';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -120,7 +121,7 @@ export default function Ideas() {
       />
       <QueryError error={records.error} retry={records.refetch} />
       <section className="capture-composer surface">
-        <textarea
+        <Textarea
           aria-label="想法内容"
           placeholder="此刻，你在想什么？链接、一段话，或一个还不完整的念头……"
           value={content}
@@ -141,7 +142,7 @@ export default function Ideas() {
               <ImagePlus size={16} />
               {attachments.length > 0 && attachments.length}
             </Button>
-            <input
+            <Input
               aria-label="想法标签"
               style={{ border: 0, background: 'transparent', color: 'var(--muted)', fontSize: 11 }}
               placeholder="# 添加标签，用逗号分隔"
@@ -182,9 +183,14 @@ export default function Ideas() {
           ['favorites', '收藏'],
           ['archived', '归档'],
         ].map(([id, title]) => (
-          <button className={filter === id ? 'active' : ''} key={id} onClick={() => setFilter(id)}>
+          <Button
+            variant="ghost"
+            className={filter === id ? 'active' : ''}
+            key={id}
+            onClick={() => setFilter(id)}
+          >
             {title}
-          </button>
+          </Button>
         ))}
         <Input placeholder="搜索想法…" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
@@ -338,13 +344,14 @@ export default function Ideas() {
         description="将在白板中添加指向这条想法的资源卡片。"
       >
         {boards.rows.map((board) => (
-          <button
+          <Button
+            variant="ghost"
             className="record-card"
             key={board.id}
             onClick={() => boardIdea && convert(boardIdea, 'whiteboard', board.id)}
           >
             <strong>{text(board, 'title')}</strong>
-          </button>
+          </Button>
         ))}
         {!boards.rows.length && (
           <Empty

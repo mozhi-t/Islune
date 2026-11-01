@@ -1,3 +1,4 @@
+import { Checkbox, Select, Textarea } from '@islune/ui';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -264,7 +265,7 @@ function NotesWidget({ id, settings }: { id: string; settings: Record<string, un
     }
     return (
       <form onSubmit={(event) => void submit(event)}>
-        <textarea
+        <Textarea
           className="input"
           style={{ resize: 'vertical', minHeight: 92, width: '100%', fontSize: 12 }}
           aria-label="快速笔记内容"
@@ -501,9 +502,8 @@ function CalendarWidget({ id, settings }: { id: string; settings: Record<string,
     <>
       {rows.slice(0, limit(settings)).map((row) => (
         <div className="widget-list-row" key={row.id}>
-          <input
+          <Checkbox
             aria-label={`完成 ${text(row, 'title')}`}
-            type="checkbox"
             className="task-check"
             checked={false}
             disabled={completing === row.id}
@@ -569,7 +569,7 @@ function IdeasWidget({ id, settings }: { id: string; settings: Record<string, un
     }
     return (
       <form onSubmit={(event) => void submit(event)}>
-        <textarea
+        <Textarea
           className="input"
           aria-label="快速想法"
           placeholder="先记下来，稍后再整理。"
@@ -1048,7 +1048,7 @@ export function OfficialWidgetSettings({
       </Field>
       {preview && (
         <Field label={id === 'note-preview' ? '选择笔记' : '选择白板'}>
-          <select
+          <Select
             className="input"
             value={String(settings.resourceId || '')}
             onChange={(event) => update('resourceId', event.target.value)}
@@ -1059,7 +1059,7 @@ export function OfficialWidgetSettings({
                 {text(row, 'title', '未命名')}
               </option>
             ))}
-          </select>
+          </Select>
           {records.error && <small role="alert">{records.error.message}</small>}
         </Field>
       )}
@@ -1101,7 +1101,7 @@ export function OfficialWidgetSettings({
       )}
       {widget.pluginId === 'official.subscriptions' && id !== 'subscription-count' && (
         <Field label="统计币种" hint="多币种按币种分别展示，不使用隐含汇率。">
-          <select
+          <Select
             className="input"
             value={String(settings.currency || '')}
             onChange={(event) => update('currency', event.target.value)}
@@ -1110,7 +1110,7 @@ export function OfficialWidgetSettings({
             {currencies.map((currency) => (
               <option key={currency}>{currency}</option>
             ))}
-          </select>
+          </Select>
         </Field>
       )}
     </div>

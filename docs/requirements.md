@@ -1,4 +1,6 @@
 
+> 历史任务书：组件视觉与实现现已按用户后续要求迁移为 HeroUI，当前规范以 [HeroUI 组件系统](design-system/heroui.md) 和根 DESIGN.md 为准。下文保留最初需求记录。
+
 # 模块化 All-in-One 个人工作空间 —— 完整项目开发任务书
 
 > 文档版本：1.0
@@ -3194,7 +3196,7 @@ docs/
 ├── design-system/
 │   ├── tokens.md
 │   ├── components.md
-│   ├── liquid-glass.md
+│   ├── heroui.md
 │   └── interactions.md
 │
 └── user-guide/

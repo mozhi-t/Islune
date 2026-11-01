@@ -1,3 +1,4 @@
+import { Select } from '@islune/ui';
 import { useMemo, useState } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
@@ -329,7 +330,7 @@ export function NoteResources({
             marginBottom: 15,
           }}
         >
-          <select
+          <Select
             className="input"
             aria-label="资源类型"
             value={targetIndex}
@@ -343,7 +344,7 @@ export function NoteResources({
                 {target.label}
               </option>
             ))}
-          </select>
+          </Select>
           <Input
             aria-label="搜索可引用资源"
             placeholder="按标题搜索…"

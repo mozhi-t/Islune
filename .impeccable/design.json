@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-10-25T18:47:38.787Z",
+  "generatedAt": "2026-11-01T15:12:54.603Z",
   "title": "Design System: Islune - 星序",
   "extensions": {
     "colorMeta": {
@@ -19,49 +19,19 @@
           "oklch(95.00% 0.186941 256.907)"
         ]
       },
-      "slider-blue": {
-        "role": "primary",
-        "displayName": "滑条蓝",
-        "canonical": "#0088ff",
-        "tonalRamp": [
-          "oklch(15.00% 0.18 250)",
-          "oklch(26.43% 0.18 250)",
-          "oklch(37.86% 0.18 250)",
-          "oklch(49.29% 0.18 250)",
-          "oklch(60.71% 0.18 250)",
-          "oklch(72.14% 0.18 250)",
-          "oklch(83.57% 0.18 250)",
-          "oklch(95.00% 0.18 250)"
-        ]
-      },
-      "switch-green": {
-        "role": "secondary",
-        "displayName": "状态绿",
-        "canonical": "#29c64f",
-        "tonalRamp": [
-          "oklch(15.00% 0.16 145)",
-          "oklch(26.43% 0.16 145)",
-          "oklch(37.86% 0.16 145)",
-          "oklch(49.29% 0.16 145)",
-          "oklch(60.71% 0.16 145)",
-          "oklch(72.14% 0.16 145)",
-          "oklch(83.57% 0.16 145)",
-          "oklch(95.00% 0.16 145)"
-        ]
-      },
       "paper": {
         "role": "neutral",
         "displayName": "纸白",
         "canonical": "#fff",
         "tonalRamp": [
-          "oklch(15.00% 0 0)",
-          "oklch(26.43% 0 0)",
-          "oklch(37.86% 0 0)",
-          "oklch(49.29% 0 0)",
-          "oklch(60.71% 0 0)",
-          "oklch(72.14% 0 0)",
-          "oklch(83.57% 0 0)",
-          "oklch(95.00% 0 0)"
+          "oklch(15.00% 0.000000 0.000)",
+          "oklch(26.43% 0.000000 0.000)",
+          "oklch(37.86% 0.000000 0.000)",
+          "oklch(49.29% 0.000000 0.000)",
+          "oklch(60.71% 0.000000 0.000)",
+          "oklch(72.14% 0.000000 0.000)",
+          "oklch(83.57% 0.000000 0.000)",
+          "oklch(95.00% 0.000000 0.000)"
         ]
       },
       "ink": {
@@ -69,14 +39,14 @@
         "displayName": "墨色",
         "canonical": "#202124",
         "tonalRamp": [
-          "oklch(15.00% 0 0)",
-          "oklch(26.43% 0 0)",
-          "oklch(37.86% 0 0)",
-          "oklch(49.29% 0 0)",
-          "oklch(60.71% 0 0)",
-          "oklch(72.14% 0 0)",
-          "oklch(83.57% 0 0)",
-          "oklch(95.00% 0 0)"
+          "oklch(15.00% 0.005846 271.176)",
+          "oklch(26.43% 0.005846 271.176)",
+          "oklch(37.86% 0.005846 271.176)",
+          "oklch(49.29% 0.005846 271.176)",
+          "oklch(60.71% 0.005846 271.176)",
+          "oklch(72.14% 0.005846 271.176)",
+          "oklch(83.57% 0.005846 271.176)",
+          "oklch(95.00% 0.005846 271.176)"
         ]
       },
       "muted": {
@@ -84,14 +54,14 @@
         "displayName": "辅助灰",
         "canonical": "#686b70",
         "tonalRamp": [
-          "oklch(15.00% 0.008 260)",
-          "oklch(26.43% 0.008 260)",
-          "oklch(37.86% 0.008 260)",
-          "oklch(49.29% 0.008 260)",
-          "oklch(60.71% 0.008 260)",
-          "oklch(72.14% 0.008 260)",
-          "oklch(83.57% 0.008 260)",
-          "oklch(95.00% 0.008 260)"
+          "oklch(15.00% 0.008647 260.729)",
+          "oklch(26.43% 0.008647 260.729)",
+          "oklch(37.86% 0.008647 260.729)",
+          "oklch(49.29% 0.008647 260.729)",
+          "oklch(60.71% 0.008647 260.729)",
+          "oklch(72.14% 0.008647 260.729)",
+          "oklch(83.57% 0.008647 260.729)",
+          "oklch(95.00% 0.008647 260.729)"
         ]
       },
       "line": {
@@ -99,14 +69,14 @@
         "displayName": "分隔灰",
         "canonical": "#ebebec",
         "tonalRamp": [
-          "oklch(15.00% 0.002 260)",
-          "oklch(26.43% 0.002 260)",
-          "oklch(37.86% 0.002 260)",
-          "oklch(49.29% 0.002 260)",
-          "oklch(60.71% 0.002 260)",
-          "oklch(72.14% 0.002 260)",
-          "oklch(83.57% 0.002 260)",
-          "oklch(95.00% 0.002 260)"
+          "oklch(15.00% 0.001335 286.374)",
+          "oklch(26.43% 0.001335 286.374)",
+          "oklch(37.86% 0.001335 286.374)",
+          "oklch(49.29% 0.001335 286.374)",
+          "oklch(60.71% 0.001335 286.374)",
+          "oklch(72.14% 0.001335 286.374)",
+          "oklch(83.57% 0.001335 286.374)",
+          "oklch(95.00% 0.001335 286.374)"
         ]
       },
       "hover": {
@@ -114,14 +84,14 @@
         "displayName": "悬停灰",
         "canonical": "#f5f5f5",
         "tonalRamp": [
-          "oklch(15.00% 0 0)",
-          "oklch(26.43% 0 0)",
-          "oklch(37.86% 0 0)",
-          "oklch(49.29% 0 0)",
-          "oklch(60.71% 0 0)",
-          "oklch(72.14% 0 0)",
-          "oklch(83.57% 0 0)",
-          "oklch(95.00% 0 0)"
+          "oklch(15.00% 0.000000 0.000)",
+          "oklch(26.43% 0.000000 0.000)",
+          "oklch(37.86% 0.000000 0.000)",
+          "oklch(49.29% 0.000000 0.000)",
+          "oklch(60.71% 0.000000 0.000)",
+          "oklch(72.14% 0.000000 0.000)",
+          "oklch(83.57% 0.000000 0.000)",
+          "oklch(95.00% 0.000000 0.000)"
         ]
       },
       "selection": {
@@ -129,14 +99,59 @@
         "displayName": "选中灰",
         "canonical": "#f1f2f3",
         "tonalRamp": [
-          "oklch(15.00% 0.002 260)",
-          "oklch(26.43% 0.002 260)",
-          "oklch(37.86% 0.002 260)",
-          "oklch(49.29% 0.002 260)",
-          "oklch(60.71% 0.002 260)",
-          "oklch(72.14% 0.002 260)",
-          "oklch(83.57% 0.002 260)",
-          "oklch(95.00% 0.002 260)"
+          "oklch(15.00% 0.001717 247.840)",
+          "oklch(26.43% 0.001717 247.840)",
+          "oklch(37.86% 0.001717 247.840)",
+          "oklch(49.29% 0.001717 247.840)",
+          "oklch(60.71% 0.001717 247.840)",
+          "oklch(72.14% 0.001717 247.840)",
+          "oklch(83.57% 0.001717 247.840)",
+          "oklch(95.00% 0.001717 247.840)"
+        ]
+      },
+      "control": {
+        "role": "neutral",
+        "displayName": "控件灰",
+        "canonical": "#f1f2f4",
+        "tonalRamp": [
+          "oklch(15.00% 0.002879 264.542)",
+          "oklch(26.43% 0.002879 264.542)",
+          "oklch(37.86% 0.002879 264.542)",
+          "oklch(49.29% 0.002879 264.542)",
+          "oklch(60.71% 0.002879 264.542)",
+          "oklch(72.14% 0.002879 264.542)",
+          "oklch(83.57% 0.002879 264.542)",
+          "oklch(95.00% 0.002879 264.542)"
+        ]
+      },
+      "control-ink": {
+        "role": "neutral",
+        "displayName": "控件文字",
+        "canonical": "#34373b",
+        "tonalRamp": [
+          "oklch(15.00% 0.008150 255.551)",
+          "oklch(26.43% 0.008150 255.551)",
+          "oklch(37.86% 0.008150 255.551)",
+          "oklch(49.29% 0.008150 255.551)",
+          "oklch(60.71% 0.008150 255.551)",
+          "oklch(72.14% 0.008150 255.551)",
+          "oklch(83.57% 0.008150 255.551)",
+          "oklch(95.00% 0.008150 255.551)"
+        ]
+      },
+      "accent-soft": {
+        "role": "neutral",
+        "displayName": "浅蓝灰",
+        "canonical": "#f2f5f8",
+        "tonalRamp": [
+          "oklch(15.00% 0.005139 247.877)",
+          "oklch(26.43% 0.005139 247.877)",
+          "oklch(37.86% 0.005139 247.877)",
+          "oklch(49.29% 0.005139 247.877)",
+          "oklch(60.71% 0.005139 247.877)",
+          "oklch(72.14% 0.005139 247.877)",
+          "oklch(83.57% 0.005139 247.877)",
+          "oklch(95.00% 0.005139 247.877)"
         ]
       },
       "danger": {
@@ -144,21 +159,21 @@
         "displayName": "危险红",
         "canonical": "#c84650",
         "tonalRamp": [
-          "oklch(15.00% 0.17 20)",
-          "oklch(26.43% 0.17 20)",
-          "oklch(37.86% 0.17 20)",
-          "oklch(49.29% 0.17 20)",
-          "oklch(60.71% 0.17 20)",
-          "oklch(72.14% 0.17 20)",
-          "oklch(83.57% 0.17 20)",
-          "oklch(95.00% 0.17 20)"
+          "oklch(15.00% 0.164975 19.557)",
+          "oklch(26.43% 0.164975 19.557)",
+          "oklch(37.86% 0.164975 19.557)",
+          "oklch(49.29% 0.164975 19.557)",
+          "oklch(60.71% 0.164975 19.557)",
+          "oklch(72.14% 0.164975 19.557)",
+          "oklch(83.57% 0.164975 19.557)",
+          "oklch(95.00% 0.164975 19.557)"
         ]
       }
     },
     "typographyMeta": {
       "headline": {
         "displayName": "页面标题",
-        "purpose": "当前工具定位，无营销展示字体。"
+        "purpose": "当前工具定位。"
       },
       "title": {
         "displayName": "章节标题",
@@ -175,219 +190,177 @@
     },
     "shadows": [
       {
-        "name": "button-low",
-        "value": "0 2px 7px rgb(0 0 0 / 4%)",
-        "purpose": "普通按钮的轻投影；普通内容面无投影。"
+        "name": "floating-action",
+        "value": "0 6px 24px rgb(0 0 0 / 12%)",
+        "purpose": "独立圆形页面动作。"
       },
       {
-        "name": "raised",
-        "value": "0 8px 28px rgb(0 0 0 / 9%), 0 1px 4px rgb(0 0 0 / 4%)",
-        "purpose": "浮动圆形操作与 Dialog。"
+        "name": "menu",
+        "value": "0 8px 30px rgb(0 0 0 / 14%)",
+        "purpose": "实色菜单的浮层层级。"
+      },
+      {
+        "name": "dialog",
+        "value": "0 16px 60px rgb(0 0 0 / 18%)",
+        "purpose": "实色弹窗层级。"
       }
     ],
     "motion": [
       {
         "name": "ease-out",
         "value": "cubic-bezier(0.23, 1, 0.32, 1)",
-        "purpose": "短状态过渡。"
+        "purpose": "项目短状态过渡。"
       },
       {
         "name": "button-press",
-        "value": "response 0.3s; damping ratio 1; target 1 + 4 / max(38, height)",
-        "purpose": "按住才显露光晕并膨胀，保留速度，原生激活不等待回弹；减少动态保留即时静态反馈。"
+        "value": "scale(0.97); 250ms ease",
+        "purpose": "HeroUI 按压反馈，减少动态时移除缩放。"
       },
       {
-        "name": "control-pressure",
-        "value": "stiffness 1000; damping 63.2456; mass 1",
-        "purpose": "滑块压力，独立驱动材质显露与光学参数。"
+        "name": "modal-enter",
+        "value": "250ms cubic-bezier(0.25, 0.46, 0.45, 0.94)",
+        "purpose": "HeroUI 居中弹窗入场。"
       },
       {
-        "name": "control-shape-x",
-        "value": "stiffness 250; damping 18.9737; mass 1; target 1.5",
-        "purpose": "滑块横向膨胀。"
+        "name": "modal-exit",
+        "value": "100ms cubic-bezier(0.25, 0.46, 0.45, 0.94)",
+        "purpose": "HeroUI 弹窗退出。"
       },
       {
-        "name": "control-shape-y",
-        "value": "stiffness 250; damping 22.1359; mass 1; target 1.5",
-        "purpose": "滑块纵向膨胀。"
-      },
-      {
-        "name": "control-velocity",
-        "value": "stiffness 300; damping 17.3205; mass 1",
-        "purpose": "指针速度造成的有界形变。"
-      },
-      {
-        "name": "action-separation",
-        "value": "response 0.42s; damping ratio 0.74",
-        "purpose": "圆形动作向上分离与短时液桥。"
-      },
-      {
-        "name": "action-return",
-        "value": "response 0.36s; damping ratio 0.8",
-        "purpose": "圆形操作拖动释放后带形变归位。"
-      },
-      {
-        "name": "button-pull",
-        "value": "3 * tanh(delta / 48) per axis; directional stretch up to 2.5%; response 0.3s; damping ratio 1",
-        "purpose": "普通按钮按住拉动的有界位移与方向形变；浮动圆按钮使用独立外层。"
-      },
-      {
-        "name": "action-follow",
-        "value": "response 0.24s; damping ratio 0.9; radial displacement 6 * tanh(distance / 48), radius capped at 6px",
-        "purpose": "圆形操作拖动过程的阻力跟随。"
-      },
-      {
-        "name": "action-strain",
-        "value": "response 0.3s; damping ratio 0.8; directional strain up to 4.5%",
-        "purpose": "沿拉动方向伸长并横向压缩，释放后恢复。"
-      },
-      {
-        "name": "setting-children",
-        "value": "spring 350ms; bounce 0.4; scale .9 to 1; translateY -12px to 0; blur 6px to 0 over 200ms ease-out",
-        "purpose": "只在父开关手动展开时弹出并回弹；初始及菜单切换直接呈现，关闭200ms收起，减少动态即时落位。"
+        "name": "popover-enter-exit",
+        "value": "150ms ease / 100ms ease",
+        "purpose": "HeroUI 锚点菜单进出。"
       }
     ],
     "breakpoints": [
       {
-        "name": "page-wide",
-        "value": "1600px"
-      },
-      {
-        "name": "calendar-stack",
+        "name": "compact-desktop",
         "value": "1100px"
       },
       {
-        "name": "page-compact",
+        "name": "narrow-desktop",
         "value": "800px"
       },
       {
-        "name": "rail-compact-height",
-        "value": "740px"
+        "name": "short-window",
+        "value": "740px height"
       }
     ]
   },
   "components": [
     {
-      "name": "普通按钮",
+      "name": "次要按钮",
       "kind": "button",
       "refersTo": "button-default",
-      "description": "共享 Button 的静态材质原语；悬停不变，按住才出现光晕。生产 renderer 提供真实折射、随高度计算的按压弹簧和阻力形变。",
-      "html": "<button class=\"ds-button\">保存更改</button>",
-      "css": ".ds-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:8px 14px;border:1px solid rgb(0 0 0 / 8%);border-radius:12px;background:var(--glass-control-background,rgb(255 255 255 / 16%));color:var(--text,#202124);font:550 13px/1.4 system-ui,sans-serif;box-shadow:var(--glass-control-shadow,0 2px 7px rgb(0 0 0 / 4%));cursor:pointer}.ds-button:focus-visible{outline:2px solid #55585d;outline-offset:3px}.ds-button:disabled{opacity:.5;cursor:default}.ds-button:is(:active,[data-glass-pressed=\"true\"]):not(:disabled){border-color:rgb(255 255 255 / 88%);box-shadow:inset 0 0 0 .5px rgb(255 255 255 / 80%),inset 0 0 10px rgb(255 255 255 / 36%),var(--glass-control-shadow,0 2px 7px rgb(0 0 0 / 4%))}"
+      "description": "HeroUI 按钮变体；短按压反馈、可见键盘焦点与禁用状态。",
+      "html": "<button class=\"ds-button ds-default\">取消</button>",
+      "css": ".ds-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 16px;border:0;border-radius:36px;font:13px system-ui,sans-serif;cursor:pointer;transition:transform 250ms ease,background-color 100ms var(--ease-out,cubic-bezier(.23,1,.32,1))}.ds-button:active{transform:scale(.97)}.ds-button:focus-visible{outline:2px solid var(--focus,#086ad8);outline-offset:3px}.ds-button:disabled{opacity:.5;cursor:default}@media(prefers-reduced-motion:reduce){.ds-button{transition:none}.ds-button:active{transform:none}}.ds-default{background:var(--default,#f1f2f4);color:var(--text,#202124)}.ds-default:hover{background:var(--surface-hover,#f5f5f5)}"
     },
     {
       "name": "主要按钮",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "白色操作面与动作蓝文字；悬停不变，按住显露光晕，键盘保留中性焦点。",
-      "html": "<button class=\"ds-button ds-button-primary\">添加记录</button>",
-      "css": ".ds-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:8px 14px;border:1px solid rgb(0 0 0 / 8%);border-radius:12px;background:var(--glass-control-background,rgb(255 255 255 / 16%));color:var(--text,#202124);font:550 13px/1.4 system-ui,sans-serif;box-shadow:var(--glass-control-shadow,0 2px 7px rgb(0 0 0 / 4%));cursor:pointer}.ds-button:focus-visible{outline:2px solid #55585d;outline-offset:3px}.ds-button:disabled{opacity:.5;cursor:default}.ds-button-primary{background:var(--glass-primary-background,rgb(255 255 255 / 16%));color:var(--accent,#086ad8);font-weight:650}.ds-button:is(:active,[data-glass-pressed=\"true\"]):not(:disabled){border-color:rgb(255 255 255 / 88%);box-shadow:inset 0 0 0 .5px rgb(255 255 255 / 80%),inset 0 0 10px rgb(255 255 255 / 36%),var(--glass-control-shadow,0 2px 7px rgb(0 0 0 / 4%))}"
+      "description": "HeroUI 按钮变体；短按压反馈、可见键盘焦点与禁用状态。",
+      "html": "<button class=\"ds-button ds-primary\">保存</button>",
+      "css": ".ds-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 16px;border:0;border-radius:36px;font:13px system-ui,sans-serif;cursor:pointer;transition:transform 250ms ease,background-color 100ms var(--ease-out,cubic-bezier(.23,1,.32,1))}.ds-button:active{transform:scale(.97)}.ds-button:focus-visible{outline:2px solid var(--focus,#086ad8);outline-offset:3px}.ds-button:disabled{opacity:.5;cursor:default}@media(prefers-reduced-motion:reduce){.ds-button{transition:none}.ds-button:active{transform:none}}.ds-primary{background:var(--accent,#086ad8);color:var(--accent-foreground,#fff)}.ds-primary:hover{background:var(--accent-hover,#075fc3)}"
     },
     {
       "name": "轻量按钮",
       "kind": "button",
       "refersTo": "button-ghost",
-      "description": "内容内的次要操作，静止与悬停均无底板和投影；仅按住显露局部光晕。",
-      "html": "<button class=\"ds-button ds-button-ghost\">取消</button>",
-      "css": ".ds-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:8px 14px;border:1px solid rgb(0 0 0 / 8%);border-radius:12px;background:var(--glass-control-background,rgb(255 255 255 / 16%));color:var(--text,#202124);font:550 13px/1.4 system-ui,sans-serif;box-shadow:var(--glass-control-shadow,0 2px 7px rgb(0 0 0 / 4%));cursor:pointer}.ds-button:focus-visible{outline:2px solid #55585d;outline-offset:3px}.ds-button:disabled{opacity:.5;cursor:default}.ds-button-ghost{background:transparent;border-color:transparent;box-shadow:none}.ds-button:is(:active,[data-glass-pressed=\"true\"]):not(:disabled){border-color:rgb(255 255 255 / 88%);box-shadow:inset 0 0 0 .5px rgb(255 255 255 / 80%),inset 0 0 10px rgb(255 255 255 / 36%),var(--glass-control-shadow,0 2px 7px rgb(0 0 0 / 4%))}"
+      "description": "HeroUI 按钮变体；短按压反馈、可见键盘焦点与禁用状态。",
+      "html": "<button class=\"ds-button ds-ghost\">更多操作</button>",
+      "css": ".ds-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 16px;border:0;border-radius:36px;font:13px system-ui,sans-serif;cursor:pointer;transition:transform 250ms ease,background-color 100ms var(--ease-out,cubic-bezier(.23,1,.32,1))}.ds-button:active{transform:scale(.97)}.ds-button:focus-visible{outline:2px solid var(--focus,#086ad8);outline-offset:3px}.ds-button:disabled{opacity:.5;cursor:default}@media(prefers-reduced-motion:reduce){.ds-button{transition:none}.ds-button:active{transform:none}}.ds-ghost{background:transparent;color:var(--default-foreground,#34373b)}.ds-ghost:hover{background:var(--default,#f1f2f4)}"
     },
     {
       "name": "危险按钮",
       "kind": "button",
       "refersTo": "button-danger",
-      "description": "危险语义使用浅红底与危险红文字；悬停不变，按住显露光晕；实际确认、busy 和错误仍由业务控制。",
-      "html": "<button class=\"ds-button ds-button-danger\">删除</button>",
-      "css": ".ds-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:8px 14px;border:1px solid rgb(0 0 0 / 8%);border-radius:12px;background:var(--glass-control-background,rgb(255 255 255 / 16%));color:var(--text,#202124);font:550 13px/1.4 system-ui,sans-serif;box-shadow:var(--glass-control-shadow,0 2px 7px rgb(0 0 0 / 4%));cursor:pointer}.ds-button:focus-visible{outline:2px solid #55585d;outline-offset:3px}.ds-button:disabled{opacity:.5;cursor:default}.ds-button-danger{background:var(--glass-danger-background,rgb(245 170 180 / 16%));color:var(--danger,#c84650);border-color:color-mix(in srgb,var(--danger,#c84650) 20%,rgb(0 0 0 / 8%))}.ds-button:is(:active,[data-glass-pressed=\"true\"]):not(:disabled){border-color:rgb(255 255 255 / 88%);box-shadow:inset 0 0 0 .5px rgb(255 255 255 / 80%),inset 0 0 10px rgb(255 255 255 / 36%),var(--glass-control-shadow,0 2px 7px rgb(0 0 0 / 4%))}"
+      "description": "HeroUI 按钮变体；短按压反馈、可见键盘焦点与禁用状态。",
+      "html": "<button class=\"ds-button ds-danger\">删除</button>",
+      "css": ".ds-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 16px;border:0;border-radius:36px;font:13px system-ui,sans-serif;cursor:pointer;transition:transform 250ms ease,background-color 100ms var(--ease-out,cubic-bezier(.23,1,.32,1))}.ds-button:active{transform:scale(.97)}.ds-button:focus-visible{outline:2px solid var(--focus,#086ad8);outline-offset:3px}.ds-button:disabled{opacity:.5;cursor:default}@media(prefers-reduced-motion:reduce){.ds-button{transition:none}.ds-button:active{transform:none}}.ds-danger{background:var(--danger,#c84650);color:var(--danger-foreground,#fff)}.ds-danger:hover{background:var(--danger-hover,#b13c46)}"
     },
     {
       "name": "文本输入",
       "kind": "input",
       "refersTo": "input",
-      "description": "白底、极浅边线与可见中性键盘焦点。",
-      "html": "<input class=\"ds-input\" aria-label=\"搜索笔记\" placeholder=\"搜索笔记…\" />",
-      "css": ".ds-input{min-height:39px;width:240px;padding:10px 12px;background:var(--input-background,#fff);border:1px solid var(--border,#ebebec);border-radius:12px;color:var(--text,#202124);font:13px system-ui,sans-serif;caret-color:var(--accent,#086ad8);box-shadow:inset 0 1px 2px rgba(28,49,78,.025)}.ds-input::placeholder{color:var(--muted,#686b70);opacity:1}.ds-input:focus-visible{outline:2px solid #55585d;outline-offset:3px}.ds-input:disabled{opacity:.5}"
+      "description": "白底、适度圆角与可见焦点；保留真实输入与校验。",
+      "html": "<label class=\"ds-field\"><span>名称</span><input class=\"ds-input\" placeholder=\"输入名称\" /></label>",
+      "css": ".ds-field{display:grid;gap:7px;color:var(--text,#202124);font:12px system-ui,sans-serif}.ds-input{width:240px;max-width:100%;padding:8px 12px;border:1px solid var(--border,#ebebec);border-radius:12px;background:var(--field-background,#fff);color:var(--field-foreground,#202124);font:13px system-ui,sans-serif;caret-color:var(--accent,#086ad8)}.ds-input::placeholder{color:var(--muted,#686b70)}.ds-input:hover{border-color:var(--field-border-hover,#c5c7ca)}.ds-input:focus-visible{outline:2px solid var(--focus,#086ad8);outline-offset:2px}.ds-input:disabled{opacity:.5}"
     },
     {
       "name": "图标导航",
       "kind": "nav",
       "refersTo": "navigation-item",
-      "description": "图标与可访问名称，当前入口采用中性浅灰，不注册玻璃镜片。",
-      "html": "<nav aria-label=\"主要导航\"><a class=\"ds-nav ds-nav-current\" href=\"#home\" aria-label=\"主页\" aria-current=\"page\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z\"/></svg></a></nav>",
-      "css": ".ds-nav{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border:0;border-radius:12px;background:transparent;color:#72757a;text-decoration:none;transition:color 140ms ease-out}.ds-nav-current{background:#f1f2f3;color:#25272b}.ds-nav:hover{background:#f4f4f5;color:var(--text,#202124)}.ds-nav:focus-visible{outline:2px solid #6c7077;outline-offset:2px}.ds-nav:active{transform:scale(.96)}@media(prefers-reduced-motion:reduce){.ds-nav{transition:none}}"
+      "description": "图标与可访问名称，当前入口采用中性浅灰。",
+      "html": "<nav aria-label=\"主要导航\"><a class=\"ds-nav ds-current\" href=\"#home\" aria-label=\"主页\" aria-current=\"page\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z\"/></svg></a></nav>",
+      "css": ".ds-nav{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:12px;background:transparent;color:#72757a;text-decoration:none}.ds-current{background:var(--selection,#f1f2f3);color:#25272b}.ds-nav:hover{background:var(--surface-hover,#f5f5f5)}.ds-nav:focus-visible{outline:2px solid var(--focus,#086ad8);outline-offset:2px}.ds-nav:active{transform:scale(.96)}@media(prefers-reduced-motion:reduce){.ds-nav:active{transform:none}}"
     },
     {
       "name": "状态徽标",
       "kind": "chip",
       "refersTo": "badge",
-      "description": "业务元信息，静态状态而非伪按钮。",
-      "html": "<span class=\"ds-badge\">已保存</span>",
-      "css": ".ds-badge{display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-radius:6px;background:var(--accent-soft,#f2f5f8);color:var(--accent,#086ad8);font:550 11px system-ui,sans-serif}"
+      "description": "HeroUI Chip 呈现静态状态和业务元信息。",
+      "html": "<span class=\"ds-chip\">已保存</span>",
+      "css": ".ds-chip{display:inline-flex;align-items:center;padding:0 4px;border-radius:24px;background:var(--default,#f1f2f4);color:var(--accent,#086ad8);font:500 12px/20px system-ui,sans-serif}"
     },
     {
       "name": "普通内容面",
       "kind": "card",
       "refersTo": "content-surface",
-      "description": "纯白实色与浅边线，没有背景滤镜或卡片投影。",
+      "description": "白底与浅边线组织普通内容，不采样背景。",
       "html": "<section class=\"ds-surface\"><h3>最近笔记</h3><p>你的记录保存在当前设备。</p></section>",
-      "css": ".ds-surface{padding:20px;background:#fff;border:1px solid #e9eaec;border-radius:12px;color:var(--text,#202124);font:14px system-ui,sans-serif}.ds-surface h3{margin:0;font-size:13px;font-weight:600}.ds-surface p{margin:12px 0 0;color:var(--muted,#686b70);font-size:12px;line-height:1.7}"
+      "css": ".ds-surface{padding:20px;background:var(--surface,#fff);border:1px solid var(--border,#ebebec);border-radius:12px;color:var(--text,#202124);font:14px system-ui,sans-serif}.ds-surface h3{margin:0;font-size:15px;font-weight:600}.ds-surface p{margin:12px 0 0;color:var(--muted,#686b70);font-size:12px;line-height:1.7}"
     },
     {
-      "name": "玻璃弹窗",
+      "name": "实色弹窗",
       "kind": "card",
       "refersTo": "dialog",
-      "description": "64%乳白底提升文字可读性，清透折射玻璃、12px背景柔化、40px圆角、水滴弹性入场；48px无描边长胶囊按钮，主操作蓝底白字。",
-      "html": "<section class=\"ds-dialog\"><h3>保存更改？</h3><p>确认后保存当前内容，也可以取消继续编辑。</p><footer><button>取消</button><button class=\"ds-dialog-primary\">保存</button></footer></section>",
-      "css": ".ds-dialog{width:360px;max-width:100%;padding:28px;border-radius:40px;background:var(--dialog-background,rgb(255 255 255 / 64%));backdrop-filter:blur(12px) saturate(1.15);border:1px solid rgb(255 255 255 / 92%);box-shadow:0 16px 56px rgb(0 0 0 / 12%);color:#202124;font:14px system-ui,sans-serif}.ds-dialog h3{font-size:21px;margin:0}.ds-dialog p{margin:18px 0 24px;line-height:1.7;color:#686b70}.ds-dialog footer{display:flex;gap:12px}.ds-dialog button{flex:1;min-height:48px;padding:12px 20px;border-radius:999px;border:1px solid transparent;background:rgb(255 255 255 / 16%);font:inherit;color:inherit}.ds-dialog .ds-dialog-primary{background:rgb(0 95 207 / 94%);color:#fff}"
+      "description": "HeroUI Modal：实白表面、柔和层级、固定标题和操作区，正文独立滚动。",
+      "html": "<section class=\"ds-dialog\"><header><h3>保存更改？</h3></header><div class=\"ds-body\"><p>确认后保存当前内容，也可以取消继续编辑。</p></div><footer><button>取消</button><button class=\"ds-primary\">保存</button></footer></section>",
+      "css": ".ds-dialog{width:560px;max-width:100%;overflow:hidden;border-radius:20px;background:var(--surface,#fff);color:var(--text,#202124);box-shadow:0 16px 60px rgb(0 0 0 / 18%);font:14px system-ui,sans-serif}.ds-dialog header{padding:24px 24px 16px}.ds-dialog h3{margin:0;font-size:19px;font-weight:630}.ds-body{max-height:200px;overflow:auto;padding:0 24px 24px}.ds-body p{margin:0;line-height:1.7;color:var(--muted,#686b70)}.ds-dialog footer{display:flex;justify-content:flex-end;gap:10px;padding:16px 24px;border-top:1px solid var(--border,#ebebec)}.ds-dialog button{min-height:40px;padding:0 16px;border:0;border-radius:36px;background:var(--default,#f1f2f4);color:var(--text,#202124);font:13px system-ui,sans-serif;cursor:pointer}.ds-dialog .ds-primary{background:var(--accent,#086ad8);color:var(--accent-foreground,#fff)}.ds-dialog button:hover{filter:brightness(.97)}.ds-dialog button:focus-visible{outline:2px solid var(--focus,#086ad8);outline-offset:2px}.ds-dialog button:active{transform:scale(.97)}@media(prefers-reduced-motion:reduce){.ds-dialog button:active{transform:none}}"
     },
     {
-      "name": "窗口标题栏",
-      "kind": "navigation",
-      "refersTo": "window-titlebar",
-      "description": "36px通用自绘标题栏；共享组件只提供呈现与事件回调。Windows 原生壁纸云母由桌面端单独实现，不包含在此预览或共享样式中。",
-      "html": "<div class=\"ds-window-titlebar\"><span>Islune - 星序</span><button aria-label=\"最小化窗口\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\"><path d=\"M5 12h14\"/></svg></button><button aria-label=\"最大化窗口\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\"><rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"1\"/></svg></button><button class=\"ds-window-close\" aria-label=\"关闭窗口\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\"><path d=\"m6 6 12 12M6 18 18 6\"/></svg></button></div>",
-      "css": ".ds-window-titlebar{display:flex;align-items:center;width:420px;max-width:100%;height:36px;background:#f3f3f3;color:#34373b;font:12px system-ui,sans-serif;user-select:none}.ds-window-titlebar>span{flex:1;padding-left:18px}.ds-window-titlebar>button{display:inline-flex;align-items:center;justify-content:center;width:46px;height:36px;padding:0;border:0;background:transparent;color:inherit}.ds-window-titlebar>button:hover{background:rgb(0 0 0 / 6%)}.ds-window-titlebar>button:focus-visible{outline:2px solid #202124;outline-offset:-4px}.ds-window-titlebar>.ds-window-close:hover{background:#c42b1c;color:#fff}"
-    },
-    {
-      "name": "从属子设置",
-      "kind": "card",
-      "refersTo": "content-surface",
-      "description": "手动开启父项后弹性弹出，缩进28px及居中的22px竖直引导线与下方细分隔线；350ms缩放回弹与渐弱模糊，菜单切换直接呈现。Windows材质由桌面宿主提供。",
-      "html": "<section class=\"ds-dependent\"><div>启用功能</div><div class=\"ds-dependent-child\"><svg viewBox=\"0 0 20 24\" fill=\"none\" aria-hidden=\"true\"><path d=\"M10 1v22\" stroke=\"currentColor\" stroke-width=\"1.25\"/></svg><div><strong>显示强度</strong><p>调节功能的显示效果</p></div></div><div class=\"ds-dependent-next\">其他设置</div></section>",
-      "css": ".ds-dependent{width:360px;max-width:100%;padding:16px;border:1px solid #ebebec;border-radius:16px;background:#fff;color:#202124;font:13px system-ui,sans-serif}.ds-dependent-child{display:grid;grid-template-columns:28px minmax(0,1fr);align-items:center;margin-top:16px;padding:14px 0;border-bottom:1px solid #ebebec}.ds-dependent-child svg{display:block;justify-self:center;width:20px;height:24px;color:#b6b9bf}.ds-dependent-child strong{font-weight:550}.ds-dependent-child p{margin:4px 0 0;font-size:12px;color:#686b70}.ds-dependent-next{padding-top:16px}"
+      "name": "圆形页面动作",
+      "kind": "button",
+      "refersTo": "floating-action",
+      "description": "右下独立页面入口，使用 HeroUI Button，保留清晰图标和按压反馈。",
+      "html": "<button class=\"ds-circle\" aria-label=\"添加记录\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M12 5v14M5 12h14\"/></svg></button>",
+      "css": ".ds-circle{display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border:0;border-radius:50%;background:var(--surface,#fff);color:var(--text,#202124);box-shadow:0 6px 24px rgb(0 0 0 / 12%);cursor:pointer;transition:transform 250ms ease}.ds-circle:hover{background:var(--surface-hover,#f5f5f5)}.ds-circle:focus-visible{outline:2px solid var(--focus,#086ad8);outline-offset:3px}.ds-circle:active{transform:scale(.97)}@media(prefers-reduced-motion:reduce){.ds-circle{transition:none}.ds-circle:active{transform:none}}"
     }
   ],
   "narrative": {
-    "northStar": "纯白背景上的液态控件",
-    "overview": "这是供单个当前用户持续操作的桌面工具。右侧页面与普通内容保持纯白，用文字层级、间距和极浅边界组织记录；顶部自绘标题栏与左侧图标导航共用 Windows 壁纸云母窗口背景。内容面板以四角12px圆角衔接窗口框架。背景不使用旧蓝粉渐变或整页磨砂；导航只显示图标，右侧直接呈现当前工具。\n\n液态表现集中在可操作的局部。按钮通过背景折射、按压膨胀和独立光效反馈操作；开关与滑条的滑块静止时是没有玻璃高光的白色实体，只有实际抓住滑块才显露折射与弹性变形。按钮悬停不改变底色或高光，按住才出现局部光晕；键盘焦点继续清晰可见。",
+    "northStar": "纯白界面与成熟交互",
+    "overview": "这是供单个当前用户持续操作的桌面工具。右侧页面与普通内容保持纯白，用文字层级、间距和浅边界组织记录；顶部自绘标题栏与左侧图标导航共用 Windows 壁纸云母窗口背景。界面沿用现有页面结构和工具位置。\n\n桌面交互统一采用 HeroUI v3。按钮、表单、开关、滑条、分段导航、弹窗、菜单和消息提示由成熟组件承担状态、键盘与焦点行为；视觉反馈使用轻量按压、选中变化和短进出动画。自研液态玻璃、WebGL 背景捕获和光学形变已退出桌面运行路径。",
     "keyCharacteristics": [
       "纯白内容背景与中性导航状态。",
-      "静止白色滑块，抓取后才显露液态光学。",
-      "独立圆形页面操作与可中断弹性反馈。",
-      "清晰文字、真实输入语义与即时业务提交。"
+      "HeroUI 控件、清晰标签与可见键盘焦点。",
+      "独立圆形页面操作与短暂、可减少的动态反馈。",
+      "表单校验、业务提交和错误恢复不等待动画。"
     ],
     "rules": [
       {
         "name": "The White Ground Rule",
-        "body": "右侧内容背景始终保持纯白；Windows 壁纸云母只用于顶部和左侧窗口框架，系统深色偏好不重新引入旧暗色内容背景。",
+        "body": "右侧内容背景始终保持纯白；Windows 壁纸云母只用于顶部和左侧窗口框架，系统深色偏好不改变内容区的白底阅读环境。",
         "section": "colors"
       },
       {
-        "name": "The Local Optics Rule",
-        "body": "光学只作用于操作表面或浮层；侧栏入口、整张日历和普通内容容器不自动注册为镜片。",
+        "name": "The Solid Surface Rule",
+        "body": "控件和浮层使用 HeroUI 的实色表面；Windows 原生云母只属于窗口框架，不重新引入组件级光学渲染器。",
         "section": "elevation"
       }
     ],
     "dos": [
-      "Do 保持页面纯白，让液态光学集中在操作与浮层。",
-      "Do 在滑块实际被抓住时才启动 pressure，并保留原生键盘和表单行为。",
-      "Do 保持按钮悬停表面不变，按住才显露光晕，给键盘保留清晰焦点。",
-      "Do 在失败时保留草稿与实际错误，在停稳后停止动画调度。"
+      "Do 优先组合 HeroUI 组件，保留业务位置、内容和真实状态。",
+      "Do 为图标、字段、菜单和选中状态提供清楚的可访问名称。",
+      "Do 同时验证鼠标、键盘、焦点恢复、表单提交和小窗口布局。",
+      "Do 在失败时保留草稿与实际错误，让业务操作即时响应。"
     ],
     "donts": [
-      "Don't 恢复旧蓝粉背景、顶部导航、文字侧栏或整页玻璃卡片。",
-      "Don't 给静止滑块加玻璃高光，或用彩色边圈代替真实折射。",
-      "Don't 将轨道点击、键盘调整伪装成滑块抓取。",
-      "Don't 为动效延迟值变更、提交或原生按钮激活。"
+      "Don't 恢复组件级 WebGL、背景捕获、液桥或压力光学形变。",
+      "Don't 用视觉副本替代真实输入、焦点或可访问名称。",
+      "Don't 为动效延迟值变更、提交或原生按钮激活。",
+      "Don't 在共享 UI 或插件中引入桌面窗口原生材质依赖。"
     ]
   }
 }

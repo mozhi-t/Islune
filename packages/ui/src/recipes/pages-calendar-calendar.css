@@ -58,6 +58,8 @@
   font-size: 12px;
   width: 28px;
   height: 28px;
+  min-height: 28px;
+  padding: 0;
   border-radius: 50%;
   color: inherit;
   cursor: pointer;
@@ -69,6 +71,8 @@
 .calendar-event {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
+  min-height: 26px;
   gap: 5px;
   width: 100%;
   overflow: hidden;
@@ -112,7 +116,7 @@
   border-bottom: 1px solid #e9eaec;
   padding: 15px 0;
 }
-.task-check {
+.calendar-task .task-check {
   flex: none;
   display: grid;
   place-content: center;
@@ -120,11 +124,18 @@
   border-radius: 50%;
   width: 19px;
   height: 19px;
+  min-height: 19px;
+  padding: 0;
   margin-top: 2px;
   background: transparent;
   color: var(--accent);
 }
 .task-details {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  white-space: normal;
   background: none;
   border: 0;
   color: inherit;
@@ -143,7 +154,6 @@
   gap: 5px;
   color: var(--muted);
   font-size: 11px;
-  margin-top: 7px;
 }
 .calendar-task.completed strong {
   text-decoration: line-through;
@@ -190,6 +200,7 @@
   padding: 4px;
 }
 .hour-label {
+  min-height: 18px;
   background: none;
   border: 0;
   font-size: 9px;

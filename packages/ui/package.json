@@ -22,9 +22,9 @@
   "dependencies": {
     "@excalidraw/excalidraw": "0.18.1",
     "@floating-ui/react": "^0.27.20",
-    "@radix-ui/react-dialog": "^1.1.0",
+    "@heroui/react": "3.2.7",
+    "@heroui/styles": "3.2.7",
     "@radix-ui/react-slot": "^1.2.0",
-    "@radix-ui/react-tooltip": "^1.2.0",
     "@tiptap/extension-image": "3.32.0",
     "@tiptap/extension-table": "3.32.0",
     "@tiptap/extension-task-item": "3.32.0",
@@ -36,7 +36,8 @@
     "motion": "^14.6.0",
     "react-grid-layout": "2.3.0",
     "react-resizable": "^3.0.0",
-    "recharts": "^3.0.0"
+    "recharts": "^3.0.0",
+    "tailwindcss": "4.3.3"
   },
   "peerDependencies": {
     "react": "^19.0.0",

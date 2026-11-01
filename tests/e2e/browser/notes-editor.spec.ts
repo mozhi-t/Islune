@@ -3,15 +3,6 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildPluginUI } from '../../../packages/plugin-cli/src/ui-build.mjs';
-import { observeMenuOpening, menuBlurDifference, menuSeamDifference } from '../menu-optics.mjs';
-import {
-  observeNavigationPresses,
-  finishNavigationPresses,
-  navigationPressIssues,
-  observeNavigationDrag,
-  finishNavigationDrag,
-  navigationRecoveryIssues,
-} from '../navigation-motion.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 let directory: string;
@@ -51,844 +42,398 @@ test.beforeEach(async ({ page }) => {
     });
   });
   await page.goto('/__notes_editor__/index.html');
+  await page.locator('.notes-editor .tiptap').waitFor();
+  await page.evaluate(async () => {
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+  });
 });
-test('glass navigation previews a captured drag and commits the outline only on release', async ({
+
+test('compact note view tabs share one row with directory actions', async ({ page }) => {
+  for (const width of [1440, 540]) {
+    await page.setViewportSize({ width, height: 1000 });
+    const tabs = (await page.getByRole('tablist', { name: '笔记导航' }).boundingBox())!;
+    const action = (await page
+      .getByRole('button', { name: '新建笔记', exact: true })
+      .boundingBox())!;
+    expect(tabs.width).toBeLessThanOrEqual(90);
+    expect(Math.abs(tabs.y + tabs.height / 2 - action.y - action.height / 2)).toBeLessThanOrEqual(
+      1,
+    );
+    expect(tabs.x + tabs.width).toBeLessThanOrEqual(action.x);
+    expect(
+      await page
+        .locator('.notes-sidebar-navigation')
+        .evaluate((element) => element.scrollWidth - element.clientWidth),
+    ).toBeLessThanOrEqual(1);
+  }
+  await page.screenshot({
+    path: join(root, '.test-runtime/notes-sidebar-compact-round3.png'),
+    animations: 'disabled',
+  });
+});
+
+for (const [format, selector] of [
+  ['无序列表', 'ul:not([data-type])'],
+  ['有序列表', 'ol'],
+  ['任务列表', 'ul[data-type="taskList"]'],
+  ['引用', 'blockquote'],
+  ['代码块', 'pre'],
+] as const) {
+  test(`${format} keeps the editor instance, exit position and current format highlight`, async ({
+    page,
+  }) => {
+    const editor = page.locator('.tiptap');
+    await editor.evaluate((element) => {
+      const current = (element as any).editor;
+      const probe = {
+        editor: current,
+        dom: element,
+        workspace: element.closest('.notes-workspace'),
+        options: 0,
+      };
+      (window as any).formatProbe = probe;
+      const setOptions = current.setOptions.bind(current);
+      current.setOptions = (options: unknown) => {
+        probe.options++;
+        setOptions(options);
+      };
+    });
+    await editor.locator('[data-block-id="first"]').hover();
+    await page.locator('button[data-note-block="first"]').click();
+    const menu = page.locator('.floating-menu[aria-label="段落格式"]');
+    await expect(menu).toBeVisible();
+    const position = await menu.evaluate((element) => ({
+      x: parseFloat(getComputedStyle(element).left),
+      y: parseFloat(getComputedStyle(element).top),
+    }));
+    await page.evaluate(() => {
+      (window as any).formatExitFrames = new Promise((resolve) => {
+        document.addEventListener(
+          'click',
+          () => {
+            const frames: { x: number; y: number }[] = [],
+              start = performance.now();
+            const sample = () => {
+              const menu = document.querySelector('.floating-menu[aria-label="段落格式"]');
+              if (menu)
+                frames.push({
+                  x: parseFloat(getComputedStyle(menu).left),
+                  y: parseFloat(getComputedStyle(menu).top),
+                });
+              if (performance.now() - start < 160) requestAnimationFrame(sample);
+              else resolve(frames);
+            };
+            requestAnimationFrame(sample);
+          },
+          { once: true, capture: true },
+        );
+      });
+    });
+    await page.getByRole('menuitemcheckbox', { name: format, exact: true }).click();
+    await expect(editor.locator(selector).first()).toBeVisible();
+    const frames = await page.evaluate(
+      () => (window as any).formatExitFrames as Promise<{ x: number; y: number }[]>,
+    );
+    for (const frame of frames) {
+      expect(frame.x).toBeCloseTo(position.x, 0);
+      expect(frame.y).toBeCloseTo(position.y, 0);
+    }
+    await expect(page.locator('.notes-save-status')).toHaveText('已保存');
+    expect(
+      await editor.evaluate((element) => {
+        const probe = (window as any).formatProbe;
+        return (
+          element === probe.dom &&
+          (element as any).editor === probe.editor &&
+          element.closest('.notes-workspace') === probe.workspace
+        );
+      }),
+    ).toBe(true);
+    expect(await page.evaluate(() => (window as any).formatProbe.options)).toBe(0);
+    await editor.locator('.note-block').first().hover();
+    await page.locator('.note-block-marker.is-hovered').click();
+    await expect(page.getByRole('menuitemcheckbox', { name: format, exact: true })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await expect(page.getByRole('menuitemcheckbox', { name: '正文', exact: true })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+    await page.screenshot({
+      path: join(root, `.test-runtime/note-format-${format}-round3.png`),
+      animations: 'disabled',
+    });
+  });
+}
+
+test('palette closing keeps rounded caps and surface opacity steady', async ({ page }) => {
+  const editor = page.locator('.tiptap');
+  await editor.locator('p').first().click();
+  await expect(editor).toBeFocused();
+  await page.keyboard.press('Home');
+  await page.keyboard.down('Shift');
+  await page.keyboard.press('End');
+  await page.keyboard.up('Shift');
+  const menu = page.locator('.note-inline-menu');
+  await expect(menu).toBeVisible();
+  await page.getByRole('button', { name: '文字颜色', exact: true }).click();
+  await menu.evaluate(async (element) => {
+    await Promise.all(
+      element
+        .getAnimations({ subtree: true })
+        .map((animation) => animation.finished.catch(() => {})),
+    );
+  });
+  await page.screenshot({
+    path: join(root, '.test-runtime/note-palette-open-round3.png'),
+    animations: 'disabled',
+  });
+  await menu.evaluate((element) => {
+    (window as any).cornerFrames = new Promise((resolve) => {
+      document.addEventListener(
+        'click',
+        () => {
+          const frames: {
+              height: number;
+              cap: number;
+              radius: number;
+              opacity: number;
+              entering: boolean;
+            }[] = [],
+            start = performance.now();
+          const sample = () => {
+            const cap = element.querySelector('.note-menu-cap-bottom')!;
+            frames.push({
+              height: cap.getBoundingClientRect().bottom - element.getBoundingClientRect().top,
+              cap: cap.getBoundingClientRect().height,
+              radius: parseFloat(getComputedStyle(cap).borderBottomLeftRadius),
+              opacity: Number(getComputedStyle(element).opacity),
+              entering: element.hasAttribute('data-entering'),
+            });
+            if (performance.now() - start < 400) requestAnimationFrame(sample);
+            else resolve(frames);
+          };
+          requestAnimationFrame(sample);
+        },
+        { once: true, capture: true },
+      );
+    });
+  });
+  await page.getByRole('button', { name: '文字颜色', exact: true }).click();
+  const frames = await page.evaluate(
+    () =>
+      (window as any).cornerFrames as Promise<
+        { height: number; cap: number; radius: number; opacity: number; entering: boolean }[]
+      >,
+  );
+  for (let index = 0; index < frames.length; index++) {
+    expect(frames[index].cap).toBeCloseTo(14, 0);
+    expect(frames[index].radius).toBe(14);
+    expect(frames[index].opacity).toBe(1);
+    expect(frames[index].entering).toBe(false);
+    if (index) expect(frames[index].height).toBeLessThanOrEqual(frames[index - 1].height + 0.5);
+  }
+  await writeFile(
+    join(root, '.test-runtime/note-palette-close-round3.json'),
+    JSON.stringify(frames, null, 2),
+  );
+  await page.screenshot({
+    path: join(root, '.test-runtime/note-palette-closed-round3.png'),
+    animations: 'disabled',
+  });
+});
+
+test('tree controls, paragraph menu sizing and outside dismissal stay aligned', async ({
   page,
 }) => {
-  const editor = page.locator('.notes-editor .tiptap');
-  await editor.waitFor();
+  const rows = await page.locator('.notes-tree-row').evaluateAll((elements) =>
+    elements.map((element) => {
+      const link = element.querySelector('.notes-tree-link')!;
+      const icon = link.querySelector('svg')!;
+      const disclosure = element.querySelector(
+        '.notes-tree-disclosure, .notes-tree-disclosure-space',
+      )!;
+      return {
+        iconGap: icon.getBoundingClientRect().left - disclosure.getBoundingClientRect().right,
+        disclosureWidth: disclosure.getBoundingClientRect().width,
+        rowHeight: element.getBoundingClientRect().height,
+        linkHeight: link.getBoundingClientRect().height,
+      };
+    }),
+  );
+  await page.locator('.tiptap [data-block-id="first"]').hover();
+  await page.locator('button[data-note-block="first"]').click();
+  const menu = page.locator('.floating-menu[aria-label="段落格式"]');
+  await expect(menu).toBeVisible();
+  const sizing = await menu.evaluate((element) =>
+    [
+      element,
+      ...element.querySelectorAll(
+        '.floating-menu-content, .floating-menu-interior, .note-align, .note-heading-options',
+      ),
+    ].map((item) => ({ class: item.className, width: item.clientWidth, scroll: item.scrollWidth })),
+  );
+  await page.screenshot({
+    path: join(root, '.test-runtime/notes-menu-layout.png'),
+    animations: 'disabled',
+  });
+  await page.mouse.click(1300, 850);
+  await expect(menu).toBeHidden();
+  for (const row of rows) {
+    expect(row.disclosureWidth).toBeCloseTo(22, 0);
+    expect(row.iconGap).toBeLessThanOrEqual(9);
+    expect(row.linkHeight).toBeLessThanOrEqual(row.rowHeight);
+  }
+  for (const box of sizing) expect(box.scroll, box.class).toBeLessThanOrEqual(box.width);
+  await page.setViewportSize({ width: 850, height: 620 });
+  await page.locator('.tiptap [data-block-id="first"]').hover();
+  await page.locator('button[data-note-block="first"]').click();
+  await expect(menu).toBeVisible();
+  await expect
+    .poll(() => menu.evaluate((element) => element.scrollWidth - element.clientWidth))
+    .toBe(0);
+  await menu.getByRole('menuitem', { name: '段落背景颜色', exact: true }).click();
+  await expect
+    .poll(() => menu.evaluate((element) => element.scrollWidth - element.clientWidth))
+    .toBe(0);
+  await page.screenshot({
+    path: join(root, '.test-runtime/notes-menu-layout-narrow.png'),
+    animations: 'disabled',
+  });
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+});
+
+test('paragraph controls align vertically with the first text line across block sizes', async ({
+  page,
+}) => {
+  const editor = page.locator('.tiptap');
   await editor.evaluate((element) => {
-    const heading = (id: string, level: number, text: string) => ({
-      type: 'heading',
-      attrs: { blockId: id, level },
-      content: [{ type: 'text', text }],
-    });
+    const text = (value: string) => [{ type: 'text', text: value }];
     (element as any).editor.commands.setContent({
       type: 'doc',
       content: [
-        heading('install', 1, '安装 PyCharm'),
-        heading('script', 2, '安装脚本'),
-        ...Array.from({ length: 28 }, (_, index) => ({
+        {
+          type: 'heading',
+          attrs: { level: 1, blockId: 'large' },
+          content: text('大标题的段落标记'),
+        },
+        {
+          type: 'heading',
+          attrs: { level: 4, blockId: 'small' },
+          content: text('小标题的段落标记'),
+        },
+        {
           type: 'paragraph',
-          content: [{ type: 'text', text: `正文段落 ${index}` }],
-        })),
-        heading('launch', 3, '启动 PyCharm'),
-        heading('idea', 1, '安装 IDEA'),
-        ...Array.from({ length: 20 }, () => ({
-          type: 'paragraph',
-          content: [{ type: 'text', text: '后续正文' }],
-        })),
+          attrs: { blockId: 'wrapped' },
+          content: text('换行段落的标记应对齐第一行。'.repeat(20)),
+        },
+        { type: 'paragraph', attrs: { blockId: 'empty' } },
+        {
+          type: 'codeBlock',
+          attrs: { blockId: 'code' },
+          content: text('const firstLine = true;\nconst secondLine = true;'),
+        },
       ],
     });
   });
-  const directory = page.getByRole('tab', { name: '目录', exact: true });
-  const outline = page.getByRole('tab', { name: '大纲', exact: true });
-  const control = page.getByRole('tablist', { name: '笔记导航' });
-  const from = (await directory.boundingBox())!,
-    to = (await outline.boundingBox())!;
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
-  await expect(directory).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('tabpanel', { name: '目录', exact: true })).toBeVisible();
-  await expect(page.getByRole('tabpanel', { name: '大纲', exact: true })).toBeHidden();
-  await expect(control).toHaveAttribute('data-pressed', 'true');
-  const lens = control.locator('.glass-segmented__thumb');
-  await expect(lens).toHaveAttribute('data-liquid-glass', 'control');
-  await expect(lens).toHaveAttribute('data-glass-renderer', 'refractive');
-  await expect(lens).toHaveCSS('backdrop-filter', /url\(/);
-  await expect(control.locator('.control-lens-scene')).toHaveCount(0);
-  await expect(control.locator('.glass-segmented__labels')).toHaveCount(1);
-  await expect(control.locator('.glass-segmented__surface')).toHaveCSS('opacity', '1');
-  await expect
-    .poll(() =>
-      lens.evaluate((el) => {
-        const filter = document.getElementById((el as HTMLElement).dataset.glassFilterId!);
-        return filter!.querySelectorAll('feDisplacementMap').length;
-      }),
-    )
-    .toBe(7);
-  await page.screenshot({ path: join(root, '.test-runtime/notes-navigation-held.png') });
-  await page.mouse.up();
-  await expect(outline).toHaveAttribute('aria-selected', 'true');
-  const navigation = page.getByRole('navigation', { name: '笔记大纲' });
-  await expect(navigation.getByRole('button')).toHaveText([
-    '安装 PyCharm',
-    '安装脚本',
-    '启动 PyCharm',
-    '安装 IDEA',
-  ]);
-  await expect(page.getByRole('button', { name: '新建分组', exact: true })).toBeHidden();
-  const launch = navigation.getByRole('button', { name: '启动 PyCharm', exact: true });
-  await expect(launch).toHaveCSS('padding-left', '63px');
-  await launch.click();
-  await expect
-    .poll(() => page.locator('.notes-main').evaluate((el) => el.scrollTop))
-    .toBeGreaterThan(300);
-  await expect(launch).toHaveAttribute('aria-current', 'location');
-  await page.locator('.notes-main').evaluate((element) => {
-    element.scrollTop = 0;
-  });
-  await expect(
-    navigation.getByRole('button', { name: '安装 PyCharm', exact: true }),
-  ).toHaveAttribute('aria-current', 'location');
-  await editor.evaluate((element) => {
-    const current = (element as any).editor;
-    const json = current.getJSON();
-    json.content[0].content[0].text = '安装 Python';
-    current.commands.setContent(json);
-  });
-  await expect(navigation.getByRole('button', { name: '安装 Python', exact: true })).toBeVisible();
-  await page.screenshot({ path: join(root, '.test-runtime/notes-outline.png') });
-  await page.setViewportSize({ width: 540, height: 800 });
-  expect(
-    await page
-      .locator('.notes-sidebar')
-      .evaluate((element) => element.scrollWidth <= element.clientWidth),
-  ).toBe(true);
-  await page.screenshot({ path: join(root, '.test-runtime/notes-outline-narrow.png') });
-  await editor.evaluate((element) => {
-    const current = (element as any).editor;
-    const json = current.getJSON();
-    const lastHeading = json.content.findIndex((node: any) => node.attrs?.blockId === 'idea');
-    json.content = json.content.slice(0, lastHeading + 1);
-    current.commands.setContent(json);
-  });
-  const lastChapter = navigation.getByRole('button', { name: '安装 IDEA', exact: true });
-  await lastChapter.click();
-  await expect(lastChapter).toHaveAttribute('aria-current', 'location');
-  await expect
-    .poll(() =>
-      page
-        .locator('.notes-main')
-        .evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop),
-    )
-    .toBeLessThan(2);
-  await expect(lastChapter).toHaveAttribute('aria-current', 'location');
-  await directory.click();
-  await expect(page.getByRole('button', { name: '段落编辑验证', exact: true })).toBeVisible();
-});
-
-test('glass navigation cancels interrupted gestures and supports keyboard and reduced effects', async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.evaluate(() => document.documentElement.classList.add('reduce-transparency'));
-  const directory = page.getByRole('tab', { name: '目录', exact: true });
-  const outline = page.getByRole('tab', { name: '大纲', exact: true });
-  const control = page.getByRole('tablist', { name: '笔记导航' });
-  const point = (await outline.boundingBox())!;
-  await page.mouse.move(point.x + point.width / 2, point.y + point.height / 2);
-  await page.mouse.down();
-  await expect(control).toHaveAttribute('data-pressed', 'true');
-  expect(
-    await control.locator('.glass-segmented__surface').evaluate((element) => {
-      const matrix = new DOMMatrixReadOnly(getComputedStyle(element).transform);
-      return [matrix.a, matrix.d, matrix.f];
-    }),
-  ).toEqual([1, 1, 0]);
-  await expect(control.locator('.glass-segmented__thumb')).toHaveAttribute(
-    'data-glass-renderer',
-    'frosted',
-  );
-  await page.keyboard.press('Escape');
-  await page.mouse.up();
-  await expect(directory).toHaveAttribute('aria-selected', 'true');
-  await page.mouse.down();
-  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
-  await page.mouse.up();
-  await expect(directory).toHaveAttribute('aria-selected', 'true');
-  await directory.focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(outline).toBeFocused();
-  await expect(outline).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('navigation', { name: '笔记大纲' })).toContainText(
-    '为段落设置标题后',
-  );
-  await page.keyboard.press('Home');
-  await expect(directory).toBeFocused();
-  await expect(directory).toHaveAttribute('aria-selected', 'true');
-});
-
-test('navigation lens stays on its rail and refracts the reference scene', async ({ page }) => {
-  await page.goto('/__notes_editor__/index.html?glass-reference');
-  const control = page.getByRole('tablist', { name: '参考导航' });
-  const scene = page.locator('.glass-reference-scene');
-  const bounds = (await control.boundingBox())!;
-  const first = (await control.getByRole('tab', { name: 'Tab 1' }).boundingBox())!;
-  await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
-  await page.mouse.down();
-  await expect
-    .poll(() =>
-      control
-        .locator('.glass-segmented__thumb')
-        .evaluate((el) => Number(getComputedStyle(el).opacity)),
-    )
-    .toBeGreaterThan(0.99);
-  const surface = control.locator('.glass-segmented__surface');
-  const readPosition = () =>
-    surface.evaluate((el) => {
-      const matrix = new DOMMatrixReadOnly(getComputedStyle(el).transform);
-      const rect = el.getBoundingClientRect();
-      return { x: matrix.e, y: matrix.f, centerY: rect.top + rect.height / 2 };
-    });
-  const centerY = bounds.y + bounds.height / 2;
-  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height + 90, { steps: 8 });
-  expect((await readPosition()).centerY).toBeCloseTo(centerY, 1);
-  expect((await readPosition()).y).toBe(0);
-  expect(await control.boundingBox()).toEqual(bounds);
-  await page.mouse.move(bounds.x - 100, centerY, { steps: 8 });
-  await expect.poll(async () => Math.abs((await readPosition()).x)).toBeLessThan(0.1);
-  await page.mouse.move(bounds.x + bounds.width + 100, centerY, { steps: 8 });
-  await expect
-    .poll(async () => Math.abs((await readPosition()).x - ((bounds.width - 8) * 2) / 3))
-    .toBeLessThan(0.1);
-  await page.mouse.move(bounds.x + bounds.width / 2, centerY, { steps: 12 });
-  await expect(page.locator('output')).toHaveText('one');
-  await expect
-    .poll(async () => Math.abs((await readPosition()).x - (bounds.width - 8) / 3))
-    .toBeLessThan(0.1);
-  const refracted = await scene.screenshot({
-    path: join(root, '.test-runtime/navigation-reference-held.png'),
-  });
-  const thumb = control.locator('.glass-segmented__thumb');
-  const filtered = await thumb.evaluate((el) => getComputedStyle(el).backdropFilter);
-  expect(filtered).toContain('url(');
-  await thumb.evaluate((element) => {
-    (element as HTMLElement).style.setProperty('backdrop-filter', 'none', 'important');
-    (element as HTMLElement).style.setProperty('-webkit-backdrop-filter', 'none', 'important');
-  });
-  const plain = await scene.screenshot();
-  const opticalDifference = await page.evaluate(
-    async ({ a, b }) => {
-      const decode = async (source: string) => {
-        const bitmap = await createImageBitmap(
-          new Blob([Uint8Array.from(atob(source), (c) => c.charCodeAt(0))], { type: 'image/png' }),
-        );
-        const canvas = document.createElement('canvas');
-        canvas.width = bitmap.width;
-        canvas.height = bitmap.height;
-        const context = canvas.getContext('2d')!;
-        context.drawImage(bitmap, 0, 0);
-        bitmap.close();
-        return context.getImageData(0, 0, canvas.width, canvas.height).data;
-      };
-      const first = await decode(a),
-        second = await decode(b);
-      let difference = 0;
-      for (let i = 0; i < first.length; i += 4)
-        for (let c = 0; c < 3; c++) difference += Math.abs(first[i + c] - second[i + c]);
-      return difference / ((first.length / 4) * 3);
-    },
-    { a: refracted.toString('base64'), b: plain.toString('base64') },
-  );
-  expect(opticalDifference).toBeGreaterThan(0.5);
-  await thumb.evaluate((element) => {
-    (element as HTMLElement).style.removeProperty('backdrop-filter');
-    (element as HTMLElement).style.removeProperty('-webkit-backdrop-filter');
-  });
-  await page.mouse.up();
-  await expect(page.locator('output')).toHaveText('two');
-  await expect
-    .poll(() => thumb.evaluate((el) => Number(getComputedStyle(el).opacity)))
-    .toBeLessThan(0.01);
-  await scene.screenshot({ path: join(root, '.test-runtime/navigation-reference-rest.png') });
-});
-
-test('navigation stretches with drag velocity and settles without a reverse jolt', async ({
-  page,
-}) => {
-  const nav = page.getByRole('tablist', { name: '笔记导航' });
-  const first = (await nav.getByRole('tab', { name: '目录', exact: true }).boundingBox())!;
-  const second = (await nav.getByRole('tab', { name: '大纲', exact: true }).boundingBox())!;
-  const thumb = nav.locator('.glass-segmented__thumb');
-  await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
-  await page.mouse.down();
-  const scaleX = () =>
-    thumb.evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).a);
-  await expect
-    .poll(() =>
-      thumb.evaluate((el) => {
-        const matrix = new DOMMatrixReadOnly(getComputedStyle(el).transform);
-        return Math.max(Math.abs(matrix.a - 1.5), Math.abs(matrix.d - 1.5));
-      }),
-    )
-    .toBeLessThan(0.000001);
-  const rail = (await nav.boundingBox())!;
-  await expect
-    .poll(async () => (await thumb.boundingBox())!.height - rail.height)
-    .toBeGreaterThan(4);
-  const expanded = (await thumb.boundingBox())!;
-  expect(expanded.y).toBeLessThan(rail.y - 2);
-  expect(expanded.y + expanded.height).toBeGreaterThan(rail.y + rail.height + 2);
-  await expect(nav.locator('.glass-segmented__indicator')).toHaveCSS('opacity', '0');
-  await expect(thumb).toHaveCSS('box-shadow', 'none');
-  const readX = () =>
-    nav
-      .locator('.glass-segmented__surface')
-      .evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).e);
-  // A fast pointer step must leave a visible spring gap, then catch up while
-  // held. Measuring position rules out a purely decorative scale animation.
-  await page.evaluate(() => {
-    (window as any).navStopCapture = new Promise<{ x: number; sx: number; sy: number }[]>(
-      (resolve) => {
-        const surface = document.querySelector('.glass-segmented__surface')!;
-        const thumb = document.querySelector('.glass-segmented__thumb')!;
-        const positions: { x: number; sx: number; sy: number }[] = [],
-          until = performance.now() + 900;
-        const read = () => {
-          const shape = new DOMMatrixReadOnly(getComputedStyle(thumb).transform);
-          positions.push({
-            x: new DOMMatrixReadOnly(getComputedStyle(surface).transform).e,
-            sx: shape.a,
-            sy: shape.d,
-          });
-          if (performance.now() < until) requestAnimationFrame(read);
-          else resolve(positions);
-        };
-        requestAnimationFrame(read);
-      },
-    );
-  });
-  await page.mouse.move(second.x + second.width / 2, second.y + second.height / 2);
-  expect(await readX()).toBeLessThan(first.width - 2);
-  const stopping = await page.evaluate(
-    () => (window as any).navStopCapture as Promise<{ x: number; sx: number; sy: number }[]>,
-  );
-  expect(
-    Math.max(...stopping.map((frame) => frame.x)),
-    'position does not rebound past the stop',
-  ).toBeLessThanOrEqual(first.width + 0.01);
-  expect(
-    Math.min(...stopping.map((frame) => frame.sx)),
-    'horizontal stretch does not reverse into a squash',
-  ).toBeGreaterThanOrEqual(1.495);
-  expect(
-    Math.max(...stopping.map((frame) => frame.sy)),
-    'vertical compression does not rebound into a stretch',
-  ).toBeLessThanOrEqual(1.505);
-  await expect.poll(async () => Math.abs((await readX()) - first.width)).toBeLessThan(0.1);
-  await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
-  await expect.poll(async () => Math.abs(await readX())).toBeLessThan(0.1);
-  await expect.poll(async () => Math.abs((await scaleX()) - 1.5)).toBeLessThan(0.02);
-  for (const destination of [second, first]) {
-    await page.evaluate(() => {
-      const thumb = document.querySelector('.glass-segmented__thumb')!;
-      (window as any).navShapeCapture = new Promise<number[]>((resolve) => {
-        const values: number[] = [],
-          until = performance.now() + 350;
-        const read = () => {
-          values.push(new DOMMatrixReadOnly(getComputedStyle(thumb).transform).a);
-          if (performance.now() < until) requestAnimationFrame(read);
-          else resolve(values);
-        };
-        requestAnimationFrame(read);
+  for (const id of ['large', 'small', 'wrapped', 'empty', 'code']) {
+    const block = editor.locator(`[data-block-id="${id}"]`);
+    await block.hover();
+    const marker = page.locator(`button[data-note-block="${id}"]`);
+    await expect(marker).toBeVisible();
+    const textCenter = await block.evaluate((element) => {
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
+        acceptNode: (node) =>
+          node.textContent?.length && !node.parentElement?.closest('.note-block-marker')
+            ? NodeFilter.FILTER_ACCEPT
+            : NodeFilter.FILTER_REJECT,
       });
-    });
-    await page.mouse.move(
-      destination.x + destination.width / 2,
-      destination.y + destination.height / 2,
-      { steps: 4 },
-    );
-    const values = await page.evaluate(() => (window as any).navShapeCapture as Promise<number[]>);
-    expect(Math.max(...values)).toBeGreaterThan(1.53);
-    expect(Math.max(...values)).toBeLessThan(1.67);
-    await expect.poll(async () => Math.abs((await scaleX()) - 1.5)).toBeLessThan(0.02);
-  }
-  await page.screenshot({ path: join(root, '.test-runtime/navigation-single-clear-lens.png') });
-  await page.mouse.up();
-});
-
-test.describe('navigation optical stability', () => {
-  test.use({ deviceScaleFactor: 1.25 });
-  test('navigation follows a continuous drag with perceptible bounded damping', async ({
-    page,
-  }) => {
-    const nav = page.getByRole('tablist', { name: '笔记导航' });
-    const tab = (await nav.getByRole('tab', { name: '目录', exact: true }).boundingBox())!;
-    const px = tab.x + tab.width / 2,
-      py = tab.y + tab.height / 2;
-    await page.mouse.move(px, py);
-    await page.mouse.down();
-    await page.waitForTimeout(400);
-    await page.evaluate(observeNavigationDrag);
-    for (let step = 1; step <= 20; step++) {
-      await page.mouse.move(px + (tab.width * 0.8 * step) / 20, py);
-      await page.waitForTimeout(25);
-    }
-    const capture = await page.evaluate(finishNavigationDrag);
-    // Match displayed positions to when the pointer crossed them. An uneven
-    // event interval must not masquerade as extra damping in this check.
-    const delays = capture.frames
-      .filter((frame) => frame.t <= capture.lastMove && frame.t >= capture.lastMove - 150)
-      .flatMap((frame) => {
-        const next = capture.moves.findIndex((move) => move.pointerX >= px + frame.x);
-        if (next <= 0) return [];
-        const before = capture.moves[next - 1],
-          after = capture.moves[next];
-        const crossed =
-          before.t +
-          ((px + frame.x - before.pointerX) / (after.pointerX - before.pointerX)) *
-            (after.t - before.t);
-        return [(frame.t - crossed) / 1000];
-      })
-      .sort((a, b) => a - b);
-    expect(delays.length).toBeGreaterThanOrEqual(5);
-    const delay = delays[Math.floor(delays.length / 2)];
-    expect(delay, 'The glass visibly follows behind a steady pointer').toBeGreaterThan(0.09);
-    expect(delay, 'Damping stays responsive').toBeLessThan(0.15);
-    await page.mouse.up();
-  });
-  test('a short click shows a moving glass lens before committing its destination', async ({
-    page,
-  }) => {
-    const nav = page.getByRole('tablist', { name: '笔记导航' });
-    const tab = (await nav.getByRole('tab', { name: '大纲', exact: true }).boundingBox())!;
-    await page.mouse.move(tab.x + tab.width / 2, tab.y + tab.height / 2);
-    await page.evaluate(observeNavigationDrag);
-    await page.mouse.down();
-    await page.mouse.up();
-    await page.waitForTimeout(700);
-    const capture = await page.evaluate(finishNavigationDrag);
-    await writeFile(
-      join(root, '.test-runtime/navigation-click-travel.json'),
-      JSON.stringify(capture),
-    );
-    const travelling = capture.frames.filter(
-      (frame) => frame.pressure > 0.4 && frame.x > tab.width * 0.1 && frame.x < tab.width * 0.9,
-    );
-    expect(
-      travelling.length,
-      'A quick tap must visibly carry the glass across the rail',
-    ).toBeGreaterThanOrEqual(4);
-    expect(
-      capture.frames.filter((frame) => frame.selected === 1 && frame.x < tab.width - 0.5),
-      'Commit only when the glass has arrived',
-    ).toHaveLength(0);
-    expect(
-      Math.max(...capture.frames.map((frame) => frame.sx)),
-      'A click expands the glass without pretending to be a fast drag',
-    ).toBeLessThanOrEqual(1.50002);
-    await expect(nav.getByRole('tab', { name: '大纲', exact: true })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
-  });
-  test('click travel can be reversed without committing an interrupted destination', async ({
-    page,
-  }) => {
-    const nav = page.getByRole('tablist', { name: '笔记导航' });
-    await nav.getByRole('tab', { name: '大纲', exact: true }).click();
-    await page.waitForTimeout(40);
-    await nav.getByRole('tab', { name: '目录', exact: true }).click();
-    await page.waitForTimeout(40);
-    await nav.getByRole('tab', { name: '大纲', exact: true }).click();
-    await expect(nav.getByRole('tab', { name: '大纲', exact: true })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
-    await expect
-      .poll(() =>
-        nav
-          .locator('.glass-segmented__surface')
-          .evaluate((el) =>
-            Math.abs(
-              new DOMMatrixReadOnly(getComputedStyle(el).transform).e -
-                (el as HTMLElement).offsetWidth,
-            ),
-          ),
-      )
-      .toBeLessThan(0.01);
-    await expect
-      .poll(() =>
-        nav
-          .locator('.glass-segmented__thumb')
-          .evaluate((el) => Number(getComputedStyle(el).opacity)),
-      )
-      .toBe(0);
-  });
-  test('pending click travel respects cancellation, keyboard focus and reduced motion', async ({
-    page,
-  }) => {
-    const nav = page.getByRole('tablist', { name: '笔记导航' });
-    const directory = nav.getByRole('tab', { name: '目录', exact: true });
-    const outline = nav.getByRole('tab', { name: '大纲', exact: true });
-    await outline.click();
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(500);
-    await expect(directory).toHaveAttribute('aria-selected', 'true');
-    await outline.click();
-    await page.keyboard.press('ArrowLeft');
-    await expect(directory).toBeFocused();
-    await page.waitForTimeout(500);
-    await expect(directory).toHaveAttribute('aria-selected', 'true');
-    await outline.click();
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await expect(outline).toHaveAttribute('aria-selected', 'true');
-    await expect(nav.locator('.glass-segmented__thumb')).toHaveCSS('opacity', '0');
-  });
-  for (const distance of [0.6, 1])
-    test(`navigation recovers its stretch over ${distance} segments without a delayed second phase`, async ({
-      page,
-    }) => {
-      const nav = page.getByRole('tablist', { name: '笔记导航' });
-      const tab = (await nav.getByRole('tab', { name: '目录', exact: true }).boundingBox())!;
-      const px = tab.x + tab.width / 2,
-        py = tab.y + tab.height / 2;
-      await page.mouse.move(px, py);
-      await page.mouse.down();
-      await expect
-        .poll(() =>
-          nav
-            .locator('.glass-segmented__thumb')
-            .evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).a),
-        )
-        .toBe(1.5);
-      await page.evaluate(observeNavigationDrag);
-      await page.mouse.move(px + tab.width * distance, py, { steps: 5 });
-      await page.waitForTimeout(700);
-      const capture = await page.evaluate(finishNavigationDrag);
-      await writeFile(
-        join(root, '.test-runtime/navigation-recovery-timing.json'),
-        JSON.stringify(capture),
-      );
-      expect(navigationRecoveryIssues(capture)).toEqual([]);
-      await page.mouse.up();
-    });
-  test('navigation press and interrupted release never recoil', async ({ page }) => {
-    const nav = page.getByRole('tablist', { name: '笔记导航' });
-    await nav.getByRole('tab', { name: '目录', exact: true }).hover();
-    await page.evaluate(observeNavigationPresses);
-    for (const releasePause of [45, 150, 700]) {
-      await page.mouse.down();
-      await page.waitForTimeout(700);
-      await page.mouse.up();
-      await page.waitForTimeout(releasePause);
-    }
-    const capture = await page.evaluate(finishNavigationPresses);
-    await writeFile(
-      join(root, '.test-runtime/navigation-press-cycles.json'),
-      JSON.stringify(capture),
-    );
-    expect(navigationPressIssues(capture)).toEqual([]);
-  });
-  test('navigation stays visually steady under pointer jitter before and after dragging', async ({
-    page,
-  }) => {
-    const nav = page.getByRole('tablist', { name: '笔记导航' });
-    const tab = (await nav.getByRole('tab', { name: '大纲', exact: true }).boundingBox())!;
-    const first = (await nav.getByRole('tab', { name: '目录', exact: true }).boundingBox())!;
-    const thumb = nav.locator('.glass-segmented__thumb');
-    const px = tab.x + tab.width / 2,
-      py = tab.y + tab.height / 2;
-    await page.mouse.move(px, py);
-    await page.mouse.down();
-    const settle = async () => {
-      await expect
-        .poll(() =>
-          thumb.evaluate((el) => {
-            const matrix = new DOMMatrixReadOnly(getComputedStyle(el).transform);
-            return Math.max(Math.abs(matrix.a - 1.5), Math.abs(matrix.d - 1.5));
-          }),
-        )
-        .toBeLessThan(0.000001);
-      await expect
-        .poll(() =>
-          nav
-            .locator('.glass-segmented__surface')
-            .evaluate((el) =>
-              Math.abs(
-                new DOMMatrixReadOnly(getComputedStyle(el).transform).e -
-                  (el as HTMLElement).offsetWidth,
-              ),
-            ),
-        )
-        .toBeLessThan(0.0001);
-    };
-    const box = (await nav.boundingBox())!;
-    const clip = {
-      x: Math.floor(box.x - 14),
-      y: Math.floor(box.y - 14),
-      width: Math.ceil(box.width + 28),
-      height: Math.ceil(box.height + 28),
-    };
-    for (const phase of ['grab', 'after-drag']) {
-      if (phase === 'after-drag') {
-        await page.mouse.move(first.x + first.width / 2, py, { steps: 8 });
-        await page.mouse.move(px, py, { steps: 8 });
-      }
-      await settle();
-      const samples = [(await page.screenshot({ clip })).toString('base64')];
-      for (const dx of [-0.2, 0, 0.2, 0, -0.2, 0, 0.2, 0]) {
-        await page.mouse.move(px + dx, py);
-        samples.push((await page.screenshot({ clip })).toString('base64'));
-      }
-      const worstFrame = await page.evaluate(async (sources) => {
-        const frames = await Promise.all(
-          sources.map(async (source) => {
-            const bitmap = await createImageBitmap(
-              new Blob([Uint8Array.from(atob(source), (c) => c.charCodeAt(0))], {
-                type: 'image/png',
-              }),
-            );
-            const canvas = document.createElement('canvas');
-            canvas.width = bitmap.width;
-            canvas.height = bitmap.height;
-            const context = canvas.getContext('2d')!;
-            context.drawImage(bitmap, 0, 0);
-            bitmap.close();
-            return context.getImageData(0, 0, canvas.width, canvas.height).data;
-          }),
-        );
-        return Math.max(
-          ...frames.slice(1).map((frame) => {
-            let flashes = 0;
-            for (let i = 0; i < frame.length; i += 4) {
-              if (Math.max(...[0, 1, 2].map((c) => Math.abs(frame[i + c] - frames[0][i + c]))) > 8)
-                flashes++;
-            }
-            return flashes;
-          }),
-        );
-      }, samples);
-      expect(worstFrame, `${phase}: minor jitter must not flash the lens`).toBeLessThanOrEqual(2);
-    }
-    await expect(nav).toHaveAttribute('data-pressed', 'true');
-    await page.mouse.up();
-    await expect(nav.getByRole('tab', { name: '大纲', exact: true })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
-  });
-});
-
-test('navigation bends the actual label at its edge while keeping its center sharp', async ({
-  page,
-}) => {
-  const nav = page.getByRole('tablist', { name: '笔记导航' });
-  const first = (await nav.getByRole('tab', { name: '目录', exact: true }).boundingBox())!;
-  const px = first.x + first.width / 2,
-    py = first.y + first.height / 2;
-  const box = (await nav.boundingBox())!;
-  const clip = {
-    x: Math.floor(box.x - 14),
-    y: Math.floor(box.y - 14),
-    width: Math.ceil(box.width + 28),
-    height: Math.ceil(box.height + 28),
-  };
-  const thumb = nav.locator('.glass-segmented__thumb');
-  await page.mouse.move(px, py);
-  await page.mouse.down();
-  const settle = async () => {
-    await expect
-      .poll(() =>
-        thumb.evaluate((el) => {
-          const matrix = new DOMMatrixReadOnly(getComputedStyle(el).transform);
-          return Math.max(Math.abs(matrix.a - 1.5), Math.abs(matrix.d - 1.5));
-        }),
-      )
-      .toBeLessThan(0.000001);
-  };
-  for (const position of ['center', 'edge']) {
-    if (position === 'edge') {
-      await page.mouse.move(px + first.width / 2, py, { steps: 8 });
-      await expect
-        .poll(() =>
-          nav
-            .locator('.glass-segmented__surface')
-            .evaluate((el) =>
-              Math.abs(
-                new DOMMatrixReadOnly(getComputedStyle(el).transform).e -
-                  (el as HTMLElement).offsetWidth / 2,
-              ),
-            ),
-        )
-        .toBeLessThan(0.0001);
-    }
-    await settle();
-    const roi = await nav
-      .locator('.glass-segmented__labels > span')
-      .first()
-      .evaluate((el) => {
+      const text = walker.nextNode();
+      if (text) {
         const range = document.createRange();
-        range.selectNodeContents(el);
-        const r = range.getBoundingClientRect();
-        return { x: r.x, y: r.y, width: r.width, height: r.height };
-      });
-    const bent = await page.screenshot({ clip });
-    const scales = await thumb.evaluate((el) => {
-      const filter = document.getElementById((el as HTMLElement).dataset.glassFilterId!)!;
-      return [...filter.querySelectorAll('feDisplacementMap')].map((map) => {
-        const scale = map.getAttribute('scale')!;
-        map.setAttribute('scale', '0');
-        return scale;
-      });
+        range.setStart(text, 0);
+        range.setEnd(text, 1);
+        const rect = range.getBoundingClientRect();
+        return rect.top + rect.height / 2;
+      }
+      return (
+        element.getBoundingClientRect().top + parseFloat(getComputedStyle(element).lineHeight) / 2
+      );
     });
-    const straight = await page.screenshot({ clip });
-    const changedGlyphPixels = await page.evaluate(
-      async ({ a, b, roi, clip }) => {
-        const decode = async (source: string) => {
-          const bitmap = await createImageBitmap(
-            new Blob([Uint8Array.from(atob(source), (c) => c.charCodeAt(0))], {
-              type: 'image/png',
-            }),
-          );
-          const canvas = document.createElement('canvas');
-          canvas.width = bitmap.width;
-          canvas.height = bitmap.height;
-          const c = canvas.getContext('2d')!;
-          c.drawImage(bitmap, 0, 0);
-          bitmap.close();
-          return c.getImageData(0, 0, canvas.width, canvas.height);
-        };
-        const first = await decode(a),
-          second = await decode(b);
-        let changed = 0;
-        const ratio = first.width / clip.width;
-        for (
-          let y = Math.ceil((roi.y - clip.y) * ratio);
-          y < Math.floor((roi.y + roi.height - clip.y) * ratio);
-          y++
-        )
-          for (
-            let x = Math.ceil((roi.x - clip.x) * ratio);
-            x < Math.floor((roi.x + roi.width - clip.x) * ratio);
-            x++
-          ) {
-            const i = (y * first.width + x) * 4;
-            const blue =
-              first.data[i + 2] - first.data[i] > 70 || second.data[i + 2] - second.data[i] > 70;
-            if (
-              blue &&
-              Math.max(...[0, 1, 2].map((c) => Math.abs(first.data[i + c] - second.data[i + c]))) >
-                16
-            )
-              changed++;
-          }
-        return changed;
-      },
-      { a: bent.toString('base64'), b: straight.toString('base64'), roi, clip },
-    );
-    if (position === 'center')
-      expect(changedGlyphPixels, 'flat center preserves the original glyph').toBe(0);
-    else expect(changedGlyphPixels, 'rim must displace the actual glyph').toBeGreaterThan(8);
-    await thumb.evaluate((el, scales) => {
-      document
-        .getElementById((el as HTMLElement).dataset.glassFilterId!)!
-        .querySelectorAll('feDisplacementMap')
-        .forEach((map, i) => map.setAttribute('scale', scales[i]));
-    }, scales);
-    if (position === 'edge')
-      await page.screenshot({
-        path: join(root, '.test-runtime/navigation-actual-text-refraction.png'),
-        clip,
-      });
+    const control = (await marker.boundingBox())!;
+    expect(control.y + control.height / 2, id).toBeCloseTo(textCenter, 0);
   }
-  await page.mouse.up();
 });
 
-for (const background of ['white', 'reference']) {
-  test(`navigation visibly disperses its ${background} scene through the shared lens`, async ({
-    page,
-  }) => {
-    if (background === 'reference') await page.goto('/__notes_editor__/index.html?glass-reference');
-    const nav = page.getByRole('tablist', {
-      name: background === 'white' ? '笔记导航' : '参考导航',
-    });
-    const first = (await nav
-      .getByRole('tab', { name: background === 'white' ? '目录' : 'Tab 2', exact: true })
-      .boundingBox())!;
-    await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
-    await page.mouse.down();
-    if (background === 'white') {
-      await page.mouse.move(first.x + first.width, first.y + first.height / 2, { steps: 8 });
-      await expect
-        .poll(() =>
-          nav
-            .locator('.glass-segmented__surface')
-            .evaluate((el) =>
-              Math.abs(
-                new DOMMatrixReadOnly(getComputedStyle(el).transform).e -
-                  (el as HTMLElement).offsetWidth / 2,
-              ),
-            ),
-        )
-        .toBeLessThan(0.0001);
-    }
-    const thumb = nav.locator('.glass-segmented__thumb');
-    await expect
-      .poll(() =>
-        nav.evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--control-press'))),
-      )
-      .toBeGreaterThan(0.999);
-    await expect
-      .poll(() =>
-        thumb.evaluate((el) => {
-          const matrix = new DOMMatrixReadOnly(getComputedStyle(el).transform);
-          return Math.max(Math.abs(matrix.a - 1.5), Math.abs(matrix.d - 1.5));
-        }),
-      )
-      .toBeLessThan(0.0005);
-    const capture = () =>
-      page.screenshot({
-        clip: {
-          x: first.x - 20,
-          y: first.y - 16,
-          width: first.width * 1.5 + 36,
-          height: first.height * 1.5 + 30,
-        },
-      });
-    const chromatic = await capture();
-    await writeFile(join(root, `.test-runtime/navigation-${background}-rim.png`), chromatic);
-    const original = await thumb.evaluate((el) => {
-      const filter = document.getElementById((el as HTMLElement).dataset.glassFilterId!)!;
-      const images = [...filter.querySelectorAll('feImage')];
-      const hrefs = images.map((image) => image.getAttribute('href')!);
-      images.forEach((image) => image.setAttribute('href', hrefs[3]));
-      return hrefs;
-    });
-    const neutral = await capture();
-    const coloredPixels = await page.evaluate(
-      async ({ a, b }) => {
-        const pixels = async (source: string) => {
-          const bitmap = await createImageBitmap(
-            new Blob([Uint8Array.from(atob(source), (c) => c.charCodeAt(0))], {
-              type: 'image/png',
-            }),
-          );
-          const canvas = document.createElement('canvas');
-          canvas.width = bitmap.width;
-          canvas.height = bitmap.height;
-          const context = canvas.getContext('2d')!;
-          context.drawImage(bitmap, 0, 0);
-          bitmap.close();
-          return context.getImageData(0, 0, canvas.width, canvas.height).data;
-        };
-        const first = await pixels(a),
-          second = await pixels(b);
-        let count = 0;
-        for (let i = 0; i < first.length; i += 4) {
-          const rgb = [first[i], first[i + 1], first[i + 2]],
-            flat = [second[i], second[i + 1], second[i + 2]];
-          const difference = rgb.map((value, channel) => value - flat[channel]);
-          // Dispersion changes channels by different amounts; a neutral
-          // brightness change is not evidence of wavelength separation.
-          if (Math.max(...difference) - Math.min(...difference) > 5) count++;
-        }
-        return count;
-      },
-      { a: chromatic.toString('base64'), b: neutral.toString('base64') },
+test('collapsing a text selection closes its toolbar once without reopening', async ({ page }) => {
+  const paragraph = page.locator('.tiptap p').first();
+  await paragraph.click();
+  await page.keyboard.press('Home');
+  await page.keyboard.down('Shift');
+  await page.keyboard.press('End');
+  await page.keyboard.up('Shift');
+  const toolbar = page.locator('.note-inline-menu[data-state="open"]');
+  await expect(toolbar).toBeVisible();
+  await toolbar.evaluate(async (element) => {
+    await Promise.all(
+      element.getAnimations({ subtree: true }).map((animation) => animation.finished),
     );
-    expect(coloredPixels).toBeGreaterThan(12);
-    await thumb.evaluate((el, hrefs) => {
-      const images = document
-        .getElementById((el as HTMLElement).dataset.glassFilterId!)!
-        .querySelectorAll('feImage');
-      images.forEach((image, index) => image.setAttribute('href', hrefs[index]));
-    }, original);
-    await page.mouse.up();
+    const samples: { state: string | null; opacity: number }[] = [];
+    (window as any).toolbarSamples = samples;
+    const sample = () => {
+      const menu = document.querySelector('.note-inline-menu');
+      samples.push({
+        state: menu?.getAttribute('data-state') ?? null,
+        opacity: menu ? Number(getComputedStyle(menu).opacity) : 0,
+      });
+      if (samples.length < 35) requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
   });
-}
+  await paragraph.click({ position: { x: 35, y: 12 } });
+  await expect(toolbar).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => (window as any).toolbarSamples.length)).toBe(35);
+  const samples = await page.evaluate(
+    () => (window as any).toolbarSamples as { state: string | null; opacity: number }[],
+  );
+  const firstClosed = samples.findIndex((sample) => sample.state !== 'open');
+  expect(firstClosed).toBeGreaterThanOrEqual(0);
+  expect(samples.slice(firstClosed).some((sample) => sample.state === 'open')).toBe(false);
+  for (let i = firstClosed + 1; i < samples.length; i++) {
+    expect(samples[i].opacity).toBeLessThanOrEqual(samples[i - 1].opacity + 0.05);
+  }
+  await paragraph.click();
+  await page.keyboard.press('Home');
+  await page.keyboard.down('Shift');
+  await page.keyboard.press('End');
+  await page.keyboard.up('Shift');
+  await expect(toolbar).toBeVisible();
+  await page.mouse.click(30, 30);
+  await expect(toolbar).toHaveCount(0);
+  await page.waitForTimeout(250);
+  await expect(toolbar).toHaveCount(0);
+});
+
+test('double clicking the same word can reopen tools after collapsing its selection', async ({
+  page,
+}) => {
+  const paragraph = page.locator('.tiptap p').first();
+  const toolbar = page.locator('.note-inline-menu[data-state="open"]');
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await paragraph.dblclick({ position: { x: 35, y: 12 } });
+    await expect(toolbar).toBeVisible();
+    expect(await page.evaluate(() => getSelection()?.toString().length)).toBeGreaterThan(0);
+    // A separate click must fall outside the native triple-click interval.
+    await page.waitForTimeout(550);
+    await paragraph.click({ position: { x: 35, y: 12 } });
+    await expect.poll(() => page.evaluate(() => getSelection()?.isCollapsed)).toBe(true);
+    await expect(toolbar).toHaveCount(0);
+    await page.waitForTimeout(550);
+  }
+});
 
 test('tree, paragraph bookmarks and independent scrolling render', async ({ page }) => {
   await expect(page.locator('.note-block-marker')).toHaveCount(2);
@@ -909,6 +454,90 @@ test('tree, paragraph bookmarks and independent scrolling render', async ({ page
   await page.screenshot({ path: join(root, '.test-runtime/notes-workspace.png'), fullPage: true });
 });
 
+test('outline, paragraph bookmarks and history rows align with their content padding', async ({
+  page,
+}) => {
+  await page.locator('.tiptap').evaluate((element) => {
+    (element as any).editor.commands.setContent({
+      type: 'doc',
+      content: [
+        {
+          type: 'heading',
+          attrs: { blockId: 'first', level: 2 },
+          content: [{ type: 'text', text: '短标题' }],
+        },
+        {
+          type: 'heading',
+          attrs: { blockId: 'child', level: 3 },
+          content: [{ type: 'text', text: '子级标题' }],
+        },
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'second', bookmarked: true },
+          content: [{ type: 'text', text: '段落书签' }],
+        },
+      ],
+    });
+  });
+  await page.getByRole('tab', { name: '大纲', exact: true }).click();
+  await expect(page.locator('.notes-outline-row')).toHaveCount(2);
+  for (const row of await page.locator('.notes-outline-row').all()) {
+    expect(
+      await row.evaluate((element) =>
+        Math.abs(
+          element.querySelector('.notes-outline-text')!.getBoundingClientRect().left -
+            element.getBoundingClientRect().left -
+            parseFloat(getComputedStyle(element).paddingLeft),
+        ),
+      ),
+    ).toBeLessThanOrEqual(1);
+  }
+  const bookmark = page.locator('.notes-bookmark-list button').first();
+  await expect(bookmark).toBeVisible();
+  expect(
+    await bookmark.evaluate(
+      (element) =>
+        element.querySelector('svg')!.getBoundingClientRect().left -
+        element.getBoundingClientRect().left,
+    ),
+  ).toBeLessThanOrEqual(9);
+  await page.screenshot({
+    path: join(root, '.test-runtime/notes-outline-layout.png'),
+    animations: 'disabled',
+  });
+  await page.getByRole('button', { name: '查看历史记录', exact: true }).click();
+  const reader = page.getByRole('region', { name: '笔记历史记录', exact: true });
+  for (const width of [1440, 780]) {
+    await page.setViewportSize({ width, height: 1000 });
+    const row = reader.locator('.notes-history-session-select').first();
+    await expect(row).toBeVisible();
+    expect(
+      await row.evaluate((element) =>
+        Math.abs(
+          element.querySelector('strong')!.getBoundingClientRect().left -
+            element.getBoundingClientRect().left -
+            parseFloat(getComputedStyle(element).paddingLeft),
+        ),
+      ),
+    ).toBeLessThanOrEqual(1);
+    const label = reader.locator('.notes-history-filters > label');
+    expect(
+      await label.evaluate((element) => {
+        const text = [...element.childNodes].find(
+          (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+        )!;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        return range.getClientRects().length;
+      }),
+    ).toBe(1);
+    await page.screenshot({
+      path: join(root, `.test-runtime/notes-history-layout-${width}.png`),
+      animations: 'disabled',
+    });
+  }
+});
+
 test('history reader groups events, marks differences, restores only body and retains a new event', async ({
   page,
 }) => {
@@ -925,7 +554,7 @@ test('history reader groups events, marks differences, restores only body and re
   await expect(reader.locator('.notes-history-event')).toHaveCount(2);
   await reader.locator('.notes-history-event').first().click();
   await expect(reader.locator('[data-history-inline="delete"]')).toHaveText(['删除', '前']);
-  await reader.getByRole('switch', { name: '显示更改' }).uncheck();
+  await reader.getByRole('switch', { name: '显示更改' }).press('Space');
   await expect(reader.locator('[data-history-inline]')).toHaveCount(0);
   await expect(reader.getByRole('document', { name: '历史正文预览' })).toContainText(
     '新增之后的正文',
@@ -958,7 +587,8 @@ test('history supports custom time ranges, read-only locked previews and narrow 
     'contenteditable',
     'false',
   );
-  await reader.getByLabel('历史时间范围').selectOption('custom');
+  await reader.getByRole('button', { name: /历史时间范围/ }).click();
+  await page.getByRole('option', { name: '自定义时间', exact: true }).click();
   await reader.getByLabel('历史开始时间').fill('2020-01-02T00:00');
   await reader.getByLabel('历史结束时间').fill('2020-01-01T00:00');
   await reader.getByRole('button', { name: '应用时间范围' }).click();
@@ -966,7 +596,8 @@ test('history supports custom time ranges, read-only locked previews and narrow 
   await reader.getByLabel('历史结束时间').fill('2020-01-03T00:00');
   await reader.getByRole('button', { name: '应用时间范围' }).click();
   await expect(reader.getByText('这段时间没有更改记录')).toBeVisible();
-  await reader.getByLabel('历史时间范围').selectOption('all');
+  await reader.getByRole('button', { name: /历史时间范围/ }).click();
+  await page.getByRole('option', { name: '全部时间', exact: true }).click();
   await expect(reader.getByRole('document', { name: '历史正文预览' })).toBeVisible();
   await page.setViewportSize({ width: 580, height: 850 });
   await page.screenshot({
@@ -1129,7 +760,7 @@ test('history preserves rich block schemas during list conversion, table deletio
   await expect(body.locator('pre')).toHaveCount(2);
   await expect(body.locator('h2')).toHaveText('类型转换保留文字');
   await expect(body).toContainText('删除单元格');
-  await reader.getByRole('switch', { name: '显示更改' }).uncheck();
+  await reader.getByRole('switch', { name: '显示更改' }).press('Space');
   await expect(body.locator('ol > li')).toHaveCount(1);
   await expect(body.locator('tr')).toHaveCount(1);
   await expect(body.locator('pre')).toHaveText('新代码');
@@ -1187,7 +818,7 @@ for (const [label, tag, style] of [
     const column = (await reference.boundingBox())!.x;
     await first.hover();
     await page.locator('button[data-note-block="first"]').click();
-    await page.getByRole('menuitem', { name: label, exact: true }).click();
+    await page.getByRole('menuitemcheckbox', { name: label, exact: true }).click();
     const list = editor.locator(tag).first();
     await expect(list).toHaveCSS('list-style-type', style);
     await expect(page.locator('.floating-menu[aria-label="段落格式"]')).toHaveCount(0);
@@ -1241,7 +872,7 @@ for (const label of ['引用', '任务列表', '插入表格', '代码块']) {
     const column = (await page.locator('button[data-note-block="second"]').boundingBox())!.x;
     await first.hover();
     await page.locator('button[data-note-block="first"]').click();
-    await page.getByRole('menuitem', { name: label, exact: true }).click();
+    await page.getByRole('menuitemcheckbox', { name: label, exact: true }).click();
     const block = page.locator('.tiptap .note-block').first();
     await block.hover({ position: { x: 2, y: 2 } });
     const control = page.locator('.note-block-marker.is-hovered');
@@ -1258,7 +889,7 @@ test('dividers occupy a paragraph row with a centered marker and stable locked s
   const after = editor.locator('[data-block-id="second"]');
   await after.hover();
   await page.locator('button[data-note-block="second"]').click();
-  await page.getByRole('menuitem', { name: '分隔线', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: '分隔线', exact: true }).click();
   await expect(page.locator('.floating-menu[aria-label="段落格式"]')).toHaveCount(0);
   const rule = editor.locator('hr');
   await expect(rule).toHaveCount(1);
@@ -1295,7 +926,7 @@ test('task checkboxes align with the first text line across wrapping and nested 
   const editor = page.locator('.notes-editor .tiptap');
   await editor.locator('[data-block-id="first"]').hover();
   await page.locator('button[data-note-block="first"]').click();
-  await page.getByRole('menuitem', { name: '任务列表', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: '任务列表', exact: true }).click();
   await expect(page.locator('.floating-menu[aria-label="段落格式"]')).toHaveCount(0);
   const tasks = editor.locator('ul[data-type="taskList"] > li');
   const task = tasks.first();
@@ -1399,8 +1030,11 @@ for (const [label, mark, tag, otherLabel, otherTag] of [
     const editor = page.locator('.notes-editor .tiptap');
     const first = editor.locator('p').first();
     await first.click();
+    await expect(editor).toBeFocused();
     await page.keyboard.press('Home');
-    await page.keyboard.press('Shift+End');
+    await page.keyboard.down('Shift');
+    await page.keyboard.press('End');
+    await page.keyboard.up('Shift');
     await expect(page.locator('.note-inline-menu .floating-menu-interior')).toHaveCSS(
       'filter',
       'none',
@@ -1439,7 +1073,7 @@ for (const [label, mark, tag, otherLabel, otherTag] of [
     });
     await page.getByRole('button', { name: '查看历史记录', exact: true }).click();
     const reader = page.getByRole('region', { name: '笔记历史记录', exact: true });
-    await reader.getByRole('switch', { name: '显示更改' }).uncheck();
+    await reader.getByRole('switch', { name: '显示更改' }).press('Space');
     await expect(reader.locator(`.tiptap ${tag}`)).toHaveText('第一段可以独立设置格式');
     await reader.getByRole('button', { name: '返回文档', exact: true }).click();
     await page.evaluate(() => {
@@ -1457,8 +1091,11 @@ for (const [label, mark, tag, otherLabel, otherTag] of [
       .poll(() => page.evaluate(() => (window as any).noteExport?.content))
       .toContain(`<${tag}>第一段可以独立设置格式</${tag}>`);
     await first.click();
+    await expect(editor).toBeFocused();
     await page.keyboard.press('Home');
-    await page.keyboard.press('Shift+End');
+    await page.keyboard.down('Shift');
+    await page.keyboard.press('End');
+    await page.keyboard.up('Shift');
     await expect(page.locator('.note-inline-menu .floating-menu-interior')).toHaveCSS(
       'filter',
       'none',
@@ -1559,11 +1196,13 @@ for (const [direction, width] of [
     const paragraph = editor.locator('[data-block-id="first"]');
     await paragraph.click();
     await page.keyboard.press('Home');
-    await page.keyboard.press('Shift+End');
+    await page.keyboard.down('Shift');
+    await page.keyboard.press('End');
+    await page.keyboard.up('Shift');
     await page.keyboard.insertText('0123456789'.repeat(60));
     await paragraph.hover();
     await page.locator('button[data-note-block="first"]').click();
-    await page.getByRole('menuitem', { name: '有序列表', exact: true }).click();
+    await page.getByRole('menuitemcheckbox', { name: '有序列表', exact: true }).click();
     await expect(page.locator('.floating-menu[aria-label="段落格式"]')).toHaveCount(0);
     const points = await paragraph.evaluate((element) => {
       const text = Array.from(element.childNodes).find((node) => node.nodeType === Node.TEXT_NODE)!;
@@ -1597,7 +1236,7 @@ for (const [direction, width] of [
       steps: 8,
     });
     await page.mouse.up();
-    const toolbar = page.getByRole('toolbar', { name: '文字格式' });
+    const toolbar = page.locator('.note-inline-menu');
     const expectNearSelection = async () => {
       await expect(toolbar).toBeVisible();
       await expect
@@ -1735,6 +1374,14 @@ test('quick reselection positions the menu at the new range before locking it', 
         return Math.abs(menu.x + menu.width / 2 - (selection.x + selection.right) / 2);
       })
       .toBeLessThan(2);
+    await toolbar.evaluate(async (element) => {
+      await new Promise(requestAnimationFrame);
+      await Promise.all(
+        element
+          .getAnimations({ subtree: true })
+          .map((animation) => animation.finished.catch(() => {})),
+      );
+    });
     const initial = (await toolbar.boundingBox())!;
     await page.getByRole('button', { name: '斜体', exact: true }).click();
     const after = (await toolbar.boundingBox())!;
@@ -1800,7 +1447,7 @@ for (const [label, alignment, lastLine] of [
     });
     await page.getByRole('button', { name: '查看历史记录', exact: true }).click();
     const reader = page.getByRole('region', { name: '笔记历史记录', exact: true });
-    await reader.getByRole('switch', { name: '显示更改' }).uncheck();
+    await reader.getByRole('switch', { name: '显示更改' }).press('Space');
     await expect(reader.locator('.tiptap [data-block-id="first"]')).toHaveCSS(
       'text-align-last',
       lastLine,
@@ -1817,11 +1464,7 @@ test('alignment is first and the editor more trigger toggles its own menu', asyn
   await page.locator('.tiptap [data-block-id="first"]').hover();
   await page.getByRole('button', { name: '段落格式：¶' }).first().click();
   const menu = page.getByRole('menu', { name: '段落格式', exact: true });
-  expect(
-    await menu
-      .locator('.floating-menu-interior')
-      .evaluate((element) => element.firstElementChild?.className),
-  ).toBe('note-align');
+  expect(await menu.evaluate((element) => element.firstElementChild?.className)).toBe('note-align');
   await menu.getByRole('menuitemcheckbox', { name: '居中对齐', exact: true }).click();
   await expect(page.locator('.tiptap p').first()).toHaveCSS('text-align', 'center');
   const more = page.getByRole('button', { name: '笔记更多操作', exact: true });
@@ -1837,10 +1480,126 @@ test('alignment is first and the editor more trigger toggles its own menu', asyn
   }
 });
 
+test('editor toolbar follows document scrolling and closes when focus leaves the editor', async ({
+  page,
+}) => {
+  const editor = page.locator('.tiptap');
+  await editor.locator('p').first().click();
+  await expect(editor).toBeFocused();
+  await page.keyboard.press('Home');
+  await page.keyboard.down('Shift');
+  await page.keyboard.press('End');
+  await page.keyboard.up('Shift');
+  const toolbar = page.locator('.note-inline-menu[data-state="open"]');
+  await expect(toolbar).toBeVisible();
+  await toolbar.evaluate(async (element) => {
+    await Promise.all(
+      element
+        .getAnimations({ subtree: true })
+        .map((animation) => animation.finished.catch(() => {})),
+    );
+  });
+  const before = (await toolbar.boundingBox())!;
+  await page.evaluate(() => {
+    document.body.style.paddingBottom = '1000px';
+    window.scrollTo(0, 20);
+  });
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(20);
+  await expect(toolbar).toBeVisible();
+  await expect.poll(async () => (await toolbar.boundingBox())!.y).toBeCloseTo(before.y - 20, 0);
+  await page.getByRole('textbox', { name: '笔记标题', exact: true }).focus();
+  await expect(toolbar).toHaveCount(0);
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await editor.locator('[data-block-id="first"]').hover();
+  await page.locator('button[data-note-block="first"]').click();
+  const blockMenu = page.getByRole('menu', { name: '段落格式', exact: true });
+  await expect(blockMenu).toBeVisible();
+  await page.getByRole('textbox', { name: '笔记标题', exact: true }).focus();
+  await expect(blockMenu).toBeHidden();
+});
+
+test('color panels animate without repeatedly resizing the toolbar', async ({ page }) => {
+  const editor = page.locator('.tiptap');
+  await editor.locator('p').first().click();
+  await expect(editor).toBeFocused();
+  await page.keyboard.press('Home');
+  await page.keyboard.down('Shift');
+  await page.keyboard.press('End');
+  await page.keyboard.up('Shift');
+  const toolbar = page.locator('.note-inline-menu');
+  await expect(toolbar).toBeVisible();
+  await toolbar.evaluate(async (element) => {
+    await Promise.all(
+      element
+        .getAnimations({ subtree: true })
+        .map((animation) => animation.finished.catch(() => {})),
+    );
+  });
+  const session = await page.context().newCDPSession(page);
+  await session.send('Performance.enable');
+  await session.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  const profiles = [];
+  for (const name of ['文字颜色', '文字背景色']) {
+    const before = await session.send('Performance.getMetrics');
+    await toolbar.evaluate((element) => {
+      const frames: { time: number; height: number }[] = [];
+      (window as any).paletteMotionFrames = new Promise((resolve) => {
+        document.addEventListener(
+          'click',
+          () => {
+            const start = performance.now();
+            const sample = (time: number) => {
+              frames.push({ time, height: element.getBoundingClientRect().height });
+              if (performance.now() - start < 420) requestAnimationFrame(sample);
+              else resolve(frames);
+            };
+            requestAnimationFrame(sample);
+          },
+          { once: true, capture: true },
+        );
+      });
+    });
+    await page.getByRole('button', { name, exact: true }).click();
+    const frames = await page.evaluate(
+      () => (window as any).paletteMotionFrames as Promise<{ time: number; height: number }[]>,
+    );
+    const after = await session.send('Performance.getMetrics');
+    const metrics = Object.fromEntries(
+      after.metrics.map(({ name, value }) => [
+        name,
+        value - (before.metrics.find((metric) => metric.name === name)?.value ?? 0),
+      ]),
+    );
+    const heightChanges = frames
+      .slice(1)
+      .filter((frame, index) => Math.abs(frame.height - frames[index].height) > 0.1).length;
+    profiles.push({ name, heightChanges, metrics, frames });
+    await page.getByRole('button', { name, exact: true }).click();
+    await page.waitForTimeout(300);
+  }
+  await session.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  await writeFile(
+    join(
+      root,
+      `.test-runtime/palette-profile-${process.env.ISLUNE_PALETTE_PROFILE ?? 'current'}.json`,
+    ),
+    JSON.stringify(profiles, null, 2),
+  );
+  for (const profile of profiles)
+    expect(profile.heightChanges, profile.name).toBeLessThanOrEqual(1);
+  await page.getByRole('button', { name: '文字颜色', exact: true }).click();
+  await page.getByRole('button', { name: '文字背景色', exact: true }).click();
+  await page.getByRole('button', { name: '文字颜色', exact: true }).click();
+  await expect(page.getByRole('button', { name: '设置颜色 #202124', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '文字颜色', exact: true }).click();
+  await expect(toolbar.locator('.note-inline-palette')).toBeHidden();
+  await page.getByRole('button', { name: '加粗', exact: true }).focus();
+  await page.keyboard.press('End');
+  await expect(page.getByRole('button', { name: '清除格式', exact: true })).toBeFocused();
+});
+
 for (const width of [1440, 540]) {
-  test(`color disclosure keeps the toolbar width and animates its glass at ${width}px`, async ({
-    page,
-  }) => {
+  test(`color disclosure keeps the toolbar width at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 });
     await page.locator('.tiptap p').first().click();
     await expect(page.locator('.notes-editor .tiptap')).toBeFocused();
@@ -1850,6 +1609,13 @@ for (const width of [1440, 540]) {
     await page.keyboard.up('Shift');
     const toolbar = page.locator('.note-inline-menu');
     await expect(toolbar).toBeVisible();
+    await toolbar.evaluate(async (element) => {
+      await Promise.all(
+        element
+          .getAnimations({ subtree: true })
+          .map((animation) => animation.finished.catch(() => {})),
+      );
+    });
     const original = (await toolbar.boundingBox())!;
     await page.evaluate(() => {
       (window as any).paletteFrames = new Promise((resolve) => {
@@ -1881,7 +1647,7 @@ for (const width of [1440, 540]) {
       y: number;
     }[];
     expect(Math.max(...frames.map((frame) => frame.width))).toBeLessThanOrEqual(original.width + 1);
-    expect(new Set(frames.map((frame) => Math.round(frame.height))).size).toBeGreaterThan(2);
+    expect(Math.max(...frames.map((frame) => frame.height))).toBeGreaterThan(original.height);
     for (const frame of frames) {
       expect(frame.x).toBeCloseTo(original.x, 1);
       expect(frame.y).toBeCloseTo(original.y, 1);
@@ -1917,7 +1683,7 @@ test('paragraph colors, tables and reduced motion keep the same editor and menu 
   await page.keyboard.press('Escape');
   await page.locator('.tiptap [data-block-id="first"]').hover();
   await page.getByRole('button', { name: '段落格式：¶' }).first().click();
-  await page.getByRole('menuitem', { name: '插入表格', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: '插入表格', exact: true }).click();
   await expect(page.locator('.tiptap table')).toHaveCount(1);
   await expect(page.locator('.tiptap table tr')).toHaveCount(3);
   await page.locator('.tiptap table').hover({ position: { x: 1, y: 1 } });
@@ -2003,98 +1769,6 @@ test('rapid menu toggles keep every item and the text layer unclipped', async ({
   await page.getByRole('menuitem', { name: '收藏笔记', exact: true }).click();
   await page.getByRole('button', { name: '管理笔记：段落编辑验证', exact: true }).click();
   await expect(page.getByRole('menuitem', { name: '取消收藏', exact: true })).toBeVisible();
-  await expect(page.locator('.floating-menu-lens')).toHaveCSS(
-    'background-color',
-    'rgba(255, 255, 255, 0.7)',
-  );
-});
-
-test('the opening glass surface blurs its backdrop before the opacity animation ends', async ({
-  page,
-}) => {
-  await page.evaluate(observeMenuOpening);
-  await page.getByRole('button', { name: '管理分组：工作记录', exact: true }).click();
-  const sample = await page.evaluate(() => (window as any).menuOpticsReady);
-  expect(sample.opacity).toBeGreaterThan(0);
-  expect(sample.opacity).toBeLessThan(1);
-  expect(sample.transform).not.toBe('none');
-  expect(sample.background).toBe('rgba(255, 255, 255, 0.7)');
-  expect(sample.refraction.length).toBeGreaterThan(0);
-  expect(new Set(sample.refraction).size).toBe(1);
-  expect(sample.refraction[0]).toBeGreaterThan(0);
-  expect(sample.filter).toContain('blur(4px)');
-  await expect(page.locator('.floating-menu-lens')).toHaveAttribute(
-    'data-glass-renderer',
-    'refractive',
-  );
-  const soft = await page.screenshot({ path: join(root, '.test-runtime/menu-opening-blur.png') });
-  await page
-    .locator('.floating-menu-lens')
-    .evaluate((element) =>
-      (element as HTMLElement).style.setProperty('--dialog-backdrop-blur', '0px'),
-    );
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-      ),
-  );
-  const sharp = await page.screenshot({ path: join(root, '.test-runtime/menu-opening-sharp.png') });
-  await expect(page.locator('.floating-menu-lens')).toHaveCSS('opacity', String(sample.opacity));
-  const difference = await page.evaluate(menuBlurDifference, {
-    soft: soft.toString('base64'),
-    sharp: sharp.toString('base64'),
-    ...sample,
-  });
-  expect(difference).toBeGreaterThan(3);
-  await page.keyboard.press('Escape');
-  await page.evaluate(() => document.querySelector('[data-menu-optics-backdrop]')?.remove());
-});
-
-test('a single menu lens has no rectangular joins against a uniform backdrop', async ({ page }) => {
-  await page.evaluate(() => {
-    const backdrop = document.createElement('div');
-    backdrop.dataset.menuOpticsBackdrop = '';
-    Object.assign(backdrop.style, {
-      position: 'fixed',
-      inset: '0',
-      zIndex: '1000',
-      pointerEvents: 'none',
-      background: '#718da9',
-    });
-    document.body.append(backdrop);
-  });
-  await page.getByRole('button', { name: '管理笔记：段落编辑验证', exact: true }).click();
-  const lens = page.locator('.floating-menu-lens');
-  await expect(lens).toHaveAttribute('data-glass-renderer', 'refractive');
-  await expect(lens.locator('[data-glass-tile]')).toHaveCount(0);
-  await expect(lens).toHaveCSS('opacity', '1');
-  await lens.evaluate((element) => {
-    element.parentElement!.querySelector<HTMLElement>('.floating-menu-interior')!.style.visibility =
-      'hidden';
-  });
-  const source = await page.screenshot({
-    path: join(root, '.test-runtime/menu-uniform-surface.png'),
-  });
-  const bounds = (await lens.boundingBox())!;
-  const difference = await page.evaluate(menuSeamDifference, {
-    source: source.toString('base64'),
-    bounds,
-    viewportWidth: page.viewportSize()!.width,
-  });
-  expect(difference).toBeLessThan(1);
-  await page.evaluate(() => {
-    const backdrop = document.querySelector<HTMLElement>('[data-menu-optics-backdrop]')!;
-    Object.assign(backdrop.style, {
-      background: 'white',
-      font: '13px/24px monospace',
-      color: '#202124',
-      whiteSpace: 'pre',
-    });
-    backdrop.textContent = ('1111111111'.repeat(25) + '\n').repeat(50);
-    document.querySelector<HTMLElement>('.floating-menu-interior')!.style.visibility = '';
-  });
-  await page.screenshot({ path: join(root, '.test-runtime/menu-text-backdrop.png') });
 });
 
 test('Chinese italics, strike and color selection are visible; code marker escapes scrolling clip', async ({
@@ -2139,7 +1813,7 @@ test('Chinese italics, strike and color selection are visible; code marker escap
   expect(await page.evaluate(() => (window as any).noteExport.content)).toContain('~~');
   await page.locator('.tiptap [data-block-id="first"]').hover();
   await page.getByRole('button', { name: '段落格式：¶' }).first().click();
-  await page.getByRole('menuitem', { name: '代码块', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: '代码块', exact: true }).click();
   const marker = page.getByRole('button', { name: '段落格式：</>', exact: true });
   await editor.locator('pre').hover();
   await expect(marker).toBeVisible();

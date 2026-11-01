@@ -19,7 +19,7 @@ import {
   Button,
   confirmDialog,
   Empty,
-  GlassSlider,
+  Slider,
   Input,
   SettingRow,
   SettingGroup,
@@ -68,7 +68,6 @@ interface Preferences {
   reduceMotion?: boolean;
   reduceTransparency?: boolean;
   highContrast?: boolean;
-  glassBlur?: number;
   windowsBackdrop?: boolean;
   windowsBackdropTint?: number;
   hiddenNavigation?: string[];
@@ -94,7 +93,6 @@ export default function SettingsPage() {
     >(),
   );
   const [busy, setBusy] = useState(false);
-  const [glassBlur, setGlassBlur] = useState(10);
   const [micaTint, setMicaTint] = useState(56);
   const [integrity, setIntegrity] = useState<{ ok: boolean; checkedAt?: string } | null>(null);
   const preferences = useQuery({
@@ -122,12 +120,7 @@ export default function SettingsPage() {
     setMicaTint(next);
     previewWindowsTint(next);
   }
-  useEffect(() => {
-    const value = preferences.data?.glassBlur;
-    const next = typeof value === 'number' ? Math.max(0, Math.min(20, value)) : 10;
-    // Saving an integer must not snap the continuously positioned thumb back.
-    setGlassBlur((current) => (Math.round(current) === Math.round(next) ? current : next));
-  }, [preferences.data?.glassBlur]);
+
   const general = useQuery({
     queryKey: ['general'],
     queryFn: () => settings.get<Record<string, unknown>>('general.preferences'),
@@ -247,14 +240,15 @@ export default function SettingsPage() {
       <div className="settings-layout">
         <nav className="settings-nav" aria-label="设置分类">
           {sections.map(([id, title]) => (
-            <button
+            <Button
+              variant="ghost"
               className={section === id ? 'active' : ''}
               aria-current={section === id ? 'page' : undefined}
               key={id}
               onClick={() => setParams({ section: id })}
             >
               {title}
-            </button>
+            </Button>
           ))}
         </nav>
         <div className="settings-menu-content">
@@ -327,28 +321,14 @@ export default function SettingsPage() {
                     >
                       <SettingRow title="着色程度" description="调节壁纸色彩的显示强度">
                         <div className="setting-slider-control">
-                          <GlassSlider
+                          <Slider
                             aria-label="云母材质着色程度"
                             min={0}
                             max={100}
-                            step="any"
+                            step={1}
                             value={micaTint}
                             aria-valuetext={`${Math.round(micaTint)}%`}
                             onChange={(event) => changeMicaTint(event.currentTarget.valueAsNumber)}
-                            onKeyDown={(event) => {
-                              if (
-                                !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(
-                                  event.key,
-                                )
-                              )
-                                return;
-                              event.preventDefault();
-                              const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
-                              const increasing =
-                                event.key === 'ArrowUp' ||
-                                event.key === (rtl ? 'ArrowLeft' : 'ArrowRight');
-                              changeMicaTint(Math.round(micaTint) + (increasing ? 1 : -1));
-                            }}
                             onValueCommit={(value) =>
                               void setPreference({ windowsBackdropTint: Math.round(value) })
                             }
@@ -360,46 +340,6 @@ export default function SettingsPage() {
                     <SettingRow title="界面背景" description="页面采用纯白背景">
                       <Badge color="gray">纯白</Badge>
                     </SettingRow>
-                    <SettingRow
-                      title="背景柔和度"
-                      description="调节顶部消息提示的背景；对话框保持清透玻璃"
-                    >
-                      <div className="setting-slider-control">
-                        <GlassSlider
-                          aria-label="背景柔和度"
-                          min={0}
-                          max={20}
-                          step="any"
-                          disabled={preferences.isPending}
-                          value={glassBlur}
-                          aria-valuetext={`${Math.round(glassBlur)} 像素`}
-                          onChange={(event) => setGlassBlur(event.currentTarget.valueAsNumber)}
-                          onKeyDown={(event) => {
-                            if (
-                              !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(
-                                event.key,
-                              )
-                            )
-                              return;
-                            event.preventDefault();
-                            const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
-                            const increasing =
-                              event.key === 'ArrowUp' ||
-                              event.key === (rtl ? 'ArrowLeft' : 'ArrowRight');
-                            setGlassBlur((current) =>
-                              Math.max(
-                                0,
-                                Math.min(20, Math.round(current) + (increasing ? 1 : -1)),
-                              ),
-                            );
-                          }}
-                          onValueCommit={(value) =>
-                            void setPreference({ glassBlur: Math.round(value) })
-                          }
-                        />
-                        <output aria-hidden="true">{Math.round(glassBlur)} px</output>
-                      </div>
-                    </SettingRow>
                   </SettingGroup>
                   <SettingGroup title="辅助功能">
                     <SettingRow title="减少动态效果" description="关闭复杂动画，保留即时操作反馈">
@@ -408,7 +348,7 @@ export default function SettingsPage() {
                         onChange={(v) => setPreference({ reduceMotion: v })}
                       />
                     </SettingRow>
-                    <SettingRow title="减少透明效果" description="为玻璃面板使用实色背景">
+                    <SettingRow title="减少透明效果" description="为窗口框架使用实色背景">
                       <Toggle
                         checked={!!preferences.data?.reduceTransparency}
                         onChange={(v) => setPreference({ reduceTransparency: v })}

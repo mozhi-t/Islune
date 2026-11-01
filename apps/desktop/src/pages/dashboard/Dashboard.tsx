@@ -387,7 +387,8 @@ export default function Dashboard() {
           {definitions
             .filter((d) => !plugins.data?.some((p) => p.id === d.pluginId && !p.enabled))
             .map((d) => (
-              <button
+              <Button
+                variant="ghost"
                 className="widget-option"
                 key={d.id}
                 onClick={() => {
@@ -412,7 +413,7 @@ export default function Dashboard() {
                   {d.title}
                   <small>{d.description}</small>
                 </div>
-              </button>
+              </Button>
             ))}
         </div>
       </Dialog>

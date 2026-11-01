@@ -14,7 +14,7 @@
     "widgets": [
       {
         "id": "hello",
-        "name": "玻璃控件",
+        "name": "共享控件",
         "entrypoint": "render",
         "defaultSize": {
           "w": 4,

@@ -63,14 +63,10 @@ export async function completeOnboarding() {
   await waitForMain();
   const completed = await invoke('setting_get', { key: 'onboarding.completed' });
   if (!completed) {
-    await $('//div[@role="dialog"]//*[contains(text(),"欢迎来到")]').waitForDisplayed();
-    const welcome = $('//div[@data-islune-dialog][.//h2[contains(.,"欢迎来到")]]');
-    await browser.waitUntil(
-      async () => (await welcome.getAttribute('data-dialog-phase')) === 'open',
-    );
-    await $('//div[@role="dialog"]//button[normalize-space(.)="继续"]').click();
-    await $('//div[@role="dialog"]//button[normalize-space(.)="继续"]').click();
-    await $('//div[@role="dialog"]//button[normalize-space(.)="进入主页"]').click();
+    await $('//*[@role="dialog"]//*[contains(text(),"欢迎来到")]').waitForDisplayed();
+    await $('//*[@role="dialog"]//button[normalize-space(.)="继续"]').click();
+    await $('//*[@role="dialog"]//button[normalize-space(.)="继续"]').click();
+    await $('//*[@role="dialog"]//button[normalize-space(.)="进入主页"]').click();
     await $('[role="dialog"]').waitForDisplayed({ reverse: true });
   }
 }

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Select } from '@islune/ui';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEditor, EditorContent } from '@tiptap/react';
@@ -60,7 +61,7 @@ const parseTags = (value: string) => [
 
 export { default } from './NotesWorkspace';
 
-export function NoteEditor({
+export const NoteEditor = memo(function NoteEditor({
   note,
   folders,
   trash,
@@ -106,8 +107,8 @@ export function NoteEditor({
   const writable = useRef(!trash && !locked);
   writable.current = !trash && !locked && !actionBusy && !historyOpen;
   const [savedEpoch, setSavedEpoch] = useState(0);
-  const editor = useEditor({
-    extensions: [
+  const extensions = useMemo(
+    () => [
       StarterKit.configure({
         link: { protocols: ['islune'], openOnClick: false, HTMLAttributes: { target: null } },
       }),
@@ -129,7 +130,14 @@ export function NoteEditor({
       NoteSubscript,
       NoteTextAlign,
     ],
-    content: noteToEditor(note.content, note.id),
+    [],
+  );
+  // Later versions enter through the guarded synchronization effect below.
+  const initialContent = useMemo(() => noteToEditor(note.content, note.id), [note.id]);
+  const editor = useEditor({
+    extensions,
+    content: initialContent,
+    shouldRerenderOnTransaction: false,
     editable: !trash && !locked && !actionBusy,
     onUpdate: ({ editor: current, transaction }) => {
       if (!current.isEditable || transaction.getMeta('noteRevisionUpdate')) return;
@@ -632,7 +640,7 @@ export function NoteEditor({
           {locked || trash ? (
             <h1 className="editor-title notes-static-title">{title || '未命名笔记'}</h1>
           ) : (
-            <input
+            <Input
               className="editor-title"
               aria-label="笔记标题"
               placeholder="未命名笔记"
@@ -703,7 +711,7 @@ export function NoteEditor({
         <Dialog open={metadataOpen} onOpenChange={setMetadataOpen} title="标签与分组">
           <label className="field">
             <span>分组</span>
-            <select
+            <Select
               aria-label="分组"
               disabled={trash}
               value={text(note, 'folder_id')}
@@ -715,7 +723,7 @@ export function NoteEditor({
                   {text(folder, 'name')}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label className="field">
             <span>标签</span>
@@ -832,4 +840,4 @@ export function NoteEditor({
       </AnimatePresence>
     </>
   );
-}
+});

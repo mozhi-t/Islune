@@ -96,11 +96,11 @@ fn validate_node(node: &Value, depth: usize, remaining: &mut usize) -> CoreResul
         "Layout" => &["direction", "gap", "align"],
         "Field" => &["label", "hint"],
         "Empty" => &["title", "description"],
-        "GlassSurface" | "LiquidGlassGroup" | "DialogFooter" => &[],
-        "LiquidButton" => &["text", "label"],
-        "GlassSwitch" => &["label", "checked", "disabled"],
-        "GlassIconButton" => &["text", "label", "variant", "disabled"],
-        "GlassSlider" => &["label", "value", "min", "max", "step", "disabled"],
+        "Surface" | "ActionGroup" | "DialogFooter" => &[],
+        "ActionButton" => &["text", "label"],
+        "Switch" => &["label", "checked", "disabled"],
+        "IconButton" => &["text", "label", "variant", "disabled"],
+        "Slider" => &["label", "value", "min", "max", "step", "disabled"],
         "Dialog" => &["open", "title", "description", "size"],
         "FloatingMenu" => &["open", "anchorId", "label", "placement", "layout"],
         "FloatingMenuItem" => &["text", "label", "disabled", "checked", "closeOnSelect"],
@@ -172,7 +172,7 @@ fn valid_prop(component: &str, key: &str, value: &Value) -> bool {
             )
         ),
         "layout" => matches!(value.as_str(), Some("list" | "toolbar")),
-        "value" | "min" | "max" | "step" if component == "GlassSlider" => {
+        "value" | "min" | "max" | "step" if component == "Slider" => {
             (key == "step" && value.as_str() == Some("any"))
                 || value
                     .as_f64()
@@ -220,7 +220,7 @@ fn valid_prop(component: &str, key: &str, value: &Value) -> bool {
             value.as_str(),
             Some("body" | "caption" | "heading" | "display")
         ),
-        "variant" if component == "Button" || component == "GlassIconButton" => matches!(
+        "variant" if component == "Button" || component == "IconButton" => matches!(
             value.as_str(),
             Some("primary" | "secondary" | "default" | "ghost" | "danger")
         ),
@@ -238,13 +238,13 @@ mod tests {
     #[test]
     fn shared_components_accept_structured_props() {
         for node in [
-            json!({"type":"GlassSurface","children":[{"type":"Text","props":{"text":"Shared"}}]}),
-            json!({"type":"LiquidGlassGroup"}),
-            json!({"type":"LiquidButton","props":{"text":"Save","label":"Save"},"action":{"entrypoint":"save"}}),
-            json!({"type":"GlassSwitch","props":{"label":"Enabled","checked":true,"disabled":false}}),
-            json!({"type":"GlassIconButton","props":{"label":"Save","variant":"primary"},"children":[{"type":"Icon","props":{"name":"check"}}],"action":{"entrypoint":"save"}}),
-            json!({"type":"GlassSlider","props":{"label":"Level","value":0,"min":-10,"max":10,"step":0.5}}),
-            json!({"type":"GlassSlider","props":{"step":"any"}}),
+            json!({"type":"Surface","children":[{"type":"Text","props":{"text":"Shared"}}]}),
+            json!({"type":"ActionGroup"}),
+            json!({"type":"ActionButton","props":{"text":"Save","label":"Save"},"action":{"entrypoint":"save"}}),
+            json!({"type":"Switch","props":{"label":"Enabled","checked":true,"disabled":false}}),
+            json!({"type":"IconButton","props":{"label":"Save","variant":"primary"},"children":[{"type":"Icon","props":{"name":"check"}}],"action":{"entrypoint":"save"}}),
+            json!({"type":"Slider","props":{"label":"Level","value":0,"min":-10,"max":10,"step":0.5}}),
+            json!({"type":"Slider","props":{"step":"any"}}),
             json!({"type":"Field","props":{"label":"Name","hint":"Required"}}),
             json!({"type":"Empty","props":{"title":"Empty","description":"Add an item"}}),
             json!({"type":"Dialog","props":{"open":true,"title":"Settings","size":"compact"},"children":[{"type":"DialogFooter"}]}),
@@ -256,17 +256,17 @@ mod tests {
     #[test]
     fn shared_components_keep_property_validation() {
         for node in [
-            json!({"type":"GlassSwitch","props":{"checked":"true"}}),
-            json!({"type":"GlassIconButton","props":{"variant":"unknown"}}),
-            json!({"type":"GlassSlider","props":{"value":"50"}}),
-            json!({"type":"GlassSlider","props":{"step":0}}),
-            json!({"type":"GlassSlider","props":{"step":-1}}),
+            json!({"type":"Switch","props":{"checked":"true"}}),
+            json!({"type":"IconButton","props":{"variant":"unknown"}}),
+            json!({"type":"Slider","props":{"value":"50"}}),
+            json!({"type":"Slider","props":{"step":0}}),
+            json!({"type":"Slider","props":{"step":-1}}),
             json!({"type":"Dialog","props":{"open":"true"}}),
             json!({"type":"Dialog","props":{"size":"huge"}}),
             json!({"type":"FloatingMenu","props":{"placement":"outside"}}),
             json!({"type":"FloatingMenuItem","props":{"closeOnSelect":"false"}}),
-            json!({"type":"GlassSurface","props":{"style":"background:url(evil)"}}),
-            json!({"type":"LiquidButton","props":{"onClick":"eval()"}}),
+            json!({"type":"Surface","props":{"style":"background:url(evil)"}}),
+            json!({"type":"ActionButton","props":{"onClick":"eval()"}}),
         ] {
             assert!(validate_ui(&node).is_err(), "{node}");
         }

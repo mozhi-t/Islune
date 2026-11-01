@@ -289,17 +289,11 @@ fn compiled_shared_ui_plugin_saves_through_the_bound_window() {
     manager
         .install(&package, &["storage.own".into()], true)
         .unwrap();
-    for asset in [
-        "ui/index.html",
-        "ui/plugin-ui.js",
-        "ui/plugin-ui.css",
-        "ui/licenses/NOTICE.txt",
-        "ui/licenses/AndroidLiquidGlass-LICENSE.txt",
-    ] {
+    for asset in ["ui/index.html", "ui/plugin-ui.js", "ui/plugin-ui.css"] {
         assert!(manager.ui_asset(id, asset).unwrap().is_file(), "{asset}");
     }
     let view = manager.invoke(id, "render", Value::Null).unwrap();
-    assert_eq!(view["type"], "GlassSurface");
+    assert_eq!(view["type"], "Surface");
     assert_eq!(view["children"][1]["props"]["checked"], true);
     let token = manager.bind_window("plugin-shared-ui", id).unwrap();
     let saved = manager
@@ -321,9 +315,9 @@ fn compiled_shared_ui_plugin_saves_through_the_bound_window() {
     drop(manager);
     let manager = PluginManager::new(temp.path().join("plugins"), db).unwrap();
     let view = manager.invoke(id, "render", Value::Null).unwrap();
-    assert_eq!(view["children"][1]["type"], "GlassSwitch");
+    assert_eq!(view["children"][1]["type"], "Switch");
     assert_eq!(view["children"][1]["props"]["checked"], false);
-    assert_eq!(view["children"][2]["type"], "GlassSlider");
+    assert_eq!(view["children"][2]["type"], "Slider");
     assert_eq!(view["children"][2]["props"]["value"], 38);
 }
 

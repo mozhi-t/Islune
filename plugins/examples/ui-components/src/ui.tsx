@@ -21,13 +21,13 @@ import {
   VirtualList,
   PageHeader,
   QueryError,
-  GlassSlider,
-  GlassIconButton,
-  GlassSurface,
-  GlassSwitch,
+  Slider,
+  IconButton,
+  Surface,
+  Switch,
   Input,
-  LiquidButton,
-  LiquidGlassGroup,
+  ActionButton,
+  ActionGroup,
   PluginUIProvider,
   FloatingMenu,
   FloatingMenuItem,
@@ -62,16 +62,16 @@ function Page() {
     <main className="ui-example">
       <h1>共享 UI 示例</h1>
       <p role="status">{message}</p>
-      <GlassSurface>
+      <Surface>
         <div className="ui-example-fields">
           <Field label="插件名称">
             <Input value={name} onChange={(event) => setName(event.target.value)} />
           </Field>
           <Field label="启用提醒">
-            <GlassSwitch checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
+            <Switch checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
           </Field>
           <Field label={`强度 ${value}`}>
-            <GlassSlider
+            <Slider
               value={value}
               min={0}
               max={100}
@@ -79,7 +79,7 @@ function Page() {
             />
           </Field>
         </div>
-      </GlassSurface>
+      </Surface>
       <div className="ui-example-actions">
         <Button variant="primary" busy={busy} onClick={() => void save()}>
           保存到插件
@@ -94,15 +94,15 @@ function Page() {
           恢复默认值
         </Button>
         <Badge>官方组件</Badge>
-        <GlassIconButton aria-label="圆形组件说明" onClick={() => setOpen(true)}>
+        <IconButton aria-label="圆形组件说明" onClick={() => setOpen(true)}>
           <Info />
-        </GlassIconButton>
+        </IconButton>
       </div>
-      <LiquidGlassGroup>
-        <LiquidButton onClick={() => setOpen(true)} label="查看说明">
+      <ActionGroup>
+        <ActionButton onClick={() => setOpen(true)} label="查看说明">
           组件说明
-        </LiquidButton>
-      </LiquidGlassGroup>
+        </ActionButton>
+      </ActionGroup>
       <Field label="自定义编辑器" hint="这里也可以替换成第三方组件库的编辑器。">
         <Textarea
           className="ui-example-editor"
@@ -175,7 +175,7 @@ function Page() {
           retry={() => setShowError(false)}
         />
       </details>
-      <Button onClick={(event) => setMenuAnchor(event.currentTarget)}>打开玻璃悬浮菜单</Button>
+      <Button onClick={(event) => setMenuAnchor(event.currentTarget)}>打开悬浮菜单</Button>
       <FloatingMenu
         open={!!menuAnchor}
         onOpenChange={(value) => {
@@ -199,7 +199,7 @@ function Page() {
       <Dialog open={open} onOpenChange={setOpen} title="插件共享组件">
         <Empty
           title="开始编写你的插件"
-          description="按钮、输入、玻璃控件和弹窗与主程序使用同一份实现。"
+          description="按钮、输入、共享控件和弹窗与主程序使用同一份实现。"
         />
         <DialogFooter>
           <Button variant="primary" onClick={() => setOpen(false)}>

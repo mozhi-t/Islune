@@ -1,3 +1,4 @@
+import { Button } from '@islune/ui';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { noteOutline } from './note-outline';
 import type { NoteDocument } from './note-format';
@@ -80,7 +81,8 @@ export function NoteOutline({
           const next = entries[index + 1];
           const depth = entry.ancestors.length;
           return (
-            <button
+            <Button
+              variant="ghost"
               type="button"
               key={entry.id}
               className="notes-outline-row"
@@ -142,7 +144,7 @@ export function NoteOutline({
                 data-active={path.has(entry.id)}
               />
               <span className="notes-outline-text">{entry.title}</span>
-            </button>
+            </Button>
           );
         })
       ) : (

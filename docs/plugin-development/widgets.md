@@ -11,7 +11,7 @@
 }
 ```
 
-声明式组件：Text、Icon、Button、Badge、Card、List、Progress、Input、Select、Checkbox、Chart、Layout，以及共享库的 Field、Empty、GlassSurface、LiquidGlassGroup、LiquidButton、GlassIconButton、GlassSwitch、GlassSlider、Dialog、DialogFooter。节点仅允许 type、id、props、children、action。props 根据组件白名单检查，拒绝 style、HTML、脚本事件、任意 URL。最多 512 节点、16 层，每个属性不超过 8 KiB。需要其他组件库或自定义界面时可以使用独立页面，详见 [UI 开发指南](ui.md)。
+声明式组件：Text、Icon、Button、Badge、Card、List、Progress、Input、Select、Checkbox、Chart、Layout，以及共享库的 Field、Empty、Surface、ActionGroup、ActionButton、IconButton、Switch、Slider、Dialog、DialogFooter。节点仅允许 type、id、props、children、action。props 根据组件白名单检查，拒绝 style、HTML、脚本事件、任意 URL。最多 512 节点、16 层，每个属性不超过 8 KiB。需要其他组件库或自定义界面时可以使用独立页面，详见 [UI 开发指南](ui.md)。
 
 `action.entrypoint` 必须属于 Manifest 中已声明的命令、Widget 或其他扩展入口；payload 是 JSON。输入、选择和复选框的当前值由宿主加入事件 payload。进度 value/max、图表 values/labels 使用结构化数据。主界面始终使用 Core React 组件渲染，不运行插件提供的 JavaScript。
 
