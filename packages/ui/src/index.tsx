@@ -22,6 +22,11 @@ export { Button, type ButtonProps } from './button';
 export { GlassIconButton, type GlassIconButtonProps } from './glass-icon-button';
 export { NavigationItem, type NavigationItemProps } from './navigation-item';
 export {
+  GlassSegmentedControl,
+  type GlassSegmentedControlProps,
+  type GlassSegmentOption,
+} from './glass-segmented-control';
+export {
   FloatingMenu,
   FloatingMenuItem,
   FloatingMenuSeparator,

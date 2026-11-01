@@ -4,6 +4,14 @@ import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildPluginUI } from '../../../packages/plugin-cli/src/ui-build.mjs';
 import { observeMenuOpening, menuBlurDifference, menuSeamDifference } from '../menu-optics.mjs';
+import {
+  observeNavigationPresses,
+  finishNavigationPresses,
+  navigationPressIssues,
+  observeNavigationDrag,
+  finishNavigationDrag,
+  navigationRecoveryIssues,
+} from '../navigation-motion.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 let directory: string;
@@ -44,6 +52,844 @@ test.beforeEach(async ({ page }) => {
   });
   await page.goto('/__notes_editor__/index.html');
 });
+test('glass navigation previews a captured drag and commits the outline only on release', async ({
+  page,
+}) => {
+  const editor = page.locator('.notes-editor .tiptap');
+  await editor.waitFor();
+  await editor.evaluate((element) => {
+    const heading = (id: string, level: number, text: string) => ({
+      type: 'heading',
+      attrs: { blockId: id, level },
+      content: [{ type: 'text', text }],
+    });
+    (element as any).editor.commands.setContent({
+      type: 'doc',
+      content: [
+        heading('install', 1, '安装 PyCharm'),
+        heading('script', 2, '安装脚本'),
+        ...Array.from({ length: 28 }, (_, index) => ({
+          type: 'paragraph',
+          content: [{ type: 'text', text: `正文段落 ${index}` }],
+        })),
+        heading('launch', 3, '启动 PyCharm'),
+        heading('idea', 1, '安装 IDEA'),
+        ...Array.from({ length: 20 }, () => ({
+          type: 'paragraph',
+          content: [{ type: 'text', text: '后续正文' }],
+        })),
+      ],
+    });
+  });
+  const directory = page.getByRole('tab', { name: '目录', exact: true });
+  const outline = page.getByRole('tab', { name: '大纲', exact: true });
+  const control = page.getByRole('tablist', { name: '笔记导航' });
+  const from = (await directory.boundingBox())!,
+    to = (await outline.boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+  await expect(directory).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tabpanel', { name: '目录', exact: true })).toBeVisible();
+  await expect(page.getByRole('tabpanel', { name: '大纲', exact: true })).toBeHidden();
+  await expect(control).toHaveAttribute('data-pressed', 'true');
+  const lens = control.locator('.glass-segmented__thumb');
+  await expect(lens).toHaveAttribute('data-liquid-glass', 'control');
+  await expect(lens).toHaveAttribute('data-glass-renderer', 'refractive');
+  await expect(lens).toHaveCSS('backdrop-filter', /url\(/);
+  await expect(control.locator('.control-lens-scene')).toHaveCount(0);
+  await expect(control.locator('.glass-segmented__labels')).toHaveCount(1);
+  await expect(control.locator('.glass-segmented__surface')).toHaveCSS('opacity', '1');
+  await expect
+    .poll(() =>
+      lens.evaluate((el) => {
+        const filter = document.getElementById((el as HTMLElement).dataset.glassFilterId!);
+        return filter!.querySelectorAll('feDisplacementMap').length;
+      }),
+    )
+    .toBe(7);
+  await page.screenshot({ path: join(root, '.test-runtime/notes-navigation-held.png') });
+  await page.mouse.up();
+  await expect(outline).toHaveAttribute('aria-selected', 'true');
+  const navigation = page.getByRole('navigation', { name: '笔记大纲' });
+  await expect(navigation.getByRole('button')).toHaveText([
+    '安装 PyCharm',
+    '安装脚本',
+    '启动 PyCharm',
+    '安装 IDEA',
+  ]);
+  await expect(page.getByRole('button', { name: '新建分组', exact: true })).toBeHidden();
+  const launch = navigation.getByRole('button', { name: '启动 PyCharm', exact: true });
+  await expect(launch).toHaveCSS('padding-left', '63px');
+  await launch.click();
+  await expect
+    .poll(() => page.locator('.notes-main').evaluate((el) => el.scrollTop))
+    .toBeGreaterThan(300);
+  await expect(launch).toHaveAttribute('aria-current', 'location');
+  await page.locator('.notes-main').evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  await expect(
+    navigation.getByRole('button', { name: '安装 PyCharm', exact: true }),
+  ).toHaveAttribute('aria-current', 'location');
+  await editor.evaluate((element) => {
+    const current = (element as any).editor;
+    const json = current.getJSON();
+    json.content[0].content[0].text = '安装 Python';
+    current.commands.setContent(json);
+  });
+  await expect(navigation.getByRole('button', { name: '安装 Python', exact: true })).toBeVisible();
+  await page.screenshot({ path: join(root, '.test-runtime/notes-outline.png') });
+  await page.setViewportSize({ width: 540, height: 800 });
+  expect(
+    await page
+      .locator('.notes-sidebar')
+      .evaluate((element) => element.scrollWidth <= element.clientWidth),
+  ).toBe(true);
+  await page.screenshot({ path: join(root, '.test-runtime/notes-outline-narrow.png') });
+  await editor.evaluate((element) => {
+    const current = (element as any).editor;
+    const json = current.getJSON();
+    const lastHeading = json.content.findIndex((node: any) => node.attrs?.blockId === 'idea');
+    json.content = json.content.slice(0, lastHeading + 1);
+    current.commands.setContent(json);
+  });
+  const lastChapter = navigation.getByRole('button', { name: '安装 IDEA', exact: true });
+  await lastChapter.click();
+  await expect(lastChapter).toHaveAttribute('aria-current', 'location');
+  await expect
+    .poll(() =>
+      page
+        .locator('.notes-main')
+        .evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop),
+    )
+    .toBeLessThan(2);
+  await expect(lastChapter).toHaveAttribute('aria-current', 'location');
+  await directory.click();
+  await expect(page.getByRole('button', { name: '段落编辑验证', exact: true })).toBeVisible();
+});
+
+test('glass navigation cancels interrupted gestures and supports keyboard and reduced effects', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(() => document.documentElement.classList.add('reduce-transparency'));
+  const directory = page.getByRole('tab', { name: '目录', exact: true });
+  const outline = page.getByRole('tab', { name: '大纲', exact: true });
+  const control = page.getByRole('tablist', { name: '笔记导航' });
+  const point = (await outline.boundingBox())!;
+  await page.mouse.move(point.x + point.width / 2, point.y + point.height / 2);
+  await page.mouse.down();
+  await expect(control).toHaveAttribute('data-pressed', 'true');
+  expect(
+    await control.locator('.glass-segmented__surface').evaluate((element) => {
+      const matrix = new DOMMatrixReadOnly(getComputedStyle(element).transform);
+      return [matrix.a, matrix.d, matrix.f];
+    }),
+  ).toEqual([1, 1, 0]);
+  await expect(control.locator('.glass-segmented__thumb')).toHaveAttribute(
+    'data-glass-renderer',
+    'frosted',
+  );
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(directory).toHaveAttribute('aria-selected', 'true');
+  await page.mouse.down();
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await page.mouse.up();
+  await expect(directory).toHaveAttribute('aria-selected', 'true');
+  await directory.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(outline).toBeFocused();
+  await expect(outline).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('navigation', { name: '笔记大纲' })).toContainText(
+    '为段落设置标题后',
+  );
+  await page.keyboard.press('Home');
+  await expect(directory).toBeFocused();
+  await expect(directory).toHaveAttribute('aria-selected', 'true');
+});
+
+test('navigation lens stays on its rail and refracts the reference scene', async ({ page }) => {
+  await page.goto('/__notes_editor__/index.html?glass-reference');
+  const control = page.getByRole('tablist', { name: '参考导航' });
+  const scene = page.locator('.glass-reference-scene');
+  const bounds = (await control.boundingBox())!;
+  const first = (await control.getByRole('tab', { name: 'Tab 1' }).boundingBox())!;
+  await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
+  await page.mouse.down();
+  await expect
+    .poll(() =>
+      control
+        .locator('.glass-segmented__thumb')
+        .evaluate((el) => Number(getComputedStyle(el).opacity)),
+    )
+    .toBeGreaterThan(0.99);
+  const surface = control.locator('.glass-segmented__surface');
+  const readPosition = () =>
+    surface.evaluate((el) => {
+      const matrix = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+      const rect = el.getBoundingClientRect();
+      return { x: matrix.e, y: matrix.f, centerY: rect.top + rect.height / 2 };
+    });
+  const centerY = bounds.y + bounds.height / 2;
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height + 90, { steps: 8 });
+  expect((await readPosition()).centerY).toBeCloseTo(centerY, 1);
+  expect((await readPosition()).y).toBe(0);
+  expect(await control.boundingBox()).toEqual(bounds);
+  await page.mouse.move(bounds.x - 100, centerY, { steps: 8 });
+  await expect.poll(async () => Math.abs((await readPosition()).x)).toBeLessThan(0.1);
+  await page.mouse.move(bounds.x + bounds.width + 100, centerY, { steps: 8 });
+  await expect
+    .poll(async () => Math.abs((await readPosition()).x - ((bounds.width - 8) * 2) / 3))
+    .toBeLessThan(0.1);
+  await page.mouse.move(bounds.x + bounds.width / 2, centerY, { steps: 12 });
+  await expect(page.locator('output')).toHaveText('one');
+  await expect
+    .poll(async () => Math.abs((await readPosition()).x - (bounds.width - 8) / 3))
+    .toBeLessThan(0.1);
+  const refracted = await scene.screenshot({
+    path: join(root, '.test-runtime/navigation-reference-held.png'),
+  });
+  const thumb = control.locator('.glass-segmented__thumb');
+  const filtered = await thumb.evaluate((el) => getComputedStyle(el).backdropFilter);
+  expect(filtered).toContain('url(');
+  await thumb.evaluate((element) => {
+    (element as HTMLElement).style.setProperty('backdrop-filter', 'none', 'important');
+    (element as HTMLElement).style.setProperty('-webkit-backdrop-filter', 'none', 'important');
+  });
+  const plain = await scene.screenshot();
+  const opticalDifference = await page.evaluate(
+    async ({ a, b }) => {
+      const decode = async (source: string) => {
+        const bitmap = await createImageBitmap(
+          new Blob([Uint8Array.from(atob(source), (c) => c.charCodeAt(0))], { type: 'image/png' }),
+        );
+        const canvas = document.createElement('canvas');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(bitmap, 0, 0);
+        bitmap.close();
+        return context.getImageData(0, 0, canvas.width, canvas.height).data;
+      };
+      const first = await decode(a),
+        second = await decode(b);
+      let difference = 0;
+      for (let i = 0; i < first.length; i += 4)
+        for (let c = 0; c < 3; c++) difference += Math.abs(first[i + c] - second[i + c]);
+      return difference / ((first.length / 4) * 3);
+    },
+    { a: refracted.toString('base64'), b: plain.toString('base64') },
+  );
+  expect(opticalDifference).toBeGreaterThan(0.5);
+  await thumb.evaluate((element) => {
+    (element as HTMLElement).style.removeProperty('backdrop-filter');
+    (element as HTMLElement).style.removeProperty('-webkit-backdrop-filter');
+  });
+  await page.mouse.up();
+  await expect(page.locator('output')).toHaveText('two');
+  await expect
+    .poll(() => thumb.evaluate((el) => Number(getComputedStyle(el).opacity)))
+    .toBeLessThan(0.01);
+  await scene.screenshot({ path: join(root, '.test-runtime/navigation-reference-rest.png') });
+});
+
+test('navigation stretches with drag velocity and settles without a reverse jolt', async ({
+  page,
+}) => {
+  const nav = page.getByRole('tablist', { name: '笔记导航' });
+  const first = (await nav.getByRole('tab', { name: '目录', exact: true }).boundingBox())!;
+  const second = (await nav.getByRole('tab', { name: '大纲', exact: true }).boundingBox())!;
+  const thumb = nav.locator('.glass-segmented__thumb');
+  await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
+  await page.mouse.down();
+  const scaleX = () =>
+    thumb.evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).a);
+  await expect
+    .poll(() =>
+      thumb.evaluate((el) => {
+        const matrix = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+        return Math.max(Math.abs(matrix.a - 1.5), Math.abs(matrix.d - 1.5));
+      }),
+    )
+    .toBeLessThan(0.000001);
+  const rail = (await nav.boundingBox())!;
+  await expect
+    .poll(async () => (await thumb.boundingBox())!.height - rail.height)
+    .toBeGreaterThan(4);
+  const expanded = (await thumb.boundingBox())!;
+  expect(expanded.y).toBeLessThan(rail.y - 2);
+  expect(expanded.y + expanded.height).toBeGreaterThan(rail.y + rail.height + 2);
+  await expect(nav.locator('.glass-segmented__indicator')).toHaveCSS('opacity', '0');
+  await expect(thumb).toHaveCSS('box-shadow', 'none');
+  const readX = () =>
+    nav
+      .locator('.glass-segmented__surface')
+      .evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).e);
+  // A fast pointer step must leave a visible spring gap, then catch up while
+  // held. Measuring position rules out a purely decorative scale animation.
+  await page.evaluate(() => {
+    (window as any).navStopCapture = new Promise<{ x: number; sx: number; sy: number }[]>(
+      (resolve) => {
+        const surface = document.querySelector('.glass-segmented__surface')!;
+        const thumb = document.querySelector('.glass-segmented__thumb')!;
+        const positions: { x: number; sx: number; sy: number }[] = [],
+          until = performance.now() + 900;
+        const read = () => {
+          const shape = new DOMMatrixReadOnly(getComputedStyle(thumb).transform);
+          positions.push({
+            x: new DOMMatrixReadOnly(getComputedStyle(surface).transform).e,
+            sx: shape.a,
+            sy: shape.d,
+          });
+          if (performance.now() < until) requestAnimationFrame(read);
+          else resolve(positions);
+        };
+        requestAnimationFrame(read);
+      },
+    );
+  });
+  await page.mouse.move(second.x + second.width / 2, second.y + second.height / 2);
+  expect(await readX()).toBeLessThan(first.width - 2);
+  const stopping = await page.evaluate(
+    () => (window as any).navStopCapture as Promise<{ x: number; sx: number; sy: number }[]>,
+  );
+  expect(
+    Math.max(...stopping.map((frame) => frame.x)),
+    'position does not rebound past the stop',
+  ).toBeLessThanOrEqual(first.width + 0.01);
+  expect(
+    Math.min(...stopping.map((frame) => frame.sx)),
+    'horizontal stretch does not reverse into a squash',
+  ).toBeGreaterThanOrEqual(1.495);
+  expect(
+    Math.max(...stopping.map((frame) => frame.sy)),
+    'vertical compression does not rebound into a stretch',
+  ).toBeLessThanOrEqual(1.505);
+  await expect.poll(async () => Math.abs((await readX()) - first.width)).toBeLessThan(0.1);
+  await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
+  await expect.poll(async () => Math.abs(await readX())).toBeLessThan(0.1);
+  await expect.poll(async () => Math.abs((await scaleX()) - 1.5)).toBeLessThan(0.02);
+  for (const destination of [second, first]) {
+    await page.evaluate(() => {
+      const thumb = document.querySelector('.glass-segmented__thumb')!;
+      (window as any).navShapeCapture = new Promise<number[]>((resolve) => {
+        const values: number[] = [],
+          until = performance.now() + 350;
+        const read = () => {
+          values.push(new DOMMatrixReadOnly(getComputedStyle(thumb).transform).a);
+          if (performance.now() < until) requestAnimationFrame(read);
+          else resolve(values);
+        };
+        requestAnimationFrame(read);
+      });
+    });
+    await page.mouse.move(
+      destination.x + destination.width / 2,
+      destination.y + destination.height / 2,
+      { steps: 4 },
+    );
+    const values = await page.evaluate(() => (window as any).navShapeCapture as Promise<number[]>);
+    expect(Math.max(...values)).toBeGreaterThan(1.53);
+    expect(Math.max(...values)).toBeLessThan(1.67);
+    await expect.poll(async () => Math.abs((await scaleX()) - 1.5)).toBeLessThan(0.02);
+  }
+  await page.screenshot({ path: join(root, '.test-runtime/navigation-single-clear-lens.png') });
+  await page.mouse.up();
+});
+
+test.describe('navigation optical stability', () => {
+  test.use({ deviceScaleFactor: 1.25 });
+  test('navigation follows a continuous drag with perceptible bounded damping', async ({
+    page,
+  }) => {
+    const nav = page.getByRole('tablist', { name: '笔记导航' });
+    const tab = (await nav.getByRole('tab', { name: '目录', exact: true }).boundingBox())!;
+    const px = tab.x + tab.width / 2,
+      py = tab.y + tab.height / 2;
+    await page.mouse.move(px, py);
+    await page.mouse.down();
+    await page.waitForTimeout(400);
+    await page.evaluate(observeNavigationDrag);
+    for (let step = 1; step <= 20; step++) {
+      await page.mouse.move(px + (tab.width * 0.8 * step) / 20, py);
+      await page.waitForTimeout(25);
+    }
+    const capture = await page.evaluate(finishNavigationDrag);
+    // Match displayed positions to when the pointer crossed them. An uneven
+    // event interval must not masquerade as extra damping in this check.
+    const delays = capture.frames
+      .filter((frame) => frame.t <= capture.lastMove && frame.t >= capture.lastMove - 150)
+      .flatMap((frame) => {
+        const next = capture.moves.findIndex((move) => move.pointerX >= px + frame.x);
+        if (next <= 0) return [];
+        const before = capture.moves[next - 1],
+          after = capture.moves[next];
+        const crossed =
+          before.t +
+          ((px + frame.x - before.pointerX) / (after.pointerX - before.pointerX)) *
+            (after.t - before.t);
+        return [(frame.t - crossed) / 1000];
+      })
+      .sort((a, b) => a - b);
+    expect(delays.length).toBeGreaterThanOrEqual(5);
+    const delay = delays[Math.floor(delays.length / 2)];
+    expect(delay, 'The glass visibly follows behind a steady pointer').toBeGreaterThan(0.09);
+    expect(delay, 'Damping stays responsive').toBeLessThan(0.15);
+    await page.mouse.up();
+  });
+  test('a short click shows a moving glass lens before committing its destination', async ({
+    page,
+  }) => {
+    const nav = page.getByRole('tablist', { name: '笔记导航' });
+    const tab = (await nav.getByRole('tab', { name: '大纲', exact: true }).boundingBox())!;
+    await page.mouse.move(tab.x + tab.width / 2, tab.y + tab.height / 2);
+    await page.evaluate(observeNavigationDrag);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.waitForTimeout(700);
+    const capture = await page.evaluate(finishNavigationDrag);
+    await writeFile(
+      join(root, '.test-runtime/navigation-click-travel.json'),
+      JSON.stringify(capture),
+    );
+    const travelling = capture.frames.filter(
+      (frame) => frame.pressure > 0.4 && frame.x > tab.width * 0.1 && frame.x < tab.width * 0.9,
+    );
+    expect(
+      travelling.length,
+      'A quick tap must visibly carry the glass across the rail',
+    ).toBeGreaterThanOrEqual(4);
+    expect(
+      capture.frames.filter((frame) => frame.selected === 1 && frame.x < tab.width - 0.5),
+      'Commit only when the glass has arrived',
+    ).toHaveLength(0);
+    expect(
+      Math.max(...capture.frames.map((frame) => frame.sx)),
+      'A click expands the glass without pretending to be a fast drag',
+    ).toBeLessThanOrEqual(1.50002);
+    await expect(nav.getByRole('tab', { name: '大纲', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+  });
+  test('click travel can be reversed without committing an interrupted destination', async ({
+    page,
+  }) => {
+    const nav = page.getByRole('tablist', { name: '笔记导航' });
+    await nav.getByRole('tab', { name: '大纲', exact: true }).click();
+    await page.waitForTimeout(40);
+    await nav.getByRole('tab', { name: '目录', exact: true }).click();
+    await page.waitForTimeout(40);
+    await nav.getByRole('tab', { name: '大纲', exact: true }).click();
+    await expect(nav.getByRole('tab', { name: '大纲', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect
+      .poll(() =>
+        nav
+          .locator('.glass-segmented__surface')
+          .evaluate((el) =>
+            Math.abs(
+              new DOMMatrixReadOnly(getComputedStyle(el).transform).e -
+                (el as HTMLElement).offsetWidth,
+            ),
+          ),
+      )
+      .toBeLessThan(0.01);
+    await expect
+      .poll(() =>
+        nav
+          .locator('.glass-segmented__thumb')
+          .evaluate((el) => Number(getComputedStyle(el).opacity)),
+      )
+      .toBe(0);
+  });
+  test('pending click travel respects cancellation, keyboard focus and reduced motion', async ({
+    page,
+  }) => {
+    const nav = page.getByRole('tablist', { name: '笔记导航' });
+    const directory = nav.getByRole('tab', { name: '目录', exact: true });
+    const outline = nav.getByRole('tab', { name: '大纲', exact: true });
+    await outline.click();
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+    await expect(directory).toHaveAttribute('aria-selected', 'true');
+    await outline.click();
+    await page.keyboard.press('ArrowLeft');
+    await expect(directory).toBeFocused();
+    await page.waitForTimeout(500);
+    await expect(directory).toHaveAttribute('aria-selected', 'true');
+    await outline.click();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(outline).toHaveAttribute('aria-selected', 'true');
+    await expect(nav.locator('.glass-segmented__thumb')).toHaveCSS('opacity', '0');
+  });
+  for (const distance of [0.6, 1])
+    test(`navigation recovers its stretch over ${distance} segments without a delayed second phase`, async ({
+      page,
+    }) => {
+      const nav = page.getByRole('tablist', { name: '笔记导航' });
+      const tab = (await nav.getByRole('tab', { name: '目录', exact: true }).boundingBox())!;
+      const px = tab.x + tab.width / 2,
+        py = tab.y + tab.height / 2;
+      await page.mouse.move(px, py);
+      await page.mouse.down();
+      await expect
+        .poll(() =>
+          nav
+            .locator('.glass-segmented__thumb')
+            .evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).a),
+        )
+        .toBe(1.5);
+      await page.evaluate(observeNavigationDrag);
+      await page.mouse.move(px + tab.width * distance, py, { steps: 5 });
+      await page.waitForTimeout(700);
+      const capture = await page.evaluate(finishNavigationDrag);
+      await writeFile(
+        join(root, '.test-runtime/navigation-recovery-timing.json'),
+        JSON.stringify(capture),
+      );
+      expect(navigationRecoveryIssues(capture)).toEqual([]);
+      await page.mouse.up();
+    });
+  test('navigation press and interrupted release never recoil', async ({ page }) => {
+    const nav = page.getByRole('tablist', { name: '笔记导航' });
+    await nav.getByRole('tab', { name: '目录', exact: true }).hover();
+    await page.evaluate(observeNavigationPresses);
+    for (const releasePause of [45, 150, 700]) {
+      await page.mouse.down();
+      await page.waitForTimeout(700);
+      await page.mouse.up();
+      await page.waitForTimeout(releasePause);
+    }
+    const capture = await page.evaluate(finishNavigationPresses);
+    await writeFile(
+      join(root, '.test-runtime/navigation-press-cycles.json'),
+      JSON.stringify(capture),
+    );
+    expect(navigationPressIssues(capture)).toEqual([]);
+  });
+  test('navigation stays visually steady under pointer jitter before and after dragging', async ({
+    page,
+  }) => {
+    const nav = page.getByRole('tablist', { name: '笔记导航' });
+    const tab = (await nav.getByRole('tab', { name: '大纲', exact: true }).boundingBox())!;
+    const first = (await nav.getByRole('tab', { name: '目录', exact: true }).boundingBox())!;
+    const thumb = nav.locator('.glass-segmented__thumb');
+    const px = tab.x + tab.width / 2,
+      py = tab.y + tab.height / 2;
+    await page.mouse.move(px, py);
+    await page.mouse.down();
+    const settle = async () => {
+      await expect
+        .poll(() =>
+          thumb.evaluate((el) => {
+            const matrix = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+            return Math.max(Math.abs(matrix.a - 1.5), Math.abs(matrix.d - 1.5));
+          }),
+        )
+        .toBeLessThan(0.000001);
+      await expect
+        .poll(() =>
+          nav
+            .locator('.glass-segmented__surface')
+            .evaluate((el) =>
+              Math.abs(
+                new DOMMatrixReadOnly(getComputedStyle(el).transform).e -
+                  (el as HTMLElement).offsetWidth,
+              ),
+            ),
+        )
+        .toBeLessThan(0.0001);
+    };
+    const box = (await nav.boundingBox())!;
+    const clip = {
+      x: Math.floor(box.x - 14),
+      y: Math.floor(box.y - 14),
+      width: Math.ceil(box.width + 28),
+      height: Math.ceil(box.height + 28),
+    };
+    for (const phase of ['grab', 'after-drag']) {
+      if (phase === 'after-drag') {
+        await page.mouse.move(first.x + first.width / 2, py, { steps: 8 });
+        await page.mouse.move(px, py, { steps: 8 });
+      }
+      await settle();
+      const samples = [(await page.screenshot({ clip })).toString('base64')];
+      for (const dx of [-0.2, 0, 0.2, 0, -0.2, 0, 0.2, 0]) {
+        await page.mouse.move(px + dx, py);
+        samples.push((await page.screenshot({ clip })).toString('base64'));
+      }
+      const worstFrame = await page.evaluate(async (sources) => {
+        const frames = await Promise.all(
+          sources.map(async (source) => {
+            const bitmap = await createImageBitmap(
+              new Blob([Uint8Array.from(atob(source), (c) => c.charCodeAt(0))], {
+                type: 'image/png',
+              }),
+            );
+            const canvas = document.createElement('canvas');
+            canvas.width = bitmap.width;
+            canvas.height = bitmap.height;
+            const context = canvas.getContext('2d')!;
+            context.drawImage(bitmap, 0, 0);
+            bitmap.close();
+            return context.getImageData(0, 0, canvas.width, canvas.height).data;
+          }),
+        );
+        return Math.max(
+          ...frames.slice(1).map((frame) => {
+            let flashes = 0;
+            for (let i = 0; i < frame.length; i += 4) {
+              if (Math.max(...[0, 1, 2].map((c) => Math.abs(frame[i + c] - frames[0][i + c]))) > 8)
+                flashes++;
+            }
+            return flashes;
+          }),
+        );
+      }, samples);
+      expect(worstFrame, `${phase}: minor jitter must not flash the lens`).toBeLessThanOrEqual(2);
+    }
+    await expect(nav).toHaveAttribute('data-pressed', 'true');
+    await page.mouse.up();
+    await expect(nav.getByRole('tab', { name: '大纲', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+  });
+});
+
+test('navigation bends the actual label at its edge while keeping its center sharp', async ({
+  page,
+}) => {
+  const nav = page.getByRole('tablist', { name: '笔记导航' });
+  const first = (await nav.getByRole('tab', { name: '目录', exact: true }).boundingBox())!;
+  const px = first.x + first.width / 2,
+    py = first.y + first.height / 2;
+  const box = (await nav.boundingBox())!;
+  const clip = {
+    x: Math.floor(box.x - 14),
+    y: Math.floor(box.y - 14),
+    width: Math.ceil(box.width + 28),
+    height: Math.ceil(box.height + 28),
+  };
+  const thumb = nav.locator('.glass-segmented__thumb');
+  await page.mouse.move(px, py);
+  await page.mouse.down();
+  const settle = async () => {
+    await expect
+      .poll(() =>
+        thumb.evaluate((el) => {
+          const matrix = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+          return Math.max(Math.abs(matrix.a - 1.5), Math.abs(matrix.d - 1.5));
+        }),
+      )
+      .toBeLessThan(0.000001);
+  };
+  for (const position of ['center', 'edge']) {
+    if (position === 'edge') {
+      await page.mouse.move(px + first.width / 2, py, { steps: 8 });
+      await expect
+        .poll(() =>
+          nav
+            .locator('.glass-segmented__surface')
+            .evaluate((el) =>
+              Math.abs(
+                new DOMMatrixReadOnly(getComputedStyle(el).transform).e -
+                  (el as HTMLElement).offsetWidth / 2,
+              ),
+            ),
+        )
+        .toBeLessThan(0.0001);
+    }
+    await settle();
+    const roi = await nav
+      .locator('.glass-segmented__labels > span')
+      .first()
+      .evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const r = range.getBoundingClientRect();
+        return { x: r.x, y: r.y, width: r.width, height: r.height };
+      });
+    const bent = await page.screenshot({ clip });
+    const scales = await thumb.evaluate((el) => {
+      const filter = document.getElementById((el as HTMLElement).dataset.glassFilterId!)!;
+      return [...filter.querySelectorAll('feDisplacementMap')].map((map) => {
+        const scale = map.getAttribute('scale')!;
+        map.setAttribute('scale', '0');
+        return scale;
+      });
+    });
+    const straight = await page.screenshot({ clip });
+    const changedGlyphPixels = await page.evaluate(
+      async ({ a, b, roi, clip }) => {
+        const decode = async (source: string) => {
+          const bitmap = await createImageBitmap(
+            new Blob([Uint8Array.from(atob(source), (c) => c.charCodeAt(0))], {
+              type: 'image/png',
+            }),
+          );
+          const canvas = document.createElement('canvas');
+          canvas.width = bitmap.width;
+          canvas.height = bitmap.height;
+          const c = canvas.getContext('2d')!;
+          c.drawImage(bitmap, 0, 0);
+          bitmap.close();
+          return c.getImageData(0, 0, canvas.width, canvas.height);
+        };
+        const first = await decode(a),
+          second = await decode(b);
+        let changed = 0;
+        const ratio = first.width / clip.width;
+        for (
+          let y = Math.ceil((roi.y - clip.y) * ratio);
+          y < Math.floor((roi.y + roi.height - clip.y) * ratio);
+          y++
+        )
+          for (
+            let x = Math.ceil((roi.x - clip.x) * ratio);
+            x < Math.floor((roi.x + roi.width - clip.x) * ratio);
+            x++
+          ) {
+            const i = (y * first.width + x) * 4;
+            const blue =
+              first.data[i + 2] - first.data[i] > 70 || second.data[i + 2] - second.data[i] > 70;
+            if (
+              blue &&
+              Math.max(...[0, 1, 2].map((c) => Math.abs(first.data[i + c] - second.data[i + c]))) >
+                16
+            )
+              changed++;
+          }
+        return changed;
+      },
+      { a: bent.toString('base64'), b: straight.toString('base64'), roi, clip },
+    );
+    if (position === 'center')
+      expect(changedGlyphPixels, 'flat center preserves the original glyph').toBe(0);
+    else expect(changedGlyphPixels, 'rim must displace the actual glyph').toBeGreaterThan(8);
+    await thumb.evaluate((el, scales) => {
+      document
+        .getElementById((el as HTMLElement).dataset.glassFilterId!)!
+        .querySelectorAll('feDisplacementMap')
+        .forEach((map, i) => map.setAttribute('scale', scales[i]));
+    }, scales);
+    if (position === 'edge')
+      await page.screenshot({
+        path: join(root, '.test-runtime/navigation-actual-text-refraction.png'),
+        clip,
+      });
+  }
+  await page.mouse.up();
+});
+
+for (const background of ['white', 'reference']) {
+  test(`navigation visibly disperses its ${background} scene through the shared lens`, async ({
+    page,
+  }) => {
+    if (background === 'reference') await page.goto('/__notes_editor__/index.html?glass-reference');
+    const nav = page.getByRole('tablist', {
+      name: background === 'white' ? '笔记导航' : '参考导航',
+    });
+    const first = (await nav
+      .getByRole('tab', { name: background === 'white' ? '目录' : 'Tab 2', exact: true })
+      .boundingBox())!;
+    await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
+    await page.mouse.down();
+    if (background === 'white') {
+      await page.mouse.move(first.x + first.width, first.y + first.height / 2, { steps: 8 });
+      await expect
+        .poll(() =>
+          nav
+            .locator('.glass-segmented__surface')
+            .evaluate((el) =>
+              Math.abs(
+                new DOMMatrixReadOnly(getComputedStyle(el).transform).e -
+                  (el as HTMLElement).offsetWidth / 2,
+              ),
+            ),
+        )
+        .toBeLessThan(0.0001);
+    }
+    const thumb = nav.locator('.glass-segmented__thumb');
+    await expect
+      .poll(() =>
+        nav.evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--control-press'))),
+      )
+      .toBeGreaterThan(0.999);
+    await expect
+      .poll(() =>
+        thumb.evaluate((el) => {
+          const matrix = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+          return Math.max(Math.abs(matrix.a - 1.5), Math.abs(matrix.d - 1.5));
+        }),
+      )
+      .toBeLessThan(0.0005);
+    const capture = () =>
+      page.screenshot({
+        clip: {
+          x: first.x - 20,
+          y: first.y - 16,
+          width: first.width * 1.5 + 36,
+          height: first.height * 1.5 + 30,
+        },
+      });
+    const chromatic = await capture();
+    await writeFile(join(root, `.test-runtime/navigation-${background}-rim.png`), chromatic);
+    const original = await thumb.evaluate((el) => {
+      const filter = document.getElementById((el as HTMLElement).dataset.glassFilterId!)!;
+      const images = [...filter.querySelectorAll('feImage')];
+      const hrefs = images.map((image) => image.getAttribute('href')!);
+      images.forEach((image) => image.setAttribute('href', hrefs[3]));
+      return hrefs;
+    });
+    const neutral = await capture();
+    const coloredPixels = await page.evaluate(
+      async ({ a, b }) => {
+        const pixels = async (source: string) => {
+          const bitmap = await createImageBitmap(
+            new Blob([Uint8Array.from(atob(source), (c) => c.charCodeAt(0))], {
+              type: 'image/png',
+            }),
+          );
+          const canvas = document.createElement('canvas');
+          canvas.width = bitmap.width;
+          canvas.height = bitmap.height;
+          const context = canvas.getContext('2d')!;
+          context.drawImage(bitmap, 0, 0);
+          bitmap.close();
+          return context.getImageData(0, 0, canvas.width, canvas.height).data;
+        };
+        const first = await pixels(a),
+          second = await pixels(b);
+        let count = 0;
+        for (let i = 0; i < first.length; i += 4) {
+          const rgb = [first[i], first[i + 1], first[i + 2]],
+            flat = [second[i], second[i + 1], second[i + 2]];
+          const difference = rgb.map((value, channel) => value - flat[channel]);
+          // Dispersion changes channels by different amounts; a neutral
+          // brightness change is not evidence of wavelength separation.
+          if (Math.max(...difference) - Math.min(...difference) > 5) count++;
+        }
+        return count;
+      },
+      { a: chromatic.toString('base64'), b: neutral.toString('base64') },
+    );
+    expect(coloredPixels).toBeGreaterThan(12);
+    await thumb.evaluate((el, hrefs) => {
+      const images = document
+        .getElementById((el as HTMLElement).dataset.glassFilterId!)!
+        .querySelectorAll('feImage');
+      images.forEach((image, index) => image.setAttribute('href', hrefs[index]));
+    }, original);
+    await page.mouse.up();
+  });
+}
+
 test('tree, paragraph bookmarks and independent scrolling render', async ({ page }) => {
   await expect(page.locator('.note-block-marker')).toHaveCount(2);
   await expect(page.getByRole('button', { name: '段落格式：¶' })).toHaveCount(0);

@@ -6,6 +6,8 @@
 
 ## 共享组件
 
+2026-10-31 新增 `GlassSegmentedControl`、`GlassSegmentedControlProps` 与 `GlassSegmentOption`，通过 `@workspace/plugin-sdk/ui` 同步导出。传入 `label`、`value`、`options` 与 `onValueChange`，可选图标及面板 ID；指针按住预览玻璃透镜的位置，松手提交目标，键盘保留 tablist 语义与方向键切换。控件复用宿主的折射渲染器，包含取消、失焦、减少动态和减少透明降级。笔记侧栏的大纲生成与段落定位属于宿主内容编排。
+
 新增 [NavigationItem](../../packages/ui/src/navigation-item.tsx) 与 `NavigationItemProps`，统一提供内置及第三方页面、收藏、搜索与通知入口的玻璃材质、1px有界拉动和拖后点击抑制；通过 `asChild` 保留路由链接语义，SDK 同步开放。
 
 新增 `SettingChildren` 与 `SettingChildrenProps`，提供父项控制的弹性弹出、渐弱模糊、缩进、竖直引导线和组尾分隔线；从 `@workspace/plugin-sdk/ui` 导出。`Toggle` 可传入通用输入属性以关联子组。云母开关和着色持久化仍属于桌面宿主。

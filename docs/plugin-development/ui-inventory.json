@@ -591,7 +591,8 @@
         "DialogFooter",
         "FloatingMenu",
         "FloatingMenuItem",
-        "Input"
+        "Input",
+        "GlassSegmentedControl"
       ],
       "styles": "./ui/recipes.css",
       "note": "宿主编排笔记及插件状态，浮层和全部便携样式通过共享UI及插件SDK开放。"
@@ -756,6 +757,11 @@
       "presentation": ["Button", "Empty", "GlassSwitch", "Input"],
       "styles": "./ui/recipes.css",
       "note": "历史查看由宿主提供数据和还原回调；只读编辑器、控件、动画运行时及全部便携样式通过共享 UI 和插件 SDK 开放。"
+    },
+    "apps/desktop/src/pages/notes/NoteOutline.tsx#NoteOutline": {
+      "presentation": ["Button"],
+      "styles": "./ui/recipes.css",
+      "note": "宿主根据笔记标题生成层级大纲、定位段落并跟随滚动；通用样式通过共享 UI 与 SDK 开放。"
     }
   },
   "presentations": {
@@ -781,10 +787,11 @@
     "apps/desktop/src/pages/whiteboard/Whiteboard.tsx": "eb60c0d4356ae9f075060bae5d8613fed1bcbd46935d4eff1e33e3d53a10c2aa",
     "apps/desktop/src/shell/CommandPalette.tsx": "743ec9d2542c08396ce03e1afe3f5cd008e5564e4177a7dec29ce8ff77cb14c6",
     "apps/desktop/src/shell/WindowChrome.tsx": "404d7b244a23ff457a50760ed28146ce87161d0d7d2e510e82c0476084031638",
-    "apps/desktop/src/pages/notes/NoteMenus.tsx": "c37701bd915eb13e014c9dcc498f0043302a590f3b8ee1ff0b3d3dd848f97667",
-    "apps/desktop/src/pages/notes/NotesSidebar.tsx": "e4c9ad9565f35791108376eefa3c3d413119537ed2cd1ae7b50ce6b68535111e",
+    "apps/desktop/src/pages/notes/NoteMenus.tsx": "6783b65b25f839856cc6139b817a18d875a84855a720116dcd342afb40f62416",
+    "apps/desktop/src/pages/notes/NotesSidebar.tsx": "c32b193492e911b09474487b22f4f6a08a2be3eeeffadae11c605180d6ec092b",
     "apps/desktop/src/pages/notes/NotesWorkspace.tsx": "90de22707df5eb6a9e6ddf8484eca80d24759c884a6597aad7b2f3311b89599c",
-    "apps/desktop/src/pages/notes/NoteHistory.tsx": "9d25f657935b0d830471e8da2b77f1173edea25834715058324f8266f01f4a76"
+    "apps/desktop/src/pages/notes/NoteHistory.tsx": "9d25f657935b0d830471e8da2b77f1173edea25834715058324f8266f01f4a76",
+    "apps/desktop/src/pages/notes/NoteOutline.tsx": "93972bd27a6be6cd70d1ecb3ae1d9a7c3a5ba06019230781424878aca31288b5"
   },
   "dependencies": {
     "lucide-react": {

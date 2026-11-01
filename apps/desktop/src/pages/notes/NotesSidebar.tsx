@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react';
 import {
@@ -40,7 +40,9 @@ import {
   FloatingMenuItem,
   FloatingMenuSeparator,
   Input,
+  GlassSegmentedControl,
 } from '@islune/ui';
+import { NoteOutline } from './NoteOutline';
 import { db, number, settings, text, type Row } from '../../services/core';
 import { flushAll } from '../../services/autosave';
 import { useAppStore } from '../../stores/app';
@@ -287,6 +289,8 @@ export function NotesSidebar({
   onImport: () => void;
 }) {
   const [expanded, setExpanded] = useState<string[]>([ungroupedId]);
+  const [sidebarView, setSidebarView] = useState('directory');
+  const panelId = useId();
   const [ratio, setRatio] = useState(65);
   const [busy, setBusy] = useState(false);
   const [rename, setRename] = useState<Rename | null>(null);
@@ -334,11 +338,12 @@ export function NotesSidebar({
   useEffect(() => {
     let mounted = true;
     void settings
-      .get<{ expanded?: string[]; ratio?: number }>('ui.notes.sidebar')
+      .get<{ expanded?: string[]; ratio?: number; view?: string }>('ui.notes.sidebar')
       .then((value) => {
         if (!mounted) return;
         if (Array.isArray(value?.expanded)) setExpanded(value.expanded);
         if (typeof value?.ratio === 'number') setRatio(Math.min(80, Math.max(25, value.ratio)));
+        if (value?.view === 'outline') setSidebarView('outline');
         initialized.current = true;
       })
       .catch(() => {
@@ -352,11 +357,14 @@ export function NotesSidebar({
   useEffect(() => {
     if (!initialized.current) return;
     const timer = setTimeout(
-      () => void settings.set('ui.notes.sidebar', { expanded, ratio }).catch(() => {}),
+      () =>
+        void settings
+          .set('ui.notes.sidebar', { expanded, ratio, view: sidebarView })
+          .catch(() => {}),
       300,
     );
     return () => clearTimeout(timer);
-  }, [expanded, ratio]);
+  }, [expanded, ratio, sidebarView]);
   const reveal = (id: string) => {
     const ancestors = [ungroupedId];
     const seen = new Set<string>();
@@ -554,171 +562,204 @@ export function NotesSidebar({
   return (
     <aside className="notes-sidebar" ref={host}>
       <section className="notes-documents" style={{ flexBasis: `${ratio}%` }} aria-label="文档">
-        <div className="notes-sidebar-heading">
-          <strong>文档</strong>
-          <div>
-            <Button variant="ghost" aria-label="新建笔记" title="新建笔记" onClick={onCreate}>
-              <FilePlus2 size={16} />
-            </Button>
-            <Button
-              variant="ghost"
-              aria-label="新建分组"
-              title="新建分组"
-              disabled={busy}
-              onClick={() => createGroup()}
-            >
-              <FolderPlus size={16} />
-            </Button>
-            <Button
-              variant="ghost"
-              aria-label="定位当前笔记"
-              title="定位当前笔记"
-              disabled={!selected}
-              onClick={() => {
-                onLocate();
-                if (selected) reveal(text(selected, 'folder_id'));
-                setLocating(true);
-              }}
-            >
-              <LocateFixed size={16} />
-            </Button>
-            <Button
-              variant="ghost"
-              aria-label={expanded.length ? '全部折叠' : '全部展开'}
-              title={expanded.length ? '全部折叠' : '全部展开'}
-              onClick={() =>
-                setExpanded(expanded.length ? [] : [...folders.map((row) => row.id), ungroupedId])
-              }
-            >
-              {expanded.length ? <ChevronsDownUp size={16} /> : <ChevronsUpDown size={16} />}
-            </Button>
-          </div>
-          <Button
-            className="notes-close-sidebar"
-            variant="ghost"
-            aria-label="收起文档栏"
-            onClick={onClose}
-          >
-            <PanelLeftClose size={16} />
-          </Button>
-        </div>
-        <div className="notes-tree-filters">
-          <Input
-            aria-label="搜索笔记"
-            placeholder="搜索笔记…"
-            value={search}
-            onChange={(event) => onSearch(event.target.value)}
-          />
-        </div>
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragStart={(event) => {
-            const entry = visible.find((entry) => entry.key === event.active.id);
-            if (!entry) return;
-            setMenuOpen(false);
-            setActive(entry);
-            if (entry.kind === 'folder')
-              setExpanded((value) => value.filter((id) => id !== entry.id));
-          }}
-          onDragMove={moveDrag}
-          onDragOver={moveDrag}
-          onDragEnd={finishDrag}
-          onDragCancel={closeDrag}
-          accessibility={{
-            screenReaderInstructions: {
-              draggable:
-                '长按提起项目，或按空格开始拖动，方向键调整位置和层级，回车放下，Escape取消。',
-            },
-          }}
-        >
-          <div className="notes-tree" role="navigation" aria-label="笔记文档树">
-            <AnimatePresence initial={false}>
-              {visible.map((entry) => (
-                <motion.div
-                  layout="position"
-                  key={entry.key}
-                  className="notes-tree-entry"
-                  transition={{ duration: reduced ? 0 : 0.18, ease: [0.23, 1, 0.32, 1] }}
-                >
-                  {indicator(`before:${entry.key}`)}
-                  <TreeRow
-                    entry={entry}
-                    reduced={reduced}
-                    open={expanded.includes(entry.id) || !!search}
-                    selected={entry.kind === 'note' && selected?.id === entry.id}
-                    group={entry.kind !== 'note' && (group || ungroupedId) === entry.id}
-                    locating={locating && selected?.id === entry.id}
-                    busy={busy}
-                    rename={rename}
-                    onRenameValue={(value) =>
-                      setRename((current) => (current ? { ...current, value } : null))
-                    }
-                    onRenameCommit={commitRename}
-                    onRenameCancel={() => {
-                      cancelled.current = true;
-                      setRename(null);
-                    }}
-                    onRename={() => startRename(entry)}
-                    onToggle={() => toggle(entry.id)}
-                    onSelect={() => {
-                      onGroup(entry.parent === ungroupedId ? '' : (entry.parent ?? ''));
-                      onSelect(entry.id);
-                    }}
-                    onMenu={(anchor) => {
-                      setMenuOpen((open) => (menu?.entry.key === entry.key ? !open : true));
-                      setMenu({ entry, anchor });
-                      setViews(null);
-                    }}
-                  />
-                  {indicator(`after:${entry.key}`)}
-                </motion.div>
-              ))}
-            </AnimatePresence>
-          </div>
-          {createPortal(
-            <DragOverlay
-              dropAnimation={
-                reduced ? null : { duration: 180, easing: 'cubic-bezier(0.23,1,0.32,1)' }
-              }
-            >
-              {active ? (
-                <div className="notes-drag-overlay">
-                  {active.kind === 'folder' ? <FolderOpen size={17} /> : <FileText size={17} />}
-                  <div>
-                    <strong>{active.name}</strong>
-                    <AnimatePresence mode="popLayout">
-                      <motion.small
-                        key={projection?.parentName ?? 'original'}
-                        initial={{ opacity: 0, transform: 'translateY(3px)' }}
-                        animate={{ opacity: 1, transform: 'translateY(0px)' }}
-                        exit={{ opacity: 0 }}
-                        transition={{ duration: reduced ? 0 : 0.12 }}
-                      >
-                        {projection ? `移入 ${projection.parentName}` : '拖动调整位置'}
-                      </motion.small>
-                    </AnimatePresence>
-                  </div>
-                </div>
-              ) : null}
-            </DragOverlay>,
-            window.document.body,
-          )}
-        </DndContext>
-        <div className="notes-tree-footer">
-          <button type="button" className="notes-import" onClick={onImport}>
-            导入 Markdown
-          </button>
-          <Button
-            variant="ghost"
-            aria-label="文档视图与回收站"
-            onClick={(event) => {
-              setViews(views ? null : event.currentTarget);
+        <div className="notes-sidebar-heading notes-sidebar-navigation">
+          <GlassSegmentedControl
+            label="笔记导航"
+            value={sidebarView}
+            options={[
+              { value: 'directory', label: '目录', panelId: `${panelId}-directory` },
+              { value: 'outline', label: '大纲', panelId: `${panelId}-outline` },
+            ]}
+            onValueChange={(value) => {
+              setSidebarView(value);
               setMenuOpen(false);
+              setViews(null);
+            }}
+          />
+          <div className="notes-sidebar-tools">
+            <div className="notes-directory-actions" hidden={sidebarView !== 'directory'}>
+              <Button variant="ghost" aria-label="新建笔记" title="新建笔记" onClick={onCreate}>
+                <FilePlus2 size={16} />
+              </Button>
+              <Button
+                variant="ghost"
+                aria-label="新建分组"
+                title="新建分组"
+                disabled={busy}
+                onClick={() => createGroup()}
+              >
+                <FolderPlus size={16} />
+              </Button>
+              <Button
+                variant="ghost"
+                aria-label="定位当前笔记"
+                title="定位当前笔记"
+                disabled={!selected}
+                onClick={() => {
+                  onLocate();
+                  if (selected) reveal(text(selected, 'folder_id'));
+                  setLocating(true);
+                }}
+              >
+                <LocateFixed size={16} />
+              </Button>
+              <Button
+                variant="ghost"
+                aria-label={expanded.length ? '全部折叠' : '全部展开'}
+                title={expanded.length ? '全部折叠' : '全部展开'}
+                onClick={() =>
+                  setExpanded(expanded.length ? [] : [...folders.map((row) => row.id), ungroupedId])
+                }
+              >
+                {expanded.length ? <ChevronsDownUp size={16} /> : <ChevronsUpDown size={16} />}
+              </Button>
+            </div>
+            <Button
+              className="notes-close-sidebar"
+              variant="ghost"
+              aria-label="收起文档栏"
+              onClick={onClose}
+            >
+              <PanelLeftClose size={16} />
+            </Button>
+          </div>
+        </div>
+        <div
+          className="notes-directory-panel"
+          id={`${panelId}-directory`}
+          role="tabpanel"
+          aria-label="目录"
+          hidden={sidebarView !== 'directory'}
+        >
+          <div className="notes-tree-filters">
+            <Input
+              aria-label="搜索笔记"
+              placeholder="搜索笔记…"
+              value={search}
+              onChange={(event) => onSearch(event.target.value)}
+            />
+          </div>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragStart={(event) => {
+              const entry = visible.find((entry) => entry.key === event.active.id);
+              if (!entry) return;
+              setMenuOpen(false);
+              setActive(entry);
+              if (entry.kind === 'folder')
+                setExpanded((value) => value.filter((id) => id !== entry.id));
+            }}
+            onDragMove={moveDrag}
+            onDragOver={moveDrag}
+            onDragEnd={finishDrag}
+            onDragCancel={closeDrag}
+            accessibility={{
+              screenReaderInstructions: {
+                draggable:
+                  '长按提起项目，或按空格开始拖动，方向键调整位置和层级，回车放下，Escape取消。',
+              },
             }}
           >
-            <MoreHorizontal size={15} />
-          </Button>
+            <div className="notes-tree" role="navigation" aria-label="笔记文档树">
+              <AnimatePresence initial={false}>
+                {visible.map((entry) => (
+                  <motion.div
+                    layout="position"
+                    key={entry.key}
+                    className="notes-tree-entry"
+                    transition={{ duration: reduced ? 0 : 0.18, ease: [0.23, 1, 0.32, 1] }}
+                  >
+                    {indicator(`before:${entry.key}`)}
+                    <TreeRow
+                      entry={entry}
+                      reduced={reduced}
+                      open={expanded.includes(entry.id) || !!search}
+                      selected={entry.kind === 'note' && selected?.id === entry.id}
+                      group={entry.kind !== 'note' && (group || ungroupedId) === entry.id}
+                      locating={locating && selected?.id === entry.id}
+                      busy={busy}
+                      rename={rename}
+                      onRenameValue={(value) =>
+                        setRename((current) => (current ? { ...current, value } : null))
+                      }
+                      onRenameCommit={commitRename}
+                      onRenameCancel={() => {
+                        cancelled.current = true;
+                        setRename(null);
+                      }}
+                      onRename={() => startRename(entry)}
+                      onToggle={() => toggle(entry.id)}
+                      onSelect={() => {
+                        onGroup(entry.parent === ungroupedId ? '' : (entry.parent ?? ''));
+                        onSelect(entry.id);
+                      }}
+                      onMenu={(anchor) => {
+                        setMenuOpen((open) => (menu?.entry.key === entry.key ? !open : true));
+                        setMenu({ entry, anchor });
+                        setViews(null);
+                      }}
+                    />
+                    {indicator(`after:${entry.key}`)}
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            </div>
+            {createPortal(
+              <DragOverlay
+                dropAnimation={
+                  reduced ? null : { duration: 180, easing: 'cubic-bezier(0.23,1,0.32,1)' }
+                }
+              >
+                {active ? (
+                  <div className="notes-drag-overlay">
+                    {active.kind === 'folder' ? <FolderOpen size={17} /> : <FileText size={17} />}
+                    <div>
+                      <strong>{active.name}</strong>
+                      <AnimatePresence mode="popLayout">
+                        <motion.small
+                          key={projection?.parentName ?? 'original'}
+                          initial={{ opacity: 0, transform: 'translateY(3px)' }}
+                          animate={{ opacity: 1, transform: 'translateY(0px)' }}
+                          exit={{ opacity: 0 }}
+                          transition={{ duration: reduced ? 0 : 0.12 }}
+                        >
+                          {projection ? `移入 ${projection.parentName}` : '拖动调整位置'}
+                        </motion.small>
+                      </AnimatePresence>
+                    </div>
+                  </div>
+                ) : null}
+              </DragOverlay>,
+              window.document.body,
+            )}
+          </DndContext>
+          <div className="notes-tree-footer">
+            <button type="button" className="notes-import" onClick={onImport}>
+              导入 Markdown
+            </button>
+            <Button
+              variant="ghost"
+              aria-label="文档视图与回收站"
+              onClick={(event) => {
+                setViews(views ? null : event.currentTarget);
+                setMenuOpen(false);
+              }}
+            >
+              <MoreHorizontal size={15} />
+            </Button>
+          </div>
+        </div>
+        <div
+          className="notes-outline-panel"
+          id={`${panelId}-outline`}
+          role="tabpanel"
+          aria-label="大纲"
+          hidden={sidebarView !== 'outline'}
+        >
+          {sidebarView === 'outline' && (
+            <NoteOutline document={document} documentId={selected?.id} reduced={reduced} />
+          )}
         </div>
       </section>
       <div

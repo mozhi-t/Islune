@@ -9,6 +9,7 @@ import '@workspace/plugin-sdk/ui/styles.css';
 import NotesWorkspace from '../../../apps/desktop/src/pages/notes/NotesWorkspace';
 import { db, settings, type Row } from '../../../apps/desktop/src/services/core';
 import { useAppStore } from '../../../apps/desktop/src/stores/app';
+import { GlassNavigationFixture } from './glass-navigation';
 useAppStore.setState({ notify: (message) => console.error('Note fixture notification:', message) });
 
 const block = (id: string, text: string) => ({
@@ -180,13 +181,17 @@ const client = new QueryClient({
   defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
 });
 createRoot(document.getElementById('root')!).render(
-  <QueryClientProvider client={client}>
-    <MemoryRouter initialEntries={['/notes?id=sample']}>
-      <PluginUIProvider>
-        <main className="content" style={{ height: '100vh', boxSizing: 'border-box' }}>
-          <NotesWorkspace />
-        </main>
-      </PluginUIProvider>
-    </MemoryRouter>
-  </QueryClientProvider>,
+  new URLSearchParams(window.location.search).has('glass-reference') ? (
+    <GlassNavigationFixture />
+  ) : (
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/notes?id=sample']}>
+        <PluginUIProvider>
+          <main className="content" style={{ height: '100vh', boxSizing: 'border-box' }}>
+            <NotesWorkspace />
+          </main>
+        </PluginUIProvider>
+      </MemoryRouter>
+    </QueryClientProvider>
+  ),
 );

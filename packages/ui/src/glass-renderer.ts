@@ -20,13 +20,13 @@ import { installDialogMotion } from './dialog-motion';
 
 const namespace = 'http://www.w3.org/2000/svg';
 const sheetSelector =
-  '.dialog-lens, .toast, .excalidraw .Modal__content, .excalidraw .ElementLinkDialog';
+  '.dialog-lens, .toast, .glass-segmented__lens, .excalidraw .Modal__content, .excalidraw .ElementLinkDialog';
 const sheetBoundarySelector =
   '.dialog-content, .toast, .excalidraw .Modal__content, .excalidraw .ElementLinkDialog';
 const canvasDialogButton =
   '.excalidraw .Modal .Dialog__action-button, .excalidraw .Modal .ExcButton:not(.ExcButton--variant-icon), .excalidraw .ElementLinkDialog__actions button';
 const canvasModalSelector = '.excalidraw .Modal__content';
-const selector = `.button, .glass-switch__thumb, .glass-slider__thumb, ${sheetSelector}, ${canvasDialogButton}`;
+const selector = `.button, .glass-switch__thumb, .glass-slider__thumb, .glass-segmented__thumb, ${sheetSelector}, ${canvasDialogButton}`;
 type Kind = 'button' | 'control' | 'sheet';
 interface Material {
   element: HTMLElement;
@@ -461,31 +461,45 @@ export function installGlassRenderer(owner: Document) {
       width / 2,
       height / 2,
     );
+    const navigation = element.matches('.glass-segmented__lens');
+    const navigationThumb = element.matches('.glass-segmented__thumb');
+    // Bottom-tab optics are specified for a 56px lens (10px depth / 14px
+    // displacement). Scale that profile to the actual navigation lens instead
+    // of enlarging a switch bevel until it overlaps the small label's center.
+    const navigationRatio = height / 56;
+    const switchLens = element.matches('.glass-switch__thumb');
     const geometry: LensGeometry = {
       width,
       height,
       radius,
-      depth:
-        kind === 'sheet'
+      depth: navigation
+        ? height * 0.1
+        : kind === 'sheet'
           ? 18
           : kind === 'control'
-            ? element.matches('.glass-switch__thumb')
-              ? 5
-              : 10
+            ? navigationThumb
+              ? 10 * navigationRatio
+              : switchLens
+                ? 5
+                : 10
             : 12,
-      amount:
-        kind === 'sheet'
+      amount: navigation
+        ? height * 0.08
+        : kind === 'sheet'
           ? element.matches('.toast')
             ? 12
             : 24
           : kind === 'control'
-            ? element.matches('.glass-switch__thumb')
-              ? 10
-              : 14
+            ? navigationThumb
+              ? 14 * navigationRatio
+              : switchLens
+                ? 10
+                : 14
             : 24,
-      ...(kind === 'control' ? { sampling: 3 } : {}),
+      ...(kind === 'control' || navigation ? { sampling: 3 } : {}),
     };
     const sampling = kind === 'sheet' ? sheetTextureGeometry(geometry) : geometry;
+    if (navigationThumb) element.style.setProperty('--control-rim-depth', `${geometry.depth}px`);
     // Compact menus use one backdrop readback. Edge tiles would composite the
     // translucent menu wash twice and expose a rectangular join with its center.
     if (
@@ -511,16 +525,21 @@ export function installGlassRenderer(owner: Document) {
           sampling,
           id,
           kind === 'control',
-          element.matches('.floating-menu-lens')
-            ? 0
-            : kind === 'sheet' && !element.matches('.toast')
-              ? 0.1
-              : 0.02,
+          navigation
+            ? 0.06
+            : element.matches('.floating-menu-lens')
+              ? 0
+              : kind === 'sheet' && !element.matches('.toast')
+                ? 0.1
+                : 0.02,
         );
         if (!node) {
           element.dataset.glassRenderer = 'frosted';
           return;
         }
+        if (navigation) node.querySelector('feGaussianBlur')?.setAttribute('stdDeviation', '0.2');
+        // The navigation bevel refracts sharp content; only the rail is frosted.
+        if (navigationThumb) node.querySelector('[data-control-blur]')?.remove();
         filter = {
           id,
           node,
@@ -551,11 +570,16 @@ export function installGlassRenderer(owner: Document) {
     material.pressure = progress;
     const filter = material.key && filters.get(material.key);
     if (!filter) return;
-    const amount = material.element.matches('.glass-switch__thumb') ? 10 : 14;
+    const navigationThumb = material.element.matches('.glass-segmented__thumb');
+    const amount = navigationThumb
+      ? (14 * material.element.offsetHeight) / 56
+      : material.element.matches('.glass-switch__thumb')
+        ? 10
+        : 14;
     for (const node of filter.node.querySelectorAll('feDisplacementMap'))
       node.setAttribute('scale', String(amount * 4 * progress));
-    // The lens is enlarged by the control spring. Retain the same subpixel
-    // softening as buttons so magnified spectral samples do not form a jagged rim.
+    // Switches and sliders retain their optical softening. Navigation has no
+    // blur node, so this only updates the other controls.
     filter.node
       .querySelector('[data-control-blur]')
       ?.setAttribute('stdDeviation', String(Math.max(0.65, 8 * (1 - progress))));
@@ -636,7 +660,9 @@ export function installGlassRenderer(owner: Document) {
       !element.matches(`${sheetSelector}, ${canvasDialogButton}`)
     )
       return;
-    const kind: Kind = element.matches('.glass-switch__thumb, .glass-slider__thumb')
+    const kind: Kind = element.matches(
+      '.glass-switch__thumb, .glass-slider__thumb, .glass-segmented__thumb',
+    )
       ? 'control'
       : element.matches(sheetSelector)
         ? 'sheet'

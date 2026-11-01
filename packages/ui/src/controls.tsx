@@ -18,7 +18,12 @@ type NativeInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>;
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 const limit = (value: number, max: number) => Math.max(-max, Math.min(max, value));
 // Pressure and shape use separate springs, as in the reference implementation.
-const pressureSpring = { type: 'spring' as const, stiffness: 1000, damping: 63.2456, mass: 1 };
+export const pressureSpring = {
+  type: 'spring' as const,
+  stiffness: 1000,
+  damping: 63.2456,
+  mass: 1,
+};
 const scaleXSpring = { type: 'spring' as const, stiffness: 250, damping: 18.9737, mass: 1 };
 const scaleYSpring = { type: 'spring' as const, stiffness: 250, damping: 22.1359, mass: 1 };
 const velocitySpring = { type: 'spring' as const, stiffness: 300, damping: 17.3205, mass: 1 };
@@ -30,7 +35,11 @@ function reducedMotion(element: HTMLElement) {
   );
 }
 
-function watchControlLifecycle(element: HTMLElement, reduce: () => void, deactivate: () => void) {
+export function watchControlLifecycle(
+  element: HTMLElement,
+  reduce: () => void,
+  deactivate: () => void,
+) {
   const document = element.ownerDocument;
   const window = document.defaultView;
   const media = window?.matchMedia('(prefers-reduced-motion: reduce)');
@@ -54,14 +63,47 @@ function watchControlLifecycle(element: HTMLElement, reduce: () => void, deactiv
   };
 }
 
+/** Position the compressed track in a lens without stretching its source scene. */
+export function writeControlLensScene(
+  track: HTMLElement,
+  geometry: {
+    width: number;
+    height: number;
+    lensWidth: number;
+    lensHeight: number;
+    focusX: number;
+    focusY: number;
+    compressionX: number;
+    compressionY: number;
+    shapeX: number;
+    shapeY: number;
+  },
+) {
+  const x = geometry.compressionX / geometry.shapeX;
+  const y = geometry.compressionY / geometry.shapeY;
+  track.style.width = `${geometry.width}px`;
+  track.style.height = `${geometry.height}px`;
+  track.style.transform = `translate(${geometry.lensWidth / 2 - x * geometry.focusX}px, ${geometry.lensHeight / 2 - y * geometry.focusY}px) scale(${x}, ${y})`;
+}
+
 /** Sends pressure to the optical renderer, which changes the lens itself. */
-function controlMotion(
+export function controlMotion(
   host: HTMLElement,
   thumb: HTMLElement,
   velocityDivisor: number,
   pressureChanged: (progress: number) => void,
   shapeChanged: (x: number, y: number) => void,
+  shape: { maxDeformation?: number; settleWithoutBounce?: boolean } = {},
 ) {
+  const maxDeformation = shape.maxDeformation ?? 0.2;
+  // Navigation must approach every target without crossing it. Apply this to
+  // the base press shape as well as the drag impulse, and discard the previous
+  // direction on interruption so a re-grab cannot keep shrinking first.
+  const settleTransition = { ...pressureSpring, velocity: 0 };
+  const pressureTransition = shape.settleWithoutBounce ? settleTransition : pressureSpring;
+  const xTransition = shape.settleWithoutBounce ? settleTransition : scaleXSpring;
+  const yTransition = shape.settleWithoutBounce ? settleTransition : scaleYSpring;
+  const velocityTransition = shape.settleWithoutBounce ? settleTransition : velocitySpring;
   const pressure = motionValue(0);
   const scaleX = motionValue(1);
   const scaleY = motionValue(1);
@@ -73,10 +115,19 @@ function controlMotion(
   let presentationFrame = 0;
   let presentationGeneration = 0;
   let presentationSubscription: (() => void) | undefined;
+  const deformation = (value: number) =>
+    shape.settleWithoutBounce
+      ? maxDeformation > 0
+        ? maxDeformation * Math.tanh(value / maxDeformation)
+        : 0
+      : limit(value, maxDeformation);
   function writeShape() {
     const speed = velocity.get() / velocityDivisor;
-    const x = scaleX.get() / (1 - limit(speed * 0.75, 0.2));
-    const y = scaleY.get() * (1 - limit(speed * 0.25, 0.2));
+    // A hard clamp holds the maximum stretch after deceleration has begun.
+    // Navigation approaches the same bound smoothly, so every speed reduction
+    // can already contract the lens; native switches retain their response.
+    const x = scaleX.get() / (1 - deformation(speed * 0.75));
+    const y = scaleY.get() * (1 - deformation(speed * 0.25));
     thumb.style.transform = `scale(${x}, ${y})`;
     shapeChanged(x, y);
   }
@@ -97,6 +148,16 @@ function controlMotion(
   writePressure(0);
   writeShape();
   function stop() {
+    if (shape.settleWithoutBounce) {
+      // Motion's stop() samples the old animation at the current clock time.
+      // A quick re-grab must start from the last rendered shape instead of
+      // presenting one more shrinking frame from the interrupted release.
+      pressure.jump(pressure.get());
+      scaleX.jump(scaleX.get());
+      scaleY.jump(scaleY.get());
+      velocity.jump(velocity.get());
+      return;
+    }
     pressureAnimation?.stop();
     xAnimation?.stop();
     yAnimation?.stop();
@@ -138,10 +199,10 @@ function controlMotion(
       writeShape();
       return;
     }
-    pressureAnimation = animate(pressure, pressed ? 1 : 0, pressureSpring);
-    xAnimation = animate(scaleX, pressed ? 1.5 : 1, scaleXSpring);
-    yAnimation = animate(scaleY, pressed ? 1.5 : 1, scaleYSpring);
-    if (!pressed) velocityAnimation = animate(velocity, 0, velocitySpring);
+    pressureAnimation = animate(pressure, pressed ? 1 : 0, pressureTransition);
+    xAnimation = animate(scaleX, pressed ? 1.5 : 1, xTransition);
+    yAnimation = animate(scaleY, pressed ? 1.5 : 1, yTransition);
+    if (!pressed) velocityAnimation = animate(velocity, 0, velocityTransition);
   }
   host.dataset.pressed = 'false';
   return {
@@ -149,10 +210,12 @@ function controlMotion(
     releaseAfterPresentation(
       ready: () => boolean = () => true,
       subscribeReady?: (changed: () => void) => () => void,
+      onPresented?: () => void,
     ) {
       cancelPresentation();
       if (reducedMotion(host) || host.ownerDocument.hidden) {
         press(false);
+        onPresented?.();
         return;
       }
       const generation = presentationGeneration;
@@ -165,6 +228,7 @@ function controlMotion(
         const finish = () => {
           if (generation !== presentationGeneration || pressure.get() < 0.2 || !ready()) return;
           press(false);
+          onPresented?.();
         };
         const stopPressure = pressure.on('change', finish);
         const stopReady = subscribeReady?.(finish);
@@ -175,10 +239,17 @@ function controlMotion(
         finish();
       });
     },
-    velocity(value: number) {
+    velocity(value: number, { immediate = false }: { immediate?: boolean } = {}) {
       if (reducedMotion(host)) return;
-      velocityAnimation?.stop();
-      velocityAnimation = animate(velocity, limit(value, 50), velocitySpring);
+      // A velocity already produced by a presentation spring is smooth. Do
+      // not run it through another spring and delay the visible deceleration.
+      if (immediate) {
+        velocity.jump(limit(value, 50));
+        return;
+      }
+      if (shape.settleWithoutBounce) velocity.jump(velocity.get());
+      else velocityAnimation?.stop();
+      velocityAnimation = animate(velocity, limit(value, 50), velocityTransition);
     },
     light(event: PointerEvent) {
       const bounds = thumb.getBoundingClientRect();
@@ -227,10 +298,19 @@ export const GlassSwitch = forwardRef<HTMLInputElement, NativeInputProps>(functi
       // The reference combines the backdrop with a scaled copy of the track.
       // Scaling about the moving thumb's center leaves a refractable boundary
       // inside the clear lens, rather than a flat green block underneath it.
-      const scaleX = (2 / 3 + pressure / 12) / shapeX;
-      const scaleY = (pressure * 0.75) / shapeY;
       const thumbLeft = direction === 1 ? 2 + position.get() * 20 : 22 - position.get() * 20;
-      sceneTrack.style.transform = `translate(${20 - scaleX * (thumbLeft + 20)}px, ${12 - scaleY * 14}px) scale(${scaleX}, ${scaleY})`;
+      writeControlLensScene(sceneTrack, {
+        width: 64,
+        height: 28,
+        lensWidth: 40,
+        lensHeight: 24,
+        focusX: thumbLeft + 20,
+        focusY: 14,
+        compressionX: 2 / 3 + pressure / 12,
+        compressionY: pressure * 0.75,
+        shapeX,
+        shapeY,
+      });
       sceneFill.style.opacity = String(clamp(position.get()));
     }
     const motion = controlMotion(
@@ -500,10 +580,18 @@ export const GlassSlider = forwardRef<HTMLInputElement, GlassSliderProps>(functi
     function writeScene() {
       const progress = fraction();
       const thumbLeft = travel * (direction === 1 ? progress : 1 - progress);
-      const scaleX = (2 / 3 + pressure / 3) / shapeX;
-      const scaleY = pressure / shapeY;
-      sceneTrack.style.width = `${travel}px`;
-      sceneTrack.style.transform = `translate(${20 - scaleX * thumbLeft}px, ${12 - scaleY * 3}px) scale(${scaleX}, ${scaleY})`;
+      writeControlLensScene(sceneTrack, {
+        width: travel,
+        height: 6,
+        lensWidth: 40,
+        lensHeight: 24,
+        focusX: thumbLeft,
+        focusY: 3,
+        compressionX: 2 / 3 + pressure / 3,
+        compressionY: pressure,
+        shapeX,
+        shapeY,
+      });
       sceneFill.style.transform = `scaleX(${progress})`;
     }
     const motion = controlMotion(

@@ -17,6 +17,14 @@ AndroidLiquidGlass 的 `Shaders.kt` 与 `Lens.kt` 提供圆角矩形 SDF、内�
 
 liquid-glass-webgl 的 `build-toggle.ts`、`build-slider.ts` 与[示例网站](https://glass.mt512.qzz.io/)用于理解白色静止滑块、按住才透明折射、轨道受透镜作用等状态关系。其 shader、场景捕获与 WebGL 渲染器没有移植到本仓库。
 
+### 导航交互复核
+
+2026-11-01 再次核对同一固定提交的 [`build-bottom-tabs.ts`](https://github.com/martin65536/liquid-glass-webgl/blob/0b90f9fc1cea8c7e59825f9aff1cbb96674b5b80/src/components/liquid-glass/catalog/build-bottom-tabs.ts)、[`methods-tabs.ts`](https://github.com/martin65536/liquid-glass-webgl/blob/0b90f9fc1cea8c7e59825f9aff1cbb96674b5b80/src/components/liquid-glass/renderer/methods-tabs.ts)、`methods-animation.ts`、`spring.ts`、`velocity-tracker.ts` 和 `methods-render-glass-element-pass-indicator.ts`。
+
+可借鉴的状态关系是：目标位置与镜片呈现位置分离；点击与拖动分开，点击也经历压力、位移和退场，但不伪造拖动速度；镜片落位后才结束压力状态。该仓库的光学路径还合成场景与文字纹理后统一采样折射，不能与本项目的 SVG backdrop 路径等同。
+
+Islune 的导航由现有 DOM/Motion 实现这些状态关系：位移使用玻璃按钮已有的 0.3s response，快速形变跟随器与之并行，以保留阻尼感和及时收缩。光学轮廓按该导航采用的 56px 镜片、10px 深度和 14px 位移比例缩小，修正此前把放大的开关边缘套在小导航上造成的文字卷入。导航保留用户要求的不回摆、无边缘模糊及固定轨道约束。这些是本项目的适配选择，不宣称对 WebGL 导航逐项照搬。原有开关、滑块的主要代码来源仍是上表所列 Apache-2.0 的 AndroidLiquidGlass。
+
 ## 本项目的实现边界
 
 普通按钮和 Dialog 使用真实 DOM backdrop；开关和滑条在自己的小型轨道场景上运行七波段 filter，反向抵消外层形变以维持轨道尺寸。控件 filter uniforms 各自独立，PNG 位移纹理受尺寸上限和缓存约束；Canvas 液桥只用于主页圆按钮短时分离。
