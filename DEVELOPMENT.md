@@ -8,7 +8,7 @@
 
 根目录 `.cargo/config.toml` 限制两个构建任务，debug/test 关闭调试符号，release 使用16个代码生成单元并关闭 LTO，避免 Wasmtime/AWS SDK 在16 GB机器上过量使用内存。锁文件必须提交，依赖安装使用 `--frozen-lockfile` / `--locked`。
 
-Windows/Linux/macOS 构建配置都保留在 CI 中；只有本机实际执行的 Windows 结果算作已验证。GitHub Actions 尚未运行。
+当前使用本地检查和构建，不配置 GitHub Actions 工作流；只有本机实际执行的 Windows 结果算作已验证。
 
 ## 安装与运行
 
@@ -96,9 +96,9 @@ React 外壳和五个官方页面位于 `apps/desktop/src`，Rust Core 位于 `a
 
 运行数据包含 `data/workspace.db`、`attachments/`、`plugins/`、`sync/`、`backups/`、`cache/`。内部数据库文件名不对应产品中的工作空间。凭据和随机密钥进入操作系统安全存储。完整备份不含第三方可执行包，恢复后按需重装。
 
-## CI 与提交
+## 本地验证与提交
 
-`ci.yml` 配有前端检查、Windows/Linux/macOS Rust 检查、真实插件及 Windows NSIS 构建。手动 `native-e2e.yml` 运行 Windows 原生 UI、系统 keyring 和固定源码 MinIO 测试。配置存在不代表远程 CI 已成功，本轮没有推送或触发 GitHub Actions。
+目前不需要远程 CI，已移除 `.github/workflows/` 下的自动检查和手动原生集成测试工作流。开发时按上方命令在本地执行所需检查、构建及集成测试。删除配置的提交推送到对应 GitHub 分支后，该分支不再触发这些工作流。
 
 在现有 dev 分支开发，独立功能/修复完成后提交，提交消息只写中文标题。提交前检查暂存内容，排除工具、构建产物、运行数据库和凭据；保留源码、锁文件、迁移及必要夹具。
 
