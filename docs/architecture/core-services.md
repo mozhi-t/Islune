@@ -13,7 +13,7 @@ CoreServices 操作包括 `resources.query/create/convert`、`calendar.complete/
 
 后台分工：`due_plugin_jobs` 原子领取定时器/事件回调，由宿主经 PluginManager.invoke 执行并 mark_plugin_job 确认；`due_notifications` 创建通知中心记录并交原生通知插件投递，成功/失败分别确认；`run_scheduled` 根据用户配置执行云同步与备份。应用完全退出后这些循环停止。
 
-业务复杂写入与变更日志同事务。Ideas 转换创建目标、更新原记录和资源引用；calendar.complete 完成任务、根据原系列 anchor 派生下一实例并创建提醒。前端不能组合原生 SQL，也不能直接更新 Core 同步游标。
+业务复杂写入与变更日志同事务。Fragments 转换创建目标、更新原记录和资源引用；calendar.complete 完成任务、根据原系列 anchor 派生下一实例并创建提醒。前端不能组合原生 SQL，也不能直接更新 Core 同步游标。
 
 `calendar.schedule` 仅允许已启用、具有 storage.own 的 official.calendar 调用，payload 为 `{taskId,startAt,endAt,timezone}`。startAt/endAt 必须为带偏移的 RFC3339，timezone 为 IANA 名称，结束晚于开始。服务在同一 IMMEDIATE 事务中创建事件或复用任务已关联的有效事件，更新任务 event_id/due_at，并移动已有显式提醒；返回 `{event,task}`。新事件默认关闭自身提醒，由任务提醒承担，避免重复通知。业务与同步日志任何一步失败均整体回滚。已编写复用、失败回滚、授权/日期/已删除拒绝测试，尚未在原生环境执行。
 

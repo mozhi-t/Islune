@@ -213,12 +213,12 @@ describe('official application UI backed by real SQLite', () => {
     assert.deepEqual(await invoke('dashboard_load'), saved);
     try {
       await navigate('/plugins');
-      const toggle = await $('[role="switch"][aria-label="启用碎片想法"]');
+      const toggle = await $('[role="switch"][aria-label="启用碎片笔记"]');
       assert.equal(await toggle.isSelected(), true);
       await toggle.click();
       await browser.waitUntil(
         async () =>
-          !(await invoke('plugin_list')).find((plugin) => plugin.id === 'official.ideas').enabled,
+          !(await invoke('plugin_list')).find((plugin) => plugin.id === 'official.fragments').enabled,
       );
       await navigate('/');
       await $(
@@ -232,7 +232,7 @@ describe('official application UI backed by real SQLite', () => {
       );
       await screenshot('dashboard-persisted-disabled-placeholder');
     } finally {
-      await invoke('plugin_enable', { id: 'official.ideas', enabled: true });
+      await invoke('plugin_enable', { id: 'official.fragments', enabled: true });
       await browser.refresh();
       await completeOnboarding();
     }
@@ -266,7 +266,7 @@ describe('official application UI backed by real SQLite', () => {
         (entry) => entry.path === notePath,
       ),
     );
-    await navigate('/ideas');
+    await navigate('/fragments');
     await openBookmarks();
     await $(`[aria-label="打开收藏：${marker}-bookmark"]`).click();
     await bookmarksDialog().waitForDisplayed({ reverse: true });

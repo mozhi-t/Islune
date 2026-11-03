@@ -58,7 +58,7 @@ const sections = [
 const tools = [
   ['/notes', '笔记'],
   ['/calendar', '日程与任务'],
-  ['/ideas', '碎片想法'],
+  ['/fragments', '碎片笔记'],
   ['/subscriptions', '订阅与开销'],
   ['/whiteboard', '白板'],
 ];

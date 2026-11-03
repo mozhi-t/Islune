@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 impl CoreServices {
     pub(super) fn convert_idea(&self, caller: &str, payload: Value) -> CoreResult<Value> {
         let source = &payload["source"];
-        if caller != "official.ideas"
-            || source["pluginId"] != "official.ideas"
+        if caller != "official.fragments"
+            || source["pluginId"] != "official.fragments"
             || source["resourceType"] != "items"
         {
             return Err(CoreError::new(
@@ -35,7 +35,7 @@ impl CoreServices {
         let rows = query::resource_query(
             &transaction,
             caller,
-            &json!({"provider":"official.ideas","resource":"items","action":"read","where":{"id":id},"limit":1}),
+            &json!({"provider":"official.fragments","resource":"items","action":"read","where":{"id":id},"limit":1}),
         )?;
         let idea = rows
             .as_array()

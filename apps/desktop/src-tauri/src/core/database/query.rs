@@ -316,6 +316,9 @@ pub(crate) fn insert_row(
     replace: bool,
 ) -> CoreResult<()> {
     validate_values(table, values, true)?;
+    let mut canonical = Value::Object(values.clone());
+    super::fragments::canonical_refs(&mut canonical);
+    let values = canonical.as_object().unwrap();
     let names = values
         .keys()
         .map(|name| quote(name))
@@ -408,6 +411,12 @@ fn mutate_with_history(
     if operation != "insert" && supplied.contains_key("id") {
         return Err(CoreError::new("INVALID_ARGUMENT", "记录 ID 不能更改"));
     }
+    if plugin_id == super::fragments::PLUGIN && matches!(logical, "tags" | "item_tags") {
+        return Err(CoreError::new(
+            "PERMISSION_DENIED",
+            "标签索引由正文自动维护",
+        ));
+    }
     let time = now();
     if operation == "insert" {
         let mut values = supplied;
@@ -429,6 +438,9 @@ fn mutate_with_history(
         }
         if plugin_id == "official.notes" && logical == "folders" {
             super::note_format::validate_folder(connection, &id, &values)?;
+        }
+        if plugin_id == super::fragments::PLUGIN && logical == "items" {
+            super::fragments::prepare(&mut values, None)?;
         }
         insert_row(connection, &table, &values, false)?;
         let row = read_rows(
@@ -517,6 +529,9 @@ fn mutate_with_history(
         if operation == "update" && !(plugin_id == "official.notes" && logical == "documents") {
             archive_revision(connection, plugin_id, logical, &before)?;
         }
+        if operation == "update" && plugin_id == super::fragments::PLUGIN && logical == "items" {
+            super::fragments::prepare(&mut supplied, Some(&before))?;
+        }
         let base = before["version"].as_i64().unwrap_or(0);
         let mut after = before.as_object().cloned().unwrap_or_default();
         for (name, value) in &supplied {
@@ -599,6 +614,17 @@ pub(crate) fn index_record(
     table: &TableAccess,
     row: &Value,
 ) -> CoreResult<()> {
+    let canonical;
+    let row = if plugin_id == super::fragments::PLUGIN && table.spec.name == "items" {
+        super::fragments::index(connection, row)?;
+        let mut values = row.as_object().cloned().unwrap_or_default();
+        super::fragments::prepare(&mut values, None)?;
+        canonical = Value::Object(values);
+        &canonical
+    } else {
+        row
+    };
+
     let id = row["id"].as_str().unwrap_or_default();
     let search_rowid: Option<i64> = connection
         .query_row(
@@ -735,6 +761,11 @@ fn resource_access(
     let provider = payload["provider"]
         .as_str()
         .ok_or_else(|| CoreError::new("INVALID_ARGUMENT", "缺少资源提供者"))?;
+    let provider = if provider == "official.ideas" {
+        super::fragments::PLUGIN
+    } else {
+        provider
+    };
     let resource = payload["resource"]
         .as_str()
         .ok_or_else(|| CoreError::new("INVALID_ARGUMENT", "缺少资源类型"))?;

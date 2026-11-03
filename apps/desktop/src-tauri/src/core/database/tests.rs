@@ -221,7 +221,7 @@ fn ownership_rejects_cross_plugin_core_and_injected_identifiers() {
     ] {
         assert_eq!(
             database
-                .dispatch("official.ideas", "select", json!({"table":table}))
+                .dispatch("official.fragments", "select", json!({"table":table}))
                 .unwrap_err()
                 .code,
             "PERMISSION_DENIED"
@@ -297,7 +297,7 @@ fn count_uses_owned_table_and_excludes_tombstones() {
     assert!(
         database
             .dispatch(
-                "official.ideas",
+                "official.fragments",
                 "count",
                 json!({"table":"notes_documents"})
             )

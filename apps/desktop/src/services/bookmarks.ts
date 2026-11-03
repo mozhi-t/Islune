@@ -14,13 +14,19 @@ const pages = new Set([
   '/',
   '/notes',
   '/calendar',
-  '/ideas',
+  '/fragments',
   '/subscriptions',
   '/whiteboard',
   '/plugins',
   '/settings',
 ]);
-const resourcePages = new Set(['/notes', '/calendar', '/ideas', '/subscriptions', '/whiteboard']);
+const resourcePages = new Set([
+  '/notes',
+  '/calendar',
+  '/fragments',
+  '/subscriptions',
+  '/whiteboard',
+]);
 const sections = new Set([
   'general',
   'appearance',
@@ -40,7 +46,8 @@ const pluginPath = /^\/plugin\/[a-z][a-z0-9]*(?:\.[a-z][a-z0-9-]*){2,}\/[a-z][a-
 export function bookmarkPath(value: unknown): string | null {
   if (typeof value !== 'string' || value.length > 2048 || /[\\#\u0000-\u001f\u007f]/.test(value))
     return null;
-  const [pathname, ...queryParts] = value.split('?');
+  const [originalPathname, ...queryParts] = value.split('?');
+  const pathname = originalPathname === '/ideas' ? '/fragments' : originalPathname;
   if (queryParts.length > 1 || (!pages.has(pathname) && !pluginPath.test(pathname))) return null;
   const query = new URLSearchParams(queryParts[0] ?? '');
   const canonical = new URLSearchParams();

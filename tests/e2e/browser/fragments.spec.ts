@@ -1,0 +1,118 @@
+import { expect, test } from '@playwright/test';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildPluginUI } from '../../../packages/plugin-cli/src/ui-build.mjs';
+const root = fileURLToPath(new URL('../../../', import.meta.url));
+let directory: string;
+test.beforeAll(async () => {
+  test.setTimeout(120000);
+  directory = await mkdtemp(join(root, '.test-runtime/fragments-'));
+  await mkdir(join(directory, 'src'));
+  await writeFile(
+    join(directory, 'src/ui.tsx'),
+    `import ${JSON.stringify(join(root, 'tests/e2e/fixtures/fragments.tsx').replaceAll('\\', '/'))};`,
+  );
+  await buildPluginUI(directory, { entrypoints: { ui: 'ui/index.html' } });
+  await writeFile(
+    join(directory, 'ui/index.html'),
+    '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><link rel="stylesheet" href="./plugin-ui.css"></head><body style="margin:0"><div id="root"></div><script type="module" src="./plugin-ui.js"></script></body></html>',
+  );
+});
+test.beforeEach(async ({ page }) => {
+  await page.route('**/__fragments__/**', async (route) => {
+    const path = resolve(
+      directory,
+      'ui',
+      new URL(route.request().url()).pathname.split('/').at(-1)!,
+    );
+    if (!path.startsWith(resolve(directory, 'ui') + sep)) return route.abort();
+    await route.fulfill({
+      body: await readFile(path),
+      contentType: path.endsWith('.js')
+        ? 'text/javascript'
+        : path.endsWith('.css')
+          ? 'text/css'
+          : 'text/html',
+    });
+  });
+  await page.goto('/__fragments__/index.html');
+  await expect(page.getByRole('textbox', { name: '碎片笔记内容' })).toBeEditable();
+});
+test('records rich text and nested hashtags, filters by parent, edits in place, and restores deleted notes', async ({
+  page,
+}) => {
+  const composer = page.getByRole('textbox', { name: '碎片笔记内容' });
+  await composer.fill('新笔记 #学习/前端/React');
+  await page.getByRole('button', { name: '记录笔记', exact: true }).click();
+  await expect(page.locator('.fragment-card')).toHaveCount(3);
+  await expect(composer).toHaveText('');
+  await page.locator('button[title="#学习"]').click();
+  await expect(page.locator('.fragment-card')).toHaveCount(2);
+  const card = page.locator('.fragment-card').first();
+  await card.locator('.fragment-body').dblclick();
+  const edit = card.getByRole('textbox', { name: '编辑碎片笔记' });
+  await expect(edit).toBeVisible();
+  await expect(composer).toBeVisible();
+  await edit.fill('修改后的正文 #学习/前端');
+  await page.getByRole('button', { name: '保存笔记', exact: true }).click();
+  await expect(card.locator('.fragment-body')).toContainText('修改后的正文');
+  await card.getByRole('button', { name: '笔记更多操作' }).click();
+  await page.getByRole('menuitem', { name: '删除', exact: true }).click();
+  await expect(page.locator('.fragment-card')).toHaveCount(1);
+  await page.getByRole('button', { name: '回收站', exact: true }).click();
+  await expect(page.locator('.fragment-card')).toHaveCount(1);
+  await page.getByRole('button', { name: '笔记更多操作' }).click();
+  await page.getByRole('menuitem', { name: '还原', exact: true }).click();
+  await expect(page.locator('.fragment-card')).toHaveCount(0);
+});
+test('restores local drafts and preserves conflicted edits', async ({ page }) => {
+  const composer = page.getByRole('textbox', { name: '碎片笔记内容' });
+  await composer.fill('没有发送的草稿');
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('draft.fragments.new')))
+    .toContain('没有发送');
+  await page.reload();
+  await expect(composer).toContainText('没有发送的草稿');
+  const card = page.locator('.fragment-card').first();
+  await card.locator('.fragment-body').dblclick();
+  await card.getByRole('textbox').fill('我的修改');
+  await page.evaluate(() => {
+    (window as any).fragmentFixture.rows[0].version++;
+  });
+  await page.getByRole('button', { name: '保存笔记' }).click();
+  await expect(card.getByRole('alert')).toContainText('草稿已保留');
+  await expect(card.getByRole('textbox')).toHaveText('我的修改');
+  await card.getByRole('button', { name: '另存一条' }).click();
+  await expect(page.locator('.fragment-card')).toHaveCount(3);
+});
+test('uses shared formatting menus and stays within desktop and narrow viewports', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const composer = page.getByRole('textbox', { name: '碎片笔记内容' });
+  await composer.fill('带格式的笔记');
+  await composer.press('Control+a');
+  await page.getByRole('button', { name: '文字格式', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: '粗体', exact: true }).click();
+  await expect(composer.locator('strong')).toHaveText('带格式的笔记');
+  await composer.press('Control+Enter');
+  await expect(page.locator('.fragment-card strong')).toHaveText('带格式的笔记');
+  for (const width of [1440, 620]) {
+    await page.setViewportSize({ width, height: 980 });
+    if (width < 800) {
+      await page.getByRole('button', { name: '切换标签栏' }).click();
+      await expect(page.getByRole('complementary', { name: '笔记标签' })).toBeVisible();
+      await page.getByRole('button', { name: '切换标签栏' }).click();
+    }
+    expect(
+      await page.locator('main').evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await page.screenshot({
+      path: join(root, `.test-runtime/fragments-${width}.png`),
+      animations: 'disabled',
+    });
+  }
+  expect(errors).toEqual([]);
+});

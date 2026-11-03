@@ -174,6 +174,9 @@ impl Database {
 
     pub fn apply_remote_change(&self, change: &SyncChange) -> CoreResult<RemoteApplyOutcome> {
         validate_change(change)?;
+        let original = change;
+        let canonical = super::fragments::canonical_change(change);
+        let change = &canonical;
         let mut connection = self.lock()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let duplicate = transaction
@@ -219,7 +222,10 @@ impl Database {
         let compatible_notes = change.plugin_id == "official.notes"
             && matches!(schema_version, 2..=4)
             && (1..=schema_version).contains(&change.schema_version);
-        if schema_version != change.schema_version && !compatible_notes {
+        let compatible_fragments = change.plugin_id == super::fragments::PLUGIN
+            && schema_version == 2
+            && matches!(change.schema_version, 1 | 2);
+        if schema_version != change.schema_version && !compatible_notes && !compatible_fragments {
             defer(&transaction, change, "schema_version_mismatch")?;
             transaction.commit()?;
             return Ok(RemoteApplyOutcome::Deferred);
@@ -246,7 +252,7 @@ impl Database {
         if already_resolved {
             // A resolution can arrive before one of the branches it references.
             // Preserve that late operation as history without reopening the conflict.
-            store_change(&transaction, change, Some(&time))?;
+            store_change(&transaction, original, Some(&time))?;
             transaction.execute(
                 "DELETE FROM core_sync_inbox WHERE operation_id=?1",
                 [&change.operation_id],
@@ -274,7 +280,7 @@ impl Database {
         }
         if local != change.parent_revision && !resolves_current {
             transaction.execute("INSERT INTO core_sync_conflicts(id,operation_id,plugin_id,table_name,record_id,local_revision,remote_revision,payload,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",params![Uuid::new_v4().to_string(),change.operation_id,change.plugin_id,change.table_name,change.record_id,local,change.new_revision,serde_json::to_string(change)?,time])?;
-            store_change(&transaction, change, Some(&time))?;
+            store_change(&transaction, original, Some(&time))?;
             transaction.execute(
                 "DELETE FROM core_sync_inbox WHERE operation_id=?1",
                 [&change.operation_id],
@@ -282,9 +288,21 @@ impl Database {
             transaction.commit()?;
             return Ok(RemoteApplyOutcome::Conflict);
         }
+        // Legacy tag operations are retained as history; the current tag tables
+        // are projections of item documents and cannot be overwritten remotely.
+        if change.plugin_id == super::fragments::PLUGIN && logical != "items" {
+            store_change(&transaction, original, Some(&time))?;
+            update_head(&transaction, change)?;
+            transaction.execute(
+                "DELETE FROM core_sync_inbox WHERE operation_id=?1",
+                [&change.operation_id],
+            )?;
+            transaction.commit()?;
+            return Ok(RemoteApplyOutcome::Applied);
+        }
         query::insert_row(&transaction, &table, object, true)?;
         query::index_record(&transaction, &change.plugin_id, &table, &change.payload)?;
-        store_change(&transaction, change, Some(&time))?;
+        store_change(&transaction, original, Some(&time))?;
         update_head(&transaction, change)?;
         for revision in &change.resolved_revisions {
             transaction.execute("UPDATE core_sync_conflicts SET resolved_at=?2,resolution='remote-resolution' WHERE remote_revision=?1 AND resolved_at IS NULL",params![revision,time])?;
@@ -404,7 +422,7 @@ impl Database {
         }
         // This snapshot is made while holding the same writer lock as the restore,
         // so writes after an earlier UI backup cannot disappear without recovery.
-        if let Some(active) = connection.path() {
+        if let Some(active) = connection.path().filter(|path| !path.is_empty()) {
             let safety_path =
                 Path::new(active).with_file_name(format!("pre-restore-{}.db", Uuid::new_v4()));
             let mut safety = Connection::open(&safety_path)?;
@@ -428,6 +446,8 @@ impl Database {
         // Later writes use the fresh identity, while these fill missing ancestors.
         transaction.execute("DELETE FROM core_sync_cursors", [])?;
         transaction.commit()?;
+        drop(connection);
+        self.seed_official_plugins()?;
         Ok(())
     }
 }

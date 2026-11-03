@@ -6,7 +6,7 @@ All business tables have `id TEXT PRIMARY KEY`, `created_at`, `updated_at`, null
 
 - Notes: documents, revisions, folders, tags, document_tags, links.
 - Calendar: events, tasks, subtasks, categories, reminders, recurrence.
-- Ideas: items, tags, item_tags.
+- Fragments: items, tags, item_tags. Versioned rich documents and derived tag projections use the `fragments` namespace; see [fragment storage and identity migration](../architecture/fragments.md).
 - Subscriptions: services, payments, categories, reminders. `price_minor` and `amount_minor` are INTEGER; currency totals must remain separate unless a dated exchange rate is provided.
 - Whiteboard: boards, revisions, resources.
 

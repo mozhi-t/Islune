@@ -86,11 +86,11 @@ export const officialWidgetDefinitions: OfficialWidgetDefinition[] = [
     ['upcoming-tasks', '即将截止任务', '为将到的截止日期留出时间', Clock3],
     ['task-progress', '任务完成进度', '查看所有任务的完成比例', CheckCheck],
   ]),
-  ...define('official.ideas', [
-    ['quick-idea', '快速记录想法', '留住一闪而过的念头', Plus, 5],
-    ['recent-ideas', '最近想法', '最近收集的灵感与片段', Lightbulb],
-    ['inbox-count', '未整理数量', '给尚待整理的想法一个提醒', Lightbulb, 4],
-    ['random-idea', '随机回顾', '让旧想法带来新的连接', RefreshCw],
+  ...define('official.fragments', [
+    ['quick-fragment', '快速记录', '留住一闪而过的念头', Plus, 5],
+    ['recent-fragments', '最近笔记', '最近收集的灵感与片段', Lightbulb],
+    ['note-count', '笔记总数', '已经记录的碎片笔记', Lightbulb, 4],
+    ['random-fragment', '随机回顾', '让旧想法带来新的连接', RefreshCw],
   ]),
   ...define('official.subscriptions', [
     ['monthly-cost', '月度费用', '分别查看实际、预计与等效月均成本', Wallet, 6],
@@ -115,10 +115,18 @@ const aliases: Record<string, string> = {
   'calendar.tasks': 'today-tasks',
   'calendar.upcoming': 'upcoming-tasks',
   'calendar.progress': 'task-progress',
-  'ideas.recent': 'recent-ideas',
-  'ideas.quick': 'quick-idea',
-  'ideas.inbox': 'inbox-count',
-  'ideas.random': 'random-idea',
+  'quick-idea': 'quick-fragment',
+  'recent-ideas': 'recent-fragments',
+  'inbox-count': 'note-count',
+  'random-idea': 'random-fragment',
+  'ideas.recent': 'recent-fragments',
+  'ideas.quick': 'quick-fragment',
+  'ideas.inbox': 'note-count',
+  'ideas.random': 'random-fragment',
+  'fragments.recent': 'recent-fragments',
+  'fragments.quick': 'quick-fragment',
+  'fragments.inbox': 'note-count',
+  'fragments.random': 'random-fragment',
   'subscriptions.cost': 'monthly-cost',
   'subscriptions.upcoming': 'upcoming-bills',
   'subscriptions.expiring': 'expiring-services',
@@ -220,8 +228,8 @@ export function OfficialWidget({ widget }: { widget: OfficialWidgetInstance }) {
     return <NotesWidget id={id} settings={widget.settings} />;
   if (widget.pluginId === 'official.calendar')
     return <CalendarWidget id={id} settings={widget.settings} />;
-  if (widget.pluginId === 'official.ideas')
-    return <IdeasWidget id={id} settings={widget.settings} />;
+  if (widget.pluginId === 'official.fragments')
+    return <FragmentsWidget id={id} settings={widget.settings} />;
   if (widget.pluginId === 'official.subscriptions')
     return <SubscriptionsWidget id={id} settings={widget.settings} />;
   return <WhiteboardWidget id={id} settings={widget.settings} />;
@@ -532,16 +540,16 @@ function CalendarWidget({ id, settings }: { id: string; settings: Record<string,
   );
 }
 
-function IdeasWidget({ id, settings }: { id: string; settings: Record<string, unknown> }) {
-  const records = useRecords('official.ideas', 'items', {
+function FragmentsWidget({ id, settings }: { id: string; settings: Record<string, unknown> }) {
+  const records = useRecords('official.fragments', 'items', {
     orderBy: 'updated_at',
     descending: true,
   });
-  const count = useCount('official.ideas', 'items', { status: 'inbox' });
+  const count = useCount('official.fragments', 'items');
   const [content, setContent] = useState('');
   const [random, setRandom] = useState(() => Math.floor(Math.random() * 1000000));
   const [saved, setSaved] = useState('');
-  if (records.error || (id === 'inbox-count' && count.error))
+  if (records.error || (id === 'note-count' && count.error))
     return (
       <WidgetError
         error={(records.error || count.error)!}
@@ -551,7 +559,7 @@ function IdeasWidget({ id, settings }: { id: string; settings: Record<string, un
         }}
       />
     );
-  if (id === 'quick-idea') {
+  if (id === 'quick-fragment') {
     async function submit(event: FormEvent) {
       event.preventDefault();
       if (!content.trim()) return;
@@ -571,8 +579,8 @@ function IdeasWidget({ id, settings }: { id: string; settings: Record<string, un
       <form onSubmit={(event) => void submit(event)}>
         <Textarea
           className="input"
-          aria-label="快速想法"
-          placeholder="先记下来，稍后再整理。"
+          aria-label="快速记录"
+          placeholder="记下此刻的想法。"
           style={{ width: '100%', resize: 'vertical', minHeight: 80, fontSize: 12 }}
           value={content}
           onChange={(event) => {
@@ -591,7 +599,7 @@ function IdeasWidget({ id, settings }: { id: string; settings: Record<string, un
           {saved ? (
             <Link
               style={{ fontSize: 10, color: 'var(--muted)' }}
-              to={`/ideas?id=${encodeURIComponent(saved)}`}
+              to={`/fragments?id=${encodeURIComponent(saved)}`}
             >
               已收集 · 查看
             </Link>
@@ -604,31 +612,31 @@ function IdeasWidget({ id, settings }: { id: string; settings: Record<string, un
             busy={records.insert.isPending}
             disabled={!content.trim()}
           >
-            收集想法
+            记录笔记
           </Button>
         </div>
       </form>
     );
   }
-  if (id === 'inbox-count')
+  if (id === 'note-count')
     return (
       <>
         <div className="metric">
           {count.isPending ? '…' : (count.data?.count ?? 0)}
           <small> 条</small>
         </div>
-        <p className="metric-caption">尚待整理的碎片想法</p>
-        <WidgetFooter to="/ideas">去整理</WidgetFooter>
+        <p className="metric-caption">已经记录的碎片笔记</p>
+        <WidgetFooter to="/fragments">查看笔记</WidgetFooter>
       </>
     );
   if (records.isPending) return <div className="widget-empty">正在读取想法…</div>;
-  const rows = records.rows.filter((row) => !['archived', 'deleted'].includes(text(row, 'status')));
-  if (!rows.length) return <WidgetEmpty to="/ideas">还没有可回顾的想法</WidgetEmpty>;
-  if (id === 'random-idea') {
+  const rows = records.rows;
+  if (!rows.length) return <WidgetEmpty to="/fragments">还没有可回顾的想法</WidgetEmpty>;
+  if (id === 'random-fragment') {
     const row = rows[random % rows.length];
     return (
       <>
-        <Link to={`/ideas?id=${encodeURIComponent(row.id)}`}>
+        <Link to={`/fragments?id=${encodeURIComponent(row.id)}`}>
           <div className="idea-preview" style={{ whiteSpace: 'pre-wrap' }}>
             {text(row, 'content').slice(0, 500)}
           </div>
@@ -652,11 +660,11 @@ function IdeasWidget({ id, settings }: { id: string; settings: Record<string, un
   return (
     <>
       {rows.slice(0, limit(settings, 3)).map((row) => (
-        <Link key={row.id} to={`/ideas?id=${encodeURIComponent(row.id)}`}>
+        <Link key={row.id} to={`/fragments?id=${encodeURIComponent(row.id)}`}>
           <div className="idea-preview">{text(row, 'content').slice(0, 160)}</div>
         </Link>
       ))}
-      <WidgetFooter to="/ideas" />
+      <WidgetFooter to="/fragments" />
     </>
   );
 }
@@ -1065,11 +1073,11 @@ export function OfficialWidgetSettings({
       )}
       {![
         'quick-note',
-        'quick-idea',
+        'quick-fragment',
         'task-progress',
-        'inbox-count',
+        'note-count',
         'subscription-count',
-        'random-idea',
+        'random-fragment',
         'note-preview',
         'board-preview',
         'monthly-cost',

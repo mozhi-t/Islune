@@ -56,7 +56,7 @@ describe('native IPC authorization and optimistic writes', () => {
     );
     for (const table of ['core_settings', 'notes_documents', 'items; DROP TABLE core_settings']) {
       const result = await invokeResult('database_request', {
-        pluginId: 'official.ideas',
+        pluginId: 'official.fragments',
         operation: 'select',
         payload: { table },
       });
@@ -74,12 +74,12 @@ describe('native IPC authorization and optimistic writes', () => {
 
   it('rejects a stale version without overwriting the current SQLite row', async () => {
     const inserted = await invoke('database_request', {
-      pluginId: 'official.ideas',
+      pluginId: 'official.fragments',
       operation: 'insert',
       payload: { table: 'items', values: { content: `optimistic-${Date.now()}` } },
     });
     const updated = await invoke('database_request', {
-      pluginId: 'official.ideas',
+      pluginId: 'official.fragments',
       operation: 'update',
       payload: {
         table: 'items',
@@ -90,7 +90,7 @@ describe('native IPC authorization and optimistic writes', () => {
     });
     assertDenied(
       await invokeResult('database_request', {
-        pluginId: 'official.ideas',
+        pluginId: 'official.fragments',
         operation: 'update',
         payload: {
           table: 'items',
@@ -102,7 +102,7 @@ describe('native IPC authorization and optimistic writes', () => {
       'VERSION_CONFLICT',
     );
     const selected = await invoke('database_request', {
-      pluginId: 'official.ideas',
+      pluginId: 'official.fragments',
       operation: 'select',
       payload: { table: 'items', where: { id: inserted.id } },
     });
@@ -150,7 +150,7 @@ describe('native IPC authorization and optimistic writes', () => {
         [
           'database_request',
           {
-            pluginId: 'official.ideas',
+            pluginId: 'official.fragments',
             operation: 'insert',
             payload: { table: 'items', values: { id: 'forged-id', content: marker } },
           },
@@ -161,7 +161,7 @@ describe('native IPC authorization and optimistic writes', () => {
         await invokeResult('capture_create', { target: 'subscriptions', content: marker }),
         'INVALID_CAPTURE',
       );
-      for (const target of ['ideas', 'tasks', 'notes']) {
+      for (const target of ['fragments', 'tasks', 'notes']) {
         const record = await invoke('capture_create', { target, content: `${marker}-${target}` });
         assert.ok(record.id, `${target} capture must return the persisted record identity`);
       }
@@ -169,7 +169,7 @@ describe('native IPC authorization and optimistic writes', () => {
       await browser.switchToWindow(main);
     }
     for (const [target, pluginId, table, field] of [
-      ['ideas', 'official.ideas', 'items', 'content'],
+      ['fragments', 'official.fragments', 'items', 'content'],
       ['tasks', 'official.calendar', 'tasks', 'title'],
       ['notes', 'official.notes', 'documents', 'plain_text'],
     ]) {
@@ -255,7 +255,7 @@ describe('real installable WASM and isolated plugin WebView', () => {
           'database_request',
           { pluginId: 'official.notes', operation: 'select', payload: { table: 'documents' } },
         ],
-        ['capture_create', { target: 'ideas', content: 'forged plugin capture' }],
+        ['capture_create', { target: 'fragments', content: 'forged plugin capture' }],
         ['attachment_cleanup', { dryRun: false }],
       ])
         assertDenied(await invokeResult(command, args));

@@ -21,8 +21,8 @@ fn capture_payload(target: &str, content: &str) -> CoreResult<(&'static str, Val
         .take(100)
         .collect::<String>();
     let (plugin, table, values) = match target {
-        "ideas" => (
-            "official.ideas",
+        "fragments" => (
+            "official.fragments",
             "items",
             json!({"title":title,"content":content,"url":if content.starts_with("https://")||content.starts_with("http://"){content}else{""},"status":"inbox"}),
         ),
@@ -35,7 +35,7 @@ fn capture_payload(target: &str, content: &str) -> CoreResult<(&'static str, Val
         _ => {
             return Err(CoreError::new(
                 "INVALID_CAPTURE",
-                "请选择笔记、任务或碎片想法",
+                "请选择笔记、任务或碎片笔记",
             ));
         }
     };
@@ -82,7 +82,7 @@ mod tests {
             "tasks"
         );
         assert_eq!(
-            capture_payload("ideas", "灵感").unwrap().1["values"]["status"],
+            capture_payload("fragments", "灵感").unwrap().1["values"]["status"],
             "inbox"
         );
     }
@@ -91,7 +91,7 @@ mod tests {
         for target in ["official.notes", "subscriptions", "core", "../notes"] {
             assert!(capture_payload(target, "内容").is_err());
         }
-        assert!(capture_payload("ideas", " \n ").is_err());
-        assert!(capture_payload("ideas", &"中".repeat(50000)).is_err());
+        assert!(capture_payload("fragments", " \n ").is_err());
+        assert!(capture_payload("fragments", &"中".repeat(50000)).is_err());
     }
 }

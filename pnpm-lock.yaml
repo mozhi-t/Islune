@@ -490,7 +490,7 @@ importers:
         specifier: workspace:*
         version: link:../../../packages/plugin-sdk
 
-  plugins/official/ideas:
+  plugins/official/fragments:
     dependencies:
       '@workspace/plugin-sdk':
         specifier: workspace:*

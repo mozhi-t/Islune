@@ -111,13 +111,13 @@ describe('real encrypted backup, restore and operating-system key persistence', 
 
   const select = (id) =>
     invoke('database_request', {
-      pluginId: 'official.ideas',
+      pluginId: 'official.fragments',
       operation: 'select',
       payload: { table: 'items', where: { id } },
     });
   const attachmentRead = (id) =>
     invoke('service_request', {
-      pluginId: 'official.ideas',
+      pluginId: 'official.fragments',
       operation: 'attachments.read',
       payload: { id },
     });
@@ -214,7 +214,7 @@ describe('real encrypted backup, restore and operating-system key persistence', 
       'The recovery envelope must not contain the passphrase',
     );
     originalAttachment = await invoke('service_request', {
-      pluginId: 'official.ideas',
+      pluginId: 'official.fragments',
       operation: 'attachments.create',
       payload: {
         name: '备份原始附件.txt',
@@ -222,7 +222,7 @@ describe('real encrypted backup, restore and operating-system key persistence', 
       },
     });
     original = await invoke('database_request', {
-      pluginId: 'official.ideas',
+      pluginId: 'official.fragments',
       operation: 'insert',
       payload: {
         table: 'items',
@@ -246,7 +246,7 @@ describe('real encrypted backup, restore and operating-system key persistence', 
     );
     assert.equal(bytes.includes(attachmentBytes), false);
     newAttachment = await invoke('service_request', {
-      pluginId: 'official.ideas',
+      pluginId: 'official.fragments',
       operation: 'attachments.create',
       payload: {
         name: '恢复前的附件.txt',
@@ -254,7 +254,7 @@ describe('real encrypted backup, restore and operating-system key persistence', 
       },
     });
     await invoke('database_request', {
-      pluginId: 'official.ideas',
+      pluginId: 'official.fragments',
       operation: 'update',
       payload: {
         table: 'items',
@@ -264,12 +264,12 @@ describe('real encrypted backup, restore and operating-system key persistence', 
       },
     });
     later = await invoke('database_request', {
-      pluginId: 'official.ideas',
+      pluginId: 'official.fragments',
       operation: 'insert',
       payload: { table: 'items', values: { content: '快照后创建的记录' } },
     });
     await invoke('service_request', {
-      pluginId: 'official.ideas',
+      pluginId: 'official.fragments',
       operation: 'attachments.delete',
       payload: { id: originalAttachment.id },
     });

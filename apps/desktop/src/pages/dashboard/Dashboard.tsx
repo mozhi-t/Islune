@@ -62,7 +62,7 @@ const makeDefault = (): Widget[] =>
     'today-events',
     'today-tasks',
     'recent-notes',
-    'recent-ideas',
+    'recent-fragments',
     'monthly-cost',
     'recent-boards',
   ].map((id, i) => {

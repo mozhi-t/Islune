@@ -208,7 +208,7 @@ export function CommandPalette() {
             >
               <Plus size={17} />
               <div>
-                快速新建<small>笔记、任务或碎片想法</small>
+                快速新建<small>笔记、任务或碎片笔记</small>
               </div>
             </Button>
           )}
@@ -359,7 +359,7 @@ export function CommandPalette() {
 export function QuickCapture() {
   const store = useAppStore();
   const client = useQueryClient();
-  const [target, setTarget] = useState('ideas');
+  const [target, setTarget] = useState('fragments');
   const [content, setContent] = useState('');
   const [busy, setBusy] = useState(false);
   async function save() {
@@ -399,7 +399,7 @@ export function QuickCapture() {
           value={target}
           onChange={(e) => setTarget(e.target.value)}
         >
-          <option value="ideas">碎片想法</option>
+          <option value="fragments">碎片笔记</option>
           <option value="tasks">待办任务</option>
           <option value="notes">笔记</option>
         </Select>

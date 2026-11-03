@@ -64,7 +64,7 @@ describe('safe local bookmarks', () => {
         { path: 'javascript:bad', title: 'bad' },
         { path: '/notes?id=a%20b', title: '第一项' },
         { path: '/notes?id=a+b', title: '重复' },
-        { path: '/ideas', title: '\n' },
+        { path: '/fragments', title: '\n' },
       ]),
     ).toEqual([{ path: '/notes?id=a+b', title: '第一项' }]);
     const store = createBookmarksStore({

@@ -39,10 +39,10 @@ const targets = [
     icon: ListTodo,
   },
   {
-    pluginId: 'official.ideas',
+    pluginId: 'official.fragments',
     resourceType: 'items',
-    label: '想法',
-    path: '/ideas',
+    label: '碎片笔记',
+    path: '/fragments',
     icon: Lightbulb,
   },
 ];

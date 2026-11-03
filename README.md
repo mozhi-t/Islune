@@ -1,6 +1,6 @@
 # Islune - 星序
 
-本地优先的个人桌面应用，把笔记、日程与任务、碎片想法、订阅开销和白板放在同一处。采用 Tauri2、React、TypeScript Strict、Tailwind4、Rust 和 SQLite。
+本地优先的个人桌面应用，把笔记、日程与任务、碎片笔记、订阅开销和白板放在同一处。采用 Tauri2、React、TypeScript Strict、Tailwind4、Rust 和 SQLite。
 
 **当前源码0.1.0为Windows验收版。** 本轮已重做纯白界面与按住玻璃交互，按用户要求仅更新调试程序，不生成新安装包。自行打包见 [Windows构建与打包说明](docs/build-and-package.md)；旧发行产物保留为历史交付。功能及验证边界见 [验收矩阵](docs/acceptance.md)。
 

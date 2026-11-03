@@ -137,6 +137,7 @@ impl Database {
         })? {
             let (id, plugin, physical, record, encoded, created) = item?;
             let change: crate::core::sync::types::SyncChange = serde_json::from_str(&encoded)?;
+            let change = super::fragments::canonical_change(&change);
             let table = if physical == "core_dashboards" && plugin == "core.dashboard" {
                 Some(dashboard_access()?)
             } else {
@@ -178,6 +179,7 @@ impl Database {
         let encoded =
             encoded.ok_or_else(|| CoreError::new("CONFLICT_NOT_FOUND", "冲突不存在或已经解决"))?;
         let remote: crate::core::sync::types::SyncChange = serde_json::from_str(&encoded)?;
+        let remote = super::fragments::canonical_change(&remote);
         let table = if remote.plugin_id == "core.dashboard"
             && remote.table_name == "core_dashboards"
         {

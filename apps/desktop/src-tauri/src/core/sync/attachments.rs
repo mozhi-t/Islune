@@ -288,7 +288,10 @@ impl SyncService {
             {
                 let mut connection = self.db.connection.lock().map_err(|_| poisoned())?;
                 let tx = connection.transaction()?;
-                for metadata in manifest.metadata {
+                for mut metadata in manifest.metadata {
+                    if metadata.plugin_id == "official.ideas" {
+                        metadata.plugin_id = "official.fragments".into();
+                    }
                     if metadata.path != manifest.path
                         || metadata.sha256 != manifest.sha256
                         || metadata.size != manifest.size as i64

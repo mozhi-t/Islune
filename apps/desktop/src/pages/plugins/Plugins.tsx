@@ -73,7 +73,7 @@ function PluginIcon({ id }: { id: string }) {
     ? BookOpen
     : id.includes('calendar')
       ? CalendarDays
-      : id.includes('ideas')
+      : id.includes('fragments')
         ? Lightbulb
         : id.includes('subscriptions')
           ? Wallet

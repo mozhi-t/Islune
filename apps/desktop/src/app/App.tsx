@@ -7,7 +7,15 @@ import {
   type ErrorInfo,
   type ReactNode,
 } from 'react';
-import { NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router';
+import {
+  NavLink,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useParams,
+} from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { listen } from '@tauri-apps/api/event';
 import { isTauri } from '@tauri-apps/api/core';
@@ -49,7 +57,7 @@ import { z } from 'zod';
 const Dashboard = lazy(() => import('../pages/dashboard/Dashboard'));
 const Notes = lazy(() => import('../pages/notes/Notes'));
 const Calendar = lazy(() => import('../pages/calendar/Calendar'));
-const Ideas = lazy(() => import('../pages/ideas/Ideas'));
+const Fragments = lazy(() => import('../pages/fragments/Fragments'));
 const Subscriptions = lazy(() => import('../pages/subscriptions/Subscriptions'));
 const Whiteboard = lazy(() => import('../pages/whiteboard/Whiteboard'));
 const Plugins = lazy(() => import('../pages/plugins/Plugins'));
@@ -59,7 +67,7 @@ export const navigation = [
   { path: '/', title: '主页', icon: Home },
   { path: '/notes', title: '笔记', icon: FileText, plugin: 'official.notes' },
   { path: '/calendar', title: '日程与任务', icon: CalendarDays, plugin: 'official.calendar' },
-  { path: '/ideas', title: '碎片想法', icon: Lightbulb, plugin: 'official.ideas' },
+  { path: '/fragments', title: '碎片笔记', icon: Lightbulb, plugin: 'official.fragments' },
   { path: '/subscriptions', title: '订阅与开销', icon: Wallet, plugin: 'official.subscriptions' },
   { path: '/whiteboard', title: '白板', icon: Shapes, plugin: 'official.whiteboard' },
   { path: '/plugins', title: '插件管理', icon: LayoutGrid },
@@ -349,7 +357,11 @@ function DesktopApp() {
                   <Route path="/" element={<Dashboard />} />
                   <Route path="/notes" element={<Notes />} />
                   <Route path="/calendar" element={<Calendar />} />
-                  <Route path="/ideas" element={<Ideas />} />
+                  <Route path="/fragments" element={<Fragments />} />
+                  <Route
+                    path="/ideas"
+                    element={<Navigate to={`/fragments${location.search}`} replace />}
+                  />
                   <Route path="/subscriptions" element={<Subscriptions />} />
                   <Route path="/whiteboard" element={<Whiteboard />} />
                   <Route path="/plugins" element={<Plugins />} />
@@ -411,7 +423,7 @@ function NotificationPanel({ close }: { close: () => void }) {
   const paths: Record<string, string> = {
     'official.notes': '/notes',
     'official.calendar': '/calendar',
-    'official.ideas': '/ideas',
+    'official.fragments': '/fragments',
     'official.subscriptions': '/subscriptions',
     'official.whiteboard': '/whiteboard',
   };

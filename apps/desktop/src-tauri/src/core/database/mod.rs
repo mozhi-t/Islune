@@ -1,3 +1,6 @@
+mod fragments;
+#[cfg(test)]
+mod fragments_tests;
 mod note_format;
 mod note_history;
 mod note_tree;
@@ -141,7 +144,17 @@ impl Database {
             return Err(schema::invalid("数据库命名空间被保留"));
         }
         let official = official_manifests().iter().any(|known| known == manifest);
-        if ["notes", "calendar", "ideas", "subs", "whiteboard"].contains(&namespace) && !official {
+        if [
+            "notes",
+            "calendar",
+            "fragments",
+            "ideas",
+            "subs",
+            "whiteboard",
+        ]
+        .contains(&namespace)
+            && !official
+        {
             return Err(CoreError::new(
                 "PERMISSION_DENIED",
                 "官方插件命名空间已保留",
@@ -181,6 +194,9 @@ impl Database {
         let checksum = hex::encode(Sha256::digest(encoded.as_bytes()));
         let mut connection = self.lock()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if id == fragments::PLUGIN {
+            fragments::migrate_identity(&transaction)?;
+        }
         let existing: Option<(String, String, i64)> = transaction
             .query_row(
                 "SELECT db_namespace,schema_json,installed FROM core_plugins WHERE id=?1",
@@ -217,6 +233,20 @@ impl Database {
         let time = now();
         transaction.execute("INSERT INTO core_plugins(id,name,version,api_version,db_namespace,manifest,schema_json,schema_version,official,installed_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?10) ON CONFLICT(id) DO UPDATE SET name=excluded.name,version=excluded.version,api_version=excluded.api_version,manifest=excluded.manifest,schema_json=excluded.schema_json,schema_version=excluded.schema_version,enabled=CASE WHEN core_plugins.installed=0 THEN 1 ELSE core_plugins.enabled END,installed=1,updated_at=excluded.updated_at", params![id,name,version,api,namespace,serde_json::to_string(manifest)?,encoded,schema.schema_version,official,time])?;
         schema::install_schema(&transaction, id, namespace, &schema, previous.as_ref())?;
+        if id == fragments::PLUGIN {
+            let initialized: bool = transaction.query_row(
+                "SELECT EXISTS(SELECT 1 FROM core_meta WHERE key='fragments_projection_v1')",
+                [],
+                |r| r.get(0),
+            )?;
+            if !initialized {
+                fragments::rebuild(&transaction)?;
+                transaction.execute(
+                    "INSERT INTO core_meta(key,value) VALUES('fragments_projection_v1','1')",
+                    [],
+                )?;
+            }
+        }
         transaction.execute("INSERT OR IGNORE INTO core_plugin_migrations(plugin_id,version,checksum,applied_at) VALUES(?1,?2,?3,?4)",params![id,schema.schema_version,checksum,time])?;
         transaction.execute("UPDATE core_plugin_permissions SET granted=0,updated_at=?2 WHERE plugin_id=?1 AND permission NOT IN (SELECT value FROM json_each(?3))",params![id,time,serde_json::to_string(&requested)?])?;
         for permission in &requested {
@@ -421,6 +451,13 @@ impl Database {
             transaction.commit()?;
             return Ok(result);
         }
+        if plugin_id == fragments::PLUGIN {
+            match operation {
+                "fragments.list" => return fragments::list(&connection, &payload),
+                "fragments.tagTree" => return fragments::tree(&connection),
+                _ => {}
+            }
+        }
         match operation {
             "select" => query::select(&connection, plugin_id, &payload, false),
             "count" => query::count(&connection, plugin_id, &payload),
@@ -463,15 +500,28 @@ pub(crate) fn require_permission(
     id: &str,
     permission: &str,
 ) -> CoreResult<()> {
-    let granted = connection
+    let mut granted = connection
         .query_row(
             "SELECT granted FROM core_plugin_permissions WHERE plugin_id=?1 AND permission=?2",
             params![id, permission],
             |row| row.get::<_, bool>(0),
         )
-        .optional()?
-        .unwrap_or(false);
-    if granted {
+        .optional()?;
+    if granted.is_none() && permission.starts_with("resources.official.fragments.") {
+        let legacy = permission.replacen(
+            "resources.official.fragments.",
+            "resources.official.ideas.",
+            1,
+        );
+        granted = connection
+            .query_row(
+                "SELECT granted FROM core_plugin_permissions WHERE plugin_id=?1 AND permission=?2",
+                params![id, legacy],
+                |row| row.get::<_, bool>(0),
+            )
+            .optional()?;
+    }
+    if granted.unwrap_or(false) {
         Ok(())
     } else {
         Err(CoreError::new(

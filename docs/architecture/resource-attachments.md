@@ -8,7 +8,7 @@
 
 ```json
 {
-  "source": { "pluginId": "official.ideas", "resourceType": "items", "resourceId": "idea-id" },
+  "source": { "pluginId": "official.fragments", "resourceType": "items", "resourceId": "idea-id" },
   "target": "note"
 }
 ```

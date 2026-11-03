@@ -12,7 +12,7 @@ fn trusted_official(id: &str) -> CoreResult<()> {
         id,
         "official.notes"
             | "official.calendar"
-            | "official.ideas"
+            | "official.fragments"
             | "official.subscriptions"
             | "official.whiteboard"
     ) {
@@ -43,7 +43,10 @@ pub async fn database_request(
         return Err(CoreError::new("LIMIT_EXCEEDED", "请求过大"));
     }
     let database = state.database.clone();
-    let writing = !matches!(operation.as_str(), "select" | "count");
+    let writing = !matches!(
+        operation.as_str(),
+        "select" | "count" | "fragments.list" | "fragments.tagTree"
+    );
     let result = tauri::async_runtime::spawn_blocking(move || {
         if operation == "purge" {
             let table = payload["table"]

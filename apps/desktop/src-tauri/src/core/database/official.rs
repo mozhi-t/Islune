@@ -60,10 +60,10 @@ pub fn official_schemas() -> Vec<(String, Value)> {
             ]}),
         ),
         (
-            "official.ideas".into(),
-            json!({"schemaVersion":1,"tables":[
-                table("items",&[text("title"),text("content"),text("url"),text("category"),("status","TEXT",json!("inbox")),integer("favorite",0),array("tags"),array("attachment_ids"),object("converted_to")]),
-                table("tags",&[text("name"),text("color")]),
+            "official.fragments".into(),
+            json!({"schemaVersion":2,"tables":[
+                table("items",&[text("title"),("document","JSON",Value::Null),text("content"),text("url"),text("category"),("status","TEXT",json!("inbox")),integer("favorite",0),array("tags"),array("attachment_ids"),object("converted_to")]),
+                table("tags",&[text("name"),text("color"),text("path"),optional("parent_id")]),
                 table("item_tags",&[text("item_id"),text("tag_id")])
             ]}),
         ),
@@ -91,7 +91,7 @@ pub fn official_manifests() -> Vec<Value> {
     [
         include_str!("../../../../../../plugins/official/notes/manifest.json"),
         include_str!("../../../../../../plugins/official/calendar/manifest.json"),
-        include_str!("../../../../../../plugins/official/ideas/manifest.json"),
+        include_str!("../../../../../../plugins/official/fragments/manifest.json"),
         include_str!("../../../../../../plugins/official/subscriptions/manifest.json"),
         include_str!("../../../../../../plugins/official/whiteboard/manifest.json"),
     ]

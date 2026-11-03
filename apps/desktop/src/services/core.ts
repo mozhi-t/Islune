@@ -5,7 +5,7 @@ export type Row = { id: string; [key: string]: unknown };
 export type PluginId =
   | 'official.notes'
   | 'official.calendar'
-  | 'official.ideas'
+  | 'official.fragments'
   | 'official.subscriptions'
   | 'official.whiteboard';
 export interface PluginInfo {

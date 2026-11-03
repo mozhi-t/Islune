@@ -1,8 +1,8 @@
 # UI 开放核对清单
 
-核对日期：2026-11-02。范围覆盖 `apps/desktop/src` 全部 TSX 与 CSS、`packages/ui/src` 全部共享组件，以及实际渲染的第三方视图库。
+核对日期：2026-11-04。范围覆盖 `apps/desktop/src` 全部 TSX 与 CSS、`packages/ui/src` 全部共享组件，以及实际渲染的第三方视图库。
 
-当前登记 71 个宿主界面组合、84 个共享组件、9 个共享样式来源及 397 个公共样式类。Windows 壁纸材质按用户要求另保留1个桌面端原生样式来源，单独以hash复核，不进入共享UI和SDK。所有通用导出从 `@workspace/plugin-sdk/ui` 或相应子路径使用。
+当前登记 75 个宿主界面组合、84 个共享组件、10 个共享样式来源及 434 个公共样式类。Windows 壁纸材质按用户要求另保留1个桌面端原生样式来源，单独以hash复核，不进入共享UI和SDK。所有通用导出从 `@workspace/plugin-sdk/ui` 或相应子路径使用。
 
 ## 共享组件
 
@@ -54,8 +54,9 @@
 | [apps/desktop/src/components/ShortcutSettings.tsx](../../apps/desktop/src/components/ShortcutSettings.tsx)             | `ShortcutSettings`                                                                                                                                                                                                |
 | [apps/desktop/src/pages/calendar/Calendar.tsx](../../apps/desktop/src/pages/calendar/Calendar.tsx)                     | `Calendar`                                                                                                                                                                                                        |
 | [apps/desktop/src/pages/dashboard/Dashboard.tsx](../../apps/desktop/src/pages/dashboard/Dashboard.tsx)                 | `Dashboard`                                                                                                                                                                                                       |
-| [apps/desktop/src/pages/dashboard/OfficialWidget.tsx](../../apps/desktop/src/pages/dashboard/OfficialWidget.tsx)       | `BoardPreview`、`CalendarWidget`、`IdeasWidget`、`NotesWidget`、`OfficialWidget`、`OfficialWidgetSettings`、`RecordList`、`SubscriptionsWidget`、`WhiteboardWidget`、`WidgetEmpty`、`WidgetError`、`WidgetFooter` |
-| [apps/desktop/src/pages/ideas/Ideas.tsx](../../apps/desktop/src/pages/ideas/Ideas.tsx)                                 | `IdeaImage`、`IdeaImages`、`Ideas`                                                                                                                                                                                |
+| [apps/desktop/src/pages/dashboard/OfficialWidget.tsx](../../apps/desktop/src/pages/dashboard/OfficialWidget.tsx)       | `BoardPreview`、`CalendarWidget`、`FragmentsWidget`、`NotesWidget`、`OfficialWidget`、`OfficialWidgetSettings`、`RecordList`、`SubscriptionsWidget`、`WhiteboardWidget`、`WidgetEmpty`、`WidgetError`、`WidgetFooter` |
+| [apps/desktop/src/pages/fragments/Fragments.tsx](../../apps/desktop/src/pages/fragments/Fragments.tsx) | `Fragments`、`FragmentBody` |
+| [apps/desktop/src/pages/fragments/FragmentEditor.tsx](../../apps/desktop/src/pages/fragments/FragmentEditor.tsx) | `FragmentEditor`、`FragmentImages`、`FragmentImage` |
 | [apps/desktop/src/pages/notes/AttachmentImage.tsx](../../apps/desktop/src/pages/notes/AttachmentImage.tsx)             | `AttachmentImageView`                                                                                                                                                                                             |
 | [apps/desktop/src/pages/notes/NoteResources.tsx](../../apps/desktop/src/pages/notes/NoteResources.tsx)                 | `NoteResources`                                                                                                                                                                                                   |
 | [apps/desktop/src/pages/notes/Notes.tsx](../../apps/desktop/src/pages/notes/Notes.tsx)                                 | `NoteEditor`                                                                                                                                                                                                      |

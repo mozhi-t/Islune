@@ -107,17 +107,38 @@
       "note": "应用编排、数据和路由保留在宿主；其导航、通知、空状态、弹窗和引导界面使用开放的组件与样式。"
     },
     "apps/desktop/src/components/Bookmarks.tsx#BookmarkEditor": {
-      "presentation": ["Button", "Dialog", "DialogFooter", "Field", "Input", "NavigationItem"],
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "Field",
+        "Input",
+        "NavigationItem"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/components/Bookmarks.tsx#BookmarksSidebar": {
-      "presentation": ["Button", "Dialog", "DialogFooter", "Field", "Input", "NavigationItem"],
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "Field",
+        "Input",
+        "NavigationItem"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/components/Bookmarks.tsx#PageBookmarkToggle": {
-      "presentation": ["Button", "Dialog", "DialogFooter", "Field", "Input", "NavigationItem"],
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "Field",
+        "Input",
+        "NavigationItem"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
@@ -440,162 +461,321 @@
       "note": "使用共享控件和 Chart/Progress；JSON 校验与 WASM 事件桥接留在宿主。"
     },
     "apps/desktop/src/components/PageActions.tsx#PageActions": {
-      "presentation": ["IconButton"],
+      "presentation": [
+        "IconButton"
+      ],
       "styles": "./ui/recipes.css",
       "note": "共享实色 IconButton；宿主管理可中断展开、键盘和工具可用状态。"
     },
     "apps/desktop/src/components/PageHeader.tsx#PageHeader": {
-      "presentation": ["SharedPageHeader"],
+      "presentation": [
+        "SharedPageHeader"
+      ],
       "styles": "./ui/recipes.css",
       "note": "标题呈现使用共享 PageHeader；页面动作编排留在调用方。"
     },
     "apps/desktop/src/components/PluginContributions.tsx#ContributionLinks": {
-      "presentation": ["Button"],
+      "presentation": [
+        "Button"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/components/PluginContributions.tsx#PluginPages": {
-      "presentation": ["Button"],
+      "presentation": [
+        "Button"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/components/PluginContributions.tsx#PluginSettings": {
-      "presentation": ["Button"],
+      "presentation": [
+        "Button"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/components/ShortcutSettings.tsx#ShortcutSettings": {
-      "presentation": ["Button", "Dialog", "DialogFooter", "SettingGroup"],
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "SettingGroup"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/pages/calendar/Calendar.tsx#Calendar": {
-      "presentation": ["Badge", "Button", "Dialog", "DialogFooter", "Empty", "Field", "Input"],
+      "presentation": [
+        "Badge",
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Field",
+        "Input"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/pages/dashboard/Dashboard.tsx#Dashboard": {
-      "presentation": ["Button", "Dialog", "DialogFooter"],
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#BoardPreview": {
-      "presentation": ["Button", "Field", "Input"],
+      "presentation": [
+        "Button",
+        "Field",
+        "Input"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#CalendarWidget": {
-      "presentation": ["Button", "Field", "Input"],
+      "presentation": [
+        "Button",
+        "Field",
+        "Input"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
-    "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#IdeasWidget": {
-      "presentation": ["Button", "Field", "Input"],
+    "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#FragmentsWidget": {
+      "presentation": [
+        "Button",
+        "Field",
+        "Input"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#NotesWidget": {
-      "presentation": ["Button", "Field", "Input"],
+      "presentation": [
+        "Button",
+        "Field",
+        "Input"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#OfficialWidget": {
-      "presentation": ["Button", "Field", "Input"],
+      "presentation": [
+        "Button",
+        "Field",
+        "Input"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#OfficialWidgetSettings": {
-      "presentation": ["Button", "Field", "Input"],
+      "presentation": [
+        "Button",
+        "Field",
+        "Input"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#RecordList": {
-      "presentation": ["Button", "Field", "Input"],
+      "presentation": [
+        "Button",
+        "Field",
+        "Input"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#SubscriptionsWidget": {
-      "presentation": ["Button", "Field", "Input"],
+      "presentation": [
+        "Button",
+        "Field",
+        "Input"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#WhiteboardWidget": {
-      "presentation": ["Button", "Field", "Input"],
+      "presentation": [
+        "Button",
+        "Field",
+        "Input"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#WidgetEmpty": {
-      "presentation": ["Button", "Field", "Input"],
+      "presentation": [
+        "Button",
+        "Field",
+        "Input"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#WidgetError": {
-      "presentation": ["Button", "Field", "Input"],
+      "presentation": [
+        "Button",
+        "Field",
+        "Input"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#WidgetFooter": {
-      "presentation": ["Button", "Field", "Input"],
+      "presentation": [
+        "Button",
+        "Field",
+        "Input"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
-    "apps/desktop/src/pages/ideas/Ideas.tsx#IdeaImage": {
-      "presentation": ["Badge", "Button", "Dialog", "Empty", "Input"],
+    "apps/desktop/src/pages/fragments/FragmentEditor.tsx#FragmentEditor": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "FloatingMenu",
+        "FloatingMenuItem",
+        "Input"
+      ],
       "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
+      "note": "呈现复用共享组件与便携样式；宿主负责业务数据、编辑器和操作回调。"
     },
-    "apps/desktop/src/pages/ideas/Ideas.tsx#IdeaImages": {
-      "presentation": ["Badge", "Button", "Dialog", "Empty", "Input"],
+    "apps/desktop/src/pages/fragments/FragmentEditor.tsx#FragmentImage": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "FloatingMenu",
+        "FloatingMenuItem",
+        "Input"
+      ],
       "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
+      "note": "呈现复用共享组件与便携样式；宿主负责业务数据、编辑器和操作回调。"
     },
-    "apps/desktop/src/pages/ideas/Ideas.tsx#Ideas": {
-      "presentation": ["Badge", "Button", "Dialog", "Empty", "Input"],
+    "apps/desktop/src/pages/fragments/FragmentEditor.tsx#FragmentImages": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "FloatingMenu",
+        "FloatingMenuItem",
+        "Input"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "呈现复用共享组件与便携样式；宿主负责业务数据、编辑器和操作回调。"
+    },
+    "apps/desktop/src/pages/fragments/Fragments.tsx#FragmentBody": {
+      "presentation": [
+        "Button",
+        "Empty",
+        "FloatingMenu",
+        "FloatingMenuItem",
+        "FloatingMenuSeparator"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "呈现复用共享组件与便携样式；宿主负责业务数据、编辑器和操作回调。"
+    },
+    "apps/desktop/src/pages/fragments/Fragments.tsx#Fragments": {
+      "presentation": [
+        "Badge",
+        "Button",
+        "Dialog",
+        "Empty",
+        "Input"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/pages/notes/AttachmentImage.tsx#AttachmentImageView": {
-      "presentation": ["ImagePreview"],
+      "presentation": [
+        "ImagePreview"
+      ],
       "styles": "./ui/recipes.css",
       "note": "图片加载/错误/重试/成功呈现使用共享 ImagePreview；附件读取与编辑器节点协议由调用方提供。"
     },
     "apps/desktop/src/pages/notes/NoteHistory.tsx#NoteHistory": {
-      "presentation": ["Button", "Empty", "Switch", "Input"],
+      "presentation": [
+        "Button",
+        "Empty",
+        "Switch",
+        "Input"
+      ],
       "styles": "./ui/recipes.css",
       "note": "历史查看由宿主提供数据和还原回调；只读编辑器、控件、动画运行时及全部便携样式通过共享 UI 和插件 SDK 开放。"
     },
     "apps/desktop/src/pages/notes/NoteMenus.tsx#ColorDisclosure": {
-      "presentation": ["motion.div"],
+      "presentation": [
+        "motion.div"
+      ],
       "styles": "./ui/recipes.css",
       "note": "保留色板实例，使用 transform 与 opacity 展开；隐藏时移出交互和可访问树。"
     },
     "apps/desktop/src/pages/notes/NoteMenus.tsx#ColorPalette": {
-      "presentation": ["FloatingMenu", "FloatingMenuItem", "FloatingMenuSeparator"],
+      "presentation": [
+        "FloatingMenu",
+        "FloatingMenuItem",
+        "FloatingMenuSeparator"
+      ],
       "styles": "./ui/recipes.css",
       "note": "宿主编排笔记及插件状态，浮层和全部便携样式通过共享UI及插件SDK开放。"
     },
     "apps/desktop/src/pages/notes/NoteMenus.tsx#NoteMenuBackdrop": {
-      "presentation": ["FloatingMenu"],
+      "presentation": [
+        "FloatingMenu"
+      ],
       "styles": "./ui/recipes.css",
       "note": "编辑器色板背景使用共享浮层 backdrop 插槽，通过一次尺寸测量和 WAAPI transform 过渡，避免逐帧布局。"
     },
     "apps/desktop/src/pages/notes/NoteMenus.tsx#NoteMenus": {
-      "presentation": ["FloatingMenu", "FloatingMenuItem", "FloatingMenuSeparator"],
+      "presentation": [
+        "FloatingMenu",
+        "FloatingMenuItem",
+        "FloatingMenuSeparator"
+      ],
       "styles": "./ui/recipes.css",
       "note": "宿主编排笔记及插件状态，浮层和全部便携样式通过共享UI及插件SDK开放。"
     },
     "apps/desktop/src/pages/notes/NoteOutline.tsx#NoteOutline": {
-      "presentation": ["Button"],
+      "presentation": [
+        "Button"
+      ],
       "styles": "./ui/recipes.css",
       "note": "宿主根据笔记标题生成层级大纲、定位段落并跟随滚动；通用样式通过共享 UI 与 SDK 开放。"
     },
+    "apps/desktop/src/pages/notes/NoteOutline.tsx#OutlineRow": {
+      "presentation": [
+        "Button"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "呈现复用共享组件与便携样式；宿主负责业务数据、编辑器和操作回调。"
+    },
     "apps/desktop/src/pages/notes/NoteResources.tsx#NoteResources": {
-      "presentation": ["Button", "Dialog", "Empty", "Input", "ResourceRow", "ResourceSection"],
+      "presentation": [
+        "Button",
+        "Dialog",
+        "Empty",
+        "Input",
+        "ResourceRow",
+        "ResourceSection"
+      ],
       "styles": "./ui/recipes.css",
       "note": "资源行、分区和表单呈现已开放；跨插件查询和授权仍通过插件服务执行。"
     },
     "apps/desktop/src/pages/notes/Notes.tsx#NoteEditor": {
-      "presentation": ["Button", "Dialog", "DialogFooter", "Empty", "Input"],
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Input"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
@@ -625,28 +805,64 @@
       "styles": "./ui/recipes.css",
       "note": "文档树手势、行编辑与分层反馈由宿主编排；材质与全部便携样式通过共享UI及SDK开放。"
     },
+    "apps/desktop/src/pages/notes/NotesTreeViewport.tsx#NotesTreeViewport": {
+      "presentation": [],
+      "styles": "./ui/recipes.css",
+      "note": "呈现复用共享组件与便携样式；宿主负责业务数据、编辑器和操作回调。"
+    },
     "apps/desktop/src/pages/notes/NotesWorkspace.tsx#NotesWorkspace": {
-      "presentation": ["Button", "Empty"],
+      "presentation": [
+        "Button",
+        "Empty"
+      ],
       "styles": "./ui/recipes.css",
       "note": "宿主编排笔记及插件状态，浮层和全部便携样式通过共享UI及插件SDK开放。"
     },
     "apps/desktop/src/pages/plugins/Plugins.tsx#PermissionChoices": {
-      "presentation": ["Badge", "Button", "Dialog", "DialogFooter", "Empty", "Switch", "Input"],
+      "presentation": [
+        "Badge",
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Switch",
+        "Input"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/pages/plugins/Plugins.tsx#PluginIcon": {
-      "presentation": ["Badge", "Button", "Dialog", "DialogFooter", "Empty", "Switch", "Input"],
+      "presentation": [
+        "Badge",
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Switch",
+        "Input"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/pages/plugins/Plugins.tsx#Plugins": {
-      "presentation": ["Badge", "Button", "Dialog", "DialogFooter", "Empty", "Switch", "Input"],
+      "presentation": [
+        "Badge",
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Switch",
+        "Input"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx#AttachmentCleanup": {
-      "presentation": ["Button", "Dialog", "DialogFooter"],
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
@@ -720,33 +936,55 @@
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/pages/whiteboard/Whiteboard.tsx#BoardEditor": {
-      "presentation": ["Button", "Dialog", "DialogFooter", "Empty", "Input"],
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Input"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/pages/whiteboard/Whiteboard.tsx#Whiteboard": {
-      "presentation": ["Button", "Dialog", "DialogFooter", "Empty", "Input"],
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Input"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/shell/CommandPalette.tsx#CommandPalette": {
-      "presentation": ["Button", "Dialog", "DialogFooter"],
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/shell/CommandPalette.tsx#QuickCapture": {
-      "presentation": ["Button", "Dialog", "DialogFooter"],
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter"
+      ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/shell/WindowChrome.tsx#WindowChrome": {
       "styles": "./ui/recipes.css",
       "note": "窗口生命周期与 Tauri 操作保留在宿主，标题栏呈现由开放的 WindowTitleBar 和共享 CSS 提供。",
-      "presentation": ["WindowTitleBar"]
+      "presentation": [
+        "WindowTitleBar"
+      ]
     }
   },
   "presentations": {
-    "apps/desktop/src/app/App.tsx": "535f9902d6d4a78367d69fd874f152621ef45c1ce6319403ed25e18711b2001a",
+    "apps/desktop/src/app/App.tsx": "d34230008ae1e8a045876894f04ff262f390a4d12b5950c05f05d3079f7c4faa",
     "apps/desktop/src/components/Bookmarks.tsx": "66ea21d5557bf3114ee3620edc62fa28b63cc71c5f2fc963ddc4983a511ac27f",
     "apps/desktop/src/components/DeclarativePlugin.tsx": "6f16a4620f5cee567a742a897276d34931398980160c51ebf99a2b18f684bba9",
     "apps/desktop/src/components/PageActions.tsx": "0e319ea5563101291a2a9db14b631b40bbfa1d232362f5a8c175d3a23c3bc525",
@@ -755,15 +993,15 @@
     "apps/desktop/src/components/ShortcutSettings.tsx": "62e43c67babfda7e2216112f423915b3660e1b98ed231a93851253f99b4a1dd4",
     "apps/desktop/src/pages/calendar/Calendar.tsx": "edeaa0fa3ba2b5a2b61e896d962ca8d036682f400a4afa0e242cfcc654c8253a",
     "apps/desktop/src/pages/dashboard/Dashboard.tsx": "849b92cbe99f4e2cb7d659aa3f513b2db1cd48fcf5b3ef60d89c709ad80891e5",
-    "apps/desktop/src/pages/dashboard/OfficialWidget.tsx": "2d20962d779b0b10c82a581e58a27599a8867e7c75ba62e5574605bfd236d4df",
-    "apps/desktop/src/pages/ideas/Ideas.tsx": "81f429d13ccad97fa349e39d66a90ef85236ad7a556c7beb426d5be3f5e42219",
+    "apps/desktop/src/pages/dashboard/OfficialWidget.tsx": "320e304236500358700c62cd4218c9e6bb0b244e60177ae5afc998e826f5f135",
+    "apps/desktop/src/pages/fragments/Fragments.tsx": "cb7e22dc4c5ff17ce1218a3c7ab976626b7ac6cce473509c71a3830e54c4e2c6",
     "apps/desktop/src/pages/notes/AttachmentImage.tsx": "c7dd1fdfab5bcaf134d4718bb36bc07089e101d0c94bc3656f0ef70f4b2ba81c",
     "apps/desktop/src/pages/notes/NoteHistory.tsx": "814334600f631c356d93751ca60fa9ef83d1ef3a4c8443f398d4e4871add7092",
     "apps/desktop/src/pages/notes/NoteMenus.tsx": "58f5b7620df5873e7f840e9168cba8ea65348fc3e7772c00c3cb258fb0ab3086",
-    "apps/desktop/src/pages/notes/NoteOutline.tsx": "85dedc13b62551dec44831667dd0270624df47ef9ee56b7163e83b4e6aeb43e0",
+    "apps/desktop/src/pages/notes/NoteOutline.tsx": "09e90d8c03607ddca4b8c8b02187aa2f115f3a6d9a8ce08a7604edb415d96d41",
     "apps/desktop/src/pages/notes/NoteResources.tsx": "2e8feb2f886ae3f1c7ddf0000ad1eae6f0529baf3827a939e1387b8d7268cdeb",
     "apps/desktop/src/pages/notes/Notes.tsx": "7aea65828d1ad215bf4ebbee44e58bb7f8d8461831a783620ee7f9cd89504b32",
-    "apps/desktop/src/pages/notes/NotesSidebar.tsx": "867fb01e3719368f76e579a46649caf475c09f4bd8cad6ccb1db5ed80268b56e",
+    "apps/desktop/src/pages/notes/NotesSidebar.tsx": "678bb3c3a9c0d85a61aaeae4eeda82f0915107b097fa799f215ef47a3b6317b6",
     "apps/desktop/src/pages/notes/NotesWorkspace.tsx": "d4bda2813ba7faaf75e65ed50b8b714b9440b9dd9858ffdf769d3097193a6396",
     "apps/desktop/src/pages/plugins/Plugins.tsx": "42b58e70f2334139f37aa474dfe5d77b5d8c276f939bd0f5787333917b266f4e",
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "bed3afee657ca59043ccfcf41a695e2572208bbcdd320c5a88ceb95890c1d17e",
@@ -771,8 +1009,10 @@
     "apps/desktop/src/pages/settings/SyncSettings.tsx": "eab736adb0ba7da17802c96541cefb2f6133d6dd4147992713c68dd740d8c22d",
     "apps/desktop/src/pages/subscriptions/Subscriptions.tsx": "694499705dbe1f1a111b829b6cc6fa6f701e57505fce0212cf5c29adb0fa0dba",
     "apps/desktop/src/pages/whiteboard/Whiteboard.tsx": "6981443c69b018aeeb76c446980539312c050cf1e2c76fb54b067dbc988cdf89",
-    "apps/desktop/src/shell/CommandPalette.tsx": "a24809489084ac241896f88bfc26725ec06d667775a55efacb61e3114226f644",
-    "apps/desktop/src/shell/WindowChrome.tsx": "404d7b244a23ff457a50760ed28146ce87161d0d7d2e510e82c0476084031638"
+    "apps/desktop/src/shell/CommandPalette.tsx": "c367dba17368073757bae26379e4cc2c10bc8170d446d709f8152cb65027be66",
+    "apps/desktop/src/shell/WindowChrome.tsx": "404d7b244a23ff457a50760ed28146ce87161d0d7d2e510e82c0476084031638",
+    "apps/desktop/src/pages/fragments/FragmentEditor.tsx": "e565b16990f3fb5b20e21ed596c22e7f8d5464f722a58fe445d5b85ea3bc4f8b",
+    "apps/desktop/src/pages/notes/NotesTreeViewport.tsx": "39cae32abd65fc6a88223b07162d89bacef8a04c75ccf656093e8bc9e86c15c8"
   },
   "dependencies": {
     "lucide-react": {

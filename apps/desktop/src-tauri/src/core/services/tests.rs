@@ -17,7 +17,7 @@ fn attachment_content_deduplicates_and_owner_permissions_hold() {
         .import_attachment_bytes("official.notes", "hello.txt", b"private document")
         .unwrap();
     let two = services
-        .import_attachment_bytes("official.ideas", "same.txt", b"private document")
+        .import_attachment_bytes("official.fragments", "same.txt", b"private document")
         .unwrap();
     assert_ne!(one["id"], two["id"]);
     assert_eq!(one["sha256"], two["sha256"]);
@@ -34,7 +34,7 @@ fn attachment_content_deduplicates_and_owner_permissions_hold() {
     assert_eq!(paths, 1);
     assert!(
         services
-            .read_attachment("official.ideas", one["id"].as_str().unwrap())
+            .read_attachment("official.fragments", one["id"].as_str().unwrap())
             .is_err()
     );
     let read = services
@@ -69,19 +69,19 @@ fn attachment_content_deduplicates_and_owner_permissions_hold() {
 fn idea_conversion_is_transactional_idempotent_and_creates_sync_logs() {
     let (_directory, db, services) = workspace();
     db.dispatch(
-        "official.ideas",
+        "official.fragments",
         "insert",
         json!({"table":"items","values":{"id":"idea","title":"想法","content":"第一行\n第二行"}}),
     )
     .unwrap();
-    let request = json!({"source":{"pluginId":"official.ideas","resourceType":"items","resourceId":"idea"},"target":"note"});
+    let request = json!({"source":{"pluginId":"official.fragments","resourceType":"items","resourceId":"idea"},"target":"note"});
     let created = services
-        .request("official.ideas", "resources.convert", request.clone())
+        .request("official.fragments", "resources.convert", request.clone())
         .unwrap();
     assert_eq!(created["reference"]["pluginId"], "official.notes");
     assert_eq!(
         services
-            .request("official.ideas", "resources.convert", request)
+            .request("official.fragments", "resources.convert", request)
             .unwrap()["alreadyConverted"],
         true
     );
@@ -91,7 +91,7 @@ fn idea_conversion_is_transactional_idempotent_and_creates_sync_logs() {
     assert_eq!(notes.as_array().unwrap().len(), 1);
     assert_eq!(notes[0]["plain_text"], "第一行\n第二行");
     assert_eq!(
-        db.dispatch("official.ideas", "select", json!({"table":"items"}))
+        db.dispatch("official.fragments", "select", json!({"table":"items"}))
             .unwrap()[0]["status"],
         "converted"
     );
@@ -107,19 +107,19 @@ fn idea_conversion_is_transactional_idempotent_and_creates_sync_logs() {
 fn denied_conversion_does_not_partially_modify_idea_or_destination() {
     let (_directory, db, services) = workspace();
     db.dispatch(
-        "official.ideas",
+        "official.fragments",
         "insert",
         json!({"table":"items","values":{"id":"idea","content":"content"}}),
     )
     .unwrap();
     db.set_plugin_permissions(
-        "official.ideas",
+        "official.fragments",
         &["storage.own".into(), "resources.read".into()],
     )
     .unwrap();
-    assert!(services.request("official.ideas","resources.convert",json!({"source":{"pluginId":"official.ideas","resourceType":"items","resourceId":"idea"},"target":"task"})).is_err());
+    assert!(services.request("official.fragments","resources.convert",json!({"source":{"pluginId":"official.fragments","resourceType":"items","resourceId":"idea"},"target":"task"})).is_err());
     assert_eq!(
-        db.dispatch("official.ideas", "select", json!({"table":"items"}))
+        db.dispatch("official.fragments", "select", json!({"table":"items"}))
             .unwrap()[0]["status"],
         "inbox"
     );
