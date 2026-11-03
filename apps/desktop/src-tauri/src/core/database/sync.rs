@@ -223,8 +223,8 @@ impl Database {
             && matches!(schema_version, 2..=4)
             && (1..=schema_version).contains(&change.schema_version);
         let compatible_fragments = change.plugin_id == super::fragments::PLUGIN
-            && schema_version == 2
-            && matches!(change.schema_version, 1 | 2);
+            && matches!(schema_version, 2 | 3)
+            && (1..=schema_version).contains(&change.schema_version);
         if schema_version != change.schema_version && !compatible_notes && !compatible_fragments {
             defer(&transaction, change, "schema_version_mismatch")?;
             transaction.commit()?;

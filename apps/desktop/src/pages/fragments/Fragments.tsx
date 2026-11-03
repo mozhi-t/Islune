@@ -5,6 +5,7 @@ import type { JSONContent } from '@tiptap/react';
 import {
   ChevronDown,
   ChevronRight,
+  Clock3,
   Copy,
   Ellipsis,
   Hash,
@@ -29,6 +30,8 @@ import { useAppStore } from '../../stores/app';
 import { FragmentEditor, FragmentImages } from './FragmentEditor';
 import {
   fragmentPlugin,
+  fragmentTrashCountdown,
+  fragmentTrashRetentionDays,
   fragmentText,
   readFragment,
   type FragmentDraft,
@@ -39,6 +42,7 @@ import './fragments.css';
 interface FeedPage {
   items: Row[];
   nextCursor: { createdAt: string; id: string } | null;
+  trashRetentionDays?: number;
 }
 export default function Fragments() {
   const client = useQueryClient();
@@ -51,6 +55,18 @@ export default function Fragments() {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [menu, setMenu] = useState<{ row: Row; anchor: HTMLElement } | null>(null);
   const [pending, setPending] = useState(false);
+  const [trashNow, setTrashNow] = useState(Date.now);
+  useEffect(() => {
+    if (!trash) return;
+    const update = () => setTrashNow(Date.now());
+    update();
+    const timer = setInterval(update, 60_000);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, [trash]);
   const feed = useInfiniteQuery({
     queryKey: ['records', fragmentPlugin, 'feed', { tag, trash }],
     initialPageParam: null as FeedPage['nextCursor'],
@@ -71,6 +87,7 @@ export default function Fragments() {
         payload: {},
       }),
   });
+  const retentionDays = feed.data?.pages[0]?.trashRetentionDays ?? fragmentTrashRetentionDays;
   const targetId = params.get('id');
   const target = useQuery({
     queryKey: ['records', fragmentPlugin, 'target', targetId],
@@ -253,7 +270,12 @@ export default function Fragments() {
           aria-label={trash ? '回收站笔记' : tag ? `标签 ${tag} 的笔记` : '全部笔记'}
         >
           {trash ? (
-            <div className="fragments-view-title">回收站</div>
+            <div>
+              <div className="fragments-view-title">回收站</div>
+              <p className="fragment-trash-policy">
+                笔记将在移入回收站 {retentionDays} 天后自动永久删除。
+              </p>
+            </div>
           ) : (
             <FragmentEditor
               draftKey="draft.fragments.new"
@@ -302,12 +324,36 @@ export default function Fragments() {
                 ) : (
                   <>
                     <header className="fragment-card-header">
-                      <time
-                        dateTime={text(row, 'created_at')}
-                        title={new Date(text(row, 'created_at')).toLocaleString()}
-                      >
-                        {formatTime(text(row, 'created_at'))}
-                      </time>
+                      <div className="fragment-card-meta">
+                        <time
+                          dateTime={text(row, 'created_at')}
+                          title={new Date(text(row, 'created_at')).toLocaleString()}
+                        >
+                          {formatTime(text(row, 'created_at'))}
+                        </time>
+                        {trash &&
+                          (() => {
+                            const countdown = fragmentTrashCountdown(
+                              text(row, 'deleted_at'),
+                              trashNow,
+                              retentionDays,
+                            );
+                            return (
+                              <time
+                                className={`fragment-trash-countdown ${countdown.urgent ? 'is-expiring' : ''}`}
+                                dateTime={countdown.expiresAt ?? undefined}
+                                title={
+                                  countdown.expiresAt
+                                    ? `将于 ${new Date(countdown.expiresAt).toLocaleString()} 永久删除`
+                                    : undefined
+                                }
+                              >
+                                <Clock3 size={12} aria-hidden="true" />
+                                {countdown.label}
+                              </time>
+                            );
+                          })()}
+                      </div>
                       <Button
                         variant="ghost"
                         className="fragment-more"

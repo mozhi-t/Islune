@@ -20,6 +20,60 @@ pub(crate) fn dashboard_access() -> CoreResult<TableAccess> {
     })
 }
 
+pub(super) fn purge_in_transaction(
+    connection: &rusqlite::Connection,
+    plugin_id: &str,
+    logical: &str,
+    id: &str,
+    time: &str,
+) -> CoreResult<Value> {
+    let table = query::access(connection, plugin_id, logical)?;
+    let before = query::read_rows(
+        connection,
+        &table,
+        &json!({"where":{"id":id},"limit":1}),
+        true,
+        1,
+    )?
+    .into_iter()
+    .next()
+    .ok_or_else(|| CoreError::new("RECORD_NOT_FOUND", "记录不存在"))?;
+    if before["deleted_at"].is_null() {
+        return Err(CoreError::new(
+            "CONFIRMATION_REQUIRED",
+            "请先将记录移入回收站",
+        ));
+    }
+    let mut cleared = before.as_object().unwrap().clone();
+    let base = before["version"].as_i64().unwrap_or(0);
+    for column in &table.spec.columns {
+        if !["id", "created_at", "updated_at", "deleted_at", "version"]
+            .contains(&column.name.as_str())
+        {
+            cleared.insert(
+                column.name.clone(),
+                column.default.clone().unwrap_or(Value::Null),
+            );
+        }
+    }
+    cleared.insert("updated_at".into(), json!(time));
+    cleared.insert("version".into(), json!(super::next_version(base)?));
+    if plugin_id == super::fragments::PLUGIN && logical == "items" {
+        cleared.insert("purged_at".into(), json!(time));
+    }
+    let row = Value::Object(cleared);
+    sync::append_change(connection, plugin_id, &table, "delete", &row, base)?;
+    query::guarded(connection, &table.physical, || {
+        connection.execute(
+            &format!("DELETE FROM {} WHERE id=?1", quote(&table.physical)),
+            [id],
+        )?;
+        Ok(())
+    })?;
+    query::index_record(connection, plugin_id, &table, &row)?;
+    Ok(json!({"id":id,"purged":true}))
+}
+
 impl Database {
     pub fn load_dashboard(&self, id: &str) -> CoreResult<Value> {
         if id.is_empty() || id.len() > 128 {
@@ -72,53 +126,43 @@ impl Database {
         Ok(row["layouts"].clone())
     }
 
-    /// Core-only permanent deletion. The caller must obtain explicit confirmation.
+    /// Core-only permanent deletion, authorized by confirmation or trash retention.
     pub fn purge_record(&self, plugin_id: &str, logical: &str, id: &str) -> CoreResult<Value> {
         let mut connection = self.lock()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let table = query::access(&transaction, plugin_id, logical)?;
-        let before = query::read_rows(
-            &transaction,
-            &table,
-            &json!({"where":{"id":id},"limit":1}),
-            true,
-            1,
-        )?
-        .into_iter()
-        .next()
-        .ok_or_else(|| CoreError::new("RECORD_NOT_FOUND", "记录不存在"))?;
-        if before["deleted_at"].is_null() {
-            return Err(CoreError::new(
-                "CONFIRMATION_REQUIRED",
-                "请先将记录移入回收站",
-            ));
-        }
-        let mut cleared = before.as_object().unwrap().clone();
-        let base = before["version"].as_i64().unwrap_or(0);
-        for column in &table.spec.columns {
-            if !["id", "created_at", "updated_at", "deleted_at", "version"]
-                .contains(&column.name.as_str())
-            {
-                cleared.insert(
-                    column.name.clone(),
-                    column.default.clone().unwrap_or(Value::Null),
-                );
-            }
-        }
-        cleared.insert("updated_at".into(), json!(now()));
-        cleared.insert("version".into(), json!(super::next_version(base)?));
-        let row = Value::Object(cleared);
-        sync::append_change(&transaction, plugin_id, &table, "delete", &row, base)?;
-        query::guarded(&transaction, &table.physical, || {
-            transaction.execute(
-                &format!("DELETE FROM {} WHERE id=?1", quote(&table.physical)),
-                [id],
-            )?;
-            Ok(())
-        })?;
-        query::index_record(&transaction, plugin_id, &table, &row)?;
+        let result = purge_in_transaction(&transaction, plugin_id, logical, id, &now())?;
         transaction.commit()?;
-        Ok(json!({"id":id,"purged":true}))
+        Ok(result)
+    }
+
+    /// Selection and purge share the writer transaction so a restored note is
+    /// never removed using an earlier snapshot. Invalid deletion dates stay put.
+    pub fn purge_expired_fragments(&self, at: chrono::DateTime<chrono::Utc>) -> CoreResult<usize> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let candidates = {
+            let mut statement=transaction.prepare("SELECT id,deleted_at FROM fragments_items WHERE deleted_at IS NOT NULL AND purged_at IS NULL ORDER BY deleted_at,id")?;
+            statement
+                .query_map([], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })?
+                .collect::<Result<Vec<_>, _>>()?
+        };
+        let ids: Vec<String> = candidates
+            .into_iter()
+            .filter_map(|(id, deleted)| {
+                super::fragments::trash_expiry(&deleted)
+                    .filter(|expiry| *expiry <= at)
+                    .map(|_| id)
+            })
+            .take(100)
+            .collect();
+        let time = at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        for id in &ids {
+            purge_in_transaction(&transaction, super::fragments::PLUGIN, "items", id, &time)?;
+        }
+        transaction.commit()?;
+        Ok(ids.len())
     }
 
     pub fn sync_conflicts(&self) -> CoreResult<Value> {

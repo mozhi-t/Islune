@@ -124,10 +124,12 @@ fn legacy_database(path: &std::path::Path) -> Database {
         .1;
     raw["schemaVersion"] = json!(1);
     for table in raw["tables"].as_array_mut().unwrap() {
-        table["columns"]
-            .as_array_mut()
-            .unwrap()
-            .retain(|c| !matches!(c["name"].as_str(), Some("document" | "path" | "parent_id")));
+        table["columns"].as_array_mut().unwrap().retain(|c| {
+            !matches!(
+                c["name"].as_str(),
+                Some("document" | "path" | "parent_id" | "purged_at")
+            )
+        });
     }
     let spec = schema::normalize_schema(&raw).unwrap();
     {
@@ -162,13 +164,22 @@ fn add_empty_placeholder(db: &Database, schema_version: i64) {
             .unwrap()
             .1,
     );
+    raw["schemaVersion"] = json!(schema_version);
+    if schema_version < 3 {
+        for table in raw["tables"].as_array_mut().unwrap() {
+            table["columns"]
+                .as_array_mut()
+                .unwrap()
+                .retain(|column| column["name"] != "purged_at");
+        }
+    }
     if schema_version == 1 {
         raw["schemaVersion"] = json!(1);
         for table in raw["tables"].as_array_mut().unwrap() {
             table["columns"].as_array_mut().unwrap().retain(|column| {
                 !matches!(
                     column["name"].as_str(),
-                    Some("document" | "path" | "parent_id")
+                    Some("document" | "path" | "parent_id" | "purged_at")
                 )
             });
         }
@@ -437,4 +448,206 @@ fn legacy_resource_grants_work_but_explicit_new_revocation_wins() {
         )
         .is_err()
     );
+}
+
+#[test]
+fn trash_retention_uses_exact_30_day_boundary_and_keeps_restored_or_invalid_dates() {
+    let db = database();
+    let expiry = chrono::DateTime::parse_from_rfc3339("2026-12-04T00:00:00Z")
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    let dates = [
+        ("overdue", "2026-11-03T23:59:59.999Z"),
+        ("boundary", "2026-11-04T08:00:00+08:00"),
+        ("recent", "2026-11-04T00:00:00.001Z"),
+        ("restored", "2026-11-01T00:00:00Z"),
+        ("invalid", "invalid"),
+    ];
+    for (id, deleted) in dates {
+        db.dispatch(fragments::PLUGIN,"insert",json!({"table":"items","values":{"id":id,"content":"原文 #保留/分类","attachment_ids":["image"]}})).unwrap();
+        db.dispatch(
+            fragments::PLUGIN,
+            "delete",
+            json!({"table":"items","where":{"id":id}}),
+        )
+        .unwrap();
+        db.connection
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE fragments_items SET deleted_at=?1 WHERE id=?2",
+                rusqlite::params![deleted, id],
+            )
+            .unwrap();
+    }
+    db.dispatch(
+        fragments::PLUGIN,
+        "restore",
+        json!({"table":"items","where":{"id":"restored"}}),
+    )
+    .unwrap();
+    let baseline = db.pending_sync_changes().unwrap().len();
+    assert_eq!(
+        db.purge_expired_fragments(expiry - chrono::Duration::milliseconds(1))
+            .unwrap(),
+        1
+    );
+    assert_eq!(db.purge_expired_fragments(expiry).unwrap(), 1);
+    assert_eq!(
+        db.purge_expired_fragments(expiry + chrono::Duration::milliseconds(1))
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        db.purge_expired_fragments(expiry + chrono::Duration::milliseconds(1))
+            .unwrap(),
+        0
+    );
+    let trash = db
+        .dispatch(
+            fragments::PLUGIN,
+            "fragments.list",
+            json!({"deletedOnly":true}),
+        )
+        .unwrap();
+    assert_eq!(trash["trashRetentionDays"], 30);
+    assert_eq!(trash["items"].as_array().unwrap().len(), 1);
+    assert_eq!(trash["items"][0]["id"], "invalid");
+    let active = db
+        .dispatch(fragments::PLUGIN, "fragments.list", json!({}))
+        .unwrap();
+    assert_eq!(active["items"][0]["id"], "restored");
+    let changes = db.pending_sync_changes().unwrap();
+    assert_eq!(changes.len(), baseline + 3);
+    for change in &changes[baseline..] {
+        assert!(change.payload["purged_at"].is_string());
+        assert_eq!(change.payload["content"], "");
+        assert_eq!(change.payload["attachment_ids"], json!([]));
+    }
+}
+
+#[test]
+fn synced_permanent_deletion_never_reappears_in_trash_or_echoes_cleanup_operations() {
+    let db = database();
+    let other = database();
+    let row = insert(&db, "回收站 #同步");
+    db.dispatch(
+        fragments::PLUGIN,
+        "delete",
+        json!({"table":"items","where":{"id":row["id"]}}),
+    )
+    .unwrap();
+    db.purge_record(fragments::PLUGIN, "items", row["id"].as_str().unwrap())
+        .unwrap();
+    for change in db.pending_sync_changes().unwrap() {
+        other.apply_remote_change(&change).unwrap();
+    }
+    assert_eq!(
+        other
+            .dispatch(
+                fragments::PLUGIN,
+                "fragments.list",
+                json!({"deletedOnly":true})
+            )
+            .unwrap()["items"],
+        json!([])
+    );
+    assert_eq!(
+        other
+            .purge_expired_fragments(chrono::Utc::now() + chrono::Duration::days(31))
+            .unwrap(),
+        0
+    );
+    assert!(other.pending_sync_changes().unwrap().is_empty());
+    assert!(
+        other
+            .dispatch(
+                fragments::PLUGIN,
+                "restore",
+                json!({"table":"items","where":{"id":row["id"]}})
+            )
+            .is_err()
+    );
+    assert_eq!(
+        other
+            .connection
+            .lock()
+            .unwrap()
+            .query_row("SELECT count(*) FROM fragments_items", [], |r| r
+                .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+}
+
+#[test]
+fn retention_failure_rolls_back_all_business_rows_and_sync_operations() {
+    let db = database();
+    for id in ["first", "second"] {
+        db.dispatch(
+            fragments::PLUGIN,
+            "insert",
+            json!({"table":"items","values":{"id":id,"content":"受保护的正文"}}),
+        )
+        .unwrap();
+        db.dispatch(
+            fragments::PLUGIN,
+            "delete",
+            json!({"table":"items","where":{"id":id}}),
+        )
+        .unwrap();
+    }
+    {
+        let connection = db.connection.lock().unwrap();
+        connection
+            .execute(
+                "UPDATE fragments_items SET deleted_at='2026-01-01T00:00:00Z' WHERE id='first'",
+                [],
+            )
+            .unwrap();
+        connection.execute("UPDATE fragments_items SET deleted_at='2026-01-02T00:00:00Z',version=?1 WHERE id='second'",[i64::MAX]).unwrap();
+    }
+    let baseline = db.pending_sync_changes().unwrap().len();
+    assert!(db.purge_expired_fragments(chrono::Utc::now()).is_err());
+    assert_eq!(db.pending_sync_changes().unwrap().len(), baseline);
+    assert_eq!(
+        db.connection
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT count(*) FROM fragments_items WHERE content='受保护的正文'",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+        2
+    );
+}
+
+#[test]
+fn upgrading_schema_two_adds_retention_marker_without_rewriting_a_note() {
+    let db = Database::open(std::path::Path::new(":memory:")).unwrap();
+    add_empty_placeholder(&db, 2);
+    let before = {
+        let connection = db.connection.lock().unwrap();
+        let transaction = connection.unchecked_transaction().unwrap();
+        let row = query::mutate(
+            &transaction,
+            fragments::PLUGIN,
+            "insert",
+            json!({"table":"items","values":{"id":"v2","content":"升级保留 #标签"}}),
+            false,
+        )
+        .unwrap();
+        transaction.commit().unwrap();
+        row
+    };
+    db.seed_official_plugins().unwrap();
+    let after = db
+        .dispatch(fragments::PLUGIN, "select", json!({"table":"items"}))
+        .unwrap();
+    assert_eq!(after[0]["document"], before["document"]);
+    assert_eq!(after[0]["version"], before["version"]);
+    assert_eq!(after[0]["updated_at"], before["updated_at"]);
+    assert!(after[0]["purged_at"].is_null());
 }

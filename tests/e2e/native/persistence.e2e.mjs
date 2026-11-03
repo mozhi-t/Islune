@@ -63,4 +63,19 @@ describe('real desktop persistence and plugin lifecycle', () => {
       `//article[contains(@class,"fragment-card")]//p[normalize-space(.)="${marker}"]`,
     ).waitForDisplayed();
   });
+  it('shows a fresh 30-day retention countdown in the real recycle bin', async () => {
+    const card = await $(
+      `//article[contains(@class,"fragment-card")][.//p[normalize-space(.)="${marker}"]]`,
+    );
+    await card.$('button[aria-label="笔记更多操作"]').click();
+    await $('//*[@role="menuitem" and normalize-space(.)="删除"]').click();
+    await $('//aside[@aria-label="笔记标签"]//button[normalize-space(.)="回收站"]').click();
+    const countdown = await $('.fragment-trash-countdown');
+    await countdown.waitForDisplayed();
+    assert.match(await countdown.getText(), /剩余 30 天/);
+    assert.match(await countdown.getAttribute('title'), /将于 .* 永久删除/);
+    await browser.saveScreenshot(
+      fileURLToPath(new URL('../../../.test-runtime/fragments-native-trash.png', import.meta.url)),
+    );
+  });
 });

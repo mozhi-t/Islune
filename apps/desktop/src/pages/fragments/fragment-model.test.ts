@@ -1,5 +1,33 @@
 import { describe, expect, it } from 'vitest';
-import { fragmentTags, fragmentText, normalizeFragment } from './fragment-model';
+import {
+  fragmentTags,
+  fragmentText,
+  normalizeFragment,
+  fragmentTrashCountdown,
+} from './fragment-model';
+
+describe('fragment trash countdown', () => {
+  const deleted = '2026-11-04T00:00:00.000Z';
+  const start = Date.parse(deleted);
+  it('starts at 30 days and uses hours and minutes on the last day', () => {
+    expect(fragmentTrashCountdown(deleted, start).label).toBe('剩余 30 天');
+    expect(fragmentTrashCountdown(deleted, start + 29 * 86_400_000 + 3_600_000).label).toBe(
+      '剩余 23 小时',
+    );
+    expect(fragmentTrashCountdown(deleted, start + 30 * 86_400_000 - 30 * 60_000).label).toBe(
+      '剩余 30 分钟',
+    );
+    expect(fragmentTrashCountdown(deleted, start + 30 * 86_400_000 - 1).label).toBe('剩余 1 分钟');
+  });
+  it('does not show negative time or invent a deadline for invalid data', () => {
+    expect(fragmentTrashCountdown(deleted, start + 30 * 86_400_000).label).toBe('已到期，等待清理');
+    expect(fragmentTrashCountdown('invalid', start)).toEqual({
+      label: '删除时间未知',
+      expiresAt: null,
+      urgent: false,
+    });
+  });
+});
 describe('fragment document normalization', () => {
   it('recognizes tags across formatting boundaries without interpreting C# or URL fragments', () => {
     const document = normalizeFragment({

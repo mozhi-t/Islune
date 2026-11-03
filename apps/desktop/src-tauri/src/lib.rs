@@ -117,6 +117,21 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 loop {
                     let state = handle.state::<AppState>();
+                    let trash_database = state.database.clone();
+                    match tauri::async_runtime::spawn_blocking(move || {
+                        trash_database.purge_expired_fragments(chrono::Utc::now())
+                    })
+                    .await
+                    {
+                        Ok(Ok(count)) if count > 0 => {
+                            let _ = handle.emit("data-changed", ());
+                        }
+                        Ok(Ok(_)) => {}
+                        Ok(Err(error)) => {
+                            log::warn!("Fragment trash cleanup failed: {}", error.code)
+                        }
+                        Err(error) => log::warn!("Fragment trash cleanup worker failed: {error}"),
+                    }
                     match services.due_plugin_jobs() {
                         Ok(jobs) => {
                             for job in jobs {

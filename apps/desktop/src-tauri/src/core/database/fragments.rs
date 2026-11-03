@@ -7,6 +7,13 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
 pub const PLUGIN: &str = "official.fragments";
+pub const TRASH_RETENTION_DAYS: i64 = 30;
+pub fn trash_expiry(deleted_at: &str) -> Option<chrono::DateTime<chrono::Utc>> {
+    chrono::DateTime::parse_from_rfc3339(deleted_at)
+        .ok()?
+        .with_timezone(&chrono::Utc)
+        .checked_add_signed(chrono::Duration::days(TRASH_RETENTION_DAYS))
+}
 fn invalid(message: &str) -> CoreError {
     CoreError::new("INVALID_FRAGMENT", message)
 }
@@ -211,6 +218,14 @@ fn key(text: &str) -> String {
 }
 pub fn index(connection: &Connection, row: &Value) -> CoreResult<()> {
     let id = row["id"].as_str().ok_or_else(|| invalid("记录缺少 ID"))?;
+    if row.get("purged_at").is_some_and(|value| !value.is_null()) {
+        if row["deleted_at"].is_null() {
+            return Err(invalid("永久删除标记必须属于回收站记录"));
+        }
+        connection.execute("DELETE FROM fragments_item_tags WHERE item_id=?1", [id])?;
+        connection.execute("DELETE FROM fragments_items WHERE id=?1", [id])?;
+        return Ok(());
+    }
     let mut canonical = row
         .as_object()
         .cloned()
@@ -294,7 +309,7 @@ pub fn list(connection: &Connection, payload: &Value) -> CoreResult<Value> {
         ("", "")
     };
     let sql = format!(
-        "SELECT i.id FROM fragments_items i WHERE i.deleted_at IS {} NULL AND (?1='' OR EXISTS(SELECT 1 FROM fragments_item_tags it JOIN fragments_tags t ON t.id=it.tag_id WHERE it.item_id=i.id AND (t.path=?1 OR substr(t.path,1,length(?1)+1)=?1||'/'))) AND (?2='' OR (i.created_at,i.id)<(?2,?3)) ORDER BY i.created_at DESC,i.id DESC LIMIT ?4",
+        "SELECT i.id FROM fragments_items i WHERE i.purged_at IS NULL AND i.deleted_at IS {} NULL AND (?1='' OR EXISTS(SELECT 1 FROM fragments_item_tags it JOIN fragments_tags t ON t.id=it.tag_id WHERE it.item_id=i.id AND (t.path=?1 OR substr(t.path,1,length(?1)+1)=?1||'/'))) AND (?2='' OR (i.created_at,i.id)<(?2,?3)) ORDER BY i.created_at DESC,i.id DESC LIMIT ?4",
         if trash { "NOT" } else { "" }
     );
     let mut statement = connection.prepare(&sql)?;
@@ -319,7 +334,7 @@ pub fn list(connection: &Connection, payload: &Value) -> CoreResult<Value> {
     } else {
         None
     };
-    Ok(json!({"items":items,"nextCursor":next}))
+    Ok(json!({"items":items,"nextCursor":next,"trashRetentionDays":TRASH_RETENTION_DAYS}))
 }
 pub fn tree(connection: &Connection) -> CoreResult<Value> {
     let mut statement = connection.prepare("SELECT t.id,t.name,t.path,t.parent_id,count(DISTINCT i.id) FROM fragments_tags t JOIN fragments_tags child ON child.path=t.path OR substr(child.path,1,length(t.path)+1)=t.path||'/' JOIN fragments_item_tags it ON it.tag_id=child.id JOIN fragments_items i ON i.id=it.item_id AND i.deleted_at IS NULL GROUP BY t.id ORDER BY t.path COLLATE NOCASE,t.path")?;
@@ -534,7 +549,7 @@ fn remove_empty_placeholder(connection: &Connection) -> CoreResult<()> {
         [PLUGIN],
         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
     )?;
-    if namespace != "fragments" || !matches!(version, 1 | 2) || !official {
+    if namespace != "fragments" || !matches!(version, 1..=3) || !official {
         return Err(conflict());
     }
     let mut statement = connection

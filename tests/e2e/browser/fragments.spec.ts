@@ -62,9 +62,30 @@ test('records rich text and nested hashtags, filters by parent, edits in place, 
   await expect(page.locator('.fragment-card')).toHaveCount(1);
   await page.getByRole('button', { name: '回收站', exact: true }).click();
   await expect(page.locator('.fragment-card')).toHaveCount(1);
+  await expect(page.locator('.fragment-trash-countdown')).toContainText('剩余 30 天');
   await page.getByRole('button', { name: '笔记更多操作' }).click();
   await page.getByRole('menuitem', { name: '还原', exact: true }).click();
   await expect(page.locator('.fragment-card')).toHaveCount(0);
+});
+
+test('shows remaining minutes and the exact expiration time on old trash entries', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    (window as any).fragmentFixture.rows[0].deleted_at = new Date(
+      Date.now() - 30 * 86_400_000 + 30 * 60_000,
+    ).toISOString();
+  });
+  await page.getByRole('button', { name: '回收站', exact: true }).click();
+  const countdown = page.locator('.fragment-trash-countdown');
+  await expect(countdown).toContainText('剩余 30 分钟');
+  await expect(countdown).toHaveAttribute('title', /将于 .* 永久删除/);
+  await expect(countdown).toHaveClass(/is-expiring/);
+  await expect(page.locator('.fragment-trash-policy')).toContainText('30 天后自动永久删除');
+  await page.screenshot({
+    path: join(root, '.test-runtime/fragments-trash-countdown.png'),
+    animations: 'disabled',
+  });
 });
 test('restores local drafts and preserves conflicted edits', async ({ page }) => {
   const composer = page.getByRole('textbox', { name: '碎片笔记内容' });

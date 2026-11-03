@@ -994,7 +994,7 @@
     "apps/desktop/src/pages/calendar/Calendar.tsx": "edeaa0fa3ba2b5a2b61e896d962ca8d036682f400a4afa0e242cfcc654c8253a",
     "apps/desktop/src/pages/dashboard/Dashboard.tsx": "849b92cbe99f4e2cb7d659aa3f513b2db1cd48fcf5b3ef60d89c709ad80891e5",
     "apps/desktop/src/pages/dashboard/OfficialWidget.tsx": "320e304236500358700c62cd4218c9e6bb0b244e60177ae5afc998e826f5f135",
-    "apps/desktop/src/pages/fragments/Fragments.tsx": "cb7e22dc4c5ff17ce1218a3c7ab976626b7ac6cce473509c71a3830e54c4e2c6",
+    "apps/desktop/src/pages/fragments/Fragments.tsx": "2f9b1593af6e327dcfc1e17f951d8cddd3d0cdb2acdc598788cc00969f256801",
     "apps/desktop/src/pages/notes/AttachmentImage.tsx": "c7dd1fdfab5bcaf134d4718bb36bc07089e101d0c94bc3656f0ef70f4b2ba81c",
     "apps/desktop/src/pages/notes/NoteHistory.tsx": "814334600f631c356d93751ca60fa9ef83d1ef3a4c8443f398d4e4871add7092",
     "apps/desktop/src/pages/notes/NoteMenus.tsx": "58f5b7620df5873e7f840e9168cba8ea65348fc3e7772c00c3cb258fb0ab3086",

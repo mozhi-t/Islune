@@ -417,6 +417,15 @@ fn mutate_with_history(
             "标签索引由正文自动维护",
         ));
     }
+    if plugin_id == super::fragments::PLUGIN
+        && logical == "items"
+        && supplied.contains_key("purged_at")
+    {
+        return Err(CoreError::new(
+            "PERMISSION_DENIED",
+            "永久删除标记由Core维护",
+        ));
+    }
     let time = now();
     if operation == "insert" {
         let mut values = supplied;
@@ -503,6 +512,18 @@ fn mutate_with_history(
         false,
         if allow_all { 1_000_000 } else { 1000 },
     )?;
+    if operation == "restore"
+        && plugin_id == super::fragments::PLUGIN
+        && logical == "items"
+        && records
+            .iter()
+            .any(|row| row.get("purged_at").is_some_and(|value| !value.is_null()))
+    {
+        return Err(CoreError::new(
+            "RECORD_NOT_FOUND",
+            "笔记已被永久删除，无法还原",
+        ));
+    }
     // dispatch holds an IMMEDIATE transaction. Check every selected row before
     // writing history, sync changes or business data, including multi-row calls.
     if let Some(expected) = expected_version
