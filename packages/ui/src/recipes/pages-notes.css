@@ -1,4 +1,5 @@
-.content:has(.notes-page) {
+/* Match structural children so recycling directory rows cannot invalidate the article. */
+.content:has(> .notes-page) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -27,13 +28,13 @@
 
 /* The history reader occupies the whole lower workspace. The live editor stays
    mounted, inert and out of the accessibility tree until the reader closes. */
-.notes-workspace:has(.notes-history) .notes-main {
+.notes-workspace:has(> .notes-main > .notes-editor[inert]) .notes-main {
   position: static;
   overflow: hidden;
 }
-.notes-workspace:has(.notes-history) > .notes-sidebar,
-.notes-workspace:has(.notes-history) > .notes-width-resizer,
-.notes-workspace:has(.notes-history) .notes-open-sidebar {
+.notes-workspace:has(> .notes-main > .notes-editor[inert]) > .notes-sidebar,
+.notes-workspace:has(> .notes-main > .notes-editor[inert]) > .notes-width-resizer,
+.notes-workspace:has(> .notes-main > .notes-editor[inert]) .notes-open-sidebar {
   visibility: hidden;
 }
 .notes-history {
@@ -592,7 +593,7 @@
   gap: 4px;
   justify-self: end;
 }
-.notes-sidebar-navigation > .notes-sidebar-tools:has(.notes-directory-actions[hidden]) {
+.notes-sidebar-navigation > .notes-sidebar-tools:has(> .notes-directory-actions[hidden]) {
   display: none;
 }
 .notes-directory-actions {
@@ -620,15 +621,25 @@
   padding: 4px 5px 12px;
   scrollbar-width: thin;
 }
-.notes-outline-row {
+.notes-outline-items {
   position: relative;
+}
+.notes-outline-entry {
+  position: absolute;
+  width: 100%;
+  height: 32px;
+}
+.notes-outline-row.islune-button {
+  position: absolute;
+  inset: 0;
   display: flex;
   align-items: center;
   justify-content: flex-start;
   width: 100%;
+  height: 32px;
   min-height: 32px;
-  margin-block: 1px;
-  padding: 6px 10px 6px calc(27px + var(--outline-depth) * 18px);
+  margin: 0;
+  padding: 6px 10px 6px calc(23px + var(--outline-depth) * 18px);
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -636,6 +647,13 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+.notes-outline-row.islune-button,
+.notes-outline-row.islune-button[data-pressed='true'],
+.notes-outline-toggle.islune-button,
+.notes-outline-toggle.islune-button[data-pressed='true'] {
+  transform: none;
+  transition: none;
 }
 .notes-outline-row[aria-current='location'] {
   background: var(--selection, #f1f2f3);
@@ -650,45 +668,34 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.notes-outline-dot {
+.notes-outline-toggle.islune-button {
   position: absolute;
-  left: calc(10px + var(--outline-depth) * 18px);
-  top: 13px;
-  width: 7px;
-  height: 7px;
-  border: 2px solid #8a9da8;
-  border-radius: 50%;
-  background: #fff;
-}
-.notes-outline-dot[data-root='true'],
-.notes-outline-dot[data-active='true'] {
-  background: #8a9da8;
-}
-.notes-outline-rail {
-  position: absolute;
-  top: 0;
-  border-left: 1px solid #c5cfd5;
-  pointer-events: none;
-}
-.notes-outline-stem {
-  top: 16px;
-  bottom: 0;
-}
-.notes-outline-rail[data-active='true'] {
-  border-color: #8a9da8;
-}
-.notes-outline-branch {
-  position: absolute;
+  left: calc(var(--outline-depth) * 18px);
   top: 0;
   width: 18px;
-  height: 17px;
-  border-bottom: 1px solid #c5cfd5;
+  min-width: 0;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--muted);
+}
+.notes-outline-toggle.islune-button > svg {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+}
+.notes-outline-guide {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
   border-left: 1px solid #c5cfd5;
-  border-bottom-left-radius: 6px;
   pointer-events: none;
 }
 @media (hover: hover) and (pointer: fine) {
-  .notes-outline-row:not([aria-current]):hover {
+  .notes-outline-entry:hover > .notes-outline-row:not([aria-current]) {
     background: #f5f5f5;
   }
 }
@@ -697,9 +704,7 @@
     outline: 1px solid Highlight;
     outline-offset: -1px;
   }
-  .notes-outline-dot,
-  .notes-outline-rail,
-  .notes-outline-branch {
+  .notes-outline-guide {
     border-color: CanvasText;
   }
 }
@@ -1313,7 +1318,7 @@
   }
 }
 @media (max-width: 900px) {
-  .notes-sidebar-navigation > .notes-sidebar-tools:has(.notes-directory-actions[hidden]) {
+  .notes-sidebar-navigation > .notes-sidebar-tools:has(> .notes-directory-actions[hidden]) {
     display: flex;
   }
   .notes-close-sidebar.button {

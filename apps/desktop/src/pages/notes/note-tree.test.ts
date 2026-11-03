@@ -12,6 +12,24 @@ const entries = treeEntries(
   ],
 );
 describe('document tree projections', () => {
+  it('walks deeply nested folders once without overflowing the call stack', () => {
+    const count = 5000;
+    const data = treeEntries(
+      Array.from({ length: count }, (_, index) => ({
+        id: `folder-${index}`,
+        name: `Folder ${index}`,
+        parent_id: index ? `folder-${index - 1}` : null,
+      })),
+      [],
+    );
+    const flat = flattenTree(
+      data,
+      Array.from({ length: count }, (_, index) => `folder-${index}`),
+    );
+    expect(flat).toHaveLength(count + 1);
+    expect(flat[count - 1]).toMatchObject({ id: `folder-${count - 1}`, depth: count - 1 });
+    expect(flat.at(-1)?.id).toBe(ungroupedId);
+  });
   it('aligns root groups and hides descendants when collapsed', () => {
     const flat = flattenTree(entries, ['a', 'b', ungroupedId]);
     expect(

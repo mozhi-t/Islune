@@ -1,7 +1,16 @@
 import { Select } from '@islune/ui';
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   DndContext,
   DragOverlay,
@@ -44,6 +53,7 @@ import {
   SegmentedControl,
 } from '@islune/ui';
 import { NoteOutline } from './NoteOutline';
+import { NotesTreeViewport } from './NotesTreeViewport';
 import { db, number, settings, text, type Row } from '../../services/core';
 import { flushAll } from '../../services/autosave';
 import { useAppStore } from '../../stores/app';
@@ -64,6 +74,15 @@ interface Rename {
   key: string;
   value: string;
 }
+interface TreeRowActions {
+  onRenameValue: (value: string) => void;
+  onRenameCommit: () => void;
+  onRenameCancel: () => void;
+  onRename: (entry: TreeEntry) => void;
+  onToggle: (id: string) => void;
+  onSelect: (entry: TreeEntry) => void;
+  onMenu: (entry: TreeEntry, anchor: HTMLElement) => void;
+}
 function useTreeReducedMotion() {
   const system = useReducedMotion();
   const [application, setApplication] = useState(() =>
@@ -79,7 +98,8 @@ function useTreeReducedMotion() {
   }, []);
   return !!system || application;
 }
-function TreeRow({
+// Recycled navigation rows use native buttons; DndKit owns dragging and CSS owns focus/hover.
+const TreeRow = memo(function TreeRow({
   entry,
   open,
   selected,
@@ -87,14 +107,7 @@ function TreeRow({
   locating,
   busy,
   rename,
-  onRenameValue,
-  onRenameCommit,
-  onRenameCancel,
-  onRename,
-  onToggle,
-  onSelect,
-  onMenu,
-  reduced,
+  actions,
 }: {
   entry: TreeEntry;
   open: boolean;
@@ -103,22 +116,25 @@ function TreeRow({
   locating: boolean;
   busy: boolean;
   rename: Rename | null;
-  onRenameValue: (value: string) => void;
-  onRenameCommit: () => void;
-  onRenameCancel: () => void;
-  onRename: () => void;
-  onToggle: () => void;
-  onSelect: () => void;
-  onMenu: (anchor: HTMLElement) => void;
-  reduced: boolean;
+  actions: TreeRowActions;
 }) {
-  const present = useIsPresent();
+  const { onRenameValue, onRenameCommit, onRenameCancel } = actions;
+  const onRename = () => actions.onRename(entry);
+  const onToggle = () => actions.onToggle(entry.id);
+  const onSelect = () => actions.onSelect(entry);
   const editing = rename?.key === entry.key;
   const drag = useDraggable({
     id: entry.key,
     disabled: entry.kind === 'ungrouped' || editing || busy,
   });
   const drop = useDroppable({ id: entry.key });
+  const setNodeRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      drag.setNodeRef(element);
+      drop.setNodeRef(element);
+    },
+    [drag.setNodeRef, drop.setNodeRef],
+  );
   const input = useRef<HTMLInputElement>(null);
   const beforeDoubleClick = useRef(open);
   useEffect(() => {
@@ -129,32 +145,16 @@ function TreeRow({
   }, [editing]);
   const folder = entry.kind !== 'note';
   return (
-    <motion.div
-      layout="position"
-      initial={reduced ? false : { height: 0, opacity: 0, transform: 'translateX(-6px)' }}
-      animate={{ height: 32, opacity: 1, transform: 'translateX(0px)' }}
-      exit={
-        reduced
-          ? { height: 0, opacity: 0 }
-          : { height: 0, opacity: 0, transform: 'translateX(-6px)' }
-      }
-      transition={{ duration: reduced ? 0 : 0.18, ease: [0.23, 1, 0.32, 1] }}
-      inert={!present}
-      className="notes-tree-slot"
-    >
+    <div className="notes-tree-slot">
       <div
-        ref={(element) => {
-          drag.setNodeRef(element);
-          drop.setNodeRef(element);
-        }}
+        ref={setNodeRef}
         data-tree-key={entry.key}
         data-tree-depth={entry.depth}
         className={`notes-tree-row ${selected ? 'selected' : ''} ${locating ? 'is-located' : ''} ${drag.isDragging ? 'is-dragging' : ''}`}
         style={{ paddingLeft: 6 + entry.depth * 20 }}
       >
         {folder ? (
-          <Button
-            variant="ghost"
+          <button
             type="button"
             className="notes-tree-disclosure"
             aria-label={
@@ -166,7 +166,7 @@ function TreeRow({
             onClick={onToggle}
           >
             {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-          </Button>
+          </button>
         ) : (
           <span className="notes-tree-disclosure-space" />
         )}
@@ -191,8 +191,7 @@ function TreeRow({
             }}
           />
         ) : (
-          <Button
-            variant="ghost"
+          <button
             type="button"
             ref={drag.setActivatorNodeRef}
             {...drag.attributes}
@@ -237,23 +236,22 @@ function TreeRow({
             )}
             <span>{entry.name}</span>
             {entry.row && number(entry.row, 'favorite') ? <Star size={12} /> : null}
-          </Button>
+          </button>
         )}
         {entry.kind !== 'ungrouped' && !editing && (
-          <Button
-            variant="ghost"
+          <button
             type="button"
             className="notes-tree-more"
             aria-label={`管理${folder ? '分组' : '笔记'}：${entry.name}`}
-            onClick={(event) => onMenu(event.currentTarget)}
+            onClick={(event) => actions.onMenu(entry, event.currentTarget)}
           >
             <MoreHorizontal size={15} />
-          </Button>
+          </button>
         )}
       </div>
-    </motion.div>
+    </div>
   );
-}
+});
 
 export function NotesSidebar({
   rows,
@@ -317,7 +315,10 @@ export function NotesSidebar({
   const reduced = useTreeReducedMotion();
   const base = useMemo(() => treeEntries(folders, allRows), [folders, allRows]);
   const entries = optimistic ?? base;
-  const visible = flattenTree(entries, expanded, new Set(rows.map((row) => row.id)), search);
+  const visible = useMemo(
+    () => flattenTree(entries, expanded, new Set(rows.map((row) => row.id)), search),
+    [entries, expanded, rows, search],
+  );
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { delay: 320, tolerance: 6 } }),
     useSensor(KeyboardSensor, {
@@ -551,7 +552,19 @@ export function NotesSidebar({
         className="notes-drop-indicator"
         data-drop-parent={projection.move.parentId ?? ''}
         data-drop-depth={projection.depth}
-        style={{ marginLeft: 12 + projection.depth * 20 }}
+        style={{
+          marginLeft: 12 + projection.depth * 20,
+          ...(visible.length > 100
+            ? {
+                position: 'absolute',
+                top: slot.startsWith('before:') ? -2 : 30,
+                left: 0,
+                right: 0,
+                zIndex: 2,
+                marginBlock: 0,
+              }
+            : {}),
+        }}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: reduced ? 0 : 0.16, ease: [0.23, 1, 0.32, 1] }}
@@ -559,7 +572,42 @@ export function NotesSidebar({
         <span />
       </motion.div>
     ) : null;
-  const bookmarks = document ? noteBlocks(document).filter((block) => block.attrs.bookmarked) : [];
+  const bookmarks = useMemo(
+    () => (document ? noteBlocks(document).filter((block) => block.attrs.bookmarked) : []),
+    [document],
+  );
+  const actionsRef = useRef<TreeRowActions>(null!);
+  const rowActions = useMemo<TreeRowActions>(
+    () => ({
+      onRenameValue: (value) => actionsRef.current.onRenameValue(value),
+      onRenameCommit: () => actionsRef.current.onRenameCommit(),
+      onRenameCancel: () => actionsRef.current.onRenameCancel(),
+      onRename: (entry) => actionsRef.current.onRename(entry),
+      onToggle: (id) => actionsRef.current.onToggle(id),
+      onSelect: (entry) => actionsRef.current.onSelect(entry),
+      onMenu: (entry, anchor) => actionsRef.current.onMenu(entry, anchor),
+    }),
+    [],
+  );
+  actionsRef.current = {
+    onRenameValue: (value) => setRename((current) => (current ? { ...current, value } : null)),
+    onRenameCommit: commitRename,
+    onRenameCancel: () => {
+      cancelled.current = true;
+      setRename(null);
+    },
+    onRename: startRename,
+    onToggle: toggle,
+    onSelect: (entry) => {
+      onGroup(entry.parent === ungroupedId ? '' : (entry.parent ?? ''));
+      onSelect(entry.id);
+    },
+    onMenu: (entry, anchor) => {
+      setMenuOpen((open) => (menu?.entry.key === entry.key ? !open : true));
+      setMenu({ entry, anchor });
+      setViews(null);
+    },
+  };
   const selectedMenu = menu
     ? (entries.find((entry) => entry.key === menu.entry.key) ?? menu.entry)
     : null;
@@ -666,50 +714,27 @@ export function NotesSidebar({
               },
             }}
           >
-            <div className="notes-tree" role="navigation" aria-label="笔记文档树">
-              <AnimatePresence initial={false}>
-                {visible.map((entry) => (
-                  <motion.div
-                    layout="position"
-                    key={entry.key}
-                    className="notes-tree-entry"
-                    transition={{ duration: reduced ? 0 : 0.18, ease: [0.23, 1, 0.32, 1] }}
-                  >
-                    {indicator(`before:${entry.key}`)}
-                    <TreeRow
-                      entry={entry}
-                      reduced={reduced}
-                      open={expanded.includes(entry.id) || !!search}
-                      selected={entry.kind === 'note' && selected?.id === entry.id}
-                      group={entry.kind !== 'note' && (group || ungroupedId) === entry.id}
-                      locating={locating && selected?.id === entry.id}
-                      busy={busy}
-                      rename={rename}
-                      onRenameValue={(value) =>
-                        setRename((current) => (current ? { ...current, value } : null))
-                      }
-                      onRenameCommit={commitRename}
-                      onRenameCancel={() => {
-                        cancelled.current = true;
-                        setRename(null);
-                      }}
-                      onRename={() => startRename(entry)}
-                      onToggle={() => toggle(entry.id)}
-                      onSelect={() => {
-                        onGroup(entry.parent === ungroupedId ? '' : (entry.parent ?? ''));
-                        onSelect(entry.id);
-                      }}
-                      onMenu={(anchor) => {
-                        setMenuOpen((open) => (menu?.entry.key === entry.key ? !open : true));
-                        setMenu({ entry, anchor });
-                        setViews(null);
-                      }}
-                    />
-                    {indicator(`after:${entry.key}`)}
-                  </motion.div>
-                ))}
-              </AnimatePresence>
-            </div>
+            <NotesTreeViewport
+              items={visible}
+              activeKey={active?.key}
+              revealKey={rename?.key ?? (locating && selected ? `note:${selected.id}` : undefined)}
+              render={(entry) => (
+                <>
+                  {indicator(`before:${entry.key}`)}
+                  <TreeRow
+                    entry={entry}
+                    open={expanded.includes(entry.id) || !!search}
+                    selected={entry.kind === 'note' && selected?.id === entry.id}
+                    group={entry.kind !== 'note' && (group || ungroupedId) === entry.id}
+                    locating={locating && selected?.id === entry.id}
+                    busy={busy}
+                    rename={rename?.key === entry.key ? rename : null}
+                    actions={rowActions}
+                  />
+                  {indicator(`after:${entry.key}`)}
+                </>
+              )}
+            />
             {createPortal(
               <DragOverlay
                 dropAnimation={
@@ -762,9 +787,11 @@ export function NotesSidebar({
           aria-label="大纲"
           hidden={sidebarView !== 'outline'}
         >
-          {sidebarView === 'outline' && (
-            <NoteOutline document={document} documentId={selected?.id} reduced={reduced} />
-          )}
+          <NoteOutline
+            document={document}
+            documentId={selected?.id}
+            enabled={sidebarView === 'outline'}
+          />
         </div>
       </section>
       <div

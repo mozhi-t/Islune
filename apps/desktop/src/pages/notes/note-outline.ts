@@ -6,6 +6,31 @@ export interface NoteOutlineEntry {
   level: number;
   ancestors: string[];
 }
+
+/** Find the last heading at or above the reading edge without scanning the article. */
+export function outlineReadingIndex(count: number, top: (index: number) => number, edge: number) {
+  let start = 0;
+  let end = count;
+  while (start < end) {
+    const middle = Math.floor((start + end) / 2);
+    if (top(middle) <= edge) start = middle + 1;
+    else end = middle;
+  }
+  return Math.max(0, start - 1);
+}
+
+export const outlineRowHeight = 33;
+
+export function visibleOutlineEntries(entries: NoteOutlineEntry[], collapsed: ReadonlySet<string>) {
+  let hiddenDepth = Infinity;
+  return entries.filter((entry) => {
+    const depth = entry.ancestors.length;
+    if (depth > hiddenDepth) return false;
+    hiddenDepth = collapsed.has(entry.id) ? depth : Infinity;
+    return true;
+  });
+}
+
 export function noteOutline(document: NoteDocument | null): NoteOutlineEntry[] {
   const result: NoteOutlineEntry[] = [],
     stack: NoteOutlineEntry[] = [];

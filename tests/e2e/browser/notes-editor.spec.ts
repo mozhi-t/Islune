@@ -73,6 +73,127 @@ test('compact note view tabs share one row with directory actions', async ({ pag
   });
 });
 
+test('large directories reuse both tab panels and preserve scrolling and outline folds', async ({
+  page,
+}) => {
+  await page.goto('/__notes_editor__/index.html?directoryCount=1000&headingCount=200');
+  await page.locator('.tiptap').waitFor();
+  const tree = page.locator('.notes-tree');
+  await expect(page.getByRole('button', { name: '工作记录', exact: true })).toBeVisible();
+  expect(await tree.locator('.notes-tree-row').count()).toBeLessThan(50);
+  await tree.evaluate((element) => {
+    element.scrollTop = 500 * 32;
+  });
+  await expect
+    .poll(() => tree.locator('.notes-tree-row').first().getAttribute('data-tree-key'))
+    .not.toBe('folder:archive');
+  await page.evaluate(() =>
+    Object.assign(window, {
+      sidebarNodes: {
+        tree: document.querySelector('.notes-tree'),
+        outline: document.querySelector('.notes-outline'),
+        treeTop: document.querySelector('.notes-tree')!.scrollTop,
+      },
+    }),
+  );
+  await page.getByRole('tab', { name: '大纲', exact: true }).click();
+  await page.locator('[data-outline-toggle="heading-5"]').click();
+  await expect(page.locator('[data-outline-id="heading-6"]')).toHaveCount(0);
+  await page.locator('.notes-outline').evaluate((element) => {
+    element.scrollTop = 1500;
+  });
+  await page.evaluate(() => {
+    (window as any).sidebarNodes.outlineTop = document.querySelector('.notes-outline')!.scrollTop;
+  });
+  await page.getByRole('tab', { name: '目录', exact: true }).click();
+  expect(await tree.evaluate((element) => element.scrollTop)).toBe(
+    await page.evaluate(() => (window as any).sidebarNodes.treeTop),
+  );
+  const hiddenUpdates = await page.locator('.notes-outline').evaluate(async (element) => {
+    let updates = 0;
+    const observer = new MutationObserver((records) => (updates += records.length));
+    observer.observe(element, {
+      attributes: true,
+      subtree: true,
+      attributeFilter: ['aria-current'],
+    });
+    document.querySelector('.notes-main')!.scrollTop = 4000;
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
+    observer.disconnect();
+    return updates;
+  });
+  expect(hiddenUpdates).toBe(0);
+  await page.getByRole('tab', { name: '大纲', exact: true }).click();
+  expect(
+    await page.evaluate(() => {
+      const previous = (window as any).sidebarNodes;
+      return (
+        previous.tree === document.querySelector('.notes-tree') &&
+        previous.outline === document.querySelector('.notes-outline') &&
+        previous.outlineTop === previous.outline.scrollTop
+      );
+    }),
+  ).toBe(true);
+  await page.locator('.notes-outline').evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  await expect(page.locator('[data-outline-toggle="heading-5"]')).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await expect(page.locator('[data-outline-id="heading-6"]')).toHaveCount(0);
+  const rects = await page.evaluate(async () => {
+    const rect = HTMLElement.prototype.getBoundingClientRect;
+    let count = 0;
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      count++;
+      return rect.call(this);
+    };
+    try {
+      [...document.querySelectorAll<HTMLElement>('[role="tab"]')]
+        .find((tab) => tab.textContent === '目录')!
+        .click();
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      );
+      return count;
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = rect;
+    }
+  });
+  expect(rects).toBeLessThan(300);
+});
+
+test('virtual directory rows support locating, focus retention, rename and keyboard traversal', async ({
+  page,
+}) => {
+  await page.goto('/__notes_editor__/index.html?directoryCount=1000');
+  await page.locator('.tiptap').waitFor();
+  const tree = page.locator('.notes-tree');
+  await page.getByRole('button', { name: '定位当前笔记', exact: true }).click();
+  const selected = tree.locator('[data-tree-key="note:sample"]');
+  await expect(selected).toBeInViewport();
+  await selected.locator('.notes-tree-link').focus();
+  await tree.evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  await expect(selected.locator('.notes-tree-link')).toBeFocused();
+  await page.keyboard.press('F2');
+  const input = page.getByRole('textbox', { name: '重命名笔记', exact: true });
+  await expect(input).toBeInViewport();
+  await input.fill('虚拟目录中的重命名');
+  await input.press('Enter');
+  await expect(selected.locator('.notes-tree-link')).toHaveText('虚拟目录中的重命名');
+  await selected.locator('.notes-tree-more').focus();
+  await page.keyboard.press('Tab');
+  await expect(tree.locator('[data-tree-key="__ungrouped"] .notes-tree-disclosure')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(selected.locator('.notes-tree-more')).toBeFocused();
+  expect(await tree.locator('.notes-tree-row').count()).toBeLessThan(50);
+});
+
 for (const [format, selector] of [
   ['无序列表', 'ul:not([data-type])'],
   ['有序列表', 'ol'],

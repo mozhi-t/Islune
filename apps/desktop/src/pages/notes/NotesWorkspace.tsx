@@ -81,16 +81,18 @@ export default function NotesWorkspace() {
     (id: string, content: NoteDocument) => setLive({ id, content }),
     [],
   );
-  let document: NoteDocument | null = null;
-  try {
-    document = selected
-      ? live?.id === selected.id
-        ? live.content
-        : readNote(selected.content, selected.id)
-      : null;
-  } catch {
-    /* The editor displays the format error without writing. */
-  }
+  const document = useMemo<NoteDocument | null>(() => {
+    try {
+      return selected
+        ? live?.id === selected.id
+          ? live.content
+          : readNote(selected.content, selected.id)
+        : null;
+    } catch {
+      /* The editor displays the format error without writing. */
+      return null;
+    }
+  }, [selected, live]);
   async function create() {
     try {
       const row = await records.insert.mutateAsync({

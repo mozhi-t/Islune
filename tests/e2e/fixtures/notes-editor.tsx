@@ -39,6 +39,31 @@ const folders: Row[] = [
   { id: 'root', name: '工作记录', parent_id: null },
   { id: 'nested', name: '界面设计', parent_id: 'root' },
 ];
+const workload = new URLSearchParams(location.search);
+const directoryCount = Math.min(5000, Number(workload.get('directoryCount')) || 0);
+for (let index = 0; index < directoryCount; index++) {
+  documents.push({
+    id: `directory-${index}`,
+    title: `性能验证笔记 ${String(index).padStart(4, '0')}`,
+    folder_id: 'nested',
+    tags: [],
+    locked: 0,
+    version: 1,
+    content: { format: 'islune.note', blocks: [] },
+    plain_text: '',
+  });
+}
+const headingCount = Math.min(3000, Number(workload.get('headingCount')) || 0);
+if (headingCount) {
+  documents[0].content = {
+    format: 'islune.note',
+    blocks: Array.from({ length: headingCount }, (_, index) => ({
+      ...block(`heading-${index}`, `第 ${index + 1} 个标题`),
+      type: 'heading',
+      attrs: { level: index === 0 ? 1 : index % 5 === 0 ? 2 : 3 },
+    })),
+  };
+}
 const store = new Map<string, unknown>([
   ['ui.notes.sidebar', { expanded: ['root', 'nested', '__ungrouped'], ratio: 65 }],
 ]);

@@ -75,24 +75,32 @@ export function flattenTree(
   visibleNotes?: Set<string>,
   search = '',
 ): TreeEntry[] {
+  const children = new Map<string | null, TreeEntry[]>();
+  for (const entry of entries) {
+    const siblings = children.get(entry.parent);
+    if (siblings) siblings.push(entry);
+    else children.set(entry.parent, [entry]);
+  }
+  const expandedIds = new Set(expanded);
   const seen = new Set<string>();
-  const visit = (parent: string | null, depth: number): TreeEntry[] =>
-    sortTreeEntries(entries.filter((entry) => entry.parent === parent)).flatMap((entry) => {
-      if (
-        seen.has(entry.key) ||
-        (entry.kind === 'note' && visibleNotes && !visibleNotes.has(entry.id))
-      )
-        return [];
-      seen.add(entry.key);
-      const current = { ...entry, depth };
-      return [
-        current,
-        ...(entry.kind !== 'note' && (expanded.includes(entry.id) || !!search)
-          ? visit(entry.id, depth + 1)
-          : []),
-      ];
-    });
-  return visit(null, 0);
+  const stack = sortTreeEntries(children.get(null) ?? [])
+    .reverse()
+    .map((entry) => ({ entry, depth: 0 }));
+  const result: TreeEntry[] = [];
+  while (stack.length) {
+    const { entry, depth } = stack.pop()!;
+    if (
+      seen.has(entry.key) ||
+      (entry.kind === 'note' && visibleNotes && !visibleNotes.has(entry.id))
+    )
+      continue;
+    seen.add(entry.key);
+    result.push({ ...entry, depth });
+    if (entry.kind !== 'note' && (expandedIds.has(entry.id) || !!search))
+      for (const child of sortTreeEntries(children.get(entry.id) ?? []).reverse())
+        stack.push({ entry: child, depth: depth + 1 });
+  }
+  return result;
 }
 export function descendantIds(entries: TreeEntry[], id: string): Set<string> {
   const result = new Set<string>();
