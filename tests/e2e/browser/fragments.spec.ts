@@ -137,3 +137,75 @@ test('uses shared formatting menus and stays within desktop and narrow viewports
   }
   expect(errors).toEqual([]);
 });
+
+test('tag branches expand downward and can reverse before their transition ends', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const branch = page.locator('.fragment-tag-children').first();
+  const activeAnimations = () =>
+    branch.evaluate(
+      (el) =>
+        el
+          .getAnimations()
+          .filter((a) => (a as CSSTransition).transitionProperty === 'grid-template-rows').length,
+    );
+  expect(await activeAnimations()).toBe(0);
+  await page.getByRole('button', { name: '收起 学习', exact: true }).click();
+  await expect.poll(() => branch.evaluate((el) => el.getBoundingClientRect().height)).toBe(0);
+  await expect(branch).toHaveAttribute('inert', '');
+  await page.getByRole('button', { name: '展开 学习', exact: true }).click();
+  const sample = await branch.evaluate(async (el) => {
+    const expansion = el
+      .getAnimations()
+      .find((a) => (a as CSSTransition).transitionProperty === 'grid-template-rows');
+    if (!expansion) throw new Error('The tag expansion transition did not start');
+    expansion.pause();
+    expansion.currentTime = 54;
+    await new Promise(requestAnimationFrame);
+    return {
+      height: el.getBoundingClientRect().height,
+      full: el.querySelector('ul')!.getBoundingClientRect().height,
+    };
+  });
+  expect(sample.height).toBeGreaterThan(0);
+  expect(sample.height).toBeLessThan(sample.full);
+  await page.screenshot({
+    path: join(root, '.test-runtime/fragments-tag-expansion.png'),
+    animations: 'allow',
+  });
+  await page.getByRole('button', { name: '收起 学习', exact: true }).click();
+  await page.getByRole('button', { name: '展开 学习', exact: true }).click();
+  await expect(branch).toHaveAttribute('data-open', 'true');
+  await expect
+    .poll(() =>
+      branch.evaluate((el) =>
+        Math.abs(
+          el.getBoundingClientRect().height -
+            el.querySelector('ul')!.getBoundingClientRect().height,
+        ),
+      ),
+    )
+    .toBeLessThanOrEqual(1);
+  await expect(page.locator('button[title="#学习/前端"]')).toBeVisible();
+  expect(await branch.evaluate((el) => (el as HTMLElement).inert)).toBe(false);
+});
+
+test('tag branches settle immediately for reduced motion and keyboard input', async ({ page }) => {
+  const branch = page.locator('.fragment-tag-children').first();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByRole('button', { name: '收起 学习', exact: true }).click();
+  expect(await branch.evaluate((el) => el.getBoundingClientRect().height)).toBe(0);
+  expect(await branch.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+  await page.getByRole('button', { name: '展开 学习', exact: true }).click();
+  expect(await branch.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThan(0);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.evaluate(() => document.documentElement.classList.add('reduce-motion'));
+  await page.getByRole('button', { name: '收起 学习', exact: true }).click();
+  expect(await branch.evaluate((el) => el.getBoundingClientRect().height)).toBe(0);
+  await page.evaluate(() => document.documentElement.classList.remove('reduce-motion'));
+  await page.getByRole('button', { name: '展开 学习', exact: true }).press('Enter');
+  await expect(branch).toHaveAttribute('data-instant', 'true');
+  expect(await branch.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+  await expect(page.locator('button[title="#学习/前端"]')).toBeVisible();
+});

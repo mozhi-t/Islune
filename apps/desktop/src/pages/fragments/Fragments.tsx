@@ -4,7 +4,6 @@ import { useSearchParams } from 'react-router';
 import type { JSONContent } from '@tiptap/react';
 import {
   ChevronDown,
-  ChevronRight,
   Clock3,
   Copy,
   Ellipsis,
@@ -53,6 +52,7 @@ export default function Fragments() {
   const [editing, setEditing] = useState<Row | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [instantTagMotion, setInstantTagMotion] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ row: Row; anchor: HTMLElement } | null>(null);
   const [pending, setPending] = useState(false);
   const [trashNow, setTrashNow] = useState(Date.now);
@@ -190,16 +190,19 @@ export default function Fragments() {
                   className="fragment-tag-toggle"
                   aria-label={`${expanded ? '收起' : '展开'} ${t.path}`}
                   aria-expanded={expanded}
-                  onClick={() =>
+                  aria-controls={`fragment-tag-children-${t.id}`}
+                  data-instant={instantTagMotion === t.id}
+                  onClick={(event) => {
+                    setInstantTagMotion(event.detail === 0 ? t.id : null);
                     setCollapsed((previous) => {
                       const next = new Set(previous);
                       if (next.has(t.id)) next.delete(t.id);
                       else next.add(t.id);
                       return next;
-                    })
-                  }
+                    });
+                  }}
                 >
-                  {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  <ChevronDown size={14} className="fragment-tag-chevron" />
                 </Button>
               ) : (
                 <Hash size={15} className="fragment-tag-hash" />
@@ -214,7 +217,20 @@ export default function Fragments() {
                 <span className="fragment-tag-count">{t.count}</span>
               </button>
             </div>
-            {children && expanded && <ul>{tagBranch(t.id)}</ul>}
+            {children && (
+              <div
+                id={`fragment-tag-children-${t.id}`}
+                className="fragment-tag-children"
+                data-open={expanded}
+                data-instant={instantTagMotion === t.id}
+                aria-hidden={!expanded}
+                inert={!expanded}
+              >
+                <div className="fragment-tag-children-clip">
+                  <ul>{tagBranch(t.id)}</ul>
+                </div>
+              </div>
+            )}
           </li>
         );
       });
