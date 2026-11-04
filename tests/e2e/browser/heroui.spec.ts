@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
+import { mkdir } from 'node:fs/promises';
 
 test.beforeEach(async ({ page }) => {
   await page.goto(
@@ -7,6 +8,58 @@ test.beforeEach(async ({ page }) => {
       fileURLToPath(new URL('../fixtures/heroui.html', import.meta.url)).replaceAll('\\', '/'),
   );
   await expect(page.getByRole('heading', { name: 'HeroUI 兼容验证' })).toBeVisible();
+});
+
+test('shared radii and surface input variants remain consistent without changing circular actions', async ({
+  page,
+}) => {
+  await expect(page.getByRole('textbox', { name: '独立搜索' })).toHaveClass(/input--primary/);
+  await expect(page.getByRole('textbox', { name: '独立搜索' })).toHaveCSS(
+    'border-top-left-radius',
+    '8px',
+  );
+  await expect(page.getByRole('button', { name: '圆形操作' })).toHaveCSS(
+    'border-top-left-radius',
+    '50%',
+  );
+  await expect(page.locator('.tabs__list-container')).toHaveCSS('border-radius', '8px');
+  await page.getByRole('button', { name: '打开表单' }).click();
+  const dialog = page.getByRole('dialog', { name: '编辑记录', exact: true });
+  await expect(dialog.getByRole('textbox', { name: '名称', exact: true })).toHaveClass(
+    /input--secondary/,
+  );
+  await expect(dialog.getByRole('textbox', { name: '说明', exact: true })).toHaveClass(
+    /textarea--secondary/,
+  );
+  for (const control of [
+    dialog,
+    dialog.getByRole('textbox', { name: '名称', exact: true }),
+    dialog.getByRole('textbox', { name: '说明', exact: true }),
+    dialog.getByRole('button', { name: '保存记录' }),
+    dialog.getByRole('button', { name: /币种/ }),
+  ]) {
+    await expect(control).toHaveCSS('border-top-left-radius', '8px');
+  }
+  await dialog.getByRole('button', { name: /币种/ }).click();
+  await expect(page.locator('[data-slot="select-popover"]')).toHaveCSS(
+    'border-top-left-radius',
+    '8px',
+  );
+  await mkdir('.test-runtime/ui', { recursive: true });
+  await page.screenshot({
+    path: '.test-runtime/ui/unified-fields-select.png',
+    animations: 'disabled',
+  });
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('option', { name: '美元', exact: true })).toBeHidden();
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: '打开菜单' }).click();
+  await expect(page.locator('.islune-menu-popover')).toHaveCSS('border-top-left-radius', '8px');
+  await page.screenshot({
+    path: '.test-runtime/ui/unified-floating-menu.png',
+    animations: 'disabled',
+  });
 });
 
 test('switch, checkbox, slider and tabs preserve native callbacks and keyboard operation', async ({

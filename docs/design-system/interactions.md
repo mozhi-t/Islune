@@ -6,7 +6,7 @@
 
 Button 按住缩至 0.97；圆形入口保持 56px。PageActions 只对工具槽位做 translate3d 与 opacity，使用可中断 FloatingSpring，停稳后停止 requestAnimationFrame；展开后可立即点击，Escape 收起并恢复编辑入口焦点。禁用按钮保持不透明背景。
 
-FloatingMenu 进入 150ms、退出 100ms，使用 ease-out；换边、内容和色盘尺寸变化不重播入场。退出时禁止指针操作，保留最后有效坐标和内容。色板内容 160ms transform／opacity；背景中段与底部端片 180ms，只改变 scaleY／translateY，上下 14px 圆角不缩放。反向切换从当前状态继续，同一目标不重启。
+FloatingMenu 进入 150ms、退出 100ms，使用 ease-out；换边、内容和色盘尺寸变化不重播入场。退出时禁止指针操作，保留最后有效坐标和内容。色板内容 160ms transform／opacity；背景中段与底部端片 180ms，只改变 scaleY／translateY，上下端片保持14px高度与8px圆角，不缩放圆角。反向切换从当前状态继续，同一目标不重启。
 
 SettingChildren 在用户操作后弹性展开，首次读取偏好直接呈现。关闭立即设 inert、aria-hidden，必要时焦点返回父开关，退出后隐藏。Windows 材质切换后的衔接只属于桌面宿主。
 

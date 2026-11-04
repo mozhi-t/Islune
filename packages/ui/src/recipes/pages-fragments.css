@@ -19,7 +19,8 @@
   width: 100%;
   min-height: 38px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   background: transparent;
   padding: 8px 12px;
   text-align: left;
@@ -65,7 +66,8 @@
   display: flex;
   align-items: center;
   min-height: 36px;
-  border-radius: 8px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
 }
 .fragment-tag-hash {
   flex: 0 0 auto;
@@ -170,7 +172,8 @@
 }
 .fragment-composer {
   border: 1px solid var(--border, #ebebec);
-  border-radius: 12px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   padding: 18px;
   background: #fff;
   transition: border-color 120ms;
@@ -263,7 +266,8 @@
   min-height: 32px;
   height: 32px;
   padding: 0;
-  border-radius: 9px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
 }
 .fragment-card-list {
   display: flex;
@@ -273,7 +277,8 @@
 }
 .fragment-card {
   border: 1px solid var(--border, #ebebec);
-  border-radius: 12px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   padding: 14px 18px 18px;
   min-width: 0;
   background: #fff;
@@ -338,7 +343,8 @@
   display: inline;
   border: 0;
   background: #edf4ff;
-  border-radius: 5px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   padding: 1px 4px;
   color: #0862c4;
   font: inherit;
@@ -372,7 +378,8 @@
   width: 126px;
   height: 104px;
   object-fit: cover;
-  border-radius: 8px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
 }
 .fragment-image-remove.islune-button {
   position: absolute;

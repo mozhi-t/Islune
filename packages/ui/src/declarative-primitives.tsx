@@ -1,5 +1,6 @@
 import { Card as HeroCard } from '@heroui/react';
 import { Children, isValidElement, type ReactNode } from 'react';
+import { FieldVariantContext } from './field-context';
 import {
   Activity,
   BookOpen,
@@ -72,7 +73,9 @@ export function Card({
     <HeroCard className="plugin-ui-card">
       {title && <h3>{title}</h3>}
       {description && <p className="muted plugin-ui-description">{description}</p>}
-      <HeroCard.Content className="plugin-ui-card-content">{children}</HeroCard.Content>
+      <HeroCard.Content className="plugin-ui-card-content">
+        <FieldVariantContext.Provider value="secondary">{children}</FieldVariantContext.Provider>
+      </HeroCard.Content>
     </HeroCard>
   );
 }

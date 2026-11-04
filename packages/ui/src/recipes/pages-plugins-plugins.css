@@ -16,7 +16,8 @@
   color: var(--muted);
   font-size: 12px;
   padding: 10px 15px;
-  border-radius: 9px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   cursor: pointer;
 }
 .plugin-tabs button.selected {
@@ -104,7 +105,8 @@
   gap: 9px;
   align-items: center;
   padding: 12px 14px;
-  border-radius: 10px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   background: #f3f4f5;
   font-size: 12px;
   margin: 18px 0;
@@ -201,7 +203,8 @@
   background: color-mix(in srgb, #c67c66 9%, var(--surface));
   font-size: 10px;
   line-height: 1.6;
-  border-radius: 8px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   padding: 10px;
   margin-bottom: 14px;
 }

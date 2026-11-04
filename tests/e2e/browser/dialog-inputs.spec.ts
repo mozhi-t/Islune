@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mkdir } from 'node:fs/promises';
 
 test('HeroUI dialog inputs retain keyboard capture, labels and visible focus', async ({ page }) => {
   await page.goto('/');
@@ -27,6 +28,13 @@ test('HeroUI dialog inputs retain keyboard capture, labels and visible focus', a
   await name.fill('共享输入框');
   await expect(name).toHaveValue('共享输入框');
   await expect(name).toHaveAttribute('data-slot', 'input');
+  await expect(name).toHaveClass(/input--secondary/);
+  await expect(name).toHaveCSS('border-radius', '8px');
+  await mkdir('.test-runtime/ui', { recursive: true });
+  await page.screenshot({
+    path: '.test-runtime/ui/unified-subscription-form.png',
+    animations: 'disabled',
+  });
   await page.emulateMedia({ forcedColors: 'active' });
   await expect(dialog).toHaveCSS('border-top-width', '1px');
 });

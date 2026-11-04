@@ -22,6 +22,7 @@ import {
   type VirtualElement,
 } from '@floating-ui/react';
 import { Button } from './button';
+import { FieldVariantContext } from './field-context';
 
 export type FloatingMenuAnchor =
   HTMLElement | VirtualElement | { x: number; y: number; width?: number; height?: number };
@@ -283,7 +284,9 @@ export function FloatingMenu({
                 preserveFocus,
               }}
             >
-              {children}
+              <FieldVariantContext.Provider value="secondary">
+                {children}
+              </FieldVariantContext.Provider>
             </MenuContext.Provider>
           </div>
         </Content>

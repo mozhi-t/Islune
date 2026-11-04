@@ -22,7 +22,7 @@ SettingChildren 提供 open、animated、id、label，保留 28px 缩进、居�
 
 ## 弹窗与浮层
 
-Dialog 使用 HeroUI Modal，默认最大宽 560px、紧凑 420px、圆角 20px，受视口约束。标题和 DialogFooter 固定，正文纵向滚动；portal 底部操作保留所属表单。confirmDialog 默认聚焦取消，取消、关闭和 Escape 不执行业务操作。
+Dialog 使用 HeroUI Modal，默认最大宽 560px、紧凑 420px、圆角 8px，受视口约束。标题和 DialogFooter 固定，正文纵向滚动；portal 底部操作保留所属表单。confirmDialog 默认聚焦取消，取消、关闭和 Escape 不执行业务操作。
 
 Sheet 使用 HeroUI Sheet，从底部展开并水平居中，最大宽640px；任务面板最高760px，紧凑分类面板最高360px，均受视口限制。普通任务菜单使用官方 Dropdown 及其子菜单；颜色选择使用 ColorPicker、ColorArea、ColorSlider、ColorField 和 ColorSwatch，保持标签、色块、颜色代码及弹层对齐。Toast 使用 HeroUI Toast，支持操作按钮、内容更新和持久显示，图标、文字与操作垂直居中。
 
@@ -33,3 +33,7 @@ FloatingMenu 使用 HeroUI Popover 与 Floating UI 定位，提供菜单键盘�
 Tiptap、Excalidraw、Recharts 和 React Grid Layout 继续负责专业内容交互。呈现原语及通用样式放在 recipes，插件可使用 UiElement 组合样式。Surface、SegmentedControl 不再与旧同名布局包装器重复导出。所有共享导出经 @workspace/plugin-sdk/ui 开放；组件及声明式协议使用中性名称，旧前缀需更新并重新打包。
 
 来源及机器检查见 [UI 开放清单](../plugin-development/ui-inventory.md)，界面调整后运行 pnpm audit:ui。原生 Windows Mica 保留在桌面端，不进入插件共享样式。
+
+## 圆角与输入层次
+
+普通圆角矩形统一使用8px与共享平滑曲线，禁止为同类控件单设圆角。圆形页面动作、状态圆点、头像和原生开关/滑块保留其形状。独立搜索框默认primary；Field、设置组、卡片、Surface、Dialog、Sheet和菜单通过共享上下文将Input、Textarea、Select默认设为secondary。调用方仍可显式指定variant，选择器的值、标签、键盘和表单行为保持不变。

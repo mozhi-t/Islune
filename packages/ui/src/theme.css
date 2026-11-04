@@ -21,7 +21,6 @@
   --accent-soft: #f2f5f8;
   --border: #ebebec;
   --shadow: 0 2px 8px rgb(0 0 0 / 3%);
-  --radius: 14px;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --danger: #c84650;
@@ -165,7 +164,8 @@ svg {
   width: 47px;
   height: 47px;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   display: grid;
   place-items: center;
   font-size: 24px;
@@ -205,9 +205,58 @@ svg {
   --focus: #086ad8;
   --separator: #ebebec;
   --danger-foreground: #fff;
-  --radius: 12px;
-  --field-radius: 12px;
+  --radius: 8px;
+  --ui-corner-shape: superellipse(1.25);
+  --field-radius: var(--radius);
+  --radius-xs: var(--radius);
+  --radius-sm: var(--radius);
+  --radius-md: var(--radius);
+  --radius-lg: var(--radius);
+  --radius-xl: var(--radius);
+  --radius-2xl: var(--radius);
+  --radius-3xl: var(--radius);
+  --radius-4xl: var(--radius);
   --cursor-interactive: pointer;
+}
+/* Shared HeroUI geometry; recipe-specific joined and circular shapes override it. */
+:where(
+  .button,
+  .input,
+  .textarea,
+  .input-group,
+  .select__trigger,
+  .select__popover,
+  .dropdown__popover,
+  .menu-item,
+  .list-box-item,
+  .popover,
+  .tooltip,
+  .modal__dialog,
+  .alert-dialog__dialog,
+  .sheet__content,
+  .sheet__dialog,
+  .date-picker__popover,
+  .date-range-picker__popover,
+  .color-picker__popover,
+  .color-area,
+  .combo-box__popover,
+  .autocomplete__popover,
+  .number-field__group,
+  .tabs,
+  .tabs__list-container,
+  .tabs__tab,
+  .tabs__indicator,
+  .chip,
+  .card,
+  .surface,
+  .toast,
+  .alert,
+  .table__wrapper,
+  .calendar__cell,
+  .calendar__nav-button
+) {
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
 }
 body {
   font-size: 14px;
@@ -233,6 +282,7 @@ body {
   min-width: 56px;
   padding: 0;
   border-radius: 50%;
+  corner-shape: round;
   pointer-events: auto;
   background: var(--surface);
   color: var(--text);
@@ -327,7 +377,8 @@ body {
   max-width: 560px;
   max-height: min(85dvh, calc(100dvh - 32px));
   overflow: hidden;
-  border-radius: 20px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   background: var(--surface);
   color: var(--text);
   box-shadow: 0 16px 60px rgb(0 0 0 / 18%);
@@ -395,7 +446,8 @@ body {
 .islune-menu-popover {
   z-index: 1100;
   padding: 6px;
-  border-radius: 14px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   background: var(--surface);
   box-shadow: 0 8px 30px rgb(0 0 0 / 14%);
 }

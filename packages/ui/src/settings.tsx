@@ -1,5 +1,6 @@
 import { createContext, useContext, useId, type ReactNode, type InputHTMLAttributes } from 'react';
 import { Switch } from './controls';
+import { FieldVariantContext } from './field-context';
 
 const SettingLabel = createContext<string | undefined>(undefined);
 
@@ -33,7 +34,7 @@ export function SettingGroup({
         {action}
       </header>
       <div className={`setting-group-panel ${padded ? 'setting-group-panel-padded' : ''}`}>
-        {children}
+        <FieldVariantContext.Provider value="secondary">{children}</FieldVariantContext.Provider>
       </div>
       {footer && <div className="setting-group-footer">{footer}</div>}
     </section>

@@ -18,7 +18,8 @@
   border-bottom: 1px solid var(--border);
   color: var(--text);
   text-decoration: none;
-  border-radius: 9px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
 }
 .plugin-contribution-link:hover {
   background: var(--accent-soft);

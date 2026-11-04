@@ -34,7 +34,8 @@
   min-width: 0;
   flex: 1;
   padding: 13px 12px;
-  border-radius: 12px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   font-size: 13px;
 }
 .bookmark-link > span {
@@ -63,7 +64,8 @@
   min-height: 32px;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   color: var(--muted);
   background: transparent;
 }

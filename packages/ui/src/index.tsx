@@ -15,7 +15,7 @@ import {
 import { createPortal } from 'react-dom';
 import { dialogRequests } from './dialog-requests';
 import { Button, FooterForm } from './button';
-import { FieldLabelContext } from './field-context';
+import { FieldLabelContext, FieldVariantContext } from './field-context';
 export { Button, type ButtonProps } from './button';
 export { IconButton, type IconButtonProps } from './icon-button';
 export { NavigationItem, type NavigationItemProps } from './navigation-item';
@@ -75,12 +75,15 @@ export { Text, Icon, Card, List, Layout, type LayoutProps } from './declarative-
 const DialogFooterTarget = createContext<HTMLElement | null>(null);
 export function Input({
   className = '',
+  variant,
   ...props
 }: ComponentPropsWithRef<'input'> & { variant?: 'primary' | 'secondary' }) {
   const labelId = useContext(FieldLabelContext);
+  const surfaceVariant = useContext(FieldVariantContext);
   return (
     <HeroInput
       {...props}
+      variant={variant ?? surfaceVariant}
       id={props.id ?? (labelId ? `${labelId}-control` : undefined)}
       aria-labelledby={props['aria-labelledby'] ?? (props['aria-label'] ? undefined : labelId)}
       data-autofocus={props.autoFocus ? '' : undefined}
@@ -103,7 +106,9 @@ export function Field({
       <label id={labelId} htmlFor={`${labelId}-control`}>
         {label}
       </label>
-      <FieldLabelContext.Provider value={labelId}>{children}</FieldLabelContext.Provider>
+      <FieldVariantContext.Provider value="secondary">
+        <FieldLabelContext.Provider value={labelId}>{children}</FieldLabelContext.Provider>
+      </FieldVariantContext.Provider>
       {hint && <small>{hint}</small>}
     </div>
   );
@@ -146,47 +151,49 @@ export function Dialog({
   const [footerTarget, setFooterTarget] = useState<HTMLDivElement | null>(null);
   const descriptionId = useId();
   return (
-    <Modal.Backdrop
-      isOpen={open}
-      onOpenChange={onOpenChange}
-      className="islune-dialog-backdrop"
-      isDismissable
-    >
-      <Modal.Container
-        placement="center"
-        size={size === 'compact' ? 'sm' : 'md'}
-        scroll="inside"
-        className="islune-dialog-container"
+    <FieldVariantContext.Provider value="secondary">
+      <Modal.Backdrop
+        isOpen={open}
+        onOpenChange={onOpenChange}
+        className="islune-dialog-backdrop"
+        isDismissable
       >
-        <Modal.Dialog
-          className={`dialog-content dialog-${size}`}
-          aria-describedby={description ? descriptionId : undefined}
+        <Modal.Container
+          placement="center"
+          size={size === 'compact' ? 'sm' : 'md'}
+          scroll="inside"
+          className="islune-dialog-container"
         >
-          <Modal.Header className="dialog-header">
-            <div className="dialog-heading">
-              <Modal.Heading>{title}</Modal.Heading>
-              <Button
-                variant="ghost"
-                className="dialog-close"
-                aria-label="关闭"
-                onClick={() => onOpenChange(false)}
-              >
-                <X size={18} />
-              </Button>
-            </div>
-            {description && (
-              <p id={descriptionId} className="dialog-description">
-                {description}
-              </p>
-            )}
-          </Modal.Header>
-          <DialogFooterTarget.Provider value={footerTarget}>
-            {children && <Modal.Body className="dialog-body">{children}</Modal.Body>}
-          </DialogFooterTarget.Provider>
-          <div className="dialog-footer-slot" ref={setFooterTarget} />
-        </Modal.Dialog>
-      </Modal.Container>
-    </Modal.Backdrop>
+          <Modal.Dialog
+            className={`dialog-content dialog-${size}`}
+            aria-describedby={description ? descriptionId : undefined}
+          >
+            <Modal.Header className="dialog-header">
+              <div className="dialog-heading">
+                <Modal.Heading>{title}</Modal.Heading>
+                <Button
+                  variant="ghost"
+                  className="dialog-close"
+                  aria-label="关闭"
+                  onClick={() => onOpenChange(false)}
+                >
+                  <X size={18} />
+                </Button>
+              </div>
+              {description && (
+                <p id={descriptionId} className="dialog-description">
+                  {description}
+                </p>
+              )}
+            </Modal.Header>
+            <DialogFooterTarget.Provider value={footerTarget}>
+              {children && <Modal.Body className="dialog-body">{children}</Modal.Body>}
+            </DialogFooterTarget.Provider>
+            <div className="dialog-footer-slot" ref={setFooterTarget} />
+          </Modal.Dialog>
+        </Modal.Container>
+      </Modal.Backdrop>
+    </FieldVariantContext.Provider>
   );
 }
 
@@ -256,7 +263,11 @@ export function DialogHost() {
   );
 }
 export function Surface({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <HeroSurface className={`ui-surface ${className}`}>{children}</HeroSurface>;
+  return (
+    <HeroSurface className={`ui-surface ${className}`}>
+      <FieldVariantContext.Provider value="secondary">{children}</FieldVariantContext.Provider>
+    </HeroSurface>
+  );
 }
 export function ActionGroup({ children }: { children: ReactNode }) {
   return <div className="action-group">{children}</div>;

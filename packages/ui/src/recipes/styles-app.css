@@ -115,7 +115,8 @@
   padding: 0;
   flex-shrink: 0;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   background: transparent;
   box-shadow: none;
   color: #72757a;
@@ -165,7 +166,8 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   margin: 0 8px 8px 0;
   background: #fff;
   border: 1px solid rgb(0 0 0 / 5%);
@@ -217,7 +219,8 @@
 .surface {
   background: #fff;
   border: 1px solid #e9eaec;
-  border-radius: 12px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
 }
 .section-title {
   display: flex;
@@ -274,7 +277,8 @@
   flex-direction: column;
   background: #fff;
   border: 1px solid #e9eaec;
-  border-radius: 12px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
 }
 .widget-heading {
   padding: 17px 19px 13px;
@@ -346,7 +350,8 @@
 .color-bar {
   height: 27px;
   width: 3px;
-  border-radius: 2px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   background: var(--accent);
 }
 .widget-empty {
@@ -394,7 +399,8 @@
 .mini-bars span {
   flex: 1;
   background: var(--accent-soft);
-  border-radius: 4px 4px 0 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  corner-shape: var(--ui-corner-shape);
   min-height: 3px;
 }
 .mini-bars span:last-child {
@@ -407,14 +413,16 @@
   color: #666b72;
   display: grid;
   place-items: center;
-  border-radius: 7px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
 }
 input.task-check {
   appearance: none;
   width: 15px !important;
   height: 15px;
   border: 1.4px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   cursor: pointer;
   flex-shrink: 0;
   margin: 0;
@@ -436,7 +444,8 @@ input.task-check:checked:after {
 }
 .idea-preview {
   background: #f7f7f8;
-  border-radius: 10px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   padding: 12px;
   margin: 6px 0;
   font-size: 12px;
@@ -463,7 +472,8 @@ input.task-check:checked:after {
   background: #fff;
   border: 1px solid var(--border);
   padding: 15px;
-  border-radius: 12px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   display: flex;
   gap: 10px;
   align-items: center;
@@ -482,7 +492,8 @@ input.task-check:checked:after {
   padding: 18px;
   border: 1px solid #dc556b30;
   background: #dc556b08;
-  border-radius: 12px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   margin-bottom: 20px;
   font-size: 12px;
 }
@@ -498,7 +509,8 @@ input.task-check:checked:after {
 }
 .loading-skeleton span {
   height: 50px;
-  border-radius: 10px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   background: var(--surface-hover);
 }
 .toasts {
@@ -540,7 +552,8 @@ input.task-check:checked:after {
   gap: 11px;
   min-height: 58px;
   padding: 12px;
-  border-radius: 9px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   cursor: pointer;
   width: 100%;
   border: 0;
@@ -591,7 +604,8 @@ input.task-check:checked:after {
   text-align: left;
   background: none;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   padding: 13px 11px;
   margin: 3px 0;
   color: var(--text);
@@ -685,7 +699,8 @@ input.task-check:checked:after {
   inset-inline: 0;
   top: 50%;
   height: 2px;
-  border-radius: 999px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   background: var(--muted);
   opacity: 0.3;
   transform: translateY(-50%);
@@ -738,7 +753,8 @@ input.task-check:checked:after {
 }
 .tiptap :not(pre) > code {
   padding: 0.12em 0.35em;
-  border-radius: 4px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   background: #f1f2f3;
   font-family: ui-monospace, 'Cascadia Code', Consolas, 'Liberation Mono', monospace;
   font-size: 0.95em;
@@ -747,7 +763,8 @@ input.task-check:checked:after {
 }
 .tiptap pre {
   background: #f5f5f6;
-  border-radius: 10px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   padding: 15px;
   font-size: 12px;
   overflow: auto;
@@ -759,7 +776,8 @@ input.task-check:checked:after {
 }
 .tiptap img {
   max-width: 100%;
-  border-radius: 10px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
 }
 .tiptap table {
   border-collapse: collapse;
@@ -853,7 +871,8 @@ input.task-check:checked:after {
   font-size: 12px;
   border: 0;
   background: none;
-  border-radius: 8px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   color: var(--muted);
 }
 .filter-tabs button.active {
@@ -925,7 +944,8 @@ input.task-check:checked:after {
 .plugin-icon {
   width: 43px;
   height: 43px;
-  border-radius: 13px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   display: grid;
   place-items: center;
   background: #f3f4f5;
@@ -975,7 +995,8 @@ input.task-check:checked:after {
   background: none;
   text-align: left;
   padding: 11px 14px;
-  border-radius: 9px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   font-size: 13px;
   color: var(--muted);
 }
@@ -1031,7 +1052,8 @@ input.task-check:checked:after {
 .setting-group-panel {
   padding: 0 16px;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   background: var(--surface);
   min-width: 0;
 }
@@ -1288,6 +1310,7 @@ input.task-check:checked:after {
   display: grid;
   place-items: center;
   border-radius: 50%;
+  corner-shape: round;
   margin-bottom: 6px;
 }
 .today .day-number {
@@ -1297,7 +1320,8 @@ input.task-check:checked:after {
 .event-chip {
   font-size: 9px;
   padding: 5px 7px;
-  border-radius: 5px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   background: var(--accent-soft);
   color: var(--accent);
   margin: 3px 0;
@@ -1341,7 +1365,8 @@ input.task-check:checked:after {
 .board-canvas {
   height: calc(100vh - 184px);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   overflow: hidden;
 }
 .board-toolbar {
@@ -1359,7 +1384,8 @@ input.task-check:checked:after {
   cursor: pointer;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -1372,7 +1398,8 @@ input.task-check:checked:after {
   color: var(--muted);
   background: #f7f7f8;
   margin-bottom: 15px;
-  border-radius: 10px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
 }
 .disabled-page {
   padding: 40px;
@@ -1385,7 +1412,8 @@ input.task-check:checked:after {
 .theme-option {
   flex: 1;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   padding: 16px;
   background: #fff;
   text-align: center;
@@ -1425,7 +1453,8 @@ input.task-check:checked:after {
 .week-event {
   padding: 10px 7px;
   background: var(--accent-soft);
-  border-radius: 7px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   margin: 8px 0;
   font-size: 10px;
   cursor: grab;
@@ -1551,7 +1580,8 @@ input.task-check:checked:after {
     width: 38px;
     height: 38px;
     min-height: 38px;
-    border-radius: 12px;
+    border-radius: var(--radius);
+    corner-shape: var(--ui-corner-shape);
   }
   .sidebar > nav,
   .sidebar-bottom {

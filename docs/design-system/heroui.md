@@ -6,7 +6,7 @@
 
 新增或修改 UI 组件前，必须使用 HeroUI React MCP 查阅对应版本的官方文档和示例，再开始实现。核对组件的完整组合结构、受控状态、变体、键盘操作和焦点行为；文档版本须与 `packages/ui/package.json` 中的依赖一致。
 
-通用控件统一采用 HeroUI。选择器用 Select，日期和时间用 DatePicker／TimeField，任务菜单用 Dropdown，底部面板用 Sheet，颜色选择用 ColorPicker。浮层中的表单优先使用官方示例的 `secondary` 变体，避免叠加输入框外投影。宿主通过 `@islune/ui` 使用共享封装或官方导出，插件通过 `@workspace/plugin-sdk/ui` 使用；业务状态与存储留在调用方。
+通用控件统一采用 HeroUI。选择器用 Select，日期和时间用 DatePicker／TimeField，任务菜单用 Dropdown，底部面板用 Sheet，颜色选择用 ColorPicker。浮层、设置和卡片内的表单使用官方示例的 `secondary` 变体，避免叠加输入框外投影；独立搜索等入口保留 `primary`。共享封装根据容器上下文选择默认变体，显式 variant 优先。宿主通过 `@islune/ui` 使用共享封装或官方导出，插件通过 `@workspace/plugin-sdk/ui` 使用；业务状态与存储留在调用方。
 
 ## 共享 API
 
@@ -55,7 +55,7 @@ NoteMenus 安装选区监听器时先同步当前选区，已有有效选区无�
 
 文字色板由 ColorDisclosure 保留八个固定色板按钮实例，切换文字颜色与背景颜色时只更新对应槽位的颜色和选中状态。色板内容以 160ms transform／opacity 过渡展开和收起；收起阶段立即设为 inert、aria-hidden，过渡结束后再 hidden。菜单键盘移动过滤隐藏和 inert 按钮，收起的色板不会成为焦点目标。
 
-FloatingMenu 的可选 backdrop 插槽供笔记工具条放置独立装饰背景。NoteMenuBackdrop 将背景拆成固定 14px 的上下圆角端片与中间的方形矩形：上端片固定，中段以 scaleY 伸缩，下端片只做 translateY，阴影由整体 drop-shadow 呈现。180ms WAAPI 过渡只改变中段和下端片，圆角、文字和按钮不随背景高度缩放。
+FloatingMenu 的可选 backdrop 插槽供笔记工具条放置独立装饰背景。NoteMenuBackdrop 将背景拆成固定14px高、8px圆角的上下端片与中间的方形矩形：上端片固定，中段以 scaleY 伸缩，下端片只做 translateY，阴影由整体 drop-shadow 呈现。180ms WAAPI 过渡只改变中段和下端片，圆角、文字和按钮不随背景高度缩放。
 
 反向切换从当前呈现高度继续，同一目标不重复启动动画；收起期间 ResizeObserver 始终采用收起目标，避免延迟的尺寸回调重新撑开背景。布局在展开与收起的状态边界更新，不逐帧动画化 height 或 blur，避免 ResizeObserver 与浮层定位相互触发。减少动态时，色板内容和三片背景直接采用最终状态。
 
@@ -80,3 +80,7 @@ HeroUI 承担弹窗焦点限制、Escape、焦点恢复和表单控件键盘操�
 Surface 与 SegmentedControl 合并同名旧布局包装器，分别提供 HeroUI Surface 和可交互 Tabs；仅需原样式容器时使用 UiElement 的 surface／segmented recipe。IconButton 使用 56px 实色圆面，禁用时保持 opacity: 1，只弱化图标和阴影，避免透出下层内容。Windows 原生 Mica 独立于组件样式；其代码与减少透明偏好继续保留。
 
 桌面浮动操作仍使用 FloatingSpring；其参考来源许可留在 third-party/NOTICE.txt，插件 UI 不再复制桌面动画的许可。
+
+## 统一圆角
+
+普通按钮、输入框、菜单及选项、卡片、Toast、Dialog和Sheet统一为8px，通过--radius与HeroUI圆角变量映射实现。支持时使用superellipse(1.25)平滑曲线；圆形操作按钮、状态圆点及开关/滑块的原生形状不参与矩形圆角覆盖。页面样式和独立插件使用相同共享变量。

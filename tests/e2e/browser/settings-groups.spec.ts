@@ -98,7 +98,7 @@ test('every settings menu groups its existing functions into labeled white panel
     for (const title of groups) {
       const group = page.getByRole('region', { name: title, exact: true });
       await expect(group).toBeVisible();
-      await expect(group.locator('.setting-group-panel')).toHaveCSS('border-radius', '16px');
+      await expect(group.locator('.setting-group-panel')).toHaveCSS('border-radius', '8px');
       await expect(group.locator('.setting-group-panel')).toHaveCSS(
         'background-color',
         'rgb(255, 255, 255)',

@@ -17,16 +17,19 @@ import {
   type TextareaHTMLAttributes,
 } from 'react';
 import { notifyNativeChange, retargetNativeEvent } from './native-change';
-import { FieldLabelContext } from './field-context';
+import { FieldLabelContext, FieldVariantContext } from './field-context';
 
 export function Textarea({
   className = '',
+  variant,
   ...props
 }: TextareaHTMLAttributes<HTMLTextAreaElement> & { variant?: 'primary' | 'secondary' }) {
   const labelId = useContext(FieldLabelContext);
+  const surfaceVariant = useContext(FieldVariantContext);
   return (
     <HeroTextArea
       {...props}
+      variant={variant ?? surfaceVariant}
       id={props.id ?? (labelId ? `${labelId}-control` : undefined)}
       aria-labelledby={props['aria-labelledby'] ?? (props['aria-label'] ? undefined : labelId)}
       className={`islune-textarea ${className}`}
@@ -67,6 +70,7 @@ function optionsOf(children: ReactNode): { value: string; label: string; disable
 /** Retains the existing option-based SDK API over HeroUI's accessible listbox. */
 export function Select({
   className = '',
+  variant,
   children,
   value,
   defaultValue,
@@ -84,10 +88,12 @@ export function Select({
 }: SelectHTMLAttributes<HTMLSelectElement> & { variant?: 'primary' | 'secondary' }) {
   const labelId = useContext(FieldLabelContext);
   const root = useRef<HTMLDivElement>(null);
+  const surfaceVariant = useContext(FieldVariantContext);
   const options = optionsOf(children);
   return (
     <HeroSelect
       {...(props as ComponentProps<typeof HeroSelect>)}
+      variant={variant ?? surfaceVariant}
       ref={root}
       id={id}
       aria-label={props['aria-label']}

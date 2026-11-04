@@ -76,18 +76,21 @@
   height: 6px;
   flex: 1;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   overflow: hidden;
   accent-color: var(--accent);
   background: var(--border);
 }
 .plugin-ui-progress progress::-webkit-progress-bar {
   background: var(--border);
-  border-radius: 5px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
 }
 .plugin-ui-progress progress::-webkit-progress-value {
   background: var(--accent);
-  border-radius: 5px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
 }
 .plugin-ui-field {
   display: flex;
@@ -99,7 +102,8 @@
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
-  border-radius: 8px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   padding: 8px;
   max-width: 100%;
 }
@@ -137,7 +141,8 @@
   font-size: 10px;
   line-height: 1.6;
   margin-top: 12px;
-  border-radius: 8px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   padding: 10px;
   background: color-mix(in srgb, #b65945 9%, var(--surface));
 }
@@ -169,7 +174,8 @@
 }
 .plugin-ui-chart figcaption > span {
   padding: 3px 6px;
-  border-radius: 5px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   background: var(--background);
 }
 .plugin-ui-chart figcaption strong {

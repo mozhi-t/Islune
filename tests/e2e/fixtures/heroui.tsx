@@ -14,6 +14,7 @@ import {
   Switch,
   SegmentedControl,
   Input,
+  IconButton,
   Select,
   Textarea,
   Toast,
@@ -38,6 +39,8 @@ function Fixture() {
   return (
     <main style={{ padding: 24, display: 'grid', gap: 20, maxWidth: 600 }}>
       <h1>HeroUI 兼容验证</h1>
+      <Input aria-label="独立搜索" placeholder="搜索记录" />
+      <IconButton aria-label="圆形操作">+</IconButton>
       <Button onClick={() => setOpen(true)}>打开表单</Button>
       <Field label="提醒开关">
         <Switch checked={enabled} onChange={(e) => setEnabled(e.currentTarget.checked)} />

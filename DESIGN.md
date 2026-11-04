@@ -33,12 +33,12 @@ typography:
   button:
     fontSize: '13px'
 rounded:
-  control: '12px'
-  button: '36px'
-  surface: '12px'
-  menu: '14px'
-  dialog: '20px'
-  chip: '24px'
+  control: '8px'
+  button: '8px'
+  surface: '8px'
+  menu: '8px'
+  dialog: '8px'
+  chip: '8px'
   circle: '50%'
 spacing:
   control-gap: '7px'
@@ -168,7 +168,7 @@ components:
 
 ## Shapes
 
-输入和普通内容采用适度圆角，菜单和弹窗采用各自的浮层圆角。默认 HeroUI 按钮和徽标保持较圆的轮廓，局部紧凑按钮可按所在工具栏缩小。页面动作保持完整圆形。
+普通圆角矩形统一使用8px圆角，包括按钮、输入框、菜单、卡片、提示和弹窗。HeroUI圆角尺寸及页面样式均引用共享--radius；支持时使用superellipse(1.25)平滑曲线，不支持时回退为普通圆角。独立圆形页面动作、头像和颜色圆点保持圆形，开关轨道和滑块保留原生形状；拼接边界保留必要的直角。
 
 开关、滑条和分段导航使用 HeroUI 自带轨道与指示器，不保留旧滑块的固定光学尺寸、压力膨胀或拖拽选中预览。控件外观不改变其键盘和表单语义。
 
@@ -182,7 +182,7 @@ components:
 
 ### Inputs / Fields
 
-Input、Textarea、Select 和 Checkbox 使用 HeroUI。Field 提供标签关联；明确的可访问名称优先于上下文回退。输入保留校验、表单关联、禁用、只读和原生值回调。Select 以选项列表呈现，调用方仍可传入 option 子项。
+Input、Textarea、Select 和 Checkbox 使用 HeroUI。独立搜索等输入入口使用白底primary；Field、设置组、卡片、Surface、Dialog、Sheet和菜单中的表单使用灰底secondary，显式variant可覆盖容器默认值。Field 提供标签关联；明确的可访问名称优先于上下文回退。输入保留校验、表单关联、禁用、只读和原生值回调。Select 以选项列表呈现，调用方仍可传入 option 子项。
 
 ### Switch / Slider / Tabs
 

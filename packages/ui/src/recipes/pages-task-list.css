@@ -37,7 +37,8 @@
 .task-sidebar .task-nav {
   width: 100%;
   justify-content: flex-start;
-  border-radius: 9px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   padding: 0 10px;
   gap: 10px;
   height: 38px;
@@ -117,6 +118,7 @@
   min-height: 52px;
   padding: 0;
   border-radius: 50%;
+  corner-shape: round;
   box-shadow: 0 4px 12px rgb(8 106 216 / 18%);
 }
 .task-content {
@@ -191,7 +193,8 @@
   width: 3px;
   min-height: 25px;
   margin: 3px 2px;
-  border-radius: 3px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   background: var(--task-priority);
 }
 .task-list-page .task-checkbox [data-slot='checkbox-control'] {
@@ -214,7 +217,8 @@
 .task-text:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 4px;
-  border-radius: 2px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
 }
 .is-complete .task-text {
   color: var(--muted);
@@ -257,6 +261,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
+  corner-shape: round;
   flex-shrink: 0;
   background: var(--task-priority-0, #73777e);
 }
@@ -296,7 +301,8 @@
   flex: 1;
   min-width: 0;
   padding: 9px 8px;
-  border-radius: 9px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   background: var(--control, #f1f2f4);
 }
 .task-priority-choice[data-selected='true'] {
@@ -467,7 +473,8 @@
 .task-list-page .task-checkbox [data-slot='checkbox-control'] {
   width: 18px;
   height: 18px;
-  border-radius: 5px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
   box-shadow: none;
   border: 1.5px solid var(--task-priority);
 }
