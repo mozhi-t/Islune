@@ -50,7 +50,7 @@ window.EXCALIDRAW_ASSET_PATH = '/excalidraw/';
 const plugin = 'official.whiteboard';
 const resourceOptions = [
   { provider: 'official.notes', resource: 'documents', label: '笔记', path: '/notes' },
-  { provider: 'official.calendar', resource: 'tasks', label: '任务', path: '/calendar' },
+  { provider: 'official.task-list', resource: 'tasks', label: '任务', path: '/task-list' },
   { provider: 'official.fragments', resource: 'items', label: '碎片笔记', path: '/fragments' },
 ];
 interface FileReference {

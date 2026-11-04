@@ -4,7 +4,8 @@ import { Button as HeroButton } from '@heroui/react';
 
 export const FooterForm = createContext<string | undefined>(undefined);
 
-export type ButtonProps = ComponentPropsWithRef<'button'> & {
+export type ButtonProps = Omit<ComponentPropsWithRef<'button'>, 'slot'> & {
+  slot?: ComponentProps<typeof HeroButton>['slot'];
   variant?: 'default' | 'primary' | 'ghost' | 'danger';
   busy?: boolean;
   preventFocusOnPress?: boolean;

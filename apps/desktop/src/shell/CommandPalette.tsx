@@ -80,10 +80,8 @@ export function CommandPalette() {
   const resultGroups = new Map<string, SearchResult[]>();
   for (const result of results.data?.results || []) {
     const title =
-      result.pluginId === 'official.calendar'
-        ? result.resourceType === 'tasks'
-          ? '待办任务'
-          : '日程'
+      result.pluginId === 'official.task-list'
+        ? '任务清单'
         : navigation.find((item) => item.plugin === result.pluginId)?.title || result.pluginId;
     const group = resultGroups.get(title) || [];
     group.push(result);

@@ -4,7 +4,7 @@ import { flushAll } from './autosave';
 export type Row = { id: string; [key: string]: unknown };
 export type PluginId =
   | 'official.notes'
-  | 'official.calendar'
+  | 'official.task-list'
   | 'official.fragments'
   | 'official.subscriptions'
   | 'official.whiteboard';

@@ -51,3 +51,6 @@ Thumbs.db
 Desktop.ini
 *.swp
 /.codex
+.impeccable/review/
+.impeccable/hook.cache.json
+**/.impeccable/surfaces/

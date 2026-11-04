@@ -190,7 +190,7 @@ Core 不允许通过普通插件管理器关闭。
 第一版需要实现以下五个官方插件：
 
 1. Notes：笔记管理。
-2. Calendar：日程与任务。
+2. Calendar：任务清单。
 3. Fragments：碎片笔记收集。
 4. Subscriptions：订阅与开销管理。
 5. Whiteboard：白板。
@@ -1180,8 +1180,8 @@ notes_documents
 notes_folders
 notes_tags
 
-calendar_events
-calendar_tasks
+task_list_events
+task_list_tasks
 
 fragments_items
 
@@ -1348,7 +1348,7 @@ SQLite authorizer 可以作为附加防护，但不能取代 Core 权限系统�
 
 ```typescript
 await ctx.resources.query({
-  provider: "official.calendar",
+  provider: "official.task-list",
   resource: "tasks",
   action: "read"
 });
@@ -1947,12 +1947,12 @@ notes_links
 ## 13.4 数据表
 
 ```text
-calendar_events
-calendar_tasks
-calendar_subtasks
-calendar_categories
-calendar_reminders
-calendar_recurrence
+task_list_events
+task_list_tasks
+task_list_subtasks
+task_list_categories
+task_list_reminders
+task_list_recurrence
 ```
 
 ## 13.5 Calendar Widgets

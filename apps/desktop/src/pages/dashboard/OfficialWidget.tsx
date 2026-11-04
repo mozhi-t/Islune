@@ -32,7 +32,8 @@ import { Button, Field, Input } from '@islune/ui';
 import { useRecords } from '../../hooks/useRecords';
 import { useAppStore } from '../../stores/app';
 import { call, number, text, type Row } from '../../services/core';
-import { occurrences } from '../calendar/model';
+import { dateOf, dayInZone } from '../task-list/task-model';
+import { performTaskAction } from '../../services/task-list';
 import {
   actualSpend,
   billingDates,
@@ -79,9 +80,8 @@ export const officialWidgetDefinitions: OfficialWidgetDefinition[] = [
     ['quick-note', '快速新建笔记', '直接在主页写下并保存', Plus, 6],
     ['note-preview', '笔记预览', '指定一篇笔记展示正文摘要', FileText, 6],
   ]),
-  ...define('official.calendar', [
-    ['today-events', '今日日程', '今天的安排与重复日程', CalendarDays, 6],
-    ['week-calendar', '本周日历', '一周节奏，一眼清楚', CalendarDays, 6],
+  ...define('official.task-list', [
+    ['seven-day-tasks', '近7天任务', '未来七天的任务清单', ListTodo, 6],
     ['today-tasks', '今日待办', '完成今天到期的任务', ListTodo, 6],
     ['upcoming-tasks', '即将截止任务', '为将到的截止日期留出时间', Clock3],
     ['task-progress', '任务完成进度', '查看所有任务的完成比例', CheckCheck],
@@ -106,12 +106,14 @@ export const officialWidgetDefinitions: OfficialWidgetDefinition[] = [
   ]),
 ];
 const aliases: Record<string, string> = {
+  'today-events': 'today-tasks',
+  'week-calendar': 'seven-day-tasks',
   'notes.recent': 'recent-notes',
   'notes.favorites': 'favorite-notes',
   'notes.quick': 'quick-note',
   'notes.preview': 'note-preview',
-  'calendar.today': 'today-events',
-  'calendar.week': 'week-calendar',
+  'calendar.today': 'today-tasks',
+  'calendar.week': 'seven-day-tasks',
   'calendar.tasks': 'today-tasks',
   'calendar.upcoming': 'upcoming-tasks',
   'calendar.progress': 'task-progress',
@@ -226,8 +228,8 @@ export function OfficialWidget({ widget }: { widget: OfficialWidgetInstance }) {
   if (!definition) return <WidgetEmpty to="/plugins">此官方小组件尚未注册</WidgetEmpty>;
   if (widget.pluginId === 'official.notes')
     return <NotesWidget id={id} settings={widget.settings} />;
-  if (widget.pluginId === 'official.calendar')
-    return <CalendarWidget id={id} settings={widget.settings} />;
+  if (widget.pluginId === 'official.task-list')
+    return <TaskListWidget id={id} settings={widget.settings} />;
   if (widget.pluginId === 'official.fragments')
     return <FragmentsWidget id={id} settings={widget.settings} />;
   if (widget.pluginId === 'official.subscriptions')
@@ -344,23 +346,14 @@ function NotesWidget({ id, settings }: { id: string; settings: Record<string, un
   );
 }
 
-function CalendarWidget({ id, settings }: { id: string; settings: Record<string, unknown> }) {
+function TaskListWidget({ id, settings }: { id: string; settings: Record<string, unknown> }) {
   const client = useQueryClient();
   const notify = useAppStore((state) => state.notify);
   const [completing, setCompleting] = useState<string | null>(null);
-  const isTask = ['today-tasks', 'upcoming-tasks', 'task-progress'].includes(id);
-  const table = isTask ? 'tasks' : 'events';
-  const records = useRecords('official.calendar', table);
-  const total = useCount('official.calendar', 'tasks');
-  const complete = useCount('official.calendar', 'tasks', { completed: 1 });
+  const records = useRecords('official.task-list', 'tasks');
+  const total = useCount('official.task-list', 'tasks');
+  const complete = useCount('official.task-list', 'tasks', { completed: 1 });
   const today = new Date();
-  const start =
-    id === 'week-calendar' ? startOfWeek(today, { weekStartsOn: 1 }) : startOfDay(today);
-  const end = id === 'week-calendar' ? endOfWeek(today, { weekStartsOn: 1 }) : endOfDay(today);
-  const expanded = useMemo(
-    () => (isTask ? [] : occurrences(records.rows, start, end)),
-    [records.data, isTask, +start, +end],
-  );
   if (records.error || (id === 'task-progress' && (total.error || complete.error)))
     return (
       <WidgetError
@@ -372,7 +365,7 @@ function CalendarWidget({ id, settings }: { id: string; settings: Record<string,
         }}
       />
     );
-  if (records.isPending) return <div className="widget-empty">正在读取日程…</div>;
+  if (records.isPending) return <div className="widget-empty">正在读取任务…</div>;
   if (id === 'task-progress' && (total.isPending || complete.isPending))
     return <div className="widget-empty">正在统计任务…</div>;
   if (id === 'task-progress') {
@@ -403,88 +396,7 @@ function CalendarWidget({ id, settings }: { id: string; settings: Record<string,
         <p className="metric-caption">
           已完成 {completed} / {count} 项任务
         </p>
-        <WidgetFooter to="/calendar">管理待办</WidgetFooter>
-      </>
-    );
-  }
-  if (id === 'week-calendar')
-    return (
-      <>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,minmax(0,1fr))', gap: 3 }}>
-          {eachDayOfInterval({ start, end }).map((day) => {
-            const items = expanded.filter((event) => isSameDay(event.start, day));
-            return (
-              <Link
-                key={+day}
-                to={`/calendar?date=${format(day, 'yyyy-MM-dd')}`}
-                style={{
-                  padding: '8px 3px',
-                  textAlign: 'center',
-                  borderRadius: 9,
-                  background: isSameDay(day, today) ? 'var(--accent-soft)' : 'transparent',
-                }}
-              >
-                <small style={{ fontSize: 9, color: 'var(--muted)' }}>
-                  {['日', '一', '二', '三', '四', '五', '六'][day.getDay()]}
-                </small>
-                <div style={{ fontSize: 13, margin: '6px 0' }}>{day.getDate()}</div>
-                <span
-                  style={{
-                    display: 'inline-block',
-                    height: 5,
-                    width: 5,
-                    borderRadius: '50%',
-                    background: items.length ? 'var(--accent)' : 'var(--border)',
-                  }}
-                />
-              </Link>
-            );
-          })}
-        </div>
-        {expanded.slice(0, 3).map((event) => (
-          <Link
-            key={event.key}
-            className="widget-list-row"
-            to={`/calendar?id=${encodeURIComponent(event.row.id)}`}
-          >
-            <span className="time-label">{format(event.start, 'M/d')}</span>
-            <span className="row-main">{text(event.row, 'title')}</span>
-          </Link>
-        ))}
-        <WidgetFooter to="/calendar" />
-      </>
-    );
-  if (id === 'today-events') {
-    if (!expanded.length) return <WidgetEmpty to="/calendar">今天的日程还是空白</WidgetEmpty>;
-    return (
-      <>
-        {expanded.slice(0, limit(settings)).map((event) => (
-          <Link
-            className="widget-list-row"
-            key={event.key}
-            to={`/calendar?id=${encodeURIComponent(event.row.id)}`}
-          >
-            <span className="time-label">
-              {number(event.row, 'all_day')
-                ? '全天'
-                : event.start < startOfDay(today)
-                  ? '进行中'
-                  : format(event.start, 'HH:mm')}
-            </span>
-            <span
-              className="color-bar"
-              style={{ background: text(event.row, 'color', '#6885bd') }}
-            />
-            <div className="row-main">
-              <span>{text(event.row, 'title')}</span>
-              <small>
-                {text(event.row, 'location') ||
-                  (number(event.row, 'all_day') ? '全天日程' : `至 ${format(event.end, 'HH:mm')}`)}
-              </small>
-            </div>
-          </Link>
-        ))}
-        <WidgetFooter to="/calendar" />
+        <WidgetFooter to="/task-list">管理待办</WidgetFooter>
       </>
     );
   }
@@ -495,14 +407,15 @@ function CalendarWidget({ id, settings }: { id: string; settings: Record<string,
         !number(row, 'completed') &&
         Number.isFinite(+due) &&
         (id === 'today-tasks'
-          ? isSameDay(due, today)
-          : due >= startOfDay(today) && due <= endOfDay(addDays(today, windowDays(settings))))
+          ? dateOf(row) === dayInZone('Asia/Shanghai', today)
+          : due >= startOfDay(today) &&
+            due <= endOfDay(addDays(today, id === 'seven-day-tasks' ? 6 : windowDays(settings))))
       );
     })
     .sort((a, b) => text(a, 'due_at').localeCompare(text(b, 'due_at')));
   if (!rows.length)
     return (
-      <WidgetEmpty to="/calendar">
+      <WidgetEmpty to="/task-list">
         {id === 'today-tasks' ? '今天没有到期的待办' : '暂时没有即将到期的任务'}
       </WidgetEmpty>
     );
@@ -517,17 +430,13 @@ function CalendarWidget({ id, settings }: { id: string; settings: Record<string,
             disabled={completing === row.id}
             onChange={() => {
               setCompleting(row.id);
-              void call('service_request', {
-                pluginId: 'official.calendar',
-                operation: 'calendar.complete',
-                payload: { id: row.id, completed: true },
-              })
+              void performTaskAction(row, 'complete')
                 .then(() => client.invalidateQueries({ queryKey: ['records'] }))
                 .catch((error) => notify((error as Error).message, 'error'))
                 .finally(() => setCompleting(null));
             }}
           />
-          <Link className="row-main" to={`/calendar?id=${encodeURIComponent(row.id)}`}>
+          <Link className="row-main" to={`/task-list?id=${encodeURIComponent(row.id)}`}>
             <span>{text(row, 'title')}</span>
             <small>
               {format(new Date(text(row, 'due_at')), id === 'today-tasks' ? 'HH:mm' : 'M/d HH:mm')}
@@ -535,7 +444,7 @@ function CalendarWidget({ id, settings }: { id: string; settings: Record<string,
           </Link>
         </div>
       ))}
-      <WidgetFooter to="/calendar" />
+      <WidgetFooter to="/task-list" />
     </>
   );
 }
@@ -1037,7 +946,7 @@ export function OfficialWidgetSettings({
         ? 'boards'
         : widget.pluginId === 'official.subscriptions'
           ? 'services'
-          : widget.pluginId === 'official.calendar'
+          : widget.pluginId === 'official.task-list'
             ? 'tasks'
             : 'items';
   const records = useRecords(widget.pluginId, table);

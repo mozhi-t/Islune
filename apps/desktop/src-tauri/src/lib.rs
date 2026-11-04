@@ -132,6 +132,13 @@ pub fn run() {
                         }
                         Err(error) => log::warn!("Fragment trash cleanup worker failed: {error}"),
                     }
+                    match services.purge_expired_tasks(chrono::Utc::now()) {
+                        Ok(count) if count > 0 => {
+                            let _ = handle.emit("data-changed", ());
+                        }
+                        Err(error) => log::warn!("Task trash cleanup failed: {}", error.code),
+                        _ => {}
+                    }
                     match services.due_plugin_jobs() {
                         Ok(jobs) => {
                             for job in jobs {
@@ -172,6 +179,8 @@ pub fn run() {
                                     .title(notification["title"].as_str().unwrap_or("星序提醒"))
                                     .body(notification["body"].as_str().unwrap_or_default())
                                     .show();
+                                let _ = handle.emit("notification-presented", &notification);
+                                let _ = handle.emit("data-changed", ());
                                 if result.is_ok() {
                                     let _ = services.mark_notification_delivered(id);
                                 } else {

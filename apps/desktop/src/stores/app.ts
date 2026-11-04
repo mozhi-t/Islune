@@ -5,6 +5,16 @@ export interface Tab {
   path: string;
   title: string;
 }
+export interface ToastOptions {
+  duration?: number;
+  action?: { label: string; onPress: () => void; disabled?: boolean };
+  onClose?: () => void;
+}
+export interface AppToast extends ToastOptions {
+  id: string;
+  message: string;
+  kind: string;
+}
 interface AppState {
   collapsed: boolean;
   commandOpen: boolean;
@@ -12,7 +22,7 @@ interface AppState {
   theme: 'light' | 'dark' | 'system';
   tabs: Tab[];
   closedTabs: Tab[];
-  toasts: { id: string; message: string; kind: string }[];
+  toasts: AppToast[];
   setCollapsed: (v: boolean) => void;
   setCommand: (v: boolean) => void;
   setCapture: (v: boolean) => void;
@@ -21,7 +31,9 @@ interface AppState {
   openTab: (path: string, title: string) => void;
   closeTab: (id: string) => void;
   restoreTab: () => Tab | undefined;
-  notify: (message: string, kind?: string) => void;
+  notify: (message: string, kind?: string, options?: ToastOptions & { id?: string }) => string;
+  updateToast: (id: string, patch: Partial<AppToast>) => void;
+  dismissToast: (id: string) => void;
 }
 export const useAppStore = create<AppState>((set, get) => ({
   collapsed: false,
@@ -56,9 +68,17 @@ export const useAppStore = create<AppState>((set, get) => ({
       });
     return tab;
   },
-  notify: (message, kind = 'success') => {
-    const id = crypto.randomUUID();
-    set({ toasts: [...get().toasts, { id, message, kind }] });
-    setTimeout(() => set({ toasts: get().toasts.filter((t) => t.id !== id) }), 5000);
+  notify: (message, kind = 'success', options = {}) => {
+    const id = options.id ?? crypto.randomUUID();
+    if (!get().toasts.some((t) => t.id === id))
+      set({ toasts: [...get().toasts, { id, message, kind, duration: 5000, ...options }] });
+    return id;
+  },
+  updateToast: (id, patch) =>
+    set({ toasts: get().toasts.map((t) => (t.id === id ? { ...t, ...patch } : t)) }),
+  dismissToast: (id) => {
+    const entry = get().toasts.find((t) => t.id === id);
+    set({ toasts: get().toasts.filter((t) => t.id !== id) });
+    entry?.onClose?.();
   },
 }));

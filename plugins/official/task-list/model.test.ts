@@ -6,7 +6,7 @@ import {
   occurrences,
   recurrence,
   validateRule,
-} from '../../../apps/desktop/src/pages/calendar/model';
+} from '../../../apps/desktop/src/pages/task-list/model';
 
 describe('calendar timezone and recurrence', () => {
   it('converts a named-zone input to its actual instant', () => {

@@ -218,7 +218,8 @@ describe('official application UI backed by real SQLite', () => {
       await toggle.click();
       await browser.waitUntil(
         async () =>
-          !(await invoke('plugin_list')).find((plugin) => plugin.id === 'official.fragments').enabled,
+          !(await invoke('plugin_list')).find((plugin) => plugin.id === 'official.fragments')
+            .enabled,
       );
       await navigate('/');
       await $(
@@ -369,50 +370,36 @@ describe('official application UI backed by real SQLite', () => {
     await closeBookmarks();
   });
 
-  it('creates a calendar event and task through forms and persists task completion', async () => {
-    await navigate('/calendar');
-    await button('新建日程').click();
-    await settleModal();
-    const eventTitle = `${marker}-event`;
-    await field('名称').setValue(eventTitle);
-    await field('时区').setValue('Asia/Shanghai');
-    await selectValue(field('提醒', 'select'), '-1');
-    await $('[aria-label="自定义重复规则"]').setValue('FREQ=MONTHLY;COUNT=3');
-    await dialogButton('保存').click();
-    await closeDialog();
-    const event = await persisted('official.calendar', 'events', { title: eventTitle });
-    assert.equal(event.timezone, 'Asia/Shanghai');
-    assert.equal(event.recurrence.rrule, 'FREQ=MONTHLY;COUNT=3');
-    assert.equal(event.reminder_minutes, -1);
-    await $(
-      `//button[contains(@class,"calendar-event")][contains(.,"${eventTitle}")]`,
-    ).waitForDisplayed();
-    await button('新建任务').click();
-    await settleModal();
+  it('creates a task through the sheet and persists completion and deletion undo', async () => {
+    const taskButton = (name) =>
+      $(`//button[@aria-label="${name}" or normalize-space(.)="${name}"]`);
+    await navigate('/task-list');
+    await taskButton('新建任务').click();
+    await $('[role="dialog"]').waitForDisplayed();
     const taskTitle = `${marker}-task`;
-    await field('名称').setValue(taskTitle);
-    await selectValue(field('优先级', 'select'), '2');
-    await selectValue(field('提醒', 'select'), '-1');
-    await dialogButton('保存').click();
-    await closeDialog();
-    const task = await persisted('official.calendar', 'tasks', { title: taskTitle });
-    assert.equal(task.priority, 2);
-    await $(
-      `//div[contains(@class,"calendar-task")][.//strong[normalize-space(.)="${taskTitle}"]]//button[@aria-label="完成任务"]`,
-    ).click();
-    await persisted('official.calendar', 'tasks', { id: task.id }, (row) => row.completed === 1);
-    await selectValue($('[aria-label="任务筛选"]'), 'completed');
-    await $(`//strong[normalize-space(.)="${taskTitle}"]`).waitForDisplayed();
-    await screenshot('calendar-real-event-completed-task');
+    await field('任务描述', 'textarea').setValue(taskTitle);
+    await taskButton('保存任务').click();
+    const task = await persisted('official.task-list', 'tasks', { title: taskTitle });
+    assert.equal(task.due_date, null);
+    assert.equal(task.notify_enabled, 0);
+    await $(`#task-${task.id} .task-checkbox`).click();
+    await persisted('official.task-list', 'tasks', { id: task.id }, (row) => row.completed === 1);
+    await taskButton('撤回').click();
+    await persisted('official.task-list', 'tasks', { id: task.id }, (row) => row.completed === 0);
+    await $(`[aria-label="${taskTitle}更多操作"]`).click();
+    await $('[role="menuitem"]').waitForDisplayed();
+    await $(`//button[@role="menuitem"][normalize-space(.)="删除"]`).click();
+    await taskButton('回收站').click();
+    await $(`#task-${task.id}`).waitForDisplayed();
+    await $(`[aria-label="还原 ${taskTitle}"]`).click();
     await browser.reloadSession();
     await completeOnboarding();
-    await navigate('/calendar');
+    await navigate('/task-list');
     assert.equal(
-      (await records('official.calendar', 'events', { id: event.id }))[0].title,
-      eventTitle,
+      (await records('official.task-list', 'tasks', { id: task.id }))[0].title,
+      taskTitle,
     );
-    await selectValue($('[aria-label="任务筛选"]'), 'completed');
-    await $(`//strong[normalize-space(.)="${taskTitle}"]`).waitForDisplayed();
+    await screenshot('task-list-real-task-restored');
   });
 
   it('creates and edits a subscription, records exact minor-unit payment and soft deletes it', async () => {

@@ -505,19 +505,6 @@
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
-    "apps/desktop/src/pages/calendar/Calendar.tsx#Calendar": {
-      "presentation": [
-        "Badge",
-        "Button",
-        "Dialog",
-        "DialogFooter",
-        "Empty",
-        "Field",
-        "Input"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
-    },
     "apps/desktop/src/pages/dashboard/Dashboard.tsx#Dashboard": {
       "presentation": [
         "Button",
@@ -528,15 +515,6 @@
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
     "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#BoardPreview": {
-      "presentation": [
-        "Button",
-        "Field",
-        "Input"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
-    },
-    "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#CalendarWidget": {
       "presentation": [
         "Button",
         "Field",
@@ -981,19 +959,115 @@
       "presentation": [
         "WindowTitleBar"
       ]
+    },
+    "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#TaskListWidget": {
+      "presentation": [
+        "Button",
+        "Checkbox",
+        "Field",
+        "Input",
+        "Select",
+        "Textarea"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "任务清单与主页业务编排使用共享HeroUI组件；单次状态、焦点和持久化由宿主管理。"
+    },
+    "apps/desktop/src/pages/task-list/TaskForm.tsx#RepeatFields": {
+      "presentation": [
+        "Button",
+        "Checkbox",
+        "Field",
+        "Input",
+        "Select",
+        "Switch",
+        "Textarea"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "任务清单与主页业务编排使用共享HeroUI组件；单次状态、焦点和持久化由宿主管理。"
+    },
+    "apps/desktop/src/pages/task-list/TaskForm.tsx#TaskForm": {
+      "presentation": [
+        "Button",
+        "Checkbox",
+        "Field",
+        "Input",
+        "Select",
+        "Switch",
+        "Textarea"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "任务清单与主页业务编排使用共享HeroUI组件；单次状态、焦点和持久化由宿主管理。"
+    },
+    "apps/desktop/src/pages/task-list/TaskList.tsx#TaskList": {
+      "presentation": [
+        "Button",
+        "Checkbox",
+        "Empty",
+        "Field",
+        "FloatingMenu",
+        "FloatingMenuItem",
+        "FloatingMenuSeparator",
+        "Input",
+        "Sheet"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "任务清单与主页业务编排使用共享HeroUI组件；单次状态、焦点和持久化由宿主管理。"
+    },
+    "apps/desktop/src/pages/task-list/TaskDateFields.tsx#TaskDatePicker": {
+      "presentation": [
+        "Button",
+        "Calendar",
+        "DatePicker",
+        "Description",
+        "Label",
+        "TimeField"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "任务清单业务编排采用共享HeroUI组件，数据和状态由宿主管理。"
+    },
+    "apps/desktop/src/pages/task-list/TaskDateFields.tsx#TaskTimeField": {
+      "presentation": [
+        "Button",
+        "Calendar",
+        "DatePicker",
+        "Description",
+        "Label",
+        "TimeField"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "任务清单业务编排采用共享HeroUI组件，数据和状态由宿主管理。"
+    },
+    "apps/desktop/src/pages/task-list/TaskMenus.tsx#CategoryMenu": {
+      "presentation": [
+        "Button",
+        "Dropdown",
+        "Label",
+        "Separator"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "任务清单业务编排采用共享HeroUI组件，数据和状态由宿主管理。"
+    },
+    "apps/desktop/src/pages/task-list/TaskMenus.tsx#TaskMenu": {
+      "presentation": [
+        "Button",
+        "Dropdown",
+        "Label",
+        "Separator"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "任务清单业务编排采用共享HeroUI组件，数据和状态由宿主管理。"
     }
   },
   "presentations": {
-    "apps/desktop/src/app/App.tsx": "d34230008ae1e8a045876894f04ff262f390a4d12b5950c05f05d3079f7c4faa",
+    "apps/desktop/src/app/App.tsx": "cb3e2cd3bb570a34323c5c3e33b06f34d65ab5e14ebfed8eb88211f1a7d4733f",
     "apps/desktop/src/components/Bookmarks.tsx": "66ea21d5557bf3114ee3620edc62fa28b63cc71c5f2fc963ddc4983a511ac27f",
     "apps/desktop/src/components/DeclarativePlugin.tsx": "6f16a4620f5cee567a742a897276d34931398980160c51ebf99a2b18f684bba9",
     "apps/desktop/src/components/PageActions.tsx": "0e319ea5563101291a2a9db14b631b40bbfa1d232362f5a8c175d3a23c3bc525",
     "apps/desktop/src/components/PageHeader.tsx": "092473a14fadaa129145e36353a6c3ac8a19782465a684dbbb135d3542548519",
     "apps/desktop/src/components/PluginContributions.tsx": "12caf20cf7b088d19eb4307794d3bffea7851680c2ba37c48417cd1c39d4219d",
     "apps/desktop/src/components/ShortcutSettings.tsx": "62e43c67babfda7e2216112f423915b3660e1b98ed231a93851253f99b4a1dd4",
-    "apps/desktop/src/pages/calendar/Calendar.tsx": "edeaa0fa3ba2b5a2b61e896d962ca8d036682f400a4afa0e242cfcc654c8253a",
     "apps/desktop/src/pages/dashboard/Dashboard.tsx": "849b92cbe99f4e2cb7d659aa3f513b2db1cd48fcf5b3ef60d89c709ad80891e5",
-    "apps/desktop/src/pages/dashboard/OfficialWidget.tsx": "320e304236500358700c62cd4218c9e6bb0b244e60177ae5afc998e826f5f135",
+    "apps/desktop/src/pages/dashboard/OfficialWidget.tsx": "a4c31f12a6d611914227e2d85a18985208ed6d3647bb11829865b890c26bad8c",
     "apps/desktop/src/pages/fragments/Fragments.tsx": "e1a2e56b24289741f19932cea31f8718a9d3dcba45a7fecf1ced250b78f3985f",
     "apps/desktop/src/pages/notes/AttachmentImage.tsx": "c7dd1fdfab5bcaf134d4718bb36bc07089e101d0c94bc3656f0ef70f4b2ba81c",
     "apps/desktop/src/pages/notes/NoteHistory.tsx": "814334600f631c356d93751ca60fa9ef83d1ef3a4c8443f398d4e4871add7092",
@@ -1012,7 +1086,11 @@
     "apps/desktop/src/shell/CommandPalette.tsx": "c367dba17368073757bae26379e4cc2c10bc8170d446d709f8152cb65027be66",
     "apps/desktop/src/shell/WindowChrome.tsx": "404d7b244a23ff457a50760ed28146ce87161d0d7d2e510e82c0476084031638",
     "apps/desktop/src/pages/fragments/FragmentEditor.tsx": "e565b16990f3fb5b20e21ed596c22e7f8d5464f722a58fe445d5b85ea3bc4f8b",
-    "apps/desktop/src/pages/notes/NotesTreeViewport.tsx": "39cae32abd65fc6a88223b07162d89bacef8a04c75ccf656093e8bc9e86c15c8"
+    "apps/desktop/src/pages/notes/NotesTreeViewport.tsx": "39cae32abd65fc6a88223b07162d89bacef8a04c75ccf656093e8bc9e86c15c8",
+    "apps/desktop/src/pages/task-list/TaskForm.tsx": "df2eeeaf6c99fe825b08bf694f4363e3870aae86b6846f3f6ba81176d5859441",
+    "apps/desktop/src/pages/task-list/TaskList.tsx": "43bd70a838d2845e150038637da042d028025777c0e980f561cfc106d4cea955",
+    "apps/desktop/src/pages/task-list/TaskDateFields.tsx": "b7b11d22fe25a858d8602830dccefa64ad44102f8ff6598c80bd8fb28b343e4d",
+    "apps/desktop/src/pages/task-list/TaskMenus.tsx": "dc7c316fa43b65ed447614e8d9bdb1e78775fc877c74913addd3877906e59ecb"
   },
   "dependencies": {
     "lucide-react": {

@@ -59,7 +59,7 @@ interface Definition {
 }
 const makeDefault = (): Widget[] =>
   [
-    'today-events',
+    'seven-day-tasks',
     'today-tasks',
     'recent-notes',
     'recent-fragments',

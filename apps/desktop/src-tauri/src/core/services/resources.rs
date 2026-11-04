@@ -91,9 +91,9 @@ impl CoreServices {
                 let result = query::resource_create(
                     &transaction,
                     caller,
-                    &json!({"provider":"official.calendar","resource":"tasks","values":{"title":title,"description":content,"tags":idea["tags"]}}),
+                    &json!({"provider":"official.task-list","resource":"tasks","values":{"title":title,"description":content,"tags":idea["tags"]}}),
                 )?;
-                ("official.calendar", "tasks", result)
+                ("official.task-list", "tasks", result)
             }
             _ => {
                 let element = idea_element(content, &time);

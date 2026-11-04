@@ -24,6 +24,7 @@
     "@floating-ui/react": "^0.27.20",
     "@heroui/react": "3.2.7",
     "@heroui/styles": "3.2.7",
+    "@internationalized/date": "3.12.4",
     "@radix-ui/react-slot": "^1.2.0",
     "@tiptap/extension-image": "3.32.0",
     "@tiptap/extension-table": "3.32.0",

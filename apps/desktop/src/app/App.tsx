@@ -21,7 +21,7 @@ import { listen } from '@tauri-apps/api/event';
 import { isTauri } from '@tauri-apps/api/core';
 import {
   Bell,
-  CalendarDays,
+  ListTodo,
   ChevronRight,
   FileText,
   Home,
@@ -53,10 +53,11 @@ import { PluginWidget } from '../components/DeclarativePlugin';
 import { BookmarksSidebar } from '../components/Bookmarks';
 import { WindowChrome } from '../shell/WindowChrome';
 import { z } from 'zod';
+import { NotificationToasts } from '../components/NotificationToasts';
 
 const Dashboard = lazy(() => import('../pages/dashboard/Dashboard'));
 const Notes = lazy(() => import('../pages/notes/Notes'));
-const Calendar = lazy(() => import('../pages/calendar/Calendar'));
+const TaskList = lazy(() => import('../pages/task-list/TaskList'));
 const Fragments = lazy(() => import('../pages/fragments/Fragments'));
 const Subscriptions = lazy(() => import('../pages/subscriptions/Subscriptions'));
 const Whiteboard = lazy(() => import('../pages/whiteboard/Whiteboard'));
@@ -66,7 +67,7 @@ const SettingsPage = lazy(() => import('../pages/settings/Settings'));
 export const navigation = [
   { path: '/', title: '主页', icon: Home },
   { path: '/notes', title: '笔记', icon: FileText, plugin: 'official.notes' },
-  { path: '/calendar', title: '日程与任务', icon: CalendarDays, plugin: 'official.calendar' },
+  { path: '/task-list', title: '任务清单', icon: ListTodo, plugin: 'official.task-list' },
   { path: '/fragments', title: '碎片笔记', icon: Lightbulb, plugin: 'official.fragments' },
   { path: '/subscriptions', title: '订阅与开销', icon: Wallet, plugin: 'official.subscriptions' },
   { path: '/whiteboard', title: '白板', icon: Shapes, plugin: 'official.whiteboard' },
@@ -135,7 +136,13 @@ function CaptureWindow() {
       <QuickCapture />
       <ToastViewport aria-live="polite">
         {store.toasts.map((t) => (
-          <Toast key={t.id} kind={t.kind}>
+          <Toast
+            key={t.id}
+            kind={t.kind}
+            duration={t.duration}
+            action={t.action}
+            onClose={() => store.dismissToast(t.id)}
+          >
             {t.message}
           </Toast>
         ))}
@@ -356,7 +363,13 @@ function DesktopApp() {
                 <Routes>
                   <Route path="/" element={<Dashboard />} />
                   <Route path="/notes" element={<Notes />} />
-                  <Route path="/calendar" element={<Calendar />} />
+                  <Route path="/task-list" element={<TaskList />} />
+                  <Route
+                    path="/calendar"
+                    element={
+                      <Navigate to={`/task-list${location.search}${location.hash}`} replace />
+                    }
+                  />
                   <Route path="/fragments" element={<Fragments />} />
                   <Route
                     path="/ideas"
@@ -393,9 +406,16 @@ function DesktopApp() {
       <CommandPalette />
       <QuickCapture />
       <Onboarding ready={ready} />
+      <NotificationToasts />
       <div className="toasts" aria-live="polite">
         {store.toasts.map((t) => (
-          <Toast key={t.id} kind={t.kind}>
+          <Toast
+            key={t.id}
+            kind={t.kind}
+            duration={t.duration}
+            action={t.action}
+            onClose={() => store.dismissToast(t.id)}
+          >
             {t.message}
           </Toast>
         ))}
@@ -422,7 +442,7 @@ function NotificationPanel({ close }: { close: () => void }) {
   });
   const paths: Record<string, string> = {
     'official.notes': '/notes',
-    'official.calendar': '/calendar',
+    'official.task-list': '/task-list',
     'official.fragments': '/fragments',
     'official.subscriptions': '/subscriptions',
     'official.whiteboard': '/whiteboard',

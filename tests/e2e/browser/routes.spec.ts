@@ -1,11 +1,19 @@
 import { expect, test } from '@playwright/test';
 
+test('legacy calendar links redirect to Task List with query and anchor preserved', async ({
+  page,
+}) => {
+  await page.goto('/calendar?date=2026-11-05&id=old-task#task');
+  await expect(page).toHaveURL(/\/task-list\?date=2026-11-05&id=old-task#task$/);
+  await expect(page.getByRole('heading', { name: '所有任务', exact: true })).toBeVisible();
+});
+
 test('every official tool loads its own page without a browser exception', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   for (const [path, title] of [
     ['/notes', '笔记'],
-    ['/calendar', '日程与任务'],
+    ['/task-list', '所有任务'],
     ['/fragments', '碎片笔记'],
     ['/subscriptions', '订阅与开销'],
     ['/whiteboard', '白板'],

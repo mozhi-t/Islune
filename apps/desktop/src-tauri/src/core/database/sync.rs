@@ -175,7 +175,8 @@ impl Database {
     pub fn apply_remote_change(&self, change: &SyncChange) -> CoreResult<RemoteApplyOutcome> {
         validate_change(change)?;
         let original = change;
-        let canonical = super::fragments::canonical_change(change);
+        let canonical =
+            super::task_list::canonical_change(&super::fragments::canonical_change(change));
         let change = &canonical;
         let mut connection = self.lock()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -213,7 +214,7 @@ impl Database {
             transaction.query_row("SELECT t.logical_name,t.schema_version,p.installed FROM core_plugin_tables t JOIN core_plugins p ON p.id=t.plugin_id WHERE t.plugin_id=?1 AND t.physical_name=?2",params![change.plugin_id,change.table_name],|row|Ok((row.get(0)?,row.get(1)?,row.get(2)?))).optional()?
         };
         let Some((logical, schema_version, true)) = registered else {
-            defer(&transaction, change, "plugin_unavailable")?;
+            defer(&transaction, original, "plugin_unavailable")?;
             transaction.commit()?;
             return Ok(RemoteApplyOutcome::Deferred);
         };
@@ -225,8 +226,14 @@ impl Database {
         let compatible_fragments = change.plugin_id == super::fragments::PLUGIN
             && matches!(schema_version, 2 | 3)
             && (1..=schema_version).contains(&change.schema_version);
-        if schema_version != change.schema_version && !compatible_notes && !compatible_fragments {
-            defer(&transaction, change, "schema_version_mismatch")?;
+        if schema_version != change.schema_version
+            && !compatible_notes
+            && !compatible_fragments
+            && !(change.plugin_id == super::task_list::PLUGIN
+                && change.schema_version == 1
+                && schema_version == 2)
+        {
+            defer(&transaction, original, "schema_version_mismatch")?;
             transaction.commit()?;
             return Ok(RemoteApplyOutcome::Deferred);
         }
@@ -274,7 +281,7 @@ impl Database {
                 .optional()?
                 .is_none()
         {
-            defer(&transaction, change, "missing_parent_revision")?;
+            defer(&transaction, original, "missing_parent_revision")?;
             transaction.commit()?;
             return Ok(RemoteApplyOutcome::Deferred);
         }

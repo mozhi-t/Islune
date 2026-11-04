@@ -124,7 +124,7 @@ fn denied_conversion_does_not_partially_modify_idea_or_destination() {
         "inbox"
     );
     assert!(
-        db.dispatch("official.calendar", "select", json!({"table":"tasks"}))
+        db.dispatch("official.task-list", "select", json!({"table":"tasks"}))
             .unwrap()
             .as_array()
             .unwrap()
@@ -136,7 +136,7 @@ fn denied_conversion_does_not_partially_modify_idea_or_destination() {
 fn reminder_queue_persists_and_does_not_duplicate_after_delivery() {
     let (_directory, db, services) = workspace();
     let start = (chrono::Utc::now() - chrono::Duration::seconds(5)).to_rfc3339();
-    db.dispatch("official.calendar","insert",json!({"table":"events","values":{"id":"event","title":"测试会议","start_at":start,"end_at":start,"reminder_minutes":0}})).unwrap();
+    db.dispatch("official.task-list","insert",json!({"table":"events","values":{"id":"event","title":"测试会议","start_at":start,"end_at":start,"reminder_minutes":0}})).unwrap();
     let due = services.due_notifications().unwrap();
     assert_eq!(due.len(), 1);
     assert_eq!(due[0]["title"], "日程即将开始");
@@ -146,7 +146,7 @@ fn reminder_queue_persists_and_does_not_duplicate_after_delivery() {
     assert!(services.due_notifications().unwrap().is_empty());
     assert_eq!(
         services
-            .request("official.calendar", "notifications.list", json!({}))
+            .request("official.task-list", "notifications.list", json!({}))
             .unwrap()
             .as_array()
             .unwrap()
@@ -154,12 +154,12 @@ fn reminder_queue_persists_and_does_not_duplicate_after_delivery() {
         1
     );
     services
-        .request("official.calendar", "notifications.readAll", json!({}))
+        .request("official.task-list", "notifications.readAll", json!({}))
         .unwrap();
     assert!(
         services
             .request(
-                "official.calendar",
+                "official.task-list",
                 "notifications.list",
                 json!({"unreadOnly":true})
             )
@@ -244,50 +244,42 @@ fn plugin_schedule_notification_and_event_queues_are_real_and_permission_checked
 fn explicit_calendar_reminders_do_not_duplicate_or_fire_after_completion() {
     let (_directory, db, services) = workspace();
     let time = (chrono::Utc::now() - chrono::Duration::seconds(2)).to_rfc3339();
-    db.dispatch("official.calendar","insert",json!({"table":"events","values":{"id":"e","title":"一次提醒","start_at":time,"end_at":time,"reminder_minutes":0}})).unwrap();
-    db.dispatch("official.calendar","insert",json!({"table":"reminders","values":{"id":"r","resource_type":"events","resource_id":"e","remind_at":time,"minutes_before":0}})).unwrap();
+    db.dispatch("official.task-list","insert",json!({"table":"events","values":{"id":"e","title":"一次提醒","start_at":time,"end_at":time,"reminder_minutes":0}})).unwrap();
+    db.dispatch("official.task-list","insert",json!({"table":"reminders","values":{"id":"r","resource_type":"events","resource_id":"e","remind_at":time,"minutes_before":0}})).unwrap();
     let due = services.due_notifications().unwrap();
     assert_eq!(due.len(), 1);
     assert_eq!(due[0]["resourceRef"]["resourceType"], "events");
     assert_eq!(due[0]["resourceRef"]["resourceId"], "e");
-    db.dispatch("official.calendar","insert",json!({"table":"events","values":{"id":"off","title":"不提醒","start_at":time,"end_at":time,"reminder_minutes":-1}})).unwrap();
+    db.dispatch("official.task-list","insert",json!({"table":"events","values":{"id":"off","title":"不提醒","start_at":time,"end_at":time,"reminder_minutes":-1}})).unwrap();
     assert!(services.due_notifications().unwrap().is_empty());
 }
 
 #[test]
-fn completing_recurring_task_is_atomic_idempotent_and_preserves_count() {
+fn completion_does_not_generate_or_delete_other_occurrences() {
     let (_directory, db, services) = workspace();
-    let due = "2026-10-24T01:00:00.123456Z";
-    db.dispatch("official.calendar","insert",json!({"table":"tasks","values":{"id":"series","title":"每天一次","due_at":due,"recurrence":{"rrule":"FREQ=DAILY;COUNT=2"},"reminder_minutes":15}})).unwrap();
-    let result = services
+    let row=services.request("official.task-list","taskList.save",json!({"values":{"title":"每天一次","due_date":chrono::Utc::now().format("%Y-%m-%d").to_string()},"repeatRule":"FREQ=DAILY;COUNT=2"})).unwrap();
+    services.materialize_tasks().unwrap();
+    let before = db
+        .dispatch("official.task-list", "count", json!({"table":"tasks"}))
+        .unwrap();
+    let done = services
         .request(
-            "official.calendar",
-            "calendar.complete",
-            json!({"id":"series","completed":true}),
+            "official.task-list",
+            "taskList.complete",
+            json!({"id":row["id"],"completed":true,"expectedVersion":row["version"]}),
         )
         .unwrap();
-    let next = result["nextTask"]["id"].as_str().unwrap();
-    assert_eq!(result["task"]["completed"], 1);
-    assert_eq!(result["nextTask"]["due_at"], "2026-10-25T01:00:00+00:00");
-    services
-        .request(
-            "official.calendar",
-            "calendar.complete",
-            json!({"id":"series","completed":true}),
-        )
+    assert_eq!(done["completed"], 1);
+    let after = db
+        .dispatch("official.task-list", "count", json!({"table":"tasks"}))
         .unwrap();
-    let final_task = services
-        .request(
-            "official.calendar",
-            "calendar.complete",
-            json!({"id":next,"completed":true}),
-        )
-        .unwrap();
-    assert!(final_task["nextTask"].is_null());
-    let tasks = db
-        .dispatch("official.calendar", "select", json!({"table":"tasks"}))
-        .unwrap();
-    assert_eq!(tasks.as_array().unwrap().len(), 2);
+    assert_eq!(before, after);
+    services.request("official.task-list","taskList.undo",json!({"id":row["id"],"kind":"complete","expectedVersion":done["version"],"previous":{"completed":0,"completed_at":null}})).unwrap();
+    assert_eq!(
+        before,
+        db.dispatch("official.task-list", "count", json!({"table":"tasks"}))
+            .unwrap()
+    );
 }
 
 #[test]
@@ -304,10 +296,10 @@ fn recurring_task_completion_excludes_current_occurrence_and_honors_end_dates() 
             json!({"rrule":"FREQ=DAILY;COUNT=2","exceptions":["2026-10-25T01:00:00Z"]}),
         ),
     ] {
-        db.dispatch("official.calendar", "insert", json!({"table":"tasks","values":{"id":id,"title":"最后一次","due_at":"2026-10-24T01:00:00Z","recurrence":recurrence}})).unwrap();
+        db.dispatch("official.task-list", "insert", json!({"table":"tasks","values":{"id":id,"title":"最后一次","due_at":"2026-10-24T01:00:00Z","recurrence":recurrence}})).unwrap();
         let result = services
             .request(
-                "official.calendar",
+                "official.task-list",
                 "calendar.complete",
                 json!({"id":id,"completed":true}),
             )
@@ -323,26 +315,26 @@ fn recurring_task_completion_excludes_current_occurrence_and_honors_end_dates() 
 #[test]
 fn scheduling_task_reuses_event_and_moves_reminders_in_one_transaction() {
     let (_directory, db, services) = workspace();
-    db.dispatch("official.calendar", "insert", json!({"table":"tasks","values":{"id":"schedule","title":"准备材料","description":"保持任务原文","reminder_minutes":10}})).unwrap();
-    db.dispatch("official.calendar", "insert", json!({"table":"reminders","values":{"id":"schedule-reminder","resource_type":"tasks","resource_id":"schedule","minutes_before":10,"remind_at":"2026-10-24T08:50:00Z"}})).unwrap();
+    db.dispatch("official.task-list", "insert", json!({"table":"tasks","values":{"id":"schedule","title":"准备材料","description":"保持任务原文","reminder_minutes":10}})).unwrap();
+    db.dispatch("official.task-list", "insert", json!({"table":"reminders","values":{"id":"schedule-reminder","resource_type":"tasks","resource_id":"schedule","minutes_before":10,"remind_at":"2026-10-24T08:50:00Z"}})).unwrap();
     let payload = json!({"taskId":"schedule","startAt":"2026-10-25T09:00:00+08:00","endAt":"2026-10-25T10:00:00+08:00","timezone":"Asia/Shanghai"});
     let first = services
-        .request("official.calendar", "calendar.schedule", payload.clone())
+        .request("official.task-list", "calendar.schedule", payload.clone())
         .unwrap();
     assert_eq!(first["event"]["title"], "准备材料");
     assert_eq!(first["event"]["reminder_minutes"], -1);
     assert_eq!(first["task"]["event_id"], first["event"]["id"]);
     assert_eq!(first["task"]["due_at"], "2026-10-25T01:00:00+00:00");
     let reminders = db
-        .dispatch("official.calendar", "select", json!({"table":"reminders"}))
+        .dispatch("official.task-list", "select", json!({"table":"reminders"}))
         .unwrap();
     assert_eq!(reminders[0]["remind_at"], "2026-10-25T00:50:00+00:00");
     let second = services
-        .request("official.calendar", "calendar.schedule", payload)
+        .request("official.task-list", "calendar.schedule", payload)
         .unwrap();
     assert_eq!(first["event"]["id"], second["event"]["id"]);
     let events = db
-        .dispatch("official.calendar", "select", json!({"table":"events"}))
+        .dispatch("official.task-list", "select", json!({"table":"events"}))
         .unwrap();
     assert_eq!(events.as_array().unwrap().len(), 1);
     let change_tables: Vec<String> = db
@@ -350,7 +342,7 @@ fn scheduling_task_reuses_event_and_moves_reminders_in_one_transaction() {
         .lock()
         .unwrap()
         .prepare(
-            "SELECT DISTINCT table_name FROM core_sync_changes WHERE plugin_id='official.calendar'",
+            "SELECT DISTINCT table_name FROM core_sync_changes WHERE plugin_id='official.task-list'",
         )
         .unwrap()
         .query_map([], |row| row.get(0))
@@ -370,7 +362,7 @@ fn scheduling_task_reuses_event_and_moves_reminders_in_one_transaction() {
 fn scheduling_failure_rolls_back_event_task_and_sync_log() {
     let (_directory, db, services) = workspace();
     db.dispatch(
-        "official.calendar",
+        "official.task-list",
         "insert",
         json!({"table":"tasks","values":{"id":"rollback","title":"不能半成功"}}),
     )
@@ -383,14 +375,14 @@ fn scheduling_failure_rolls_back_event_task_and_sync_log() {
             row.get(0)
         })
         .unwrap();
-    db.connection.lock().unwrap().execute_batch("CREATE TRIGGER fail_schedule BEFORE UPDATE OF event_id ON calendar_tasks BEGIN SELECT RAISE(ABORT,'simulated task failure'); END;").unwrap();
-    assert!(services.request("official.calendar", "calendar.schedule", json!({"taskId":"rollback","startAt":"2026-10-25T01:00:00Z","endAt":"2026-10-25T02:00:00Z","timezone":"Asia/Shanghai"})).is_err());
+    db.connection.lock().unwrap().execute_batch("CREATE TRIGGER fail_schedule BEFORE UPDATE OF event_id ON task_list_tasks BEGIN SELECT RAISE(ABORT,'simulated task failure'); END;").unwrap();
+    assert!(services.request("official.task-list", "calendar.schedule", json!({"taskId":"rollback","startAt":"2026-10-25T01:00:00Z","endAt":"2026-10-25T02:00:00Z","timezone":"Asia/Shanghai"})).is_err());
     let events = db
-        .dispatch("official.calendar", "select", json!({"table":"events"}))
+        .dispatch("official.task-list", "select", json!({"table":"events"}))
         .unwrap();
     assert!(events.as_array().unwrap().is_empty());
     let tasks = db
-        .dispatch("official.calendar", "select", json!({"table":"tasks"}))
+        .dispatch("official.task-list", "select", json!({"table":"tasks"}))
         .unwrap();
     assert!(tasks[0]["event_id"].is_null());
     let after: i64 = db
@@ -408,7 +400,7 @@ fn scheduling_failure_rolls_back_event_task_and_sync_log() {
 fn scheduling_rejects_invalid_owner_dates_deleted_tasks_and_revoked_permissions() {
     let (_directory, db, services) = workspace();
     db.dispatch(
-        "official.calendar",
+        "official.task-list",
         "insert",
         json!({"table":"tasks","values":{"id":"guarded","title":"受控安排"}}),
     )
@@ -428,38 +420,41 @@ fn scheduling_rejects_invalid_owner_dates_deleted_tasks_and_revoked_permissions(
         invalid[field] = json!(value);
         assert!(
             services
-                .request("official.calendar", "calendar.schedule", invalid)
+                .request("official.task-list", "calendar.schedule", invalid)
                 .is_err()
         );
     }
     db.dispatch(
-        "official.calendar",
+        "official.task-list",
         "delete",
         json!({"table":"tasks","where":{"id":"guarded"}}),
     )
     .unwrap();
     assert!(
         services
-            .request("official.calendar", "calendar.schedule", payload.clone())
+            .request("official.task-list", "calendar.schedule", payload.clone())
             .is_err()
     );
     db.dispatch(
-        "official.calendar",
+        "official.task-list",
         "restore",
         json!({"table":"tasks","where":{"id":"guarded"}}),
     )
     .unwrap();
-    db.set_plugin_permissions("official.calendar", &[]).unwrap();
+    db.set_plugin_permissions("official.task-list", &[])
+        .unwrap();
     assert!(
         services
-            .request("official.calendar", "calendar.schedule", payload)
+            .request("official.task-list", "calendar.schedule", payload)
             .is_err()
     );
     let count: i64 = db
         .connection
         .lock()
         .unwrap()
-        .query_row("SELECT count(*) FROM calendar_events", [], |row| row.get(0))
+        .query_row("SELECT count(*) FROM task_list_events", [], |row| {
+            row.get(0)
+        })
         .unwrap();
     assert_eq!(count, 0);
 }

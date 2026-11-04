@@ -21,6 +21,7 @@ impl CoreServices {
     /// Persists the notification center entry before handing off native delivery.
     /// A crash can repeat native delivery, but never duplicates center entries.
     pub fn due_notifications(&self) -> CoreResult<Vec<Value>> {
+        self.materialize_tasks()?;
         self.rebuild_reminder_jobs()?;
         let mut connection = self.db.connection.lock().map_err(|_| unavailable())?;
         let tx = connection.transaction()?;
@@ -45,7 +46,7 @@ impl CoreServices {
             let reference = serde_json::to_string(&payload["resourceRef"])?;
             tx.execute("INSERT OR IGNORE INTO core_notifications(id,plugin_id,title,body,resource_ref,created_at) VALUES(?1,?2,?3,?4,?5,?6)",params![id,plugin,title,body,reference,Utc::now().to_rfc3339()])?;
             tx.execute("UPDATE core_notification_jobs SET status='delivering' WHERE id=?1 AND status='pending'",[&id])?;
-            notifications.push(json!({"id":id,"pluginId":plugin,"title":title,"body":body,"resourceRef":payload["resourceRef"],"scheduledAt":scheduled}));
+            notifications.push(json!({"id":id,"pluginId":plugin,"title":title,"body":body,"resourceRef":payload["resourceRef"],"scheduledAt":scheduled,"persistentInApp":payload["persistentInApp"].as_bool().unwrap_or(plugin=="official.task-list")}));
         }
         tx.commit()?;
         Ok(notifications)
@@ -70,7 +71,7 @@ impl CoreServices {
 
     pub(super) fn list_notifications(&self, unread_only: bool) -> CoreResult<Value> {
         let connection = self.db.connection.lock().map_err(|_| unavailable())?;
-        let mut statement=connection.prepare("SELECT id,plugin_id,title,body,resource_ref,read_at,created_at FROM core_notifications WHERE (?1=0 OR read_at IS NULL) ORDER BY created_at DESC LIMIT 500")?;
+        let mut statement=connection.prepare("SELECT n.id,n.plugin_id,n.title,n.body,n.resource_ref,n.read_at,n.created_at,COALESCE(j.payload,'{}') FROM core_notifications n LEFT JOIN core_notification_jobs j ON j.id=n.id WHERE (?1=0 OR n.read_at IS NULL) ORDER BY n.created_at DESC LIMIT 500")?;
         let values = statement
             .query_map([unread_only], |row| {
                 Ok((
@@ -81,10 +82,11 @@ impl CoreServices {
                     row.get::<_, Option<String>>(4)?,
                     row.get::<_, Option<String>>(5)?,
                     row.get::<_, String>(6)?,
+                    row.get::<_, String>(7)?,
                 ))
             })?
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(Value::Array(values.into_iter().map(|(id,plugin,title,body,reference,read,created)|json!({"id":id,"pluginId":plugin,"title":title,"body":body,"resourceRef":reference.and_then(|s|serde_json::from_str::<Value>(&s).ok()),"read":read.is_some(),"readAt":read,"createdAt":created})).collect()))
+        Ok(Value::Array(values.into_iter().map(|(id,plugin,title,body,reference,read,created,payload)|json!({"id":id,"pluginId":plugin,"title":title,"body":body,"resourceRef":reference.and_then(|s|serde_json::from_str::<Value>(&s).ok()),"read":read.is_some(),"readAt":read,"createdAt":created,"persistentInApp":serde_json::from_str::<Value>(&payload).ok().and_then(|p|p["persistentInApp"].as_bool()).unwrap_or(plugin=="official.task-list")})).collect()))
     }
 
     pub(super) fn mark_notification_read(&self, id: Option<&str>) -> CoreResult<Value> {
@@ -125,9 +127,9 @@ impl CoreServices {
             .unwrap_or(chrono_tz::Asia::Shanghai);
         let mut candidates = Vec::new();
         let now = Utc::now();
-        let events = self.owned_rows("official.calendar", "events")?;
-        let tasks = self.owned_rows("official.calendar", "tasks")?;
-        let reminders = self.owned_rows("official.calendar", "reminders")?;
+        let events = self.owned_rows("official.task-list", "events")?;
+        let tasks = self.owned_rows("official.task-list", "tasks")?;
+        let reminders = self.owned_rows("official.task-list", "reminders")?;
         let explicit = reminders
             .iter()
             .filter(|row| row["status"] == "pending")
@@ -139,7 +141,8 @@ impl CoreServices {
             })
             .collect::<std::collections::HashSet<_>>();
         for event in &events {
-            if event["status"] == "cancelled"
+            if event["status"] == "migrated"
+                || event["status"] == "cancelled"
                 || event["status"] == "canceled"
                 || event["reminder_minutes"].as_i64().unwrap_or(15) < 0
                 || explicit.contains(&(
@@ -163,7 +166,7 @@ impl CoreServices {
                 for occurrence in occurrence_times(event, start, zone, minutes, now)? {
                     add_candidate(
                         &mut candidates,
-                        "official.calendar",
+                        "official.task-list",
                         "events",
                         event,
                         occurrence - Duration::minutes(minutes),
@@ -178,27 +181,28 @@ impl CoreServices {
         }
         for task in &tasks {
             if task["completed"].as_i64().unwrap_or(0) != 0
-                || task["reminder_minutes"].as_i64().unwrap_or(15) < 0
-                || explicit.contains(&(
-                    "tasks".into(),
-                    task["id"].as_str().unwrap_or_default().into(),
-                ))
+                || task["notify_enabled"].as_i64().unwrap_or(0) == 0
+                || !task["purged_at"].is_null()
             {
                 continue;
             }
-            if let Some(due) = parse_datetime(task["due_at"].as_str().unwrap_or_default(), timezone)
-            {
-                let minutes = task["reminder_minutes"]
-                    .as_i64()
-                    .unwrap_or(15)
-                    .clamp(0, 525600);
-                for occurrence in occurrence_times(task, due, timezone, minutes, now)? {
+            let zone = task["timezone"]
+                .as_str()
+                .and_then(|s| s.parse::<chrono_tz::Tz>().ok())
+                .unwrap_or(timezone);
+            if let Some(due) = parse_datetime(task["due_at"].as_str().unwrap_or_default(), zone) {
+                for minutes in task["reminder_offsets"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_i64)
+                {
                     add_candidate(
                         &mut candidates,
-                        "official.calendar",
+                        "official.task-list",
                         "tasks",
                         task,
-                        occurrence - Duration::minutes(minutes),
+                        due - Duration::minutes(minutes),
                         (
                             "任务即将到期",
                             task["title"].as_str().unwrap_or("未命名任务"),
@@ -213,6 +217,9 @@ impl CoreServices {
                 continue;
             }
             let resource = reminder["resource_type"].as_str().unwrap_or_default();
+            if resource == "tasks" {
+                continue;
+            }
             let source_id = reminder["resource_id"].as_str().unwrap_or_default();
             let source = match resource {
                 "events" => events.iter().find(|row| row["id"] == source_id),
@@ -222,7 +229,8 @@ impl CoreServices {
             let Some(source) = source else {
                 continue;
             };
-            if source["completed"].as_i64().unwrap_or(0) != 0
+            if source["status"] == "migrated"
+                || source["completed"].as_i64().unwrap_or(0) != 0
                 || source["status"] == "cancelled"
                 || source["status"] == "canceled"
                 || source["reminder_minutes"].as_i64().unwrap_or(15) < 0
@@ -257,7 +265,7 @@ impl CoreServices {
                     };
                     add_candidate(
                         &mut candidates,
-                        "official.calendar",
+                        "official.task-list",
                         resource,
                         source,
                         at,
@@ -303,8 +311,13 @@ impl CoreServices {
         }
         let mut connection = self.db.connection.lock().map_err(|_| unavailable())?;
         let tx = connection.transaction()?;
-        tx.execute("UPDATE core_notification_jobs SET status='cancelled' WHERE status='pending' AND id NOT LIKE 'manual:%' AND plugin_id IN ('official.calendar','official.subscriptions')",[])?;
+        tx.execute("UPDATE core_notification_jobs SET status='cancelled' WHERE status='pending' AND id NOT LIKE 'manual:%' AND plugin_id IN ('official.task-list','official.subscriptions')",[])?;
         for candidate in candidates {
+            // A rename changes derived job hashes. Honor already-delivered legacy jobs.
+            let delivered: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM core_notification_jobs WHERE plugin_id=?1 AND resource_id=?2 AND scheduled_at=?3 AND status IN ('delivered','delivering'))",params![candidate.plugin,candidate.resource_id,candidate.scheduled_at],|r|r.get(0))?;
+            if delivered {
+                continue;
+            }
             tx.execute("INSERT INTO core_notification_jobs(id,plugin_id,resource_id,scheduled_at,payload,status) VALUES(?1,?2,?3,?4,?5,'pending') ON CONFLICT(id) DO UPDATE SET scheduled_at=excluded.scheduled_at,payload=excluded.payload,status=CASE WHEN core_notification_jobs.status='cancelled' THEN 'pending' ELSE core_notification_jobs.status END",params![candidate.id,candidate.plugin,candidate.resource_id,candidate.scheduled_at,serde_json::to_string(&candidate.payload)?])?;
         }
         tx.commit()?;
@@ -432,5 +445,5 @@ fn add_candidate(
         return;
     };
     let identity = format!("{plugin}:{resource}:{id}:{}", at.timestamp());
-    candidates.push(Candidate{id:hex::encode(Sha256::digest(identity.as_bytes())),plugin:plugin.into(),resource_id:id.into(),scheduled_at:at.to_rfc3339(),payload:json!({"title":message.0,"body":message.1,"resourceRef":{"pluginId":plugin,"resourceType":resource,"resourceId":id}})});
+    candidates.push(Candidate{id:hex::encode(Sha256::digest(identity.as_bytes())),plugin:plugin.into(),resource_id:id.into(),scheduled_at:at.to_rfc3339(),payload:json!({"title":message.0,"body":message.1,"resourceRef":{"pluginId":plugin,"resourceType":resource,"resourceId":id},"persistentInApp":plugin=="official.task-list"})});
 }

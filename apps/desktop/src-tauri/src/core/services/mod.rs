@@ -1,8 +1,11 @@
 mod attachments;
-mod calendar;
+mod calendar; // Legacy calendar.schedule adapter.
 mod notifications;
 mod plugin_jobs;
 mod resources;
+pub(crate) mod task_list;
+#[cfg(test)]
+mod task_list_tests;
 
 use super::{
     database::{self, Database},
@@ -43,11 +46,21 @@ impl CoreServices {
                 "请求内容超过允许的大小限制",
             ));
         }
+        let caller = if caller == "official.calendar" {
+            "official.task-list"
+        } else {
+            caller
+        };
+        if operation.starts_with("taskList.") {
+            return self.task_list_request(caller, operation, payload);
+        }
         match operation {
             "resources.query" => self.db.dispatch(caller, "resources.query", payload),
             "resources.create" => self.db.dispatch(caller, "resources.create", payload),
             "resources.convert" => self.convert_idea(caller, payload),
-            "calendar.complete" => self.complete_calendar_task(caller, &payload),
+            "calendar.complete" => self
+                .task_list_request(caller, "taskList.complete", payload)
+                .map(|task| json!({"task":task,"nextTask":null})),
             "calendar.schedule" => self.schedule_calendar_task(caller, &payload),
             "attachments.import" => {
                 self.import_attachment(caller, required(&payload, "path")?.to_owned())

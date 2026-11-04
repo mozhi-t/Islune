@@ -49,10 +49,11 @@ pub fn official_schemas() -> Vec<(String, Value)> {
             ]}),
         ),
         (
-            "official.calendar".into(),
-            json!({"schemaVersion":1,"tables":[
+            "official.task-list".into(),
+            json!({"schemaVersion":2,"tables":[
                 table("events",&[text("title"),text("description"),text("start_at"),text("end_at"),integer("all_day",0),("timezone","TEXT",json!("Asia/Shanghai")),text("location"),object("recurrence"),text("color"),integer("reminder_minutes",15),("status","TEXT",json!("confirmed")),optional("category_id")]),
-                table("tasks",&[text("title"),text("description"),optional("due_at"),integer("completed",0),integer("priority",0),optional("event_id"),optional("parent_id"),optional("project_id"),integer("reminder_minutes",15),array("tags"),object("recurrence"),optional("completed_at")]),
+                table("tasks",&[text("title"),text("description"),optional("due_at"),integer("completed",0),integer("priority",0),optional("event_id"),optional("parent_id"),optional("project_id"),integer("reminder_minutes",15),array("tags"),object("recurrence"),optional("completed_at"),optional("due_date"),optional("due_time"),("timezone","TEXT",json!("Asia/Shanghai")),integer("pinned",0),integer("notify_enabled",0),array("reminder_offsets"),optional("series_id"),optional("occurrence_at"),integer("overridden",0),optional("purged_at"),object("legacy_event")]),
+                table("series",&[object("template"),object("recurrence"),text("anchor"),("timezone","TEXT",json!("Asia/Shanghai")),integer("enabled",1),optional("generated_until")]),
                 table("subtasks",&[text("task_id"),text("title"),integer("completed",0),integer("sort_order",0)]),
                 table("categories",&[text("name"),text("color"),text("description")]),
                 table("reminders",&[text("resource_type"),text("resource_id"),text("remind_at"),integer("minutes_before",15),("status","TEXT",json!("pending"))]),
@@ -90,7 +91,7 @@ pub fn official_schemas() -> Vec<(String, Value)> {
 pub fn official_manifests() -> Vec<Value> {
     [
         include_str!("../../../../../../plugins/official/notes/manifest.json"),
-        include_str!("../../../../../../plugins/official/calendar/manifest.json"),
+        include_str!("../../../../../../plugins/official/task-list/manifest.json"),
         include_str!("../../../../../../plugins/official/fragments/manifest.json"),
         include_str!("../../../../../../plugins/official/subscriptions/manifest.json"),
         include_str!("../../../../../../plugins/official/whiteboard/manifest.json"),

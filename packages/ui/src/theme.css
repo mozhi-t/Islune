@@ -559,3 +559,72 @@ body {
   overflow-x: hidden;
   overflow-y: auto;
 }
+
+/* Shared bottom sheets. Overscroll padding belongs outside the content box. */
+.islune-sheet-backdrop {
+  z-index: 100;
+}
+.islune-sheet-content {
+  box-sizing: content-box;
+  width: min(640px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  height: min(760px, calc(100dvh - 32px));
+  max-height: calc(100dvh - 32px);
+  margin-inline: auto;
+}
+.islune-sheet-compact {
+  height: min(360px, calc(100dvh - 32px));
+}
+.islune-sheet-dialog {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  background: #fff;
+}
+.islune-sheet-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 25px 18px;
+  border-bottom: 1px solid var(--border);
+}
+.islune-sheet-header h2 {
+  font-size: 19px;
+  font-weight: 630;
+  margin: 0;
+}
+.islune-sheet-header button {
+  position: static;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+}
+.islune-sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 25px;
+}
+.islune-sheet-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 18px 25px;
+  border-top: 1px solid var(--border);
+}
+.reduce-motion .task-list-page * {
+  animation-duration: 0.12s !important;
+}
+.islune-toast-region [data-slot='toast'] {
+  align-items: center;
+}
+.islune-toast-region [data-slot='toast-indicator'],
+.islune-toast-region [data-slot='toast-content'],
+.islune-toast-region [data-slot='toast-action-button'] {
+  align-self: center;
+}

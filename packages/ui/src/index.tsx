@@ -33,6 +33,31 @@ export {
   type FloatingMenuItemProps,
 } from './floating-menu';
 export { confirmDialog, type ConfirmDialogOptions } from './dialog-requests';
+export { Sheet } from './sheet';
+export {
+  Calendar,
+  DateField,
+  DatePicker,
+  TimeField,
+  Dropdown,
+  Label,
+  Description,
+  Separator,
+  CheckboxGroup,
+  RadioGroup,
+  Radio,
+  NumberField,
+  Disclosure,
+  ColorPicker,
+  ColorArea,
+  ColorSlider,
+  ColorField,
+  ColorSwatch,
+  I18nProvider,
+  Select as SelectControl,
+  ListBox,
+} from '@heroui/react';
+export { parseDate, parseTime } from '@internationalized/date';
 export { Switch, Slider, type SliderProps } from './controls';
 export { Textarea, Select, Checkbox, type CheckboxProps } from './forms';
 export { SettingGroup, SettingRow, Toggle, type SettingGroupProps } from './settings';
@@ -48,7 +73,10 @@ export { uiClassNames, type UiClassName } from './style-catalog';
 export { Text, Icon, Card, List, Layout, type LayoutProps } from './declarative-primitives';
 
 const DialogFooterTarget = createContext<HTMLElement | null>(null);
-export function Input({ className = '', ...props }: ComponentPropsWithRef<'input'>) {
+export function Input({
+  className = '',
+  ...props
+}: ComponentPropsWithRef<'input'> & { variant?: 'primary' | 'secondary' }) {
   const labelId = useContext(FieldLabelContext);
   return (
     <HeroInput

@@ -3,7 +3,7 @@ import { addDays, endOfDay, format, isSameDay, startOfDay } from 'date-fns';
 import { RRule, rrulestr } from 'rrule';
 import { text, type Row } from '../../services/core';
 
-export const calendarPlugin = 'official.calendar';
+export const taskListPlugin = 'official.task-list';
 export const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai';
 export function asLocalInput(value: string, zone = localZone) {
   if (!value) return '';

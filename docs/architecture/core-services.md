@@ -15,6 +15,16 @@ CoreServices 操作包括 `resources.query/create/convert`、`calendar.complete/
 
 业务复杂写入与变更日志同事务。Fragments 转换创建目标、更新原记录和资源引用；calendar.complete 完成任务、根据原系列 anchor 派生下一实例并创建提醒。前端不能组合原生 SQL，也不能直接更新 Core 同步游标。
 
-`calendar.schedule` 仅允许已启用、具有 storage.own 的 official.calendar 调用，payload 为 `{taskId,startAt,endAt,timezone}`。startAt/endAt 必须为带偏移的 RFC3339，timezone 为 IANA 名称，结束晚于开始。服务在同一 IMMEDIATE 事务中创建事件或复用任务已关联的有效事件，更新任务 event_id/due_at，并移动已有显式提醒；返回 `{event,task}`。新事件默认关闭自身提醒，由任务提醒承担，避免重复通知。业务与同步日志任何一步失败均整体回滚。已编写复用、失败回滚、授权/日期/已删除拒绝测试，尚未在原生环境执行。
+`calendar.schedule` 仅允许已启用、具有 storage.own 的 official.task-list 调用，payload 为 `{taskId,startAt,endAt,timezone}`。startAt/endAt 必须为带偏移的 RFC3339，timezone 为 IANA 名称，结束晚于开始。服务在同一 IMMEDIATE 事务中创建事件或复用任务已关联的有效事件，更新任务 event_id/due_at，并移动已有显式提醒；返回 `{event,task}`。新事件默认关闭自身提醒，由任务提醒承担，避免重复通知。业务与同步日志任何一步失败均整体回滚。已编写复用、失败回滚、授权/日期/已删除拒绝测试，尚未在原生环境执行。
 
 错误返回稳定 code 与中文 message；凭据或签名请求内容不会进入应用错误消息。同步配置损坏会保留原文件、停用云同步并继续允许本地使用。详细协议见 docs/database、docs/plugin-development 与 docs/sync。
+
+## Task List
+
+Canonical plugin identity: `official.task-list`; route `/task-list`; namespace `task_list`.
+
+`taskList.list` returns `{tasks,categories,series,subtasks,trashRetentionDays}`. `save` accepts `{id?,expectedVersion?,values,repeatRule?}`; `complete` accepts `{id,expectedVersion?,completed}`. `trash`, `restore` and `undo` operate on an instance; undo additionally accepts `{kind,expectedVersion,previous}` and restores only completion/deletion fields. `updateSeries` accepts `{id,expectedVersion?,after,values,repeatRule}`; `stopSeries` accepts `{id,after}`. `deleteCategory` moves its tasks and future templates to the uncategorized group in one transaction.
+
+Schema v2 keeps legacy tables for compatibility, adds instance date/time, notification, pin and occurrence fields, and introduces `series`. The instance's immutable `(series_id,occurrence_at)` identity prevents regeneration after postponement, deletion or retention cleanup. Purge removes task content and keeps only a synchronized tombstone needed for occurrence identity.
+
+Identity migration runs inside registration's IMMEDIATE transaction after a safety snapshot: table ownership, grants, resource references, current heads and UI settings are updated, while signed sync envelopes remain unchanged. Both identities with real data cause `PLUGIN_IDENTITY_CONFLICT`. A `/calendar` redirect and authenticated identity canonicalization support existing references and backups.

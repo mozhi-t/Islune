@@ -6,9 +6,12 @@ mod note_history;
 mod note_tree;
 mod official;
 pub(crate) mod query;
-mod records;
+pub(crate) mod records;
 mod schema;
 mod sync;
+pub(crate) mod task_list;
+#[cfg(test)]
+mod task_list_tests;
 
 #[cfg(test)]
 mod note_format_tests;
@@ -96,6 +99,24 @@ impl Database {
     }
 
     pub fn seed_official_plugins(&self) -> CoreResult<()> {
+        {
+            let connection = self.lock()?;
+            let legacy: bool = connection.query_row(
+                "SELECT EXISTS(SELECT 1 FROM core_plugins WHERE id='official.calendar')",
+                [],
+                |r| r.get(0),
+            )?;
+            if legacy && let Some(path) = connection.path().filter(|p| !p.is_empty()) {
+                let snapshot = std::path::Path::new(path)
+                    .with_file_name(format!("pre-task-list-{}.db", Uuid::new_v4()));
+                let mut safety = Connection::open(snapshot)?;
+                rusqlite::backup::Backup::new(&connection, &mut safety)?.run_to_completion(
+                    128,
+                    Duration::from_millis(2),
+                    None,
+                )?;
+            }
+        }
         let schemas = official_schemas();
         for manifest in official_manifests() {
             let id = manifest["id"].as_str().unwrap_or_default();
@@ -147,6 +168,7 @@ impl Database {
         if [
             "notes",
             "calendar",
+            "task_list",
             "fragments",
             "ideas",
             "subs",
@@ -197,6 +219,9 @@ impl Database {
         if id == fragments::PLUGIN {
             fragments::migrate_identity(&transaction)?;
         }
+        if id == task_list::PLUGIN {
+            task_list::migrate_identity(&transaction)?;
+        }
         let existing: Option<(String, String, i64)> = transaction
             .query_row(
                 "SELECT db_namespace,schema_json,installed FROM core_plugins WHERE id=?1",
@@ -246,6 +271,9 @@ impl Database {
                     [],
                 )?;
             }
+        }
+        if id == task_list::PLUGIN {
+            task_list::migrate_data(&transaction)?;
         }
         transaction.execute("INSERT OR IGNORE INTO core_plugin_migrations(plugin_id,version,checksum,applied_at) VALUES(?1,?2,?3,?4)",params![id,schema.schema_version,checksum,time])?;
         transaction.execute("UPDATE core_plugin_permissions SET granted=0,updated_at=?2 WHERE plugin_id=?1 AND permission NOT IN (SELECT value FROM json_each(?3))",params![id,time,serde_json::to_string(&requested)?])?;
@@ -417,6 +445,11 @@ impl Database {
         if serde_json::to_vec(&payload)?.len() > 1024 * 1024 {
             return Err(CoreError::new("PAYLOAD_TOO_LARGE", "请求内容超过大小限制"));
         }
+        let plugin_id = if plugin_id == "official.calendar" {
+            task_list::PLUGIN
+        } else {
+            plugin_id
+        };
         let mut connection = self.lock()?;
         ensure_active(&connection, plugin_id)?;
         if operation == "resources.query" || operation == "resource.query" {

@@ -170,7 +170,7 @@ describe('native IPC authorization and optimistic writes', () => {
     }
     for (const [target, pluginId, table, field] of [
       ['fragments', 'official.fragments', 'items', 'content'],
-      ['tasks', 'official.calendar', 'tasks', 'title'],
+      ['tasks', 'official.task-list', 'tasks', 'title'],
       ['notes', 'official.notes', 'documents', 'plain_text'],
     ]) {
       const records = await invoke('database_request', {

@@ -1,42 +1,34 @@
 {
-  "id": "official.calendar",
-  "name": "日程与任务",
-  "version": "1.0.0",
+  "id": "official.task-list",
+  "name": "任务清单",
+  "version": "2.0.0",
   "apiVersion": "1.x",
-  "dbNamespace": "calendar",
+  "dbNamespace": "task_list",
   "author": "Islune",
-  "description": "星序官方日程与任务插件",
+  "description": "星序官方任务清单插件",
   "official": true,
   "permissions": ["storage.own", "resources.read", "resources.write", "notifications.send"],
   "contributes": {
     "pages": [
       {
-        "id": "calendar",
-        "title": "日程与任务",
-        "path": "/calendar",
-        "icon": "calendar-days"
+        "id": "task-list",
+        "title": "任务清单",
+        "path": "/task-list",
+        "icon": "list-todo"
       }
     ],
     "sidebar": [
       {
-        "id": "calendar",
-        "pageId": "calendar",
-        "title": "日程与任务",
-        "icon": "calendar-days"
+        "id": "task-list",
+        "pageId": "task-list",
+        "title": "任务清单",
+        "icon": "list-todo"
       }
     ],
     "widgets": [
       {
-        "id": "today-events",
-        "title": "今日日程",
-        "defaultSize": {
-          "w": 4,
-          "h": 3
-        }
-      },
-      {
-        "id": "week-calendar",
-        "title": "本周日历",
+        "id": "seven-day-tasks",
+        "title": "近7天任务",
         "defaultSize": {
           "w": 4,
           "h": 3

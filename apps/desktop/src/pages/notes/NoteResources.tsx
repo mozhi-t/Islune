@@ -32,10 +32,10 @@ const targets = [
     icon: FileText,
   },
   {
-    pluginId: 'official.calendar',
+    pluginId: 'official.task-list',
     resourceType: 'tasks',
     label: '任务',
-    path: '/calendar',
+    path: '/task-list',
     icon: ListTodo,
   },
   {

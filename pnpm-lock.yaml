@@ -393,6 +393,9 @@ importers:
       '@heroui/styles':
         specifier: 3.2.7
         version: 3.2.7(tailwindcss@4.3.3)
+      '@internationalized/date':
+        specifier: 3.12.4
+        version: 3.12.4
       '@radix-ui/react-slot':
         specifier: ^1.2.0
         version: 1.5.0(@types/react@19.3.0)(react@19.3.1)
@@ -484,12 +487,6 @@ importers:
         specifier: workspace:*
         version: link:../../../packages/plugin-cli
 
-  plugins/official/calendar:
-    dependencies:
-      '@workspace/plugin-sdk':
-        specifier: workspace:*
-        version: link:../../../packages/plugin-sdk
-
   plugins/official/fragments:
     dependencies:
       '@workspace/plugin-sdk':
@@ -503,6 +500,12 @@ importers:
         version: link:../../../packages/plugin-sdk
 
   plugins/official/subscriptions:
+    dependencies:
+      '@workspace/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../../packages/plugin-sdk
+
+  plugins/official/task-list:
     dependencies:
       '@workspace/plugin-sdk':
         specifier: workspace:*

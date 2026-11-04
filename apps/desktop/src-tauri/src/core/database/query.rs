@@ -417,8 +417,8 @@ fn mutate_with_history(
             "标签索引由正文自动维护",
         ));
     }
-    if plugin_id == super::fragments::PLUGIN
-        && logical == "items"
+    if ((plugin_id == super::fragments::PLUGIN && logical == "items")
+        || (plugin_id == super::task_list::PLUGIN && logical == "tasks"))
         && supplied.contains_key("purged_at")
     {
         return Err(CoreError::new(
@@ -513,8 +513,8 @@ fn mutate_with_history(
         if allow_all { 1_000_000 } else { 1000 },
     )?;
     if operation == "restore"
-        && plugin_id == super::fragments::PLUGIN
-        && logical == "items"
+        && ((plugin_id == super::fragments::PLUGIN && logical == "items")
+            || (plugin_id == super::task_list::PLUGIN && logical == "tasks"))
         && records
             .iter()
             .any(|row| row.get("purged_at").is_some_and(|value| !value.is_null()))

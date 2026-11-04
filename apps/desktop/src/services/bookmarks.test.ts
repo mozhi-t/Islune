@@ -40,14 +40,14 @@ describe('safe local bookmarks', () => {
     const store = createBookmarksStore(storage);
     await Promise.all([
       store.save('/notes?id=one', ' 第一份笔记 '),
-      store.save('/calendar', '日历'),
+      store.save('/task-list', '日历'),
     ]);
     await store.save('/notes?id=one', '重命名');
     expect(await createBookmarksStore(storage).load()).toEqual([
       { path: '/notes?id=one', title: '重命名' },
-      { path: '/calendar', title: '日历' },
+      { path: '/task-list', title: '日历' },
     ]);
-    await store.remove('/calendar');
+    await store.remove('/task-list');
     expect(await store.load()).toEqual([{ path: '/notes?id=one', title: '重命名' }]);
     expect(writes).toEqual(Array(4).fill('ui.bookmarks'));
   });

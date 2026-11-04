@@ -13,7 +13,7 @@ export const bookmarkLimit = 100;
 const pages = new Set([
   '/',
   '/notes',
-  '/calendar',
+  '/task-list',
   '/fragments',
   '/subscriptions',
   '/whiteboard',
@@ -22,7 +22,7 @@ const pages = new Set([
 ]);
 const resourcePages = new Set([
   '/notes',
-  '/calendar',
+  '/task-list',
   '/fragments',
   '/subscriptions',
   '/whiteboard',

@@ -26,7 +26,7 @@ fn capture_payload(target: &str, content: &str) -> CoreResult<(&'static str, Val
             "items",
             json!({"title":title,"content":content,"url":if content.starts_with("https://")||content.starts_with("http://"){content}else{""},"status":"inbox"}),
         ),
-        "tasks" => ("official.calendar", "tasks", json!({"title":content})),
+        "tasks" => ("official.task-list", "tasks", json!({"title":content})),
         "notes" => (
             "official.notes",
             "documents",

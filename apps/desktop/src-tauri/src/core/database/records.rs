@@ -20,7 +20,7 @@ pub(crate) fn dashboard_access() -> CoreResult<TableAccess> {
     })
 }
 
-pub(super) fn purge_in_transaction(
+pub(crate) fn purge_in_transaction(
     connection: &rusqlite::Connection,
     plugin_id: &str,
     logical: &str,
@@ -60,6 +60,16 @@ pub(super) fn purge_in_transaction(
     cleared.insert("version".into(), json!(super::next_version(base)?));
     if plugin_id == super::fragments::PLUGIN && logical == "items" {
         cleared.insert("purged_at".into(), json!(time));
+    }
+    if plugin_id == super::task_list::PLUGIN && logical == "tasks" {
+        cleared.insert("purged_at".into(), json!(time));
+        cleared.insert("series_id".into(), before["series_id"].clone());
+        cleared.insert("occurrence_at".into(), before["occurrence_at"].clone());
+        let row = Value::Object(cleared);
+        query::insert_row(connection, &table, row.as_object().unwrap(), true)?;
+        sync::append_change(connection, plugin_id, &table, "delete", &row, base)?;
+        query::index_record(connection, plugin_id, &table, &row)?;
+        return Ok(json!({"id":id,"purged":true}));
     }
     let row = Value::Object(cleared);
     sync::append_change(connection, plugin_id, &table, "delete", &row, base)?;
@@ -181,7 +191,8 @@ impl Database {
         })? {
             let (id, plugin, physical, record, encoded, created) = item?;
             let change: crate::core::sync::types::SyncChange = serde_json::from_str(&encoded)?;
-            let change = super::fragments::canonical_change(&change);
+            let change =
+                super::task_list::canonical_change(&super::fragments::canonical_change(&change));
             let table = if physical == "core_dashboards" && plugin == "core.dashboard" {
                 Some(dashboard_access()?)
             } else {
@@ -223,7 +234,8 @@ impl Database {
         let encoded =
             encoded.ok_or_else(|| CoreError::new("CONFLICT_NOT_FOUND", "冲突不存在或已经解决"))?;
         let remote: crate::core::sync::types::SyncChange = serde_json::from_str(&encoded)?;
-        let remote = super::fragments::canonical_change(&remote);
+        let remote =
+            super::task_list::canonical_change(&super::fragments::canonical_change(&remote));
         let table = if remote.plugin_id == "core.dashboard"
             && remote.table_name == "core_dashboards"
         {

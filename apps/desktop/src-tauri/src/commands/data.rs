@@ -11,7 +11,7 @@ fn trusted_official(id: &str) -> CoreResult<()> {
     if !matches!(
         id,
         "official.notes"
-            | "official.calendar"
+            | "official.task-list"
             | "official.fragments"
             | "official.subscriptions"
             | "official.whiteboard"
@@ -38,6 +38,11 @@ pub async fn database_request(
             "只有主界面可以调用数据库接口",
         ));
     }
+    let plugin_id = if plugin_id == "official.calendar" {
+        "official.task-list".to_owned()
+    } else {
+        plugin_id
+    };
     trusted_official(&plugin_id)?;
     if serde_json::to_vec(&payload)?.len() > 8 * 1024 * 1024 {
         return Err(CoreError::new("LIMIT_EXCEEDED", "请求过大"));
@@ -170,22 +175,32 @@ pub async fn service_request(
     operation: String,
     payload: Value,
 ) -> CoreResult<Value> {
+    let plugin_id = if plugin_id == "official.calendar" {
+        "official.task-list".to_owned()
+    } else {
+        plugin_id
+    };
     trusted_official(&plugin_id)?;
-    if !matches!(
-        operation.as_str(),
-        "attachments.create"
-            | "attachments.read"
-            | "attachments.delete"
-            | "resources.query"
-            | "resources.create"
-            | "resources.convert"
-            | "calendar.complete"
-            | "calendar.schedule"
-    ) {
+    if !operation.starts_with("taskList.")
+        && !matches!(
+            operation.as_str(),
+            "attachments.create"
+                | "attachments.read"
+                | "attachments.delete"
+                | "resources.query"
+                | "resources.create"
+                | "resources.convert"
+                | "calendar.complete"
+                | "calendar.schedule"
+        )
+    {
         return Err(CoreError::new("PERMISSION_DENIED", "服务操作不允许"));
     }
     let services = state.services.clone();
-    let writing = !matches!(operation.as_str(), "attachments.read" | "resources.query");
+    let writing = !matches!(
+        operation.as_str(),
+        "attachments.read" | "resources.query" | "taskList.list"
+    );
     let result = super::blocking(move || services.request(&plugin_id, &operation, payload)).await;
     if writing && result.is_ok() {
         let _ = app.emit("data-changed", ());
@@ -199,6 +214,11 @@ pub async fn attachment_import(
     plugin_id: Option<String>,
 ) -> CoreResult<Value> {
     let plugin_id = plugin_id.unwrap_or_else(|| "official.notes".into());
+    let plugin_id = if plugin_id == "official.calendar" {
+        "official.task-list".to_owned()
+    } else {
+        plugin_id
+    };
     trusted_official(&plugin_id)?;
     let services = state.services.clone();
     super::blocking(move || services.import_attachment(&plugin_id, path)).await
@@ -210,6 +230,11 @@ pub async fn attachment_read(
     plugin_id: Option<String>,
 ) -> CoreResult<Value> {
     let plugin_id = plugin_id.unwrap_or_else(|| "official.notes".into());
+    let plugin_id = if plugin_id == "official.calendar" {
+        "official.task-list".to_owned()
+    } else {
+        plugin_id
+    };
     trusted_official(&plugin_id)?;
     let services = state.services.clone();
     super::blocking(move || services.read_attachment(&plugin_id, &id)).await

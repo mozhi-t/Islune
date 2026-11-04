@@ -22,7 +22,7 @@ import { FieldLabelContext } from './field-context';
 export function Textarea({
   className = '',
   ...props
-}: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & { variant?: 'primary' | 'secondary' }) {
   const labelId = useContext(FieldLabelContext);
   return (
     <HeroTextArea
@@ -81,7 +81,7 @@ export function Select({
   onKeyDown,
   onKeyUp,
   ...props
-}: SelectHTMLAttributes<HTMLSelectElement>) {
+}: SelectHTMLAttributes<HTMLSelectElement> & { variant?: 'primary' | 'secondary' }) {
   const labelId = useContext(FieldLabelContext);
   const root = useRef<HTMLDivElement>(null);
   const options = optionsOf(children);

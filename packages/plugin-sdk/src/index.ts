@@ -106,7 +106,14 @@ export function createPluginContext(transport: HostTransport = wasmTransport) {
     widgets: { register: (id: string) => request('widgets.register', { id }) },
     commands: { register: (id: string) => request('commands.register', { id }) },
     notifications: {
-      send: (title: string, body: string) => request('notifications.send', { title, body }),
+      send: (
+        title: string,
+        body: string,
+        options?: {
+          resourceRef?: { pluginId: string; resourceType: string; resourceId: string };
+          persistentInApp?: boolean;
+        },
+      ) => request('notifications.send', { title, body, ...options }),
     },
     events: {
       publish: (topic: string, data: Json) => request('events.publish', { topic, data }),

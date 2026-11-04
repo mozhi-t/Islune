@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { open } from '@tauri-apps/plugin-dialog';
 import {
   BookOpen,
-  CalendarDays,
+  ListTodo,
   Check,
   CircleAlert,
   Download,
@@ -71,8 +71,8 @@ type Tab = (typeof tabs)[number]['id'];
 function PluginIcon({ id }: { id: string }) {
   const Icon = id.includes('notes')
     ? BookOpen
-    : id.includes('calendar')
-      ? CalendarDays
+    : id.includes('task-list')
+      ? ListTodo
       : id.includes('fragments')
         ? Lightbulb
         : id.includes('subscriptions')

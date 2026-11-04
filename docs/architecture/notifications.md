@@ -1,6 +1,6 @@
 # 持久提醒与通知中心
 
-宿主每分钟调用 `CoreServices::due_notifications()`，得到需要投递的 `id/pluginId/title/body/resourceRef/scheduledAt`。系统投递成功调用 `mark_notification_delivered(id)`，失败调用 `mark_notification_failed(id)`。应在应用后台继续运行时调用；完全退出后无法提供操作系统计划任务级别的提醒。
+宿主每15秒调用 `CoreServices::due_notifications()`，得到需要投递的 `id/pluginId/title/body/resourceRef/scheduledAt`。系统投递成功调用 `mark_notification_delivered(id)`，失败调用 `mark_notification_failed(id)`。应在应用后台继续运行时调用；完全退出后无法提供操作系统计划任务级别的提醒。
 
 Scheduler 通过已注册的逻辑表和权限管理读取已启用插件。支持日历事件及未完成任务的 reminder_minutes、显式日历提醒，以及订阅 next_billing_date 的 reminder_days。有显式提醒的资源不再生成重复默认提醒，负数表示不提醒，删除/完成/取消的目标不再触发。日/周/月/年 RRULE 使用 Rust rrule 的时区 DTSTART 与短窗口展开，每次 occurrence 单独去重。订阅日期默认当地 09:00，应用 general.preferences.timezone 默认 Asia/Shanghai。IANA 时区由 chrono-tz 解析，夏令时重复时间取较早实例，不存在的本地时间跳过。应用启动只补发过去 24 小时的到期提醒，避免历史数据导入产生大量旧通知。
 
@@ -15,3 +15,11 @@ SDK `scheduler.schedule({id,at,entrypoint,payload})` 持久化在 `core_plugin_j
 `events.subscribe` 持久化 topic/entrypoint；`events.publish` 同事务保存事件并为已授权订阅者排入回调。Core 保留 topic 不允许插件伪造。发布数据上限 64 KiB，每插件每分钟 120 条，订阅上限 100 条。领取时重新检查插件状态和对应权限，撤销授权不会绕过 PluginManager。
 
 `notifications.send` 只入 Core 持久通知队列，随后由原生宿主完成系统通知。Focus Timer 的结束回调和提醒使用上述同一链路，不依赖 Widget 保持打开。
+
+## Task List v2
+
+任务插件使用 `official.task-list`、`task_list` 命名空间和 `/task-list` 路由。任务提醒由 `notify_enabled` 和 `reminder_offsets` 多选提前量驱动，实例不再展开自身的旧 recurrence。仅有日期时按任务时区当天23:59计算提醒；完成、删除及禁用通知取消未投递计划。后台先补齐未来7天的重复实例，再计算提醒，上一期未完成不阻止下一期。
+
+SDK `notifications.send(title, body, {resourceRef?, persistentInApp?})` 沿用原权限验证及持久队列。原生宿主通过 `notification-presented` 事件将通知交给主窗口；持久Toast按通知ID去重，关闭后标记已读，重启恢复未读提示。关闭通知或免打扰不弹出系统及界面提示。系统投递失败重新排队，界面提示保持同一ID。
+
+原生投递由Tauri宿主完成，只覆盖应用运行和托盘后台；完全退出后不调度，启动只补发最近24小时的提醒。
