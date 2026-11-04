@@ -1,5 +1,5 @@
 
-> 历史任务书：组件视觉与实现现已按用户后续要求迁移为 HeroUI，当前规范以 [HeroUI 组件系统](design-system/heroui.md) 和根 DESIGN.md 为准。下文保留最初需求记录。
+> 本文保留原始任务书结构，UI 技术栈和组件规范已按后续要求统一为 HeroUI。当前实现以 [HeroUI 组件系统](design-system/heroui.md) 和根 DESIGN.md 为准，历史验证结果见 PROGRESS.md。
 
 # 模块化 All-in-One 个人工作空间 —— 完整项目开发任务书
 
@@ -55,7 +55,7 @@
 - 独立的同步核心。
 - S3 自动备份与多设备同步。
 - 完整的设置界面。
-- Liquid Glass 风格 UI 组件库。
+- HeroUI v3 通用 UI 组件库。
 - 明暗主题。
 - 完整的数据导入、导出和恢复能力。
 - 自动化测试。
@@ -244,7 +244,7 @@ Core 不允许通过普通插件管理器关闭。
 | 编程语言 | TypeScript |
 | 构建工具 | Vite |
 | 样式系统 | Tailwind CSS 4 |
-| 基础 UI | shadcn/ui + Radix UI |
+| 基础 UI | HeroUI v3（@heroui/react + @heroui/styles） |
 | 图标 | Lucide React |
 | 动画 | Motion for React |
 | 状态管理 | Zustand |
@@ -327,7 +327,7 @@ React 前端：
 - Settings
 - Command Palette
 - Dialog
-- Liquid UI Design System
+- HeroUI Design System
 
 ## 第二层：Application Services
 
@@ -475,11 +475,12 @@ workspace/
 │
 ├── packages/
 │   ├── ui/
-│   │   ├── src/primitives/
-│   │   ├── src/liquid/
-│   │   ├── src/application/
-│   │   ├── src/themes/
-│   │   └── src/tokens/
+│   │   ├── src/index.tsx
+│   │   ├── src/forms.tsx
+│   │   ├── src/sheet.tsx
+│   │   ├── src/recipes/
+│   │   ├── src/vendors/
+│   │   └── src/theme.css
 │   │
 │   ├── shared/
 │   ├── plugin-protocol/
@@ -2208,7 +2209,7 @@ Notification Service 属于 Core。
 
 - ChatGPT 的简洁侧边栏。
 - Apple 的精致控件。
-- Liquid Glass 的玻璃材质与动态融合效果。
+- HeroUI 官方组件与统一的实色表面。
 - 现代生产力软件的信息布局。
 - 高质量桌面应用的键盘交互。
 
@@ -2223,7 +2224,7 @@ Notification Service 属于 Core。
 - 大面积强烈模糊。
 - 复杂装饰背景。
 - 高饱和度配色泛滥。
-- 所有元素都使用玻璃效果。
+- 让材质装饰干扰内容和操作。
 
 ## 18.2 字体
 
@@ -2315,173 +2316,41 @@ Theme Tokens 必须能被官方插件和第三方插件使用。
 
 ---
 
-# 19. Liquid Glass 设计系统
+# 19. HeroUI 设计系统
 
-## 19.1 核心效果
+## 19.1 技术选型
 
-项目需要实现 Apple 风格的玻璃材质组件。
+主程序、官方插件和共享通用组件统一采用 HeroUI v3（`@heroui/react`、`@heroui/styles`），版本以 `packages/ui/package.json` 为准。视觉规则以根 DESIGN.md 为准；专业编辑器、白板、图表和网格继续使用对应视图库。
 
-重点包括：
+## 19.2 官方文档与 MCP
 
-- 半透明背景。
-- 背景模糊。
-- 柔和高光。
-- 细边缘描边。
-- 光照变化。
-- 轻微折射感。
-- 弹性动画。
-- 相邻按钮融合。
-- 分离回弹。
+新增或修改 UI 组件前，必须使用 HeroUI React MCP 查阅对应版本的官方文档和示例，再进行实现。核对组件组合结构、API、受控状态、变体、键盘操作和焦点行为，使用功能对应的官方组件。
 
-用户提供的参考 GIF 中包含：
+## 19.3 共享组件入口
 
-一个主要胶囊按钮与旁边的圆形关闭按钮。
+通用组件在 `packages/ui` 中封装或重导出；宿主通过 `@islune/ui` 使用，插件通过 `@workspace/plugin-sdk/ui` 及共享样式入口复用。业务逻辑、数据持久化与权限检查留在宿主服务或插件业务层。
 
-两者接近时，背景材质出现连续融合效果。
+## 19.4 组件组合
 
-分离时像液体一样平滑拉开。
+- Button、Input、TextArea、Checkbox、Switch 和 Slider 使用对应的 HeroUI 控件。
+- 选择列表使用 Select；多选提醒采用 Select 的 multiple 模式与 ListBox 组合。
+- 日期与时间使用 DatePicker、DateField、TimeField。
+- 普通任务菜单使用 Dropdown；编辑器选区或虚拟锚点使用共享 FloatingMenu。
+- 弹窗使用 Modal，底部面板使用 Sheet，消息反馈使用 Toast。
+- 分类颜色使用 ColorPicker、ColorArea、ColorSlider、ColorField 和 ColorSwatch。
+- 优先级、选项组、数字输入与折叠内容使用 RadioGroup、CheckboxGroup、NumberField 和 Disclosure。
 
-这是重点设计参考。
+## 19.5 表面与布局
 
-## 19.2 Liquid UI 组件库
+内容区保持白底，控件和浮层使用 HeroUI 实色表面。浮层表单优先使用 secondary 灰底输入变体，避免凸起外投影；页面动作使用右下角独立圆形按钮。面板、菜单和颜色选择器需要检查标签、图标、文字、操作按钮的对齐及窄窗边界。
 
-创建：
+## 19.6 动效与可访问性
 
-```text
-packages/ui/src/liquid/
-├── GlassSurface.tsx
-├── LiquidButton.tsx
-├── LiquidGlassGroup.tsx
-├── LiquidToolbar.tsx
-├── LiquidPopover.tsx
-├── LiquidSegmentedControl.tsx
-├── LiquidToggle.tsx
-├── LiquidDialog.tsx
-└── effects/
-    ├── gooey.ts
-    ├── spring.ts
-    └── highlight.ts
-```
+沿用 HeroUI 的按压、选中和短进出反馈。系统与应用的减少动态设置均生效，保持键盘、焦点、表单语义及高对比可读性。业务提交不等待动画结束。
 
-## 19.3 玻璃基础材质
+## 19.7 窗口材质与插件边界
 
-参考实现：
-
-```css
-.liquid-glass {
-  position: relative;
-
-  background: rgba(255, 255, 255, 0.48);
-
-  backdrop-filter:
-    blur(20px)
-    saturate(1.5);
-
-  -webkit-backdrop-filter:
-    blur(20px)
-    saturate(1.5);
-
-  border:
-    1px solid rgba(255, 255, 255, 0.6);
-
-  border-radius: 999px;
-
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.65),
-    0 6px 24px rgba(22,30,46,.08);
-}
-```
-
-需要增加暗色适配。
-
-不能直接把上述 CSS 用于所有组件。
-
-## 19.4 按钮融合
-
-实现 LiquidGlassGroup。
-
-要求：
-
-- 两个或更多控件处于同一融合组。
-- 支持胶囊与圆形按钮。
-- 按钮距离接近时产生流体融合。
-- 分离时平滑回弹。
-- 图标与文字保持清晰。
-- 鼠标悬停时可以产生微弱高光反馈。
-- 不影响各按钮独立点击区域。
-
-技术建议：
-
-- SVG Gooey Filter。
-- Alpha Mask。
-- Gaussian Blur。
-- Threshold。
-- Motion Spring。
-- CSS Backdrop Filter。
-
-Gooey 处理背景形状层，不对文字与图标进行模糊。
-
-## 19.5 动画参数
-
-建议初始值：
-
-```text
-Transition Duration: 180–320ms
-Spring Stiffness: 320
-Spring Damping: 28
-
-Hover Scale: 1.02
-Active Scale: 0.97
-
-Merge Distance: 8–16px
-```
-
-根据实际效果调整。
-
-需要避免：
-
-- 按钮抖动。
-- 融合轮廓锯齿。
-- 过度发光。
-- 大面积重绘。
-- 多组件同时播放高开销滤镜。
-
-## 19.6 性能降级
-
-提供：
-
-- 减少动态效果。
-- 减少透明效果。
-- 高对比度模式。
-
-低性能设备可关闭复杂融合渲染。
-
-Windows、macOS、Linux 的 WebView 效果需要分别验证。
-
-## 19.7 Glass 使用范围
-
-重点使用：
-
-- 顶部浮动按钮组。
-- 搜索浮层。
-- 右键菜单。
-- 悬浮工具栏。
-- 白板工具栏。
-- 小型弹窗。
-- Segmented Control。
-
-适度使用：
-
-- 侧边栏。
-- 卡片。
-- Widget。
-
-不建议大量用于：
-
-- 长篇笔记正文。
-- 代码编辑区。
-- 密集数据表格。
-- 大型日历网格。
+Windows 原生云母仅用于窗口框架，独立于通用组件。第三方独立插件仍可自定义界面；主程序、官方插件和共享基础组件的统一组件库为 HeroUI。
 
 ---
 
@@ -2580,7 +2449,7 @@ Windows、macOS、Linux 的 WebView 效果需要分别验证。
 
 白板画布尽可能占据主区域。
 
-工具栏使用悬浮式 Liquid Glass 设计。
+工具栏使用 HeroUI 官方控件与实色浮层，保持文字、图标及键盘焦点清晰。
 
 左侧主侧边栏可折叠。
 
@@ -2853,7 +2722,7 @@ UI 显示保存状态。
 - 搜索索引。
 - 白板内存使用。
 - 背景同步。
-- Liquid Glass 动画。
+- HeroUI 控件反馈与短过渡动画。
 
 具体性能目标可以先设置为：
 
@@ -3044,15 +2913,15 @@ UI 显示保存状态。
 
 两套独立本地数据目录可通过同一 MinIO/S3 Vault 交换数据；并且可以使用备份恢复数据。
 
-## Phase 6：Liquid UI
+## Phase 6：HeroUI 组件系统
 
 完成：
 
 - Design Tokens。
 - 明暗主题。
 - App Shell。
-- Liquid Button。
-- Liquid Glass Group。
+- HeroUI Button 与独立圆形页面动作。
+- HeroUI 输入、选择器、菜单、Sheet 和 Toast。
 - 浮动工具栏。
 - 命令面板。
 - 动效。
@@ -3060,7 +2929,7 @@ UI 显示保存状态。
 
 验收：
 
-全局 UI 统一，融合按钮达到参考效果，不能影响正常操作。
+全局通用 UI 统一采用 HeroUI，组件结构与官方示例一致，键盘、焦点、表单及窄窗操作正常。
 
 ## Phase 7：Notes
 
@@ -3193,7 +3062,7 @@ docs/
 8. 不允许使用不安全的 iframe 作为第三方插件安全隔离的全部措施。
 9. 不允许把 Extism 当成完整浏览器或 Node.js 运行时。
 10. 不允许第三方插件在高权限 React 主界面任意执行代码。
-11. 不允许为了实现玻璃视觉效果而牺牲阅读体验。
+11. 不允许为了装饰或动效而牺牲阅读、键盘操作和焦点体验。
 12. 不允许把按钮做成没有功能的装饰。
 13. 不允许所有页面共享同一套硬编码 Mock 数据。
 14. 不允许在 Core 中到处直接引用某个官方插件内部的数据表。
@@ -3309,7 +3178,7 @@ docs/
 
 - [ ] 整体视觉统一。
 - [ ] 侧边栏达到设计要求。
-- [ ] Liquid Glass 效果正常。
+- [ ] HeroUI 组件的组合、变体、键盘、焦点及窄窗布局正常。
 - [ ] 按钮融合效果正常。
 - [ ] 动效自然。
 - [ ] 支持减少动态效果。
@@ -3349,8 +3218,13 @@ https://react.dev/
 Tailwind CSS：
 https://tailwindcss.com/
 
-shadcn/ui：
-https://ui.shadcn.com/
+HeroUI React：
+https://heroui.com/docs/react
+
+HeroUI MCP：
+https://heroui.com/docs/react/getting-started/mcp-server
+
+新增或修改 UI 组件前，必须使用 HeroUI React MCP 查阅对应版本的官方文档和示例。
 
 Motion：
 https://motion.dev/
@@ -3415,6 +3289,6 @@ https://developer.qiniu.com/kodo/4087/compatible-s3-api
 11. 优先交付可靠、可维护的代码，不为了赶进度绕过安全边界。
 12. 最终提供运行命令、测试结果、完成清单和剩余问题。
 
-**最终目标是交付一款真正可运行、可持续扩展、数据安全、具有完整插件生态基础和高质量 Liquid Glass 界面的 All-in-One 桌面软件，而不是一组相互独立的功能原型。**
+**最终目标是交付一款真正可运行、可持续扩展、数据安全、具有完整插件生态基础和风格统一、交互可靠的 HeroUI 界面的 All-in-One 桌面软件，而不是一组相互独立的功能原型。**
 
 请立即从仓库检查、技术环境验证和工程初始化开始，按阶段持续实施。

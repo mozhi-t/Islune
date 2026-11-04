@@ -58,7 +58,7 @@ type(scope): 中文描述
 正确：
 
 ```
-feat(ui): 为提示框新增玻璃材质
+feat(ui): 为提示框新增撤回操作
 fix(ui): 修复展开按钮首次无法拖动的问题
 opt(desktop): 优化插件页切换的内存占用
 refactor(desktop): 拆分插件注册表模块，按职责划分为多个文件

@@ -1,10 +1,14 @@
 # UI 开放核对清单
 
-核对日期：2026-11-04。范围覆盖 `apps/desktop/src` 全部 TSX 与 CSS、`packages/ui/src` 全部共享组件，以及实际渲染的第三方视图库。
+核对日期：2026-11-05。范围覆盖 `apps/desktop/src` 全部 TSX 与 CSS、`packages/ui/src` 全部共享组件，以及实际渲染的第三方视图库。
 
-当前登记 75 个宿主界面组合、84 个共享组件、10 个共享样式来源及 441 个公共样式类。Windows 壁纸材质按用户要求另保留1个桌面端原生样式来源，单独以hash复核，不进入共享UI和SDK。所有通用导出从 `@workspace/plugin-sdk/ui` 或相应子路径使用。
+当前登记 81 个宿主界面组合、85 个共享组件、10 个共享样式来源及 478 个公共样式类。Windows 壁纸材质按用户要求另保留1个桌面端原生样式来源，单独以hash复核，不进入共享UI和SDK。所有通用导出从 `@workspace/plugin-sdk/ui` 或相应子路径使用。
 
 ## 共享组件
+
+通用控件统一采用 HeroUI v3。新增或修改组件前，必须通过 HeroUI React MCP 查阅对应版本的官方文档和示例，遵循 [组件开发要求](../design-system/heroui.md#组件开发要求)。
+
+共享入口还直接开放 DatePicker、DateField、TimeField、Calendar、SelectControl（官方 Select）、ListBox、Dropdown、RadioGroup、Radio、CheckboxGroup、NumberField、Disclosure 和 ColorPicker 系列组件；宿主与 SDK 使用同一实现。
 
 `SegmentedControl` 使用 HeroUI Tabs，提供 label、value、options、onValueChange，点击和键盘选择立即提交。相关类型 SegmentedControlProps／SegmentOption 由 SDK 同步导出。笔记侧栏的大纲生成与段落定位属于宿主编排。
 
@@ -32,6 +36,7 @@
 | [packages/ui/src/segmented-control.tsx](../../packages/ui/src/segmented-control.tsx)           | SegmentedControl                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | [packages/ui/src/setting-children.tsx](../../packages/ui/src/setting-children.tsx)             | SettingChildren                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | [packages/ui/src/settings.tsx](../../packages/ui/src/settings.tsx)                             | SettingGroup、SettingRow、Toggle                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| [packages/ui/src/sheet.tsx](../../packages/ui/src/sheet.tsx) | Sheet |
 | [packages/ui/src/toast.tsx](../../packages/ui/src/toast.tsx)                                   | ToastProvider                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | [packages/ui/src/virtual-list.tsx](../../packages/ui/src/virtual-list.tsx)                     | VirtualList                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | [packages/ui/src/window-title-bar.tsx](../../packages/ui/src/window-title-bar.tsx)             | WindowTitleBar                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -53,8 +58,11 @@
 | [apps/desktop/src/components/PluginContributions.tsx](../../apps/desktop/src/components/PluginContributions.tsx)       | `ContributionLinks`、`PluginPages`、`PluginSettings`                                                                                                                                                                  |
 | [apps/desktop/src/components/ShortcutSettings.tsx](../../apps/desktop/src/components/ShortcutSettings.tsx)             | `ShortcutSettings`                                                                                                                                                                                                    |
 | [apps/desktop/src/pages/task-list/TaskList.tsx](../../apps/desktop/src/pages/task-list/TaskList.tsx)                   | `TaskList`                                                                                                                                                                                                            |
+| [apps/desktop/src/pages/task-list/TaskDateFields.tsx](../../apps/desktop/src/pages/task-list/TaskDateFields.tsx) | `TaskDatePicker`、`TaskTimeField` |
+| [apps/desktop/src/pages/task-list/TaskForm.tsx](../../apps/desktop/src/pages/task-list/TaskForm.tsx) | `RepeatFields`、`TaskForm` |
+| [apps/desktop/src/pages/task-list/TaskMenus.tsx](../../apps/desktop/src/pages/task-list/TaskMenus.tsx) | `CategoryMenu`、`TaskMenu` |
 | [apps/desktop/src/pages/dashboard/Dashboard.tsx](../../apps/desktop/src/pages/dashboard/Dashboard.tsx)                 | `Dashboard`                                                                                                                                                                                                           |
-| [apps/desktop/src/pages/dashboard/OfficialWidget.tsx](../../apps/desktop/src/pages/dashboard/OfficialWidget.tsx)       | `BoardPreview`、`CalendarWidget`、`FragmentsWidget`、`NotesWidget`、`OfficialWidget`、`OfficialWidgetSettings`、`RecordList`、`SubscriptionsWidget`、`WhiteboardWidget`、`WidgetEmpty`、`WidgetError`、`WidgetFooter` |
+| [apps/desktop/src/pages/dashboard/OfficialWidget.tsx](../../apps/desktop/src/pages/dashboard/OfficialWidget.tsx)       | `BoardPreview`、`TaskListWidget`、`FragmentsWidget`、`NotesWidget`、`OfficialWidget`、`OfficialWidgetSettings`、`RecordList`、`SubscriptionsWidget`、`WhiteboardWidget`、`WidgetEmpty`、`WidgetError`、`WidgetFooter` |
 | [apps/desktop/src/pages/fragments/Fragments.tsx](../../apps/desktop/src/pages/fragments/Fragments.tsx)                 | `Fragments`、`FragmentBody`                                                                                                                                                                                           |
 | [apps/desktop/src/pages/fragments/FragmentEditor.tsx](../../apps/desktop/src/pages/fragments/FragmentEditor.tsx)       | `FragmentEditor`、`FragmentImages`、`FragmentImage`                                                                                                                                                                   |
 | [apps/desktop/src/pages/notes/AttachmentImage.tsx](../../apps/desktop/src/pages/notes/AttachmentImage.tsx)             | `AttachmentImageView`                                                                                                                                                                                                 |
@@ -87,7 +95,7 @@
 
 主程序使用的 Lucide、Recharts、Tiptap 及其扩展、Excalidraw、React Grid Layout 都有 SDK 子入口。React/Suspense 和路由属于调用方的渲染与导航编排；外观由相同组件和样式提供。编辑器与白板的数据读取、附件 URL 和保存回调由插件提供。详见 [使用指南](ui.md#主程序使用的第三方视图库)。
 
-原生 `Input` 支持 HTML 原生输入类型；Textarea、Select、Checkbox、Progress 均有共享组件。原生标题提示、日期/时间/颜色/文件选择界面沿用软件当前的浏览器原生呈现方式。
+Input、Textarea、Select、Checkbox、Progress 等共享控件采用 HeroUI。任务日期、时间与分类颜色分别使用官方 DatePicker／TimeField／ColorPicker；多选提醒使用 SelectControl 与 ListBox。文件选择和原生标题提示保留对应平台的原生能力。
 
 ## 防遗漏检查
 

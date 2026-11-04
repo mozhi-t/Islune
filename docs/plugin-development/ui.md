@@ -1,6 +1,6 @@
 # 插件 UI 与共享组件
 
-插件可以复用星序内部的完整共享 UI 组件库，也可以自行编写界面、引入其他 UI 组件库，或混合使用。官方组件是保持风格一致的可选基础，不限制插件的页面结构或组件选择。
+主程序、官方插件和共享基础组件统一使用 HeroUI v3，通过 `@workspace/plugin-sdk/ui` 向插件开放。新增或修改共享组件、官方插件组件时，必须先使用 HeroUI React MCP 查阅对应版本的官方文档和示例，遵循 [组件开发要求](../design-system/heroui.md#组件开发要求)。第三方独立插件仍可自定义界面或引入其他组件库；这不改变主程序的通用组件选型。
 
 旧 Glass／Liquid 前缀已移除，插件需更新组件名和声明式 type 后重新打包。名称对应见 [HeroUI 迁移](../design-system/heroui.md#命名迁移)。
 
@@ -45,7 +45,7 @@ function Page() {
       </Field>
       <Button onClick={() => setEnabled(false)}>关闭提醒</Button>
       <textarea aria-label="自定义编辑器" />
-      {/* 这里也可以放第三方组件库的组件。 */}
+      {/* 在这里组合共享 HeroUI 控件和业务内容。 */}
     </main>
   );
 }

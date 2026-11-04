@@ -28,4 +28,4 @@ CLI 使用 esbuild 输出 **CommonJS + ES2020**，再使用 [Extism JS PDK](http
 
 Focus Timer 的完整示例位于 `plugins/examples/focus-timer`。只授予自身存储也能手动计时；通知及后台完成分别需要额外权限。
 
-插件可复用星序全部共享 UI 组件（包括 HeroUI 控件），也可以使用第三方组件库或自定义 HTML/CSS。`pnpm plugin create <目录> --ui` 可生成带独立 React 页面的插件；构建时自动打包页面、官方样式及依赖。完整说明见 [插件 UI 开发](ui.md)，示例位于 `plugins/examples/ui-components`。
+主程序与官方插件的通用 UI 统一采用 HeroUI v3，插件可通过 SDK 复用同一套共享组件。新增或修改官方组件前须使用 HeroUI React MCP 查阅官方文档和示例，详见 [组件开发要求](../design-system/heroui.md#组件开发要求)。第三方独立插件仍可使用其他组件库或自定义 HTML/CSS。`pnpm plugin create <目录> --ui` 可生成带独立 React 页面的插件；构建时自动打包页面、官方样式及依赖。完整说明见 [插件 UI 开发](ui.md)，示例位于 `plugins/examples/ui-components`。

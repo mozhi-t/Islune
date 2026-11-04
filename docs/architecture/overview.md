@@ -21,7 +21,7 @@ flowchart TD
   Sync --> Keyring[系统安全凭据存储]
 ```
 
-前端使用 React、TypeScript Strict、Vite、Tailwind 4、Zustand、TanStack Query 和 React Router；共享 UI 位于 packages/ui。五个官方功能是 Notes、Calendar、Fragments、Subscriptions、Whiteboard，可启停；Dashboard、数据库、同步和权限属于 Core。
+前端使用 React、TypeScript Strict、Vite、HeroUI v3、Tailwind 4、Zustand、TanStack Query 和 React Router；通用组件通过 packages/ui 统一封装或导出 HeroUI，开发要求见 [HeroUI 组件系统](../design-system/heroui.md)。五个官方功能是 Notes、Task List、Fragments、Subscriptions、Whiteboard，可启停；Dashboard、数据库、同步和权限属于 Core。
 
 数据库通过 Schema Registry、真实表所有权、声明式查询与事务管理插件数据。插件接触逻辑表和 ResourceRef，不能获得原始连接、完整数据库路径或 S3 凭据。动态第三方逻辑使用 Extism WASM；声明式 UI 与隔离 WebView 由不同受控宿主渲染。
 

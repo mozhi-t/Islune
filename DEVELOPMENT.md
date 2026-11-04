@@ -10,6 +10,12 @@
 
 当前使用本地检查和构建，不配置 GitHub Actions 工作流；只有本机实际执行的 Windows 结果算作已验证。
 
+## UI 组件开发
+
+主程序、官方插件和共享基础组件统一使用 HeroUI v3（`@heroui/react`、`@heroui/styles`），版本以 `packages/ui/package.json` 为准。宿主从 `@islune/ui` 使用共享封装或官方组件导出，插件通过 `@workspace/plugin-sdk/ui` 复用同一实现。Tiptap、Excalidraw、Recharts 和 React Grid Layout 继续承担专业内容交互。
+
+新增或修改 UI 组件前，必须使用 HeroUI React MCP 查阅对应版本的官方文档和示例，核对组件结构、API、变体、状态及键盘和焦点行为，再进行实现。优先使用功能对应的官方组件；布局、颜色和尺寸遵循 [DESIGN.md](DESIGN.md)，具体选型及共享 API 见 [HeroUI 组件系统](docs/design-system/heroui.md)。
+
 ## 安装与运行
 
 ```powershell
@@ -102,4 +108,4 @@ React 外壳和五个官方页面位于 `apps/desktop/src`，Rust Core 位于 `a
 
 在现有 dev 分支开发，独立功能/修复完成后提交，提交消息只写中文标题。提交前检查暂存内容，排除工具、构建产物、运行数据库和凭据；保留源码、锁文件、迁移及必要夹具。
 
-当前Windows自行打包流程、产物位置与常见问题见 [构建与打包说明](docs/build-and-package.md)。按用户要求，本轮不自动生成安装程序。
+当前Windows自行打包流程、产物位置与常见问题见 [构建与打包说明](docs/build-and-package.md)。按用户要求，桌面构建和打包由用户手动执行；小范围组件或文档修改只运行相关检查。

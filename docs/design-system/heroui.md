@@ -2,6 +2,12 @@
 
 桌面基础组件采用 `@heroui/react` 与 `@heroui/styles` 3.2.7，运行于 React 19、Tailwind CSS 4。现行视觉规则见 [DESIGN.md](../../DESIGN.md)。页面结构、白色内容区、图标轨道、Windows 云母窗口框架和右下圆形操作入口沿用原有布局。
 
+## 组件开发要求
+
+新增或修改 UI 组件前，必须使用 HeroUI React MCP 查阅对应版本的官方文档和示例，再开始实现。核对组件的完整组合结构、受控状态、变体、键盘操作和焦点行为；文档版本须与 `packages/ui/package.json` 中的依赖一致。
+
+通用控件统一采用 HeroUI。选择器用 Select，日期和时间用 DatePicker／TimeField，任务菜单用 Dropdown，底部面板用 Sheet，颜色选择用 ColorPicker。浮层中的表单优先使用官方示例的 `secondary` 变体，避免叠加输入框外投影。宿主通过 `@islune/ui` 使用共享封装或官方导出，插件通过 `@workspace/plugin-sdk/ui` 使用；业务状态与存储留在调用方。
+
 ## 共享 API
 
 | 宿主／SDK 入口                            | 当前实现                                                                 |
@@ -15,6 +21,11 @@
 | Dialog、DialogFooter、confirmDialog       | HeroUI Modal 与固定底部操作；保留异步确认及 portal 表单关联              |
 | FloatingMenu、FloatingMenuItem            | HeroUI Popover 与 Button；Floating UI 定位，共享封装处理关闭与编辑器焦点 |
 | Card、Badge、Progress、Toast              | HeroUI Card、Chip、ProgressBar、Toast                                    |
+| Sheet                                    | HeroUI Sheet；底部居中，标题与底部操作固定，正文独立滚动                  |
+| DatePicker、DateField、TimeField          | 对应 HeroUI 日期与时间组件                                               |
+| SelectControl、ListBox                    | HeroUI Select、ListBox；支持官方多选下拉列表组合                          |
+| Dropdown、RadioGroup、CheckboxGroup、NumberField、Disclosure | 对应 HeroUI 菜单、选项组、数字输入与折叠组件                  |
+| ColorPicker、ColorArea、ColorSlider、ColorField、ColorSwatch | 对应 HeroUI 颜色组件及组合                                   |
 
 旧光学内核、背景捕获、液桥、专用样式与测试已删除，现用 API 不再保留 Glass／Liquid 前缀或空 GlassEffects 入口。Excalidraw、Tiptap、图表与网格等成熟专业视图继续负责其内容交互。
 
@@ -26,7 +37,7 @@
 
 设置滑条的共享布局为 320px flex 行，间隔 16px，数值读数固定占 38px；滑条填满其余宽度，整行受父容器宽度约束。不超过 600px 时，滑条与读数换到完整一行，不让滑条被右侧读数或说明文字挤短。
 
-大纲、段落书签和历史条目显式左对齐，筛选框的宽度约束放在控件根容器。小组件选择卡片撑满所在网格列，并允许标题和说明换行。日历日期、事件和任务勾选保留各自的紧凑尺寸；任务标题与时间、优先级等元信息上下排列。收藏行操作固定为 32px 方形。旧任务勾选样式限定在 input.task-check，避免覆盖同名 Button 或 HeroUI Checkbox 容器。
+大纲、段落书签和历史条目显式左对齐，筛选框的宽度约束放在控件根容器。小组件选择卡片撑满所在网格列，并允许标题和说明换行。任务清单使用分组列表；日期选择弹层、任务勾选保留紧凑尺寸，任务标题与时间、优先级等元信息上下排列。收藏行操作固定为 32px 方形。旧任务勾选样式限定在 input.task-check，避免覆盖同名 Button 或 HeroUI Checkbox 容器。
 
 笔记侧栏顶部将目录／大纲切换收为 84px 并放在左侧，与四个目录功能键同排；窄窗的侧栏收起键仍保留。NoteEditor 使用 memo，扩展列表和当前文档的初始内容使用 useMemo，工作区稳定传入 rows 和 onDeleted，减少格式操作引起的无关编辑器配置更新。验证时区分父组件重渲染、editor.setOptions、编辑器或根节点重建与真正的页面重载，不能将配置刷新统称为页面重载。
 
