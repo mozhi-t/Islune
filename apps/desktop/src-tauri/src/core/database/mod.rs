@@ -23,7 +23,7 @@ mod performance;
 mod tests;
 
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Mutex, MutexGuard},
     time::Duration,
 };
@@ -37,6 +37,12 @@ use uuid::Uuid;
 use crate::core::error::{CoreError, CoreResult};
 
 pub use official::{official_manifests, official_schemas};
+
+pub(crate) const DATABASE_DIRECTORY: &str = "user_data";
+
+pub(crate) fn workspace_database_path(root: &Path) -> PathBuf {
+    root.join(DATABASE_DIRECTORY).join("workspace.db")
+}
 
 pub struct Database {
     pub(crate) connection: Mutex<Connection>,

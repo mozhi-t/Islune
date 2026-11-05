@@ -1,6 +1,9 @@
 //! Conservative reclamation of failed-import/download leftovers, never business data.
 use super::{SyncService, busy, poisoned};
-use crate::core::error::{CoreError, CoreResult};
+use crate::core::{
+    database::DATABASE_DIRECTORY,
+    error::{CoreError, CoreResult},
+};
 use cap_std::fs::{Dir, Metadata};
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
@@ -375,10 +378,12 @@ impl SyncService {
         // only the application's fixed safety directory, never a stored DB path.
         let database_path = connection.path().ok_or_else(unsafe_store)?;
         let database_parent = Path::new(database_path).parent().ok_or_else(unsafe_store)?;
-        if database_parent.canonicalize()? != self.data_dir.join("data").canonicalize()? {
+        if database_parent.canonicalize()?
+            != self.data_dir.join(DATABASE_DIRECTORY).canonicalize()?
+        {
             return Err(unsafe_store());
         }
-        let data = ordinary_dir(&root, Path::new("data"))?;
+        let data = ordinary_dir(&root, Path::new(DATABASE_DIRECTORY))?;
         for entry in data.entries()? {
             let name = PathBuf::from(entry?.file_name());
             let text = name.to_string_lossy().to_ascii_lowercase();
@@ -387,7 +392,7 @@ impl SyncService {
                     return Err(unsafe_store());
                 }
                 snapshot_references(&data, &name, &mut protected)?;
-                snapshots.insert(Path::new("data").join(name));
+                snapshots.insert(Path::new(DATABASE_DIRECTORY).join(name));
             }
         }
         // Legacy registered raw SQLite backups must have been discovered inside

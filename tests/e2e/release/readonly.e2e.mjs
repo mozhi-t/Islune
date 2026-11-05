@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 
 // Deliberately independent of native/helpers.mjs: those debug tests complete
 // onboarding and write business data. This Release smoke invokes only these two
@@ -30,18 +29,14 @@ describe('Installed Release read-only first launch', () => {
       { timeout: 30000 },
     );
     await $('h1').waitForDisplayed({ timeout: 30000 });
-    const root = fileURLToPath(new URL('../../../', import.meta.url));
-    const config = JSON.parse(
-      await readFile(join(root, 'apps/desktop/src-tauri/tauri.conf.json'), 'utf8'),
-    );
     const info = await readCommand('data_info');
     assert.equal(
       resolve(info.dataDirectory).toLowerCase(),
-      resolve(process.env.APPDATA, config.identifier).toLowerCase(),
+      resolve(dirname(process.env.ISLUNE_RELEASE_EXE), 'data').toLowerCase(),
     );
     assert.equal(
       resolve(info.databasePath).toLowerCase(),
-      resolve(info.dataDirectory, 'data/workspace.db').toLowerCase(),
+      resolve(info.dataDirectory, 'user_data/workspace.db').toLowerCase(),
     );
     assert.equal(info.attachmentCount, 0);
     assert.equal(info.pluginCount, 5);

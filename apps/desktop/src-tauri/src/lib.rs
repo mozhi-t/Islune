@@ -2,9 +2,15 @@ mod commands;
 pub mod core;
 mod plugin_webview;
 mod state;
+mod storage;
 mod window_placement;
 
-use core::{database::Database, plugin::PluginManager, services::CoreServices, sync::SyncService};
+use core::{
+    database::{Database, workspace_database_path},
+    plugin::PluginManager,
+    services::CoreServices,
+    sync::SyncService,
+};
 use serde_json::json;
 use state::AppState;
 use std::{
@@ -14,6 +20,7 @@ use std::{
 };
 use tauri::{Emitter, Manager};
 use tauri_plugin_global_shortcut::ShortcutState;
+use tauri_plugin_log::{Target, TargetKind};
 use tauri_plugin_notification::NotificationExt;
 
 #[tauri::command]
@@ -22,7 +29,8 @@ fn application_exit(app: tauri::AppHandle) {
 }
 
 pub fn run() {
-    let isolated_data_dir = window_placement::data_directory_override();
+    let mut context = tauri::generate_context!();
+    let isolated_storage = storage::configure(&mut context);
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = app.get_webview_window("main") {
@@ -32,12 +40,8 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
-        .plugin(window_placement::state_plugin(isolated_data_dir.as_deref()))
-        .plugin(
-            tauri_plugin_log::Builder::new()
-                .level(log::LevelFilter::Info)
-                .build(),
-        )
+        .plugin(storage::plugin(isolated_storage))
+        .plugin(window_placement::state_plugin())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _, event| {
@@ -71,13 +75,20 @@ pub fn run() {
                 });
             },
         )
-        .setup(move |app| {
+        .setup(|app| {
+            let logger = tauri_plugin_log::Builder::new().level(log::LevelFilter::Info);
+            if let Err(error) = app.handle().plugin(logger.build()) {
+                app.handle().plugin(
+                    tauri_plugin_log::Builder::new()
+                        .level(log::LevelFilter::Info)
+                        .targets([Target::new(TargetKind::Stdout)])
+                        .build(),
+                )?;
+                log::warn!("File logging unavailable, using stdout: {error}");
+            }
             window_placement::restore_main_window(app.handle());
-            let data_dir = isolated_data_dir
-                .clone()
-                .unwrap_or(app.path().app_data_dir()?);
-            std::fs::create_dir_all(&data_dir)?;
-            let database = Arc::new(Database::open(&data_dir.join("data/workspace.db"))?);
+            let data_dir = app.path().app_data_dir()?;
+            let database = Arc::new(Database::open(&workspace_database_path(&data_dir))?);
             database.seed_official_plugins()?;
             let services = Arc::new(CoreServices::new(data_dir.clone(), database.clone())?);
             let plugins = Arc::new(PluginManager::new(
@@ -292,7 +303,7 @@ pub fn run() {
             commands::sync::recovery_set_passphrase,
             commands::sync::recovery_unlock
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("Islune could not start");
 }
 

@@ -213,6 +213,7 @@ try {
   Assert-NoReparseAncestor $taskInstalledExe
   Assert-NoReparseAncestor $taskUninstaller
   if (!(Test-Path -LiteralPath $taskInstalledExe -PathType Leaf) -or !(Test-Path -LiteralPath $taskUninstaller -PathType Leaf)) { throw 'Private installation is missing its application or uninstaller' }
+  if (Test-Path -LiteralPath (Join-Path $taskInstallDirectory 'data')) { throw 'The installer created data before first launch' }
   $taskReport.installedSha256 = (Get-FileHash -LiteralPath $taskInstalledExe -Algorithm SHA256).Hash.ToLowerInvariant()
   $taskNode = (Get-Command node -ErrorAction Stop).Source
   $taskVerification = & $taskNode (Join-Path $PSScriptRoot 'verify-binary.mjs') $taskRelease $taskInstalledExe

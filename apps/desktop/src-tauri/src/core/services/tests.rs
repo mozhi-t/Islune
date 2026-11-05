@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 fn workspace() -> (tempfile::TempDir, Arc<Database>, CoreServices) {
     let directory = tempfile::tempdir().unwrap();
-    let db = Arc::new(Database::open(&directory.path().join("data/workspace.db")).unwrap());
+    let db = Arc::new(Database::open(&directory.path().join("user_data/workspace.db")).unwrap());
     db.seed_official_plugins().unwrap();
     let services = CoreServices::new(directory.path().to_path_buf(), db.clone()).unwrap();
     (directory, db, services)

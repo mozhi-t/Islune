@@ -260,7 +260,8 @@ mod cleanup_race_tests {
     #[test]
     fn attachment_cleanup_import_finalization_cannot_publish_without_metadata_lock() {
         let directory = tempfile::tempdir().unwrap();
-        let db = Arc::new(Database::open(&directory.path().join("data/workspace.db")).unwrap());
+        let db =
+            Arc::new(Database::open(&directory.path().join("user_data/workspace.db")).unwrap());
         db.seed_official_plugins().unwrap();
         let services = CoreServices::new(directory.path().to_owned(), db.clone()).unwrap();
         let bytes = b"concurrent import";

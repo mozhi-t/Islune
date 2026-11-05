@@ -10,6 +10,7 @@
     "frontendDist": "../dist"
   },
   "app": {
+    "appDirectoriesOverride": "data",
     "windows": [
       {
         "label": "main",
@@ -30,6 +31,11 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "windows": {
+      "nsis": {
+        "installerHooks": "installer-hooks.nsh"
+      }
+    },
     "resources": {
       "../../../packages/ui/third-party/AndroidLiquidGlass-LICENSE.txt": "licenses/AndroidLiquidGlass-LICENSE.txt",
       "../../../packages/ui/third-party/NOTICE.txt": "licenses/NOTICE.txt"

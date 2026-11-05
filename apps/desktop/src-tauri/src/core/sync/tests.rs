@@ -16,7 +16,7 @@ fn runtime<F: Future>(future: F) -> F::Output {
 
 fn workspace() -> (tempfile::TempDir, Arc<Database>, SyncService) {
     let directory = tempfile::tempdir().unwrap();
-    let db = Arc::new(Database::open(&directory.path().join("data/workspace.db")).unwrap());
+    let db = Arc::new(Database::open(&directory.path().join("user_data/workspace.db")).unwrap());
     db.seed_official_plugins().unwrap();
     let service = SyncService::with_secrets(
         directory.path().to_path_buf(),

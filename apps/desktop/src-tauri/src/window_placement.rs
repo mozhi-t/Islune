@@ -1,40 +1,13 @@
-use std::{ffi::OsString, path::Path, path::PathBuf};
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, Runtime, WebviewWindow};
 use tauri_plugin_window_state::{StateFlags, WindowExt};
-
-// Core data and window state must use the same debug-only isolation boundary.
-// Otherwise a native test with an isolated database still overwrites the user's
-// app_config_dir/.window-state.json when the window-state plugin exits.
-pub(super) fn data_directory_override() -> Option<PathBuf> {
-    absolute_data_directory(std::env::var_os("ISLUNE_DATA_DIR"), cfg!(debug_assertions))
-}
-
-fn absolute_data_directory(candidate: Option<OsString>, debug: bool) -> Option<PathBuf> {
-    candidate
-        .map(PathBuf::from)
-        .filter(|path| debug && path.is_absolute())
-}
 
 fn retained_state_flags() -> StateFlags {
     StateFlags::SIZE | StateFlags::MAXIMIZED
 }
 
-fn state_filename(isolated_data_dir: Option<&Path>) -> String {
-    isolated_data_dir
-        .map(|dir| dir.join(tauri_plugin_window_state::DEFAULT_FILENAME))
-        .unwrap_or_else(|| PathBuf::from(tauri_plugin_window_state::DEFAULT_FILENAME))
-        .to_string_lossy()
-        .into_owned()
-}
-
-pub(super) fn state_plugin<R: Runtime>(
-    isolated_data_dir: Option<&Path>,
-) -> tauri::plugin::TauriPlugin<R> {
+pub(super) fn state_plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
     tauri_plugin_window_state::Builder::default()
         .with_state_flags(retained_state_flags())
-        // The plugin joins this with app_config_dir; an absolute debug path
-        // deliberately replaces that base rather than sharing personal state.
-        .with_filename(state_filename(isolated_data_dir))
         // Restore main manually: size -> primary monitor center -> maximized.
         // Restoring a previous position first can maximize on a stale monitor.
         .skip_initial_state("main")
@@ -173,29 +146,5 @@ mod tests {
                 | StateFlags::FULLSCREEN
                 | StateFlags::DECORATIONS
         ));
-    }
-
-    #[test]
-    fn debug_absolute_data_directory_overrides_the_plugin_config_base() {
-        let isolated = std::env::temp_dir().join("islune-window-state-test");
-        let resolved = absolute_data_directory(Some(isolated.clone().into_os_string()), true);
-        let filename = state_filename(resolved.as_deref());
-        let config_base = std::env::temp_dir().join("unrelated-personal-config");
-        assert_eq!(
-            config_base.join(filename),
-            isolated.join(tauri_plugin_window_state::DEFAULT_FILENAME),
-        );
-    }
-
-    #[test]
-    fn relative_or_release_data_overrides_do_not_redirect_state() {
-        assert!(absolute_data_directory(Some("relative-data".into()), true).is_none());
-        let absolute = std::env::temp_dir().join("islune-release-override");
-        assert!(absolute_data_directory(Some(absolute.into_os_string()), false).is_none());
-        assert!(absolute_data_directory(None, true).is_none());
-        assert_eq!(
-            state_filename(None),
-            tauri_plugin_window_state::DEFAULT_FILENAME
-        );
     }
 }

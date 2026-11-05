@@ -26,14 +26,18 @@ pnpm dev
 
 `pnpm dev:web` 只提供 `http://127.0.0.1:1421` 界面预览；没有 Tauri 宿主的页面明确报告原生能力不可用，不提供模拟数据库。
 
-普通开发运行使用真实个人数据库。验证时使用隔离目录：
+首次打开时创建数据目录。开发版使用仓库根目录的 `data/`，安装版使用 `islune.exe` 旁边的 `data/`。Windows 全新安装默认使用 `%USERPROFILE%\Islune`，也可以选择其他当前用户可写的位置，例如 `D:\Apps\Islune`。升级沿用已有安装路径。首次启动时，如果发现旧 AppData 数据库，程序会先导入一致性快照及附件、插件、同步配置、备份和窗口状态，再使用新目录。已有新数据库时继续使用新数据库。
+
+外层 `data/` 下的 `user_data/` 存放数据库和迁移快照。已有内层 `data/` 的运行目录会在启动时自动改名为 `user_data/`。
+
+开发验证时可以指定隔离目录：
 
 ```powershell
 $env:ISLUNE_DATA_DIR = Join-Path (Get-Location) '.test-runtime/manual'
 pnpm dev
 ```
 
-目录覆盖只对debug生效，而且必须是绝对路径；同一覆盖同时隔离数据库、附件及`.window-state.json`，避免测试移动窗口后影响个人启动位置。release固定使用操作系统应用数据目录。测试后执行`Remove-Item Env:ISLUNE_DATA_DIR`。不要复制运行中的SQLite文件来代替一致性备份。
+目录覆盖只对 debug 生效，且必须是绝对路径。数据库、附件、WebView2 用户数据、日志和 `.window-state.json` 共用该目录，隔离启动使用独立数据。测试后执行 `Remove-Item Env:ISLUNE_DATA_DIR`。SQLite 迁移通过一致性备份读取已提交的数据，包括 WAL 中的内容。
 
 主窗口冷启动时恢复上次尺寸，在系统主显示器工作区居中，然后恢复最大化状态；不复用历史x/y坐标。程序仍在托盘运行时，重新显示同一个窗口会保留当前位置。
 
@@ -100,7 +104,7 @@ React 外壳和五个官方页面位于 `apps/desktop/src`，Rust Core 位于 `a
 
 业务修改、版本历史和同步日志在同一事务内提交。跨插件使用授权 Resource API，附件使用 Core API。插件不得获得 SQLite 连接、任意本机路径或主窗口 IPC。收集窗口仅允许受限的 `capture_create`。
 
-运行数据包含 `data/workspace.db`、`attachments/`、`plugins/`、`sync/`、`backups/`、`cache/`。内部数据库文件名不对应产品中的工作空间。凭据和随机密钥进入操作系统安全存储。完整备份不含第三方可执行包，恢复后按需重装。
+运行数据包含 `user_data/workspace.db`、`attachments/`、`plugins/`、`sync/`、`backups/`、`cache/`。内部数据库文件名不对应产品中的工作空间。凭据和随机密钥进入操作系统安全存储。完整备份不含第三方可执行包，恢复后按需重装。
 
 ## 本地验证与提交
 

@@ -5,7 +5,7 @@ use std::{fs, sync::Arc};
 
 fn workspace() -> (tempfile::TempDir, Arc<Database>, SyncService) {
     let directory = tempfile::tempdir().unwrap();
-    let db = Arc::new(Database::open(&directory.path().join("data/workspace.db")).unwrap());
+    let db = Arc::new(Database::open(&directory.path().join("user_data/workspace.db")).unwrap());
     db.seed_official_plugins().unwrap();
     let service = SyncService::with_secrets(
         directory.path().to_owned(),
@@ -95,7 +95,7 @@ fn attachment_cleanup_preserves_references_only_in_restore_safety_snapshot() {
     let (directory, db, service) = workspace();
     let (path, file) = blob(directory.path(), b"old snapshot", true);
     protect(&db, &path, true);
-    db.create_backup(&directory.path().join("data/pre-restore-test.db"))
+    db.create_backup(&directory.path().join("user_data/pre-restore-test.db"))
         .unwrap();
     db.connection
         .lock()
@@ -130,7 +130,7 @@ fn attachment_cleanup_corrupt_snapshot_fails_closed_before_any_deletion() {
     let (directory, _db, service) = workspace();
     let (_, file) = blob(directory.path(), b"keep on error", true);
     fs::write(
-        directory.path().join("data/pre-restore-corrupt.db"),
+        directory.path().join("user_data/pre-restore-corrupt.db"),
         b"not sqlite",
     )
     .unwrap();

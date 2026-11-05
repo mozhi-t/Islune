@@ -156,11 +156,11 @@ async function isolatedInformation() {
   );
   assert.equal(directory, await realpath(configured));
   const databasePath = await realpath(info.databasePath);
-  const databaseDirectory = await realpath(join(directory, 'data'));
+  const databaseDirectory = await realpath(join(directory, 'user_data'));
   assert.equal(dirname(databasePath), databaseDirectory);
   assert.equal(
     databasePath,
-    await realpath(join(directory, 'data', 'workspace.db')),
+    await realpath(join(directory, 'user_data', 'workspace.db')),
     'Core must use the actual database below this isolated root, never a personal database',
   );
   const subpath = relative(join(root, '.test-runtime'), directory);
@@ -168,7 +168,7 @@ async function isolatedInformation() {
     !isAbsolute(subpath) && !subpath.startsWith(`..${sep}`) && /^native-[^\\/]+$/.test(subpath),
     'Window placement must exercise only the runner-created native data directory',
   );
-  // Core stores SQLite below data/, while window-state belongs directly to the
+  // Core stores SQLite below user_data/, while window-state belongs directly to the
   // debug override root; these paths intentionally have different parents.
   return { ...info, directory, statePath: join(directory, '.window-state.json') };
 }
