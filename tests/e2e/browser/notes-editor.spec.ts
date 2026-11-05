@@ -351,7 +351,7 @@ test('palette closing keeps rounded caps and surface opacity steady', async ({ p
   );
   for (let index = 0; index < frames.length; index++) {
     expect(frames[index].cap).toBeCloseTo(14, 0);
-    expect(frames[index].radius).toBe(14);
+    expect(frames[index].radius).toBe(12);
     expect(frames[index].opacity).toBe(1);
     expect(frames[index].entering).toBe(false);
     if (index) expect(frames[index].height).toBeLessThanOrEqual(frames[index - 1].height + 0.5);
@@ -995,7 +995,7 @@ for (const label of ['引用', '任务列表', '插入表格', '代码块']) {
     await page.locator('button[data-note-block="first"]').click();
     await page.getByRole('menuitemcheckbox', { name: label, exact: true }).click();
     const block = page.locator('.tiptap .note-block').first();
-    await block.hover({ position: { x: 2, y: 2 } });
+    await block.hover();
     const control = page.locator('.note-block-marker.is-hovered');
     await expect(control).toBeVisible();
     expect((await control.boundingBox())!.x).toBeCloseTo(column, 1);

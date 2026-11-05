@@ -913,7 +913,7 @@ function BoardPreview({ board }: { board: Row }) {
             maxHeight: 240,
             objectFit: 'contain',
             marginTop: 12,
-            borderRadius: 10,
+            borderRadius: 'var(--radius)',
           }}
         />
       ) : (

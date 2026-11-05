@@ -199,7 +199,7 @@ export default function Subscriptions() {
                   contentStyle={{
                     background: 'var(--surface)',
                     border: '1px solid var(--border)',
-                    borderRadius: 10,
+                    borderRadius: 'var(--radius)',
                     fontSize: 11,
                   }}
                 />

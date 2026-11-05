@@ -97,7 +97,7 @@ CLI 对所有 SDK 导出自动解析。使用白板时会把字体复制到插�
 
 `FloatingMenu`、`FloatingMenuItem`、`FloatingMenuSeparator` 与笔记编辑器共用定位、菜单键盘操作、外部点击关闭和实色样式。入口使用 HeroUI Popover，无需额外初始化。
 
-菜单使用不透明背景、14px 圆角和短进出动画。快速开关保留当前菜单内容，减少动态时直接到达最终状态。编辑器选区保留与虚拟锚点由共享 FloatingMenu 处理。
+菜单使用不透明背景、12px 平滑圆角和短进出动画。快速开关保留当前菜单内容，减少动态时直接到达最终状态。编辑器选区保留与虚拟锚点由共享 FloatingMenu 处理。
 
 ```tsx
 const [anchor, setAnchor] = useState<HTMLElement | null>(null);

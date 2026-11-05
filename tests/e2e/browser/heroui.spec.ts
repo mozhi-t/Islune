@@ -16,13 +16,13 @@ test('shared radii and surface input variants remain consistent without changing
   await expect(page.getByRole('textbox', { name: '独立搜索' })).toHaveClass(/input--primary/);
   await expect(page.getByRole('textbox', { name: '独立搜索' })).toHaveCSS(
     'border-top-left-radius',
-    '8px',
+    '12px',
   );
   await expect(page.getByRole('button', { name: '圆形操作' })).toHaveCSS(
     'border-top-left-radius',
     '50%',
   );
-  await expect(page.locator('.tabs__list-container')).toHaveCSS('border-radius', '8px');
+  await expect(page.locator('.tabs__list-container')).toHaveCSS('border-radius', '12px');
   await page.getByRole('button', { name: '打开表单' }).click();
   const dialog = page.getByRole('dialog', { name: '编辑记录', exact: true });
   await expect(dialog.getByRole('textbox', { name: '名称', exact: true })).toHaveClass(
@@ -38,12 +38,12 @@ test('shared radii and surface input variants remain consistent without changing
     dialog.getByRole('button', { name: '保存记录' }),
     dialog.getByRole('button', { name: /币种/ }),
   ]) {
-    await expect(control).toHaveCSS('border-top-left-radius', '8px');
+    await expect(control).toHaveCSS('border-top-left-radius', '12px');
   }
   await dialog.getByRole('button', { name: /币种/ }).click();
   await expect(page.locator('[data-slot="select-popover"]')).toHaveCSS(
     'border-top-left-radius',
-    '8px',
+    '12px',
   );
   await mkdir('.test-runtime/ui', { recursive: true });
   await page.screenshot({
@@ -55,7 +55,7 @@ test('shared radii and surface input variants remain consistent without changing
   await dialog.getByRole('button', { name: '关闭', exact: true }).click();
   await expect(dialog).toBeHidden();
   await page.getByRole('button', { name: '打开菜单' }).click();
-  await expect(page.locator('.islune-menu-popover')).toHaveCSS('border-top-left-radius', '8px');
+  await expect(page.locator('.islune-menu-popover')).toHaveCSS('border-top-left-radius', '12px');
   await page.screenshot({
     path: '.test-runtime/ui/unified-floating-menu.png',
     animations: 'disabled',

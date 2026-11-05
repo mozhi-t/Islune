@@ -254,7 +254,7 @@
       "refersTo": "button-default",
       "description": "HeroUI 按钮变体；短按压反馈、可见键盘焦点与禁用状态。",
       "html": "<button class=\"ds-button ds-default\">取消</button>",
-      "css": ".ds-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 16px;border:0;border-radius:var(--radius,8px);corner-shape:var(--ui-corner-shape,superellipse(1.25));font:13px system-ui,sans-serif;cursor:pointer;transition:transform 250ms ease,background-color 100ms var(--ease-out,cubic-bezier(.23,1,.32,1))}.ds-button:active{transform:scale(.97)}.ds-button:focus-visible{outline:2px solid var(--focus,#086ad8);outline-offset:3px}.ds-button:disabled{opacity:.5;cursor:default}@media(prefers-reduced-motion:reduce){.ds-button{transition:none}.ds-button:active{transform:none}}.ds-default{background:var(--default,#f1f2f4);color:var(--text,#202124)}.ds-default:hover{background:var(--surface-hover,#f5f5f5)}"
+      "css": ".ds-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 16px;border:0;border-radius:var(--radius,12px);corner-shape:var(--ui-corner-shape,superellipse(1.25));font:13px system-ui,sans-serif;cursor:pointer;transition:transform 250ms ease,background-color 100ms var(--ease-out,cubic-bezier(.23,1,.32,1))}.ds-button:active{transform:scale(.97)}.ds-button:focus-visible{outline:2px solid var(--focus,#086ad8);outline-offset:3px}.ds-button:disabled{opacity:.5;cursor:default}@media(prefers-reduced-motion:reduce){.ds-button{transition:none}.ds-button:active{transform:none}}.ds-default{background:var(--default,#f1f2f4);color:var(--text,#202124)}.ds-default:hover{background:var(--surface-hover,#f5f5f5)}"
     },
     {
       "name": "主要按钮",
@@ -262,7 +262,7 @@
       "refersTo": "button-primary",
       "description": "HeroUI 按钮变体；短按压反馈、可见键盘焦点与禁用状态。",
       "html": "<button class=\"ds-button ds-primary\">保存</button>",
-      "css": ".ds-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 16px;border:0;border-radius:var(--radius,8px);corner-shape:var(--ui-corner-shape,superellipse(1.25));font:13px system-ui,sans-serif;cursor:pointer;transition:transform 250ms ease,background-color 100ms var(--ease-out,cubic-bezier(.23,1,.32,1))}.ds-button:active{transform:scale(.97)}.ds-button:focus-visible{outline:2px solid var(--focus,#086ad8);outline-offset:3px}.ds-button:disabled{opacity:.5;cursor:default}@media(prefers-reduced-motion:reduce){.ds-button{transition:none}.ds-button:active{transform:none}}.ds-primary{background:var(--accent,#086ad8);color:var(--accent-foreground,#fff)}.ds-primary:hover{background:var(--accent-hover,#075fc3)}"
+      "css": ".ds-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 16px;border:0;border-radius:var(--radius,12px);corner-shape:var(--ui-corner-shape,superellipse(1.25));font:13px system-ui,sans-serif;cursor:pointer;transition:transform 250ms ease,background-color 100ms var(--ease-out,cubic-bezier(.23,1,.32,1))}.ds-button:active{transform:scale(.97)}.ds-button:focus-visible{outline:2px solid var(--focus,#086ad8);outline-offset:3px}.ds-button:disabled{opacity:.5;cursor:default}@media(prefers-reduced-motion:reduce){.ds-button{transition:none}.ds-button:active{transform:none}}.ds-primary{background:var(--accent,#086ad8);color:var(--accent-foreground,#fff)}.ds-primary:hover{background:var(--accent-hover,#075fc3)}"
     },
     {
       "name": "轻量按钮",
@@ -270,7 +270,7 @@
       "refersTo": "button-ghost",
       "description": "HeroUI 按钮变体；短按压反馈、可见键盘焦点与禁用状态。",
       "html": "<button class=\"ds-button ds-ghost\">更多操作</button>",
-      "css": ".ds-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 16px;border:0;border-radius:var(--radius,8px);corner-shape:var(--ui-corner-shape,superellipse(1.25));font:13px system-ui,sans-serif;cursor:pointer;transition:transform 250ms ease,background-color 100ms var(--ease-out,cubic-bezier(.23,1,.32,1))}.ds-button:active{transform:scale(.97)}.ds-button:focus-visible{outline:2px solid var(--focus,#086ad8);outline-offset:3px}.ds-button:disabled{opacity:.5;cursor:default}@media(prefers-reduced-motion:reduce){.ds-button{transition:none}.ds-button:active{transform:none}}.ds-ghost{background:transparent;color:var(--default-foreground,#34373b)}.ds-ghost:hover{background:var(--default,#f1f2f4)}"
+      "css": ".ds-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 16px;border:0;border-radius:var(--radius,12px);corner-shape:var(--ui-corner-shape,superellipse(1.25));font:13px system-ui,sans-serif;cursor:pointer;transition:transform 250ms ease,background-color 100ms var(--ease-out,cubic-bezier(.23,1,.32,1))}.ds-button:active{transform:scale(.97)}.ds-button:focus-visible{outline:2px solid var(--focus,#086ad8);outline-offset:3px}.ds-button:disabled{opacity:.5;cursor:default}@media(prefers-reduced-motion:reduce){.ds-button{transition:none}.ds-button:active{transform:none}}.ds-ghost{background:transparent;color:var(--default-foreground,#34373b)}.ds-ghost:hover{background:var(--default,#f1f2f4)}"
     },
     {
       "name": "危险按钮",
@@ -278,7 +278,7 @@
       "refersTo": "button-danger",
       "description": "HeroUI 按钮变体；短按压反馈、可见键盘焦点与禁用状态。",
       "html": "<button class=\"ds-button ds-danger\">删除</button>",
-      "css": ".ds-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 16px;border:0;border-radius:var(--radius,8px);corner-shape:var(--ui-corner-shape,superellipse(1.25));font:13px system-ui,sans-serif;cursor:pointer;transition:transform 250ms ease,background-color 100ms var(--ease-out,cubic-bezier(.23,1,.32,1))}.ds-button:active{transform:scale(.97)}.ds-button:focus-visible{outline:2px solid var(--focus,#086ad8);outline-offset:3px}.ds-button:disabled{opacity:.5;cursor:default}@media(prefers-reduced-motion:reduce){.ds-button{transition:none}.ds-button:active{transform:none}}.ds-danger{background:var(--danger,#c84650);color:var(--danger-foreground,#fff)}.ds-danger:hover{background:var(--danger-hover,#b13c46)}"
+      "css": ".ds-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 16px;border:0;border-radius:var(--radius,12px);corner-shape:var(--ui-corner-shape,superellipse(1.25));font:13px system-ui,sans-serif;cursor:pointer;transition:transform 250ms ease,background-color 100ms var(--ease-out,cubic-bezier(.23,1,.32,1))}.ds-button:active{transform:scale(.97)}.ds-button:focus-visible{outline:2px solid var(--focus,#086ad8);outline-offset:3px}.ds-button:disabled{opacity:.5;cursor:default}@media(prefers-reduced-motion:reduce){.ds-button{transition:none}.ds-button:active{transform:none}}.ds-danger{background:var(--danger,#c84650);color:var(--danger-foreground,#fff)}.ds-danger:hover{background:var(--danger-hover,#b13c46)}"
     },
     {
       "name": "文本输入",
@@ -286,7 +286,7 @@
       "refersTo": "input",
       "description": "白底、适度圆角与可见焦点；保留真实输入与校验。",
       "html": "<label class=\"ds-field\"><span>名称</span><input class=\"ds-input\" placeholder=\"输入名称\" /></label>",
-      "css": ".ds-field{display:grid;gap:7px;color:var(--text,#202124);font:12px system-ui,sans-serif}.ds-input{width:240px;max-width:100%;padding:8px 12px;border:1px solid var(--border,#ebebec);border-radius:var(--radius,8px);corner-shape:var(--ui-corner-shape,superellipse(1.25));background:var(--default,#f1f2f4);color:var(--field-foreground,#202124);font:13px system-ui,sans-serif;caret-color:var(--accent,#086ad8)}.ds-input::placeholder{color:var(--muted,#686b70)}.ds-input:hover{border-color:var(--field-border-hover,#c5c7ca)}.ds-input:focus-visible{outline:2px solid var(--focus,#086ad8);outline-offset:2px}.ds-input:disabled{opacity:.5}"
+      "css": ".ds-field{display:grid;gap:7px;color:var(--text,#202124);font:12px system-ui,sans-serif}.ds-input{width:240px;max-width:100%;padding:8px 12px;border:1px solid var(--border,#ebebec);border-radius:var(--radius,12px);corner-shape:var(--ui-corner-shape,superellipse(1.25));background:var(--default,#f1f2f4);color:var(--field-foreground,#202124);font:13px system-ui,sans-serif;caret-color:var(--accent,#086ad8)}.ds-input::placeholder{color:var(--muted,#686b70)}.ds-input:hover{border-color:var(--field-border-hover,#c5c7ca)}.ds-input:focus-visible{outline:2px solid var(--focus,#086ad8);outline-offset:2px}.ds-input:disabled{opacity:.5}"
     },
     {
       "name": "图标导航",
@@ -294,7 +294,7 @@
       "refersTo": "navigation-item",
       "description": "图标与可访问名称，当前入口采用中性浅灰。",
       "html": "<nav aria-label=\"主要导航\"><a class=\"ds-nav ds-current\" href=\"#home\" aria-label=\"主页\" aria-current=\"page\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z\"/></svg></a></nav>",
-      "css": ".ds-nav{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:var(--radius,8px);corner-shape:var(--ui-corner-shape,superellipse(1.25));background:transparent;color:#72757a;text-decoration:none}.ds-current{background:var(--selection,#f1f2f3);color:#25272b}.ds-nav:hover{background:var(--surface-hover,#f5f5f5)}.ds-nav:focus-visible{outline:2px solid var(--focus,#086ad8);outline-offset:2px}.ds-nav:active{transform:scale(.96)}@media(prefers-reduced-motion:reduce){.ds-nav:active{transform:none}}"
+      "css": ".ds-nav{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:var(--radius,12px);corner-shape:var(--ui-corner-shape,superellipse(1.25));background:transparent;color:#72757a;text-decoration:none}.ds-current{background:var(--selection,#f1f2f3);color:#25272b}.ds-nav:hover{background:var(--surface-hover,#f5f5f5)}.ds-nav:focus-visible{outline:2px solid var(--focus,#086ad8);outline-offset:2px}.ds-nav:active{transform:scale(.96)}@media(prefers-reduced-motion:reduce){.ds-nav:active{transform:none}}"
     },
     {
       "name": "状态徽标",
@@ -302,7 +302,7 @@
       "refersTo": "badge",
       "description": "HeroUI Chip 呈现静态状态和业务元信息。",
       "html": "<span class=\"ds-chip\">已保存</span>",
-      "css": ".ds-chip{display:inline-flex;align-items:center;padding:0 4px;border-radius:var(--radius,8px);corner-shape:var(--ui-corner-shape,superellipse(1.25));background:var(--default,#f1f2f4);color:var(--accent,#086ad8);font:500 12px/20px system-ui,sans-serif}"
+      "css": ".ds-chip{display:inline-flex;align-items:center;padding:0 4px;border-radius:var(--radius,12px);corner-shape:var(--ui-corner-shape,superellipse(1.25));background:var(--default,#f1f2f4);color:var(--accent,#086ad8);font:500 12px/20px system-ui,sans-serif}"
     },
     {
       "name": "普通内容面",
@@ -310,7 +310,7 @@
       "refersTo": "content-surface",
       "description": "白底与浅边线组织普通内容，不采样背景。",
       "html": "<section class=\"ds-surface\"><h3>最近笔记</h3><p>你的记录保存在当前设备。</p></section>",
-      "css": ".ds-surface{padding:20px;background:var(--surface,#fff);border:1px solid var(--border,#ebebec);border-radius:var(--radius,8px);corner-shape:var(--ui-corner-shape,superellipse(1.25));color:var(--text,#202124);font:14px system-ui,sans-serif}.ds-surface h3{margin:0;font-size:15px;font-weight:600}.ds-surface p{margin:12px 0 0;color:var(--muted,#686b70);font-size:12px;line-height:1.7}"
+      "css": ".ds-surface{padding:20px;background:var(--surface,#fff);border:1px solid var(--border,#ebebec);border-radius:var(--radius,12px);corner-shape:var(--ui-corner-shape,superellipse(1.25));color:var(--text,#202124);font:14px system-ui,sans-serif}.ds-surface h3{margin:0;font-size:15px;font-weight:600}.ds-surface p{margin:12px 0 0;color:var(--muted,#686b70);font-size:12px;line-height:1.7}"
     },
     {
       "name": "实色弹窗",
@@ -318,7 +318,7 @@
       "refersTo": "dialog",
       "description": "HeroUI Modal：实白表面、柔和层级、固定标题和操作区，正文独立滚动。",
       "html": "<section class=\"ds-dialog\"><header><h3>保存更改？</h3></header><div class=\"ds-body\"><p>确认后保存当前内容，也可以取消继续编辑。</p></div><footer><button>取消</button><button class=\"ds-primary\">保存</button></footer></section>",
-      "css": ".ds-dialog{width:560px;max-width:100%;overflow:hidden;border-radius:var(--radius,8px);corner-shape:var(--ui-corner-shape,superellipse(1.25));background:var(--surface,#fff);color:var(--text,#202124);box-shadow:0 16px 60px rgb(0 0 0 / 18%);font:14px system-ui,sans-serif}.ds-dialog header{padding:24px 24px 16px}.ds-dialog h3{margin:0;font-size:19px;font-weight:630}.ds-body{max-height:200px;overflow:auto;padding:0 24px 24px}.ds-body p{margin:0;line-height:1.7;color:var(--muted,#686b70)}.ds-dialog footer{display:flex;justify-content:flex-end;gap:10px;padding:16px 24px;border-top:1px solid var(--border,#ebebec)}.ds-dialog button{min-height:40px;padding:0 16px;border:0;border-radius:var(--radius,8px);corner-shape:var(--ui-corner-shape,superellipse(1.25));background:var(--default,#f1f2f4);color:var(--text,#202124);font:13px system-ui,sans-serif;cursor:pointer}.ds-dialog .ds-primary{background:var(--accent,#086ad8);color:var(--accent-foreground,#fff)}.ds-dialog button:hover{filter:brightness(.97)}.ds-dialog button:focus-visible{outline:2px solid var(--focus,#086ad8);outline-offset:2px}.ds-dialog button:active{transform:scale(.97)}@media(prefers-reduced-motion:reduce){.ds-dialog button:active{transform:none}}"
+      "css": ".ds-dialog{width:560px;max-width:100%;overflow:hidden;border-radius:var(--radius,12px);corner-shape:var(--ui-corner-shape,superellipse(1.25));background:var(--surface,#fff);color:var(--text,#202124);box-shadow:0 16px 60px rgb(0 0 0 / 18%);font:14px system-ui,sans-serif}.ds-dialog header{padding:24px 24px 16px}.ds-dialog h3{margin:0;font-size:19px;font-weight:630}.ds-body{max-height:200px;overflow:auto;padding:0 24px 24px}.ds-body p{margin:0;line-height:1.7;color:var(--muted,#686b70)}.ds-dialog footer{display:flex;justify-content:flex-end;gap:10px;padding:16px 24px;border-top:1px solid var(--border,#ebebec)}.ds-dialog button{min-height:40px;padding:0 16px;border:0;border-radius:var(--radius,12px);corner-shape:var(--ui-corner-shape,superellipse(1.25));background:var(--default,#f1f2f4);color:var(--text,#202124);font:13px system-ui,sans-serif;cursor:pointer}.ds-dialog .ds-primary{background:var(--accent,#086ad8);color:var(--accent-foreground,#fff)}.ds-dialog button:hover{filter:brightness(.97)}.ds-dialog button:focus-visible{outline:2px solid var(--focus,#086ad8);outline-offset:2px}.ds-dialog button:active{transform:scale(.97)}@media(prefers-reduced-motion:reduce){.ds-dialog button:active{transform:none}}"
     },
     {
       "name": "圆形页面动作",

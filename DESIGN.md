@@ -33,12 +33,12 @@ typography:
   button:
     fontSize: '13px'
 rounded:
-  control: '8px'
-  button: '8px'
-  surface: '8px'
-  menu: '8px'
-  dialog: '8px'
-  chip: '8px'
+  control: '12px'
+  button: '12px'
+  surface: '12px'
+  menu: '12px'
+  dialog: '12px'
+  chip: '12px'
   circle: '50%'
 spacing:
   control-gap: '7px'
@@ -168,7 +168,7 @@ components:
 
 ## Shapes
 
-普通圆角矩形统一使用8px圆角，包括按钮、输入框、菜单、卡片、提示和弹窗。HeroUI圆角尺寸及页面样式均引用共享--radius；支持时使用superellipse(1.25)平滑曲线，不支持时回退为普通圆角。独立圆形页面动作、头像和颜色圆点保持圆形，开关轨道和滑块保留原生形状；拼接边界保留必要的直角。
+普通圆角矩形统一使用12px圆角，包括按钮、输入框、菜单、卡片、提示和弹窗。HeroUI圆角尺寸及页面样式均引用共享--radius；支持时使用superellipse(1.25)平滑曲线，不支持时回退为普通圆角。独立圆形页面动作、头像和颜色圆点保持圆形，开关轨道和滑块保留原生形状；拼接边界保留必要的直角。小尺寸方形复选框使用独立圆角，普通 16px 复选框为 7px，18px 任务清单优先级复选框为 8px。
 
 开关、滑条和分段导航使用 HeroUI 自带轨道与指示器，不保留旧滑块的固定光学尺寸、压力膨胀或拖拽选中预览。控件外观不改变其键盘和表单语义。
 

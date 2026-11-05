@@ -473,8 +473,8 @@
 .task-list-page .task-checkbox [data-slot='checkbox-control'] {
   width: 18px;
   height: 18px;
-  border-radius: var(--radius);
-  corner-shape: var(--ui-corner-shape);
+  border-radius: 8px;
+  corner-shape: round;
   box-shadow: none;
   border: 1.5px solid var(--task-priority);
 }

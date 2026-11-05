@@ -22,7 +22,7 @@ SettingChildren 提供 open、animated、id、label，保留 28px 缩进、居�
 
 ## 弹窗与浮层
 
-Dialog 使用 HeroUI Modal，默认最大宽 560px、紧凑 420px、圆角 8px，受视口约束。标题和 DialogFooter 固定，正文纵向滚动；portal 底部操作保留所属表单。confirmDialog 默认聚焦取消，取消、关闭和 Escape 不执行业务操作。
+Dialog 使用 HeroUI Modal，默认最大宽 560px、紧凑 420px、圆角 12px，受视口约束。标题和 DialogFooter 固定，正文纵向滚动；portal 底部操作保留所属表单。confirmDialog 默认聚焦取消，取消、关闭和 Escape 不执行业务操作。
 
 Sheet 使用 HeroUI Sheet，从底部展开并水平居中，最大宽640px；任务面板最高760px，紧凑分类面板最高360px，均受视口限制。普通任务菜单使用官方 Dropdown 及其子菜单；颜色选择使用 ColorPicker、ColorArea、ColorSlider、ColorField 和 ColorSwatch，保持标签、色块、颜色代码及弹层对齐。Toast 使用 HeroUI Toast，支持操作按钮、内容更新和持久显示，图标、文字与操作垂直居中。
 
@@ -36,4 +36,4 @@ Tiptap、Excalidraw、Recharts 和 React Grid Layout 继续负责专业内容交
 
 ## 圆角与输入层次
 
-普通圆角矩形统一使用8px与共享平滑曲线，禁止为同类控件单设圆角。圆形页面动作、状态圆点、头像和原生开关/滑块保留其形状。独立搜索框默认primary；Field、设置组、卡片、Surface、Dialog、Sheet和菜单通过共享上下文将Input、Textarea、Select默认设为secondary。调用方仍可显式指定variant，选择器的值、标签、键盘和表单行为保持不变。
+普通圆角矩形统一使用12px与共享平滑曲线，禁止为同类控件单设圆角。圆形页面动作、状态圆点、头像和原生开关/滑块保留其形状。小尺寸方形复选框使用独立圆角，普通 16px 复选框为 7px，18px 任务清单优先级复选框为 8px。独立搜索框默认primary；Field、设置组、卡片、Surface、Dialog、Sheet和菜单通过共享上下文将Input、Textarea、Select默认设为secondary。调用方仍可显式指定variant，选择器的值、标签、键盘和表单行为保持不变。

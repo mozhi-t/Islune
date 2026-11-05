@@ -47,7 +47,7 @@ function AttachmentImageView({ node, selected }: NodeViewProps) {
         margin: '18px 0',
         position: 'relative',
         padding: 4,
-        borderRadius: 9,
+        borderRadius: 'calc(var(--radius) + 4px)',
         outline: selected ? '2px solid var(--accent)' : 'none',
         backgroundColor: node.attrs.backgroundColor || undefined,
       }}

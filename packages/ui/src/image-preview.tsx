@@ -60,7 +60,7 @@ export function ImagePreview({
         display: 'block',
         maxWidth: '100%',
         height: 'auto',
-        borderRadius: 6,
+        borderRadius: 'var(--radius)',
         ...props.style,
       }}
     />

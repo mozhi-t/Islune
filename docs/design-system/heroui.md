@@ -55,7 +55,7 @@ NoteMenus 安装选区监听器时先同步当前选区，已有有效选区无�
 
 文字色板由 ColorDisclosure 保留八个固定色板按钮实例，切换文字颜色与背景颜色时只更新对应槽位的颜色和选中状态。色板内容以 160ms transform／opacity 过渡展开和收起；收起阶段立即设为 inert、aria-hidden，过渡结束后再 hidden。菜单键盘移动过滤隐藏和 inert 按钮，收起的色板不会成为焦点目标。
 
-FloatingMenu 的可选 backdrop 插槽供笔记工具条放置独立装饰背景。NoteMenuBackdrop 将背景拆成固定14px高、8px圆角的上下端片与中间的方形矩形：上端片固定，中段以 scaleY 伸缩，下端片只做 translateY，阴影由整体 drop-shadow 呈现。180ms WAAPI 过渡只改变中段和下端片，圆角、文字和按钮不随背景高度缩放。
+FloatingMenu 的可选 backdrop 插槽供笔记工具条放置独立装饰背景。NoteMenuBackdrop 将背景拆成固定14px高、12px圆角的上下端片与中间的方形矩形：上端片固定，中段以 scaleY 伸缩，下端片只做 translateY，阴影由整体 drop-shadow 呈现。180ms WAAPI 过渡只改变中段和下端片，圆角、文字和按钮不随背景高度缩放。
 
 反向切换从当前呈现高度继续，同一目标不重复启动动画；收起期间 ResizeObserver 始终采用收起目标，避免延迟的尺寸回调重新撑开背景。布局在展开与收起的状态边界更新，不逐帧动画化 height 或 blur，避免 ResizeObserver 与浮层定位相互触发。减少动态时，色板内容和三片背景直接采用最终状态。
 
@@ -83,4 +83,4 @@ Surface 与 SegmentedControl 合并同名旧布局包装器，分别提供 HeroU
 
 ## 统一圆角
 
-普通按钮、输入框、菜单及选项、卡片、Toast、Dialog和Sheet统一为8px，通过--radius与HeroUI圆角变量映射实现。支持时使用superellipse(1.25)平滑曲线；圆形操作按钮、状态圆点及开关/滑块的原生形状不参与矩形圆角覆盖。页面样式和独立插件使用相同共享变量。
+普通按钮、输入框、菜单及选项、卡片、Toast、Dialog和Sheet统一为12px，通过--radius与HeroUI圆角变量映射实现。支持时使用superellipse(1.25)平滑曲线；圆形操作按钮、状态圆点及开关/滑块的原生形状不参与矩形圆角覆盖。页面样式和独立插件使用相同共享变量。小尺寸方形复选框使用独立圆角，普通 16px 复选框为 7px，18px 任务清单优先级复选框为 8px。

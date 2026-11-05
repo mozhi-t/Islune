@@ -1,5 +1,20 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
+
+async function expectFocusRingFitsDialog(field: Locator) {
+  await expect(field).toBeFocused();
+  const clearance = await field.evaluate((element) => {
+    const fieldBounds = element.getBoundingClientRect();
+    const bodyBounds = element.closest('.dialog-body')!.getBoundingClientRect();
+    return Math.min(
+      fieldBounds.top - bodyBounds.top,
+      bodyBounds.bottom - fieldBounds.bottom,
+      fieldBounds.left - bodyBounds.left,
+      bodyBounds.right - fieldBounds.right,
+    );
+  });
+  expect(clearance).toBeGreaterThanOrEqual(2);
+}
 
 test('HeroUI dialog inputs retain keyboard capture, labels and visible focus', async ({ page }) => {
   await page.goto('/');
@@ -7,7 +22,7 @@ test('HeroUI dialog inputs retain keyboard capture, labels and visible focus', a
   await page.keyboard.press('Control+n');
   const capture = page.getByRole('dialog', { name: '捕捉这一刻', exact: true });
   const draft = capture.getByPlaceholder('此刻，你在想什么？');
-  await expect(draft).toBeFocused();
+  await expectFocusRingFitsDialog(draft);
   await draft.fill('HeroUI 快速捕捉');
   await expect(capture.getByRole('button', { name: '保存', exact: true })).toBeEnabled();
   await page.keyboard.press('Escape');
@@ -29,7 +44,7 @@ test('HeroUI dialog inputs retain keyboard capture, labels and visible focus', a
   await expect(name).toHaveValue('共享输入框');
   await expect(name).toHaveAttribute('data-slot', 'input');
   await expect(name).toHaveClass(/input--secondary/);
-  await expect(name).toHaveCSS('border-radius', '8px');
+  await expect(name).toHaveCSS('border-radius', '12px');
   await mkdir('.test-runtime/ui', { recursive: true });
   await page.screenshot({
     path: '.test-runtime/ui/unified-subscription-form.png',
@@ -37,4 +52,12 @@ test('HeroUI dialog inputs retain keyboard capture, labels and visible focus', a
   });
   await page.emulateMedia({ forcedColors: 'active' });
   await expect(dialog).toHaveCSS('border-top-width', '1px');
+});
+
+test('the command palette keeps the full focus ring in a compact window', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 480 });
+  await page.goto('/settings');
+  await page.getByRole('button', { name: '搜索与命令', exact: true }).click();
+  const palette = page.getByRole('dialog', { name: '搜索与命令' });
+  await expectFocusRingFitsDialog(palette.getByPlaceholder('搜索笔记、任务、想法……'));
 });

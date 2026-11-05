@@ -29,10 +29,7 @@ for (const viewport of [
     expect(rail.y).toBe(title.height);
     expect(panel.y).toBe(rail.y);
     expect(panel.x).toBe(rail.width);
-    await expect(content).toHaveCSS('border-top-left-radius', '12px');
-    await expect(content).toHaveCSS('border-bottom-left-radius', '12px');
-    await expect(content).toHaveCSS('border-top-right-radius', '12px');
-    await expect(content).toHaveCSS('border-bottom-right-radius', '12px');
+    await expect(content).toHaveCSS('border-radius', '12px');
     expect(viewport.width - panel.x - panel.width).toBe(8);
     expect(viewport.height - panel.y - panel.height).toBe(8);
     await expect(content).toHaveCSS('background-color', 'rgb(255, 255, 255)');
