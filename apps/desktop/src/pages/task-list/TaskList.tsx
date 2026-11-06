@@ -1,7 +1,16 @@
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ComponentProps,
+  type CSSProperties,
+  type FormEvent,
+} from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, useIsPresent, type Variants } from 'motion/react';
 import {
   CalendarDays,
   CalendarRange,
@@ -46,6 +55,7 @@ import { useAppStore } from '../../stores/app';
 import { validateRule } from './model';
 import { TaskForm } from './TaskForm';
 import { TaskMenu, CategoryMenu } from './TaskMenus';
+import { TaskHeadingTitle } from './TaskHeadingTitle';
 import {
   dateOf,
   dayInZone,
@@ -63,12 +73,37 @@ import {
 } from './task-model';
 import './task-list.css';
 
+const easeOut = [0.23, 1, 0.32, 1] as const;
+const easeInOut = [0.77, 0, 0.175, 1] as const;
+const exitDuration = 0.18;
+const fadeOut = { opacity: 0, transition: { duration: exitDuration, ease: easeOut } };
+const reducedFadeOut = { opacity: 0, transition: { duration: 0.12, ease: easeOut } };
+const rowTransition = { layout: { duration: 0.19, ease: easeInOut } };
+const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
+
+function subscribeReducedMotion(onChange: () => void) {
+  const media = window.matchMedia(reducedMotionQuery);
+  media.addEventListener('change', onChange);
+  return () => media.removeEventListener('change', onChange);
+}
+
+function prefersReducedMotion() {
+  return window.matchMedia(reducedMotionQuery).matches;
+}
+
+function TaskPresenceRow(props: ComponentProps<typeof motion.div>) {
+  const present = useIsPresent();
+  return <motion.div {...props} inert={!present} />;
+}
+
 export default function TaskList() {
   const client = useQueryClient(),
     notify = useAppStore((s) => s.notify);
   const [params, setParams] = useSearchParams();
   const [view, setView] = useState<View>('all'),
     [sidebar, setSidebar] = useState(false);
+  const content = useRef<HTMLElement>(null);
+  const previousView = useRef(view);
   const [open, setOpen] = useState(false),
     [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false),
@@ -85,7 +120,7 @@ export default function TaskList() {
     queryKey: ['preferences'],
     queryFn: () => settings.get<{ reduceMotion?: boolean }>('ui.preferences'),
   });
-  const systemReducedMotion = useReducedMotion();
+  const systemReducedMotion = useSyncExternalStore(subscribeReducedMotion, prefersReducedMotion);
   const reduce = systemReducedMotion || !!accessibility.data?.reduceMotion;
   const feed = useQuery({
     queryKey: ['records', plugin, 'feed'],
@@ -100,7 +135,31 @@ export default function TaskList() {
   const tasks = feed.data?.tasks ?? [],
     categories = feed.data?.categories ?? [],
     active = tasks.filter((r) => !r.deleted_at && !number(r, 'completed'));
+  const completedIds = new Set(
+    tasks.filter((r) => !r.deleted_at && number(r, 'completed')).map((r) => r.id),
+  );
   const groups = groupsOf(tasks, view, today, clock);
+  const hasVisibleTasks = !feed.isPending && !feed.error && groups.length > 0;
+  useLayoutEffect(() => {
+    const changed = previousView.current !== view;
+    previousView.current = view;
+    const pane = content.current;
+    if (!changed || !hasVisibleTasks || reduce || !pane) return;
+
+    const easing = getComputedStyle(pane).getPropertyValue('--ease-out').trim() || 'ease-out';
+    const animations = Array.from(
+      pane.querySelectorAll(':scope > :is(.task-groups, .task-trash-policy)'),
+      (section) =>
+        section.animate(
+          [
+            { opacity: 0.5, transform: 'translateY(14px)', filter: 'blur(4px)' },
+            { opacity: 1, transform: 'translateY(0)', filter: 'blur(0px)' },
+          ],
+          { duration: 240, easing },
+        ),
+    );
+    return () => animations.forEach((animation) => animation.cancel());
+  }, [view, hasVisibleTasks, reduce]);
   const refresh = () => {
     for (const key of ['records', 'search', 'plugin-widget'])
       void client.invalidateQueries({ queryKey: [key] });
@@ -401,7 +460,7 @@ export default function TaskList() {
             {nav('trash', '回收站', Trash2)}
           </nav>
         </aside>
-        <main className="task-content">
+        <main ref={content} className="task-content">
           <header className="task-heading">
             <Button
               variant="ghost"
@@ -411,7 +470,7 @@ export default function TaskList() {
             >
               <Menu size={19} />
             </Button>
-            <h1>{title}</h1>
+            <TaskHeadingTitle title={title} reduce={reduce} />
             <span>{groups.reduce((n, [, rows]) => n + rows.length, 0)} 项任务</span>
           </header>
           {view === 'trash' && (
@@ -437,13 +496,16 @@ export default function TaskList() {
                   }
                 />
               )}
-              <AnimatePresence initial={false} mode="popLayout">
+              {/* Exits belong to the current view. Navigation renders the next list immediately. */}
+              <AnimatePresence key={view} initial={false} custom={completedIds}>
                 {groups.flatMap(([key, rows]) => [
                   <motion.h2
                     layout={reduce ? false : 'position'}
                     key={`group:${key}`}
                     className="task-group-heading"
-                    exit={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={reduce ? reducedFadeOut : fadeOut}
+                    transition={rowTransition}
                   >
                     <ChevronDown size={13} />
                     {key.startsWith('1:')
@@ -452,7 +514,7 @@ export default function TaskList() {
                     <small>{rows.length}</small>
                   </motion.h2>,
                   ...rows.map((row) => (
-                    <motion.div
+                    <TaskPresenceRow
                       layout={reduce ? false : 'position'}
                       key={row.id}
                       id={`task-${row.id}`}
@@ -462,8 +524,28 @@ export default function TaskList() {
                           '--task-priority': `var(--task-priority-${number(row, 'priority')})`,
                         } as CSSProperties
                       }
-                      exit={{ transform: reduce ? 'none' : 'translateX(100%)', opacity: 0 }}
-                      transition={{ duration: reduce ? 0.12 : 0.22, ease: [0.23, 1, 0.32, 1] }}
+                      animate="visible"
+                      exit="removed"
+                      variants={
+                        {
+                          visible: { opacity: 1, filter: 'none', transform: 'none' },
+                          removed: (completed: Set<string>) => {
+                            if (reduce) return reducedFadeOut;
+                            if (!completed.has(row.id)) return fadeOut;
+                            return {
+                              filter: 'blur(4.5px)',
+                              transform: ['scale(1)', 'scale(0.2)'],
+                              opacity: 0,
+                              transition: {
+                                filter: { duration: 0.17, ease: 'easeInOut' },
+                                transform: { delay: 0.12, duration: 0.22, ease: 'easeInOut' },
+                                opacity: { delay: 0.16, duration: 0.18, ease: 'easeInOut' },
+                              },
+                            };
+                          },
+                        } satisfies Variants
+                      }
+                      transition={rowTransition}
                     >
                       <span className="task-guide" aria-hidden="true" />
                       {view === 'trash' ? (
@@ -533,6 +615,7 @@ export default function TaskList() {
                         ) : (
                           <span
                             className="task-text"
+                            title={text(row, 'title')}
                             tabIndex={view === 'trash' ? undefined : 0}
                             onDoubleClick={() => {
                               if (view !== 'trash') {
@@ -556,12 +639,15 @@ export default function TaskList() {
                         <div className="task-list-row-meta">
                           {!!number(row, 'pinned') && <Pin size={12} aria-label="已置顶" />}
                           {!!row.series_id && <Repeat2 size={12} aria-label="重复任务" />}
-                          {String(categories.find((c) => c.id === row.project_id)?.name || '')}
-                          {jsonArray(row, 'tags').map((tag) => (
-                            <span className="task-tag" key={tag}>
-                              #{tag}
-                            </span>
-                          ))}
+                          <span className="task-list-row-labels">
+                            {String(categories.find((c) => c.id === row.project_id)?.name || '')}
+                            {jsonArray(row, 'tags').map((tag) => (
+                              <span className="task-tag" key={tag}>
+                                {' '}
+                                #{tag}
+                              </span>
+                            ))}
+                          </span>
                           {dateOf(row) && (
                             <time className={overdue(row, clock) ? 'overdue' : ''}>
                               {dateOf(row) === today ? '今天' : dateOf(row)}
@@ -605,7 +691,7 @@ export default function TaskList() {
                           remove={() => void act(row, 'delete')}
                         />
                       )}
-                    </motion.div>
+                    </TaskPresenceRow>
                   )),
                 ])}
               </AnimatePresence>
@@ -620,7 +706,7 @@ export default function TaskList() {
             title="新建任务"
             onClick={create}
           >
-            <Plus size={23} />
+            <Plus />
           </Button>
         </div>
         <Sheet

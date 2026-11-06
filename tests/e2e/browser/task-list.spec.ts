@@ -58,6 +58,173 @@ test('groups tasks, filters navigation, edits inline and changes priority', asyn
   await page.getByRole('menuitemradio', { name: '高', exact: true }).click();
   await expect(page.locator('.task-list-row')).toHaveAttribute('style', /priority-1/);
 });
+test('rapid view changes keep returning tasks visible and actionable', async ({ page }) => {
+  const nav = page.getByRole('complementary', { name: '任务分类导航' });
+  for (const name of [/^今天任务/, /^个人备忘 \d+$/, /^工作任务 \d+$/, /^所有任务/]) {
+    await nav.getByRole('button', { name }).dispatchEvent('click');
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+    );
+  }
+  await expect(page.locator('.task-list-row')).toHaveCount(4);
+  for (const row of await page.locator('.task-list-row').all()) {
+    await expect(row).toHaveCSS('opacity', '1');
+    await expect(row).toHaveCSS('transform', 'none');
+    await expect(row).toBeInViewport();
+  }
+  await page.locator('#task-today .task-checkbox').click();
+  await expect(page.locator('.task-list-row')).toHaveCount(3);
+});
+test('view changes reveal populated lists with motion and show empty views immediately', async ({
+  page,
+}) => {
+  const groups = page.locator('.task-groups');
+  expect(await groups.evaluate((element) => element.getAnimations().length)).toBe(0);
+  const transition = await page
+    .getByRole('button', { name: /^今天任务/ })
+    .evaluate(async (button: HTMLButtonElement) => {
+      button.click();
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const groups = document.querySelector('.task-groups')!;
+      const [animation] = groups.getAnimations();
+      return {
+        rows: Array.from(groups.querySelectorAll('.task-list-row'), (row) => row.id),
+        keyframes: (animation?.effect as KeyframeEffect | undefined)?.getKeyframes(),
+      };
+    });
+  expect(transition.rows).toEqual(['task-today']);
+  expect(transition.keyframes).toEqual([
+    expect.objectContaining({ opacity: '0.5', transform: 'translateY(14px)', filter: 'blur(4px)' }),
+    expect.objectContaining({ opacity: '1', transform: 'translateY(0px)', filter: 'blur(0px)' }),
+  ]);
+  await expect(groups).toHaveCSS('opacity', '1');
+  await expect(groups).toHaveCSS('transform', 'none');
+  await expect(groups).toHaveCSS('filter', 'none');
+
+  const empty = await page
+    .getByRole('button', { name: /^回收站/ })
+    .evaluate(async (button: HTMLButtonElement) => {
+      button.click();
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const groups = document.querySelector('.task-groups')!;
+      const policy = document.querySelector('.task-trash-policy')!;
+      return {
+        title: groups.querySelector('.empty h3')?.textContent,
+        animations: groups.getAnimations().length + policy.getAnimations().length,
+      };
+    });
+  expect(empty).toEqual({ title: '回收站是空的', animations: 0 });
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByRole('button', { name: /^今天任务/ }).click();
+  await expect(groups.locator('#task-today')).toBeVisible();
+  expect(await groups.evaluate((element) => element.getAnimations().length)).toBe(0);
+});
+test('title transitions animate only changed words and respect reduced motion', async ({
+  page,
+}) => {
+  const paused = await page.addStyleTag({
+    content: '.task-title-incoming, .task-title-outgoing { animation-play-state: paused; }',
+  });
+  const heading = page.locator('.task-heading h1');
+  await page.getByRole('button', { name: /^今天任务/ }).click();
+  await expect(heading).toHaveAccessibleName('今天任务');
+  await expect(heading.locator('.task-title-outgoing')).toHaveText('所有');
+  await expect(heading.locator('.task-title-incoming')).toHaveText('今天');
+  await expect(heading.locator('.task-title-outgoing')).toHaveCSS('filter', 'none');
+  await expect(heading.locator('.task-title-incoming')).toHaveCSS('filter', 'none');
+  await expect(heading.getByText('任务', { exact: true })).toHaveCSS('animation-name', 'none');
+
+  await page.getByRole('button', { name: /^个人备忘 \d+$/ }).click();
+  await expect(heading.locator('.task-title-outgoing')).toHaveText('今天任务');
+  await expect(heading.locator('.task-title-incoming')).toHaveText('个人备忘');
+  await paused.evaluate((style) => style.remove());
+  await expect(heading).toHaveText('个人备忘');
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByRole('button', { name: /^所有任务/ }).click();
+  await expect(heading).toHaveText('所有任务');
+  await expect(heading.locator('.task-title-change')).toHaveCount(0);
+});
+test('shared title words slide between their measured positions when the prefix changes width', async ({
+  page,
+}) => {
+  await page.addStyleTag({
+    content: '.task-title-incoming, .task-title-outgoing { animation-play-state: paused; }',
+  });
+  const heading = page.locator('.task-heading h1');
+  const initial = await heading.evaluate((element) => {
+    const range = document.createRange();
+    range.setStart(element.firstChild!, 2);
+    range.setEnd(element.firstChild!, 3);
+    return range.getBoundingClientRect().left;
+  });
+  await page.getByRole('button', { name: /^近7天任务/ }).click();
+  const shared = heading.locator('.task-title-shared');
+  await expect(shared).toHaveText('任务');
+  await expect(shared).toHaveCSS('filter', 'none');
+  const movement = await shared.evaluate((element) => {
+    const [animation] = element.getAnimations();
+    animation.pause();
+    const duration = Number(animation.effect!.getTiming().duration);
+    const positionAt = (time: number) => {
+      animation.currentTime = time;
+      return element.getBoundingClientRect().left;
+    };
+    const start = positionAt(0);
+    const end = positionAt(duration);
+    const middle = positionAt(duration / 2);
+    return { start, middle, end };
+  });
+  expect(Math.abs(movement.start - initial)).toBeLessThan(1);
+  expect(movement.middle).toBeGreaterThan(movement.start);
+  expect(movement.end).toBeGreaterThan(movement.middle);
+
+  await page.getByRole('button', { name: /^所有任务/ }).click();
+  await expect(heading).toHaveAccessibleName('所有任务');
+  const reversedStart = await shared.evaluate((element) => {
+    const [animation] = element.getAnimations();
+    animation.pause();
+    animation.currentTime = 0;
+    return element.getBoundingClientRect().left;
+  });
+  expect(Math.abs(reversedStart - movement.middle)).toBeLessThan(1);
+});
+test('completed rows start at full size and ease into the center shrink', async ({ page }) => {
+  const row = page.locator('#task-today');
+  const scales = await row.evaluate(async (element) => {
+    element.querySelector('input')!.click();
+    const findShrink = () =>
+      element
+        .getAnimations()
+        .find((animation) =>
+          (animation.effect as KeyframeEffect).getKeyframes().some((frame) => frame.transform),
+        );
+    let shrink = findShrink();
+    for (let frame = 0; frame < 12 && !shrink; frame++) {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      shrink = findShrink();
+    }
+    if (!shrink?.effect) throw new Error('Missing task shrink animation');
+    shrink.pause();
+    const { delay, duration } = shrink.effect.getTiming();
+    const scaleAt = (time: number) => {
+      shrink.currentTime = time;
+      const transform = getComputedStyle(element).transform;
+      return transform === 'none' ? 1 : new DOMMatrix(transform).a;
+    };
+    const start = scaleAt(0);
+    const firstFrame = scaleAt(delay + 17);
+    const middle = scaleAt(delay + Number(duration) / 2);
+    shrink.currentTime = 0;
+    shrink.play();
+    return { start, firstFrame, middle };
+  });
+  expect(scales.start).toBeCloseTo(1);
+  expect(scales.firstFrame).toBeGreaterThan(0.95);
+  expect(scales.middle).toBeCloseTo(0.6);
+  await expect(row).toHaveCount(0);
+});
 test('completion and deletion have independent undo buttons and keyboard undo', async ({
   page,
 }) => {
@@ -125,17 +292,46 @@ test('sheet defaults to no date, first date click selects today and persists the
   await expect(page.locator('.task-list-row')).toHaveCount(5);
 });
 test('responsive layout, long text and reduced motion retain usable controls', async ({ page }) => {
-  await page.evaluate(() => {
-    (window as any).taskFixture.tasks[0].title =
-      '很长的任务描述，应该自然换行且不挤掉操作按钮。'.repeat(8);
+  const longTitle = '很长的任务描述，保持单行并为日期与操作按钮留出空间。'.repeat(8);
+  await page.evaluate((title) => {
+    Object.assign((window as any).taskFixture.tasks[0], {
+      title,
+      tags: ['项目', '很长的标签'.repeat(24)],
+      due_time: '14:30',
+      notify_enabled: 1,
+      reminder_offsets: [0, 5, 60],
+      pinned: 1,
+    });
     window.dispatchEvent(new Event('task-list-changed'));
-  });
+  }, longTitle);
   await page.getByRole('button', { name: /所有任务/ }).click();
+  const row = page.locator('#task-past');
+  await expect(row.locator('.task-text')).toHaveText(longTitle);
+  await expect(row.locator('time')).toContainText('14:30');
   await mkdir(join(root, '.test-runtime/ui'), { recursive: true });
   for (const width of [1440, 780]) {
     await page.setViewportSize({ width, height: 1000 });
     await expect(page.locator('.task-content')).toBeVisible();
-    const add = await page.getByRole('button', { name: '新建任务', exact: true }).boundingBox();
+    const layout = await row.evaluate((element) => {
+      const title = element.querySelector('.task-text')!;
+      const rects = [title, ...element.querySelectorAll('.task-list-row-labels, time, button')].map(
+        (part) => part.getBoundingClientRect(),
+      );
+      const centers = rects.map((rect) => rect.top + rect.height / 2);
+      return {
+        centerSpread: Math.max(...centers) - Math.min(...centers),
+        titleTruncated: title.scrollWidth > title.clientWidth,
+        itemsOverlap: rects.some((rect, index) => index > 0 && rect.left < rects[index - 1].right),
+      };
+    });
+    expect(layout.centerSpread).toBeLessThanOrEqual(1);
+    expect(layout.titleTruncated).toBe(true);
+    expect(layout.itemsOverlap).toBe(false);
+    const addButton = page.getByRole('button', { name: '新建任务', exact: true });
+    const addIcon = addButton.locator('svg');
+    await expect(addIcon).toHaveCSS('width', '22px');
+    await expect(addIcon).toHaveCSS('height', '22px');
+    const add = await addButton.boundingBox();
     expect(add!.width).toBe(add!.height);
     expect(width - add!.x - add!.width).toBe(24);
     expect(1000 - add!.y - add!.height).toBe(24);

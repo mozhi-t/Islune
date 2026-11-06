@@ -121,6 +121,10 @@
   corner-shape: round;
   box-shadow: 0 4px 12px rgb(8 106 216 / 18%);
 }
+.task-add-slot .task-add > svg {
+  width: 22px;
+  height: 22px;
+}
 .task-content {
   flex: 1;
   min-width: 0;
@@ -204,8 +208,16 @@
   background: var(--task-priority);
 }
 .task-list-row-body {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   min-width: 0;
   flex: 1;
+}
+.task-text,
+.task-inline-input {
+  flex: 1;
+  min-width: 0;
 }
 .task-text {
   display: block;
@@ -213,6 +225,11 @@
   line-height: 1.55;
   overflow-wrap: anywhere;
   cursor: text;
+}
+.task-text:has(+ .task-list-row-meta > :not(.task-list-row-labels:empty)) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .task-text:focus-visible {
   outline: 2px solid var(--accent);
@@ -226,20 +243,29 @@
 }
 .task-list-row-meta {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 7px;
+  min-width: 0;
+  max-width: 50%;
+  overflow: hidden;
   color: var(--muted);
   font-size: 11px;
   line-height: 1.6;
-  margin-top: 3px;
+  white-space: nowrap;
 }
-.task-list-row-meta:empty {
+.task-list-row-meta:has(> .task-list-row-labels:only-child:empty),
+.task-list-row-labels:empty {
   display: none;
 }
+.task-list-row-labels {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.task-list-row-meta > :is(svg, time, .task-trash-countdown) {
+  flex-shrink: 0;
+}
 .task-list-row-meta time {
-  margin-left: auto;
-  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .task-list-row-meta .overdue {
