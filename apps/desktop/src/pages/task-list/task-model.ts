@@ -18,7 +18,15 @@ export interface Draft {
   occurrence?: string;
   legacy?: Record<string, unknown>;
 }
-export type View = 'all' | 'today' | 'week' | 'completed' | 'trash' | `category:${string}`;
+export type ListView = 'all' | 'today' | 'week' | 'completed' | 'trash' | `category:${string}`;
+export type CalendarView = 'year' | 'month' | 'calendar-week' | 'agenda';
+export type View = ListView | CalendarView | 'quadrants';
+export function isCalendarView(view: View): view is CalendarView {
+  return view === 'year' || view === 'month' || view === 'calendar-week' || view === 'agenda';
+}
+export const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+export const quadrantPriorities = [1, 2, 3, 0] as const;
+export type Priority = (typeof quadrantPriorities)[number];
 export const priorities = ['无', '高', '中', '低'];
 export const leads = [
   [0, '准时'],
@@ -48,6 +56,25 @@ export function shiftDay(date: string, days: number) {
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
+export function shiftMonth(month: string, amount: number) {
+  const date = new Date(`${month}-01T12:00:00Z`);
+  date.setUTCMonth(date.getUTCMonth() + amount);
+  return date.toISOString().slice(0, 7);
+}
+export function calendarWeek(date: string) {
+  const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
+  return Array.from({ length: 7 }, (_, index) => shiftDay(date, index - weekday));
+}
+export function monthWeeks(month: string) {
+  const first = `${month}-01`;
+  const last = shiftDay(`${shiftMonth(month, 1)}-01`, -1);
+  const start = calendarWeek(first)[0];
+  const weeks: string[][] = [];
+  for (let sunday = start; sunday <= last; sunday = shiftDay(sunday, 7)) {
+    weeks.push(Array.from({ length: 7 }, (_, weekday) => shiftDay(sunday, weekday)));
+  }
+  return weeks;
+}
 export function dateOf(r: Row) {
   if (text(r, 'due_date')) return text(r, 'due_date');
   const date = new Date(text(r, 'due_at'));
@@ -67,7 +94,23 @@ export function overdue(r: Row, now: number) {
       : date < dayInZone(text(r, 'timezone', 'Asia/Shanghai'), new Date(now)))
   );
 }
-export function matches(r: Row, v: View, today: string) {
+export function calendarTasks(tasks: Row[], weeks: string[][]) {
+  const days = new Map(weeks.flat().map((date) => [date, [] as Row[]]));
+  for (const row of tasks) {
+    if (!row.deleted_at) days.get(dateOf(row))?.push(row);
+  }
+  for (const rows of days.values()) {
+    rows.sort(
+      (a, b) =>
+        number(a, 'completed') - number(b, 'completed') ||
+        text(a, 'due_time').localeCompare(text(b, 'due_time')) ||
+        text(a, 'created_at').localeCompare(text(b, 'created_at')) ||
+        a.id.localeCompare(b.id),
+    );
+  }
+  return days;
+}
+export function matches(r: Row, v: ListView, today: string) {
   return (
     v === 'all' ||
     (v === 'today'
@@ -153,7 +196,7 @@ export function labelDate(date: string, today: string) {
           weekday: 'short',
         }).format(new Date(`${date}T12:00:00`));
 }
-export function groupsOf(tasks: Row[], view: View, today: string, now: number) {
+export function groupsOf(tasks: Row[], view: ListView, today: string, now: number) {
   const visible = tasks.filter((r) =>
     view === 'trash'
       ? !!r.deleted_at

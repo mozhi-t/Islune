@@ -1,6 +1,7 @@
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -14,10 +15,14 @@ import { AnimatePresence, motion, useIsPresent, type Variants } from 'motion/rea
 import {
   CalendarDays,
   CalendarRange,
+  Calendar,
   CheckCheck,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Folder,
   Inbox,
+  LayoutGrid,
   ListTodo,
   Menu,
   Pin,
@@ -56,18 +61,27 @@ import { validateRule } from './model';
 import { TaskForm } from './TaskForm';
 import { TaskMenu, CategoryMenu } from './TaskMenus';
 import { TaskHeadingTitle } from './TaskHeadingTitle';
+import { TaskMonth } from './TaskMonth';
+import { TaskAgenda, TaskWeek, TaskYear } from './TaskCalendarViews';
+import { TaskDropZone, TaskPlacement, TaskPriorityGrip, type Placement } from './TaskPlacement';
 import {
+  calendarTasks,
+  calendarWeek,
   dateOf,
   dayInZone,
   draftOf,
   draftValues,
   groupsOf,
+  isCalendarView,
   labelDate,
   matches,
+  monthWeeks,
   newDraft,
   overdue,
   priorities,
+  quadrantPriorities,
   shiftDay,
+  shiftMonth,
   type Draft,
   type View,
 } from './task-model';
@@ -80,6 +94,13 @@ const fadeOut = { opacity: 0, transition: { duration: exitDuration, ease: easeOu
 const reducedFadeOut = { opacity: 0, transition: { duration: 0.12, ease: easeOut } };
 const rowTransition = { layout: { duration: 0.19, ease: easeInOut } };
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
+const feedKey = ['records', plugin, 'feed'];
+const weekLabel = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'UTC',
+  year: 'numeric',
+  month: 'numeric',
+  day: 'numeric',
+});
 
 function subscribeReducedMotion(onChange: () => void) {
   const media = window.matchMedia(reducedMotionQuery);
@@ -93,7 +114,7 @@ function prefersReducedMotion() {
 
 function TaskPresenceRow(props: ComponentProps<typeof motion.div>) {
   const present = useIsPresent();
-  return <motion.div {...props} inert={!present} />;
+  return <motion.div {...props} id={present ? props.id : undefined} inert={!present} />;
 }
 
 export default function TaskList() {
@@ -102,6 +123,8 @@ export default function TaskList() {
   const [params, setParams] = useSearchParams();
   const [view, setView] = useState<View>('all'),
     [sidebar, setSidebar] = useState(false);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const calendarFocusDate = useRef<string | null>(null);
   const content = useRef<HTMLElement>(null);
   const previousView = useRef(view);
   const [open, setOpen] = useState(false),
@@ -123,7 +146,7 @@ export default function TaskList() {
   const systemReducedMotion = useSyncExternalStore(subscribeReducedMotion, prefersReducedMotion);
   const reduce = systemReducedMotion || !!accessibility.data?.reduceMotion;
   const feed = useQuery({
-    queryKey: ['records', plugin, 'feed'],
+    queryKey: feedKey,
     queryFn: () => taskRequest<TaskFeed>('list'),
   });
   const prefs = useQuery({
@@ -138,8 +161,43 @@ export default function TaskList() {
   const completedIds = new Set(
     tasks.filter((r) => !r.deleted_at && number(r, 'completed')).map((r) => r.id),
   );
-  const groups = groupsOf(tasks, view, today, clock);
-  const hasVisibleTasks = !feed.isPending && !feed.error && groups.length > 0;
+  const calendar = isCalendarView(view);
+  const date = selectedDate ?? today;
+  const month = date.slice(0, 7);
+  const year = month.slice(0, 4);
+  const yearMonths = useMemo(
+    () =>
+      view === 'year'
+        ? Array.from({ length: 12 }, (_, index) =>
+            monthWeeks(`${year}-${String(index + 1).padStart(2, '0')}`),
+          )
+        : [],
+    [view, year],
+  );
+  const weeks = useMemo(() => {
+    if (view === 'year') return yearMonths.flat();
+    if (view === 'calendar-week') return [calendarWeek(date)];
+    return calendar ? monthWeeks(month) : [];
+  }, [view, calendar, date, month, yearMonths]);
+  const days = useMemo(() => calendarTasks(calendar ? tasks : [], weeks), [calendar, tasks, weeks]);
+  const groups = calendar || view === 'quadrants' ? [] : groupsOf(tasks, view, today, clock);
+  const taskCount =
+    view === 'quadrants' ? active.length : groups.reduce((n, [, rows]) => n + rows.length, 0);
+  const hasVisibleTasks =
+    !feed.isPending &&
+    !feed.error &&
+    (calendar
+      ? [...days].some(
+          ([day, rows]) => rows.length > 0 && (view !== 'agenda' || day.startsWith(month)),
+        )
+      : taskCount > 0);
+  useLayoutEffect(() => {
+    const focusDate = calendarFocusDate.current;
+    if (view !== 'month' || !focusDate || !days.has(focusDate) || feed.isPending || feed.error)
+      return;
+    calendarFocusDate.current = null;
+    content.current?.querySelector<HTMLButtonElement>(`[data-date="${focusDate}"] button`)?.focus();
+  }, [view, days, feed.isPending, feed.error]);
   useLayoutEffect(() => {
     const changed = previousView.current !== view;
     previousView.current = view;
@@ -148,7 +206,7 @@ export default function TaskList() {
 
     const easing = getComputedStyle(pane).getPropertyValue('--ease-out').trim() || 'ease-out';
     const animations = Array.from(
-      pane.querySelectorAll(':scope > :is(.task-groups, .task-trash-policy)'),
+      pane.querySelectorAll(':scope > :is(.task-groups, .task-trash-policy, .task-view-surface)'),
       (section) =>
         section.animate(
           [
@@ -228,22 +286,47 @@ export default function TaskList() {
     } else notify('此任务不存在或已永久删除', 'error');
   }, [feed.data, params]);
   function navigate(v: View) {
+    if (isCalendarView(v) && !calendar) setSelectedDate(null);
+    if (isCalendarView(v) && view !== v) content.current?.scrollTo({ top: 0 });
     setView(v);
     setSidebar(false);
     if (params.has('id') || params.has('date')) setParams({});
   }
-  const title =
-    view === 'all'
-      ? '所有任务'
-      : view === 'today'
-        ? '今天任务'
-        : view === 'week'
-          ? '近7天任务'
-          : view === 'completed'
-            ? '已完成'
-            : view === 'trash'
-              ? '回收站'
-              : String(categories.find((r) => r.id === view.slice(9))?.name || '未分类');
+  function openCalendarDate(day: string) {
+    calendarFocusDate.current = day;
+    setSelectedDate(day);
+    navigate('month');
+  }
+  function stepCalendar(direction: number) {
+    content.current?.scrollTo({ top: 0 });
+    if (view === 'calendar-week') setSelectedDate(shiftDay(weeks[0][0], direction * 7));
+    else setSelectedDate(`${shiftMonth(month, direction * (view === 'year' ? 12 : 1))}-01`);
+  }
+  const weekTitle =
+    view === 'calendar-week'
+      ? weekLabel.formatRange(
+          new Date(`${weeks[0][0]}T12:00:00Z`),
+          new Date(`${weeks[0][6]}T12:00:00Z`),
+        )
+      : '';
+  const period = view === 'year' ? '年' : view === 'calendar-week' ? '周' : '月';
+  const title = calendar
+    ? view === 'year'
+      ? `${year}年`
+      : weekTitle || `${year}年${Number(month.slice(5))}月`
+    : view === 'quadrants'
+      ? '四象限'
+      : view === 'all'
+        ? '所有任务'
+        : view === 'today'
+          ? '今天任务'
+          : view === 'week'
+            ? '近7天任务'
+            : view === 'completed'
+              ? '已完成'
+              : view === 'trash'
+                ? '回收站'
+                : String(categories.find((r) => r.id === view.slice(9))?.name || '未分类');
   function edit(row: Row) {
     setDraft(
       draftOf(
@@ -254,27 +337,70 @@ export default function TaskList() {
     setFailure('');
     setOpen(true);
   }
-  function create() {
-    if (!draft || draft.id)
-      setDraft(newDraft(zone, view.startsWith('category:') ? view.slice(9) : ''));
+  function create(context?: Partial<Pick<Draft, 'date' | 'priority'>>) {
+    if (context || !draft || draft.id) {
+      const base =
+        draft && !draft.id
+          ? draft
+          : newDraft(zone, view.startsWith('category:') ? view.slice(9) : '');
+      setDraft({ ...base, ...context });
+    }
     setFailure('');
     setOpen(true);
   }
-  async function patch(row: Row, values: Record<string, unknown>) {
+  async function changeTask(
+    row: Row,
+    operation: 'save' | 'complete',
+    payload: Record<string, unknown>,
+  ) {
+    if (pending.current.has(row.id)) return false;
+    pending.current.add(row.id);
     try {
-      await taskRequest('save', { id: row.id, expectedVersion: row.version, values });
-      refresh();
+      const updated = await taskRequest(operation, {
+        id: row.id,
+        expectedVersion: row.version,
+        ...payload,
+      });
+      await client.cancelQueries({ queryKey: feedKey });
+      client.setQueryData<TaskFeed>(feedKey, (old) =>
+        old
+          ? {
+              ...old,
+              tasks: old.tasks.map((task) =>
+                task.id === updated.id && number(task, 'version') <= number(updated, 'version')
+                  ? updated
+                  : task,
+              ),
+            }
+          : old,
+      );
       return true;
     } catch (e) {
       notify((e as Error).message, 'error');
       return false;
+    } finally {
+      pending.current.delete(row.id);
+      refresh();
+    }
+  }
+  const patch = (row: Row, values: Record<string, unknown>) => changeTask(row, 'save', { values });
+  function toggleComplete(row: Row) {
+    if (number(row, 'completed')) void changeTask(row, 'complete', { completed: false });
+    else void act(row, 'complete');
+  }
+  function move(row: Row, target: Placement) {
+    if (row.deleted_at || number(row, 'completed')) return;
+    if ('date' in target) {
+      if (dateOf(row) !== target.date) void patch(row, { due_date: target.date });
+    } else if (number(row, 'priority') !== target.priority) {
+      void patch(row, { priority: target.priority });
     }
   }
   async function act(row: Row, kind: 'complete' | 'delete') {
     if (pending.current.has(row.id)) return;
     pending.current.add(row.id);
-    await client.cancelQueries({ queryKey: ['records', plugin, 'feed'] });
-    client.setQueryData<TaskFeed>(['records', plugin, 'feed'], (old) =>
+    await client.cancelQueries({ queryKey: feedKey });
+    client.setQueryData<TaskFeed>(feedKey, (old) =>
       old
         ? {
             ...old,
@@ -294,7 +420,7 @@ export default function TaskList() {
     try {
       await performTaskAction(row, kind);
     } catch (e) {
-      client.setQueryData<TaskFeed>(['records', plugin, 'feed'], (old) =>
+      client.setQueryData<TaskFeed>(feedKey, (old) =>
         old ? { ...old, tasks: old.tasks.map((t) => (t.id === row.id ? row : t)) } : old,
       );
       notify((e as Error).message, 'error');
@@ -367,6 +493,197 @@ export default function TaskList() {
       setBusy(false);
     }
   }
+  function renderGroups(groups: ReturnType<typeof groupsOf>, draggable = false) {
+    const GroupHeading = draggable ? motion.h3 : motion.h2;
+    return (
+      <AnimatePresence key={view} initial={false} custom={completedIds}>
+        {groups.flatMap(([key, rows]) => [
+          <GroupHeading
+            layout={reduce ? false : 'position'}
+            key={`group:${key}`}
+            className="task-group-heading"
+            animate={{ opacity: 1 }}
+            exit={reduce ? reducedFadeOut : fadeOut}
+            transition={rowTransition}
+          >
+            <ChevronDown size={13} />
+            {key.startsWith('1:') ? labelDate(key.slice(2), today) : key.replace(/^[02]:/, '')}
+            <small>{rows.length}</small>
+          </GroupHeading>,
+          ...rows.map((row) => (
+            <TaskPresenceRow
+              layout={reduce ? false : 'position'}
+              key={row.id}
+              id={`task-${row.id}`}
+              className={`task-list-row ${number(row, 'completed') ? 'is-complete' : ''} ${params.get('id') && (params.get('id') === row.id || params.get('id') === row.event_id) ? 'is-focused' : ''}`}
+              style={
+                {
+                  '--task-priority': `var(--task-priority-${number(row, 'priority')})`,
+                } as CSSProperties
+              }
+              animate="visible"
+              exit="removed"
+              variants={
+                {
+                  visible: { opacity: 1, filter: 'none', transform: 'none' },
+                  removed: (completed: Set<string>) => {
+                    if (reduce) return reducedFadeOut;
+                    if (!completed.has(row.id)) return fadeOut;
+                    return {
+                      filter: 'blur(4.5px)',
+                      transform: ['scale(1)', 'scale(0.2)'],
+                      opacity: 0,
+                      transition: {
+                        filter: { duration: 0.17, ease: 'easeInOut' },
+                        transform: { delay: 0.12, duration: 0.22, ease: 'easeInOut' },
+                        opacity: { delay: 0.16, duration: 0.18, ease: 'easeInOut' },
+                      },
+                    };
+                  },
+                } satisfies Variants
+              }
+              transition={rowTransition}
+            >
+              <span className="task-guide" aria-hidden="true" />
+              {draggable && <TaskPriorityGrip row={row} />}
+              {view === 'trash' ? (
+                <Button
+                  variant="ghost"
+                  aria-label={`还原 ${text(row, 'title')}`}
+                  onClick={() =>
+                    void taskRequest('restore', {
+                      id: row.id,
+                      expectedVersion: row.version,
+                    })
+                      .then(refresh)
+                      .catch((e) => notify(e.message, 'error'))
+                  }
+                >
+                  <RotateCcw size={16} />
+                </Button>
+              ) : (
+                <Checkbox
+                  className="task-checkbox"
+                  aria-label={`${number(row, 'completed') ? '标记未完成' : '完成'} ${text(row, 'title')}`}
+                  checked={!!number(row, 'completed')}
+                  onChange={() => toggleComplete(row)}
+                />
+              )}
+              <div className="task-list-row-body">
+                {editing === row.id ? (
+                  <Input
+                    className="task-inline-input"
+                    aria-label="编辑任务描述"
+                    autoFocus
+                    maxLength={300}
+                    value={inline}
+                    onChange={(e) => setInline(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        cancelled.current = true;
+                        setEditing(null);
+                      }
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    onBlur={() => {
+                      if (
+                        !cancelled.current &&
+                        inline.trim() &&
+                        inline.trim() !== text(row, 'title')
+                      )
+                        void patch(row, { title: inline }).then((saved) => {
+                          if (saved) setEditing(null);
+                        });
+                      else setEditing(null);
+                    }}
+                  />
+                ) : (
+                  <span
+                    className="task-text"
+                    title={text(row, 'title')}
+                    tabIndex={view === 'trash' ? undefined : 0}
+                    onDoubleClick={() => {
+                      if (view !== 'trash') {
+                        cancelled.current = false;
+                        setInline(text(row, 'title'));
+                        setEditing(row.id);
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === 'F2') {
+                        e.preventDefault();
+                        cancelled.current = false;
+                        setInline(text(row, 'title'));
+                        setEditing(row.id);
+                      }
+                    }}
+                  >
+                    {text(row, 'title')}
+                  </span>
+                )}
+                <div className="task-list-row-meta">
+                  {!!number(row, 'pinned') && <Pin size={12} aria-label="已置顶" />}
+                  {!!row.series_id && <Repeat2 size={12} aria-label="重复任务" />}
+                  <span className="task-list-row-labels">
+                    {String(categories.find((c) => c.id === row.project_id)?.name || '')}
+                    {jsonArray(row, 'tags').map((tag) => (
+                      <span className="task-tag" key={tag}>
+                        {' '}
+                        #{tag}
+                      </span>
+                    ))}
+                  </span>
+                  {dateOf(row) && (
+                    <time className={overdue(row, clock) ? 'overdue' : ''}>
+                      {dateOf(row) === today ? '今天' : dateOf(row)}
+                      {text(row, 'due_time') && ` ${text(row, 'due_time')}`}
+                    </time>
+                  )}
+                  {view === 'trash' && (
+                    <span
+                      className="task-trash-countdown"
+                      title={`将于 ${new Date(+new Date(text(row, 'deleted_at')) + 30 * 86400000).toLocaleString('zh-CN')} 永久删除`}
+                    >
+                      剩余{' '}
+                      {Math.min(
+                        30,
+                        Math.max(
+                          0,
+                          Math.ceil(
+                            (+new Date(text(row, 'deleted_at')) + 30 * 86400000 - clock) / 86400000,
+                          ),
+                        ),
+                      )}{' '}
+                      天
+                    </span>
+                  )}
+                </div>
+              </div>
+              {view !== 'trash' && (
+                <TaskMenu
+                  row={row}
+                  categories={categories}
+                  today={today}
+                  patch={(values) => {
+                    void patch(row, values);
+                  }}
+                  edit={(focusTags) => {
+                    edit(row);
+                    if (focusTags)
+                      setTimeout(() => document.getElementById('task-tags')?.focus(), 250);
+                  }}
+                  remove={() => void act(row, 'delete')}
+                />
+              )}
+            </TaskPresenceRow>
+          )),
+        ])}
+      </AnimatePresence>
+    );
+  }
   const nav = (v: View, label: string, Icon: typeof ListTodo) => (
     <Button
       variant="ghost"
@@ -377,17 +694,22 @@ export default function TaskList() {
       <Icon size={17} />
       <span>{label}</span>
       <small>
-        {v === 'trash'
-          ? tasks.filter((r) => r.deleted_at).length || ''
-          : v === 'completed'
-            ? tasks.filter((r) => !r.deleted_at && number(r, 'completed')).length || ''
-            : active.filter((r) => matches(r, v, today)).length || ''}
+        {isCalendarView(v) || v === 'quadrants'
+          ? ''
+          : v === 'trash'
+            ? tasks.filter((r) => r.deleted_at).length || ''
+            : v === 'completed'
+              ? tasks.filter((r) => !r.deleted_at && number(r, 'completed')).length || ''
+              : active.filter((r) => matches(r, v, today)).length || ''}
       </small>
     </Button>
   );
   return (
     <I18nProvider locale="zh-CN">
-      <div className={`task-list-page ${sidebar ? 'sidebar-open' : ''}`}>
+      <div
+        className={`task-list-page ${sidebar ? 'sidebar-open' : ''}`}
+        data-spatial-view={calendar || view === 'quadrants' || undefined}
+      >
         {sidebar && (
           <button
             className="task-sidebar-scrim"
@@ -404,6 +726,11 @@ export default function TaskList() {
             {nav('all', '所有任务', Inbox)}
             {nav('today', '今天任务', CalendarDays)}
             {nav('week', '近7天任务', CalendarRange)}
+            {nav('year', '年视图', Calendar)}
+            {nav('month', '月视图', CalendarDays)}
+            {nav('calendar-week', '周视图', CalendarRange)}
+            {nav('agenda', '日程视图', ListTodo)}
+            {nav('quadrants', '四象限', LayoutGrid)}
           </nav>
           <Separator className="task-sidebar-divider" />
           <div className="task-category-heading">
@@ -471,7 +798,37 @@ export default function TaskList() {
               <Menu size={19} />
             </Button>
             <TaskHeadingTitle title={title} reduce={reduce} />
-            <span>{groups.reduce((n, [, rows]) => n + rows.length, 0)} 项任务</span>
+            {calendar ? (
+              <div className="task-month-nav" role="group" aria-label={`按${period}切换日期`}>
+                <Button
+                  variant="ghost"
+                  aria-label={period === '月' ? '上个月' : `上一${period}`}
+                  onClick={() => stepCalendar(-1)}
+                >
+                  <ChevronLeft size={16} />
+                </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    content.current?.scrollTo({ top: 0 });
+                    setSelectedDate(null);
+                  }}
+                >
+                  今天
+                </Button>
+                <Button
+                  variant="ghost"
+                  aria-label={period === '月' ? '下个月' : `下一${period}`}
+                  onClick={() => stepCalendar(1)}
+                >
+                  <ChevronRight size={16} />
+                </Button>
+              </div>
+            ) : (
+              <span>
+                {taskCount} 项{view === 'quadrants' ? '待办' : '任务'}
+              </span>
+            )}
           </header>
           {view === 'trash' && (
             <p className="task-trash-policy">任务移入回收站30天后自动永久删除，可在到期前还原。</p>
@@ -480,6 +837,87 @@ export default function TaskList() {
             <Loading />
           ) : feed.error ? (
             <QueryError error={feed.error} retry={() => void feed.refetch()} />
+          ) : calendar ? (
+            <div className="task-view-surface">
+              {view === 'year' ? (
+                <TaskYear
+                  months={yearMonths}
+                  days={days}
+                  today={today}
+                  openDate={openCalendarDate}
+                />
+              ) : view === 'calendar-week' ? (
+                <TaskWeek
+                  week={weeks[0]}
+                  days={days}
+                  today={today}
+                  categories={categories}
+                  create={(day) => create({ date: day })}
+                  edit={edit}
+                  toggle={toggleComplete}
+                />
+              ) : view === 'agenda' ? (
+                <TaskAgenda
+                  month={month}
+                  days={days}
+                  today={today}
+                  categories={categories}
+                  edit={edit}
+                  toggle={toggleComplete}
+                />
+              ) : (
+                <TaskPlacement key={month} move={move}>
+                  <TaskMonth
+                    weeks={weeks}
+                    days={days}
+                    month={month}
+                    today={today}
+                    categories={categories}
+                    create={(date) => create({ date })}
+                    edit={edit}
+                    toggle={toggleComplete}
+                  />
+                </TaskPlacement>
+              )}
+            </div>
+          ) : view === 'quadrants' ? (
+            <div className="task-view-surface task-quadrants">
+              <TaskPlacement move={move}>
+                {quadrantPriorities.map((priority) => {
+                  const rows = active.filter((row) => number(row, 'priority') === priority);
+                  const label = `${priorities[priority]}优先级`;
+                  return (
+                    <TaskDropZone
+                      key={priority}
+                      target={{ priority }}
+                      role="region"
+                      aria-label={label}
+                      className="task-quadrant"
+                    >
+                      <header className="task-quadrant-heading">
+                        <span
+                          className={`task-priority-dot task-priority-${priority}`}
+                          aria-hidden="true"
+                        />
+                        <h2>{label}</h2>
+                        <small>{rows.length}</small>
+                        <Button
+                          variant="ghost"
+                          aria-label={`新建${label}任务`}
+                          onClick={() => create({ priority })}
+                        >
+                          <Plus size={15} />
+                        </Button>
+                      </header>
+                      <div className="task-groups task-quadrant-tasks">
+                        {!rows.length && <p className="empty">暂无任务</p>}
+                        {renderGroups(groupsOf(rows, 'all', today, clock), true)}
+                      </div>
+                    </TaskDropZone>
+                  );
+                })}
+              </TaskPlacement>
+            </div>
           ) : (
             <div className="task-groups">
               {!groups.length && (
@@ -496,205 +934,7 @@ export default function TaskList() {
                   }
                 />
               )}
-              {/* Exits belong to the current view. Navigation renders the next list immediately. */}
-              <AnimatePresence key={view} initial={false} custom={completedIds}>
-                {groups.flatMap(([key, rows]) => [
-                  <motion.h2
-                    layout={reduce ? false : 'position'}
-                    key={`group:${key}`}
-                    className="task-group-heading"
-                    animate={{ opacity: 1 }}
-                    exit={reduce ? reducedFadeOut : fadeOut}
-                    transition={rowTransition}
-                  >
-                    <ChevronDown size={13} />
-                    {key.startsWith('1:')
-                      ? labelDate(key.slice(2), today)
-                      : key.replace(/^[02]:/, '')}
-                    <small>{rows.length}</small>
-                  </motion.h2>,
-                  ...rows.map((row) => (
-                    <TaskPresenceRow
-                      layout={reduce ? false : 'position'}
-                      key={row.id}
-                      id={`task-${row.id}`}
-                      className={`task-list-row ${number(row, 'completed') ? 'is-complete' : ''} ${params.get('id') && (params.get('id') === row.id || params.get('id') === row.event_id) ? 'is-focused' : ''}`}
-                      style={
-                        {
-                          '--task-priority': `var(--task-priority-${number(row, 'priority')})`,
-                        } as CSSProperties
-                      }
-                      animate="visible"
-                      exit="removed"
-                      variants={
-                        {
-                          visible: { opacity: 1, filter: 'none', transform: 'none' },
-                          removed: (completed: Set<string>) => {
-                            if (reduce) return reducedFadeOut;
-                            if (!completed.has(row.id)) return fadeOut;
-                            return {
-                              filter: 'blur(4.5px)',
-                              transform: ['scale(1)', 'scale(0.2)'],
-                              opacity: 0,
-                              transition: {
-                                filter: { duration: 0.17, ease: 'easeInOut' },
-                                transform: { delay: 0.12, duration: 0.22, ease: 'easeInOut' },
-                                opacity: { delay: 0.16, duration: 0.18, ease: 'easeInOut' },
-                              },
-                            };
-                          },
-                        } satisfies Variants
-                      }
-                      transition={rowTransition}
-                    >
-                      <span className="task-guide" aria-hidden="true" />
-                      {view === 'trash' ? (
-                        <Button
-                          variant="ghost"
-                          aria-label={`还原 ${text(row, 'title')}`}
-                          onClick={() =>
-                            void taskRequest('restore', {
-                              id: row.id,
-                              expectedVersion: row.version,
-                            })
-                              .then(refresh)
-                              .catch((e) => notify(e.message, 'error'))
-                          }
-                        >
-                          <RotateCcw size={16} />
-                        </Button>
-                      ) : (
-                        <Checkbox
-                          className="task-checkbox"
-                          aria-label={`${number(row, 'completed') ? '标记未完成' : '完成'} ${text(row, 'title')}`}
-                          checked={!!number(row, 'completed')}
-                          onChange={() =>
-                            number(row, 'completed')
-                              ? void taskRequest('complete', {
-                                  id: row.id,
-                                  expectedVersion: row.version,
-                                  completed: false,
-                                })
-                                  .then(refresh)
-                                  .catch((e) => notify(e.message, 'error'))
-                              : void act(row, 'complete')
-                          }
-                        />
-                      )}
-                      <div className="task-list-row-body">
-                        {editing === row.id ? (
-                          <Input
-                            className="task-inline-input"
-                            aria-label="编辑任务描述"
-                            autoFocus
-                            maxLength={300}
-                            value={inline}
-                            onChange={(e) => setInline(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Escape') {
-                                cancelled.current = true;
-                                setEditing(null);
-                              }
-                              if (e.key === 'Enter') {
-                                e.preventDefault();
-                                e.currentTarget.blur();
-                              }
-                            }}
-                            onBlur={() => {
-                              if (
-                                !cancelled.current &&
-                                inline.trim() &&
-                                inline.trim() !== text(row, 'title')
-                              )
-                                void patch(row, { title: inline }).then((saved) => {
-                                  if (saved) setEditing(null);
-                                });
-                              else setEditing(null);
-                            }}
-                          />
-                        ) : (
-                          <span
-                            className="task-text"
-                            title={text(row, 'title')}
-                            tabIndex={view === 'trash' ? undefined : 0}
-                            onDoubleClick={() => {
-                              if (view !== 'trash') {
-                                cancelled.current = false;
-                                setInline(text(row, 'title'));
-                                setEditing(row.id);
-                              }
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === 'F2') {
-                                e.preventDefault();
-                                cancelled.current = false;
-                                setInline(text(row, 'title'));
-                                setEditing(row.id);
-                              }
-                            }}
-                          >
-                            {text(row, 'title')}
-                          </span>
-                        )}
-                        <div className="task-list-row-meta">
-                          {!!number(row, 'pinned') && <Pin size={12} aria-label="已置顶" />}
-                          {!!row.series_id && <Repeat2 size={12} aria-label="重复任务" />}
-                          <span className="task-list-row-labels">
-                            {String(categories.find((c) => c.id === row.project_id)?.name || '')}
-                            {jsonArray(row, 'tags').map((tag) => (
-                              <span className="task-tag" key={tag}>
-                                {' '}
-                                #{tag}
-                              </span>
-                            ))}
-                          </span>
-                          {dateOf(row) && (
-                            <time className={overdue(row, clock) ? 'overdue' : ''}>
-                              {dateOf(row) === today ? '今天' : dateOf(row)}
-                              {text(row, 'due_time') && ` ${text(row, 'due_time')}`}
-                            </time>
-                          )}
-                          {view === 'trash' && (
-                            <span
-                              className="task-trash-countdown"
-                              title={`将于 ${new Date(+new Date(text(row, 'deleted_at')) + 30 * 86400000).toLocaleString('zh-CN')} 永久删除`}
-                            >
-                              剩余{' '}
-                              {Math.min(
-                                30,
-                                Math.max(
-                                  0,
-                                  Math.ceil(
-                                    (+new Date(text(row, 'deleted_at')) + 30 * 86400000 - clock) /
-                                      86400000,
-                                  ),
-                                ),
-                              )}{' '}
-                              天
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      {view !== 'trash' && (
-                        <TaskMenu
-                          row={row}
-                          categories={categories}
-                          today={today}
-                          patch={(values) => {
-                            void patch(row, values);
-                          }}
-                          edit={(focusTags) => {
-                            edit(row);
-                            if (focusTags)
-                              setTimeout(() => document.getElementById('task-tags')?.focus(), 250);
-                          }}
-                          remove={() => void act(row, 'delete')}
-                        />
-                      )}
-                    </TaskPresenceRow>
-                  )),
-                ])}
-              </AnimatePresence>
+              {renderGroups(groups)}
             </div>
           )}
         </main>
@@ -704,7 +944,7 @@ export default function TaskList() {
             variant="primary"
             aria-label="新建任务"
             title="新建任务"
-            onClick={create}
+            onClick={() => create()}
           >
             <Plus />
           </Button>

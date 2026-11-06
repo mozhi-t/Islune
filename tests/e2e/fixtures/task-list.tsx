@@ -88,7 +88,13 @@ Object.assign(window, {
         if (p.expectedVersion && row?.version !== p.expectedVersion)
           throw { message: '任务已在其他位置修改', code: 'VERSION_CONFLICT' };
         if (op === 'taskList.save') {
-          (window as any).taskFixture.lastSave = structuredClone(p);
+          const fixture = (window as any).taskFixture;
+          if (fixture.nextSaveError) {
+            const error = fixture.nextSaveError;
+            delete fixture.nextSaveError;
+            throw error;
+          }
+          fixture.lastSave = structuredClone(p);
           if (!row) {
             row = { ...base, id: crypto.randomUUID() };
             tasks.push(row);
