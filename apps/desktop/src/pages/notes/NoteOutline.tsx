@@ -91,10 +91,12 @@ export const NoteOutline = memo(function NoteOutline({
   document,
   documentId,
   enabled = true,
+  onJump,
 }: {
   document: NoteDocument | null;
   documentId?: string;
   enabled?: boolean;
+  onJump?: () => void;
 }) {
   const entries = useMemo(() => noteOutline(document), [document]);
   const indices = useMemo(
@@ -137,21 +139,25 @@ export const NoteOutline = memo(function NoteOutline({
       return next;
     });
   }, []);
-  const activate = useCallback((id: string) => {
-    const target = headings.current.get(id);
-    const scroller = target?.closest<HTMLElement>('.notes-main');
-    if (!target || !scroller) return;
-    requested.current = id;
-    scroller.scrollTo({
-      top:
-        scroller.scrollTop +
-        target.getBoundingClientRect().top -
-        scroller.getBoundingClientRect().top -
-        72,
-      behavior: 'instant',
-    });
-    setActive(id);
-  }, []);
+  const activate = useCallback(
+    (id: string) => {
+      const target = headings.current.get(id);
+      const scroller = target?.closest<HTMLElement>('.notes-main');
+      if (!target || !scroller) return;
+      requested.current = id;
+      scroller.scrollTo({
+        top:
+          scroller.scrollTop +
+          target.getBoundingClientRect().top -
+          scroller.getBoundingClientRect().top -
+          72,
+        behavior: 'instant',
+      });
+      setActive(id);
+      onJump?.();
+    },
+    [onJump],
+  );
 
   useLayoutEffect(() => {
     const element = host.current;

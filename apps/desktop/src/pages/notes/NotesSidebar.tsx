@@ -25,12 +25,12 @@ import {
 } from '@dnd-kit/core';
 import {
   Bookmark,
+  BookOpen,
   ChevronDown,
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
   Download,
-  FilePlus2,
   FileText,
   Folder,
   FolderOpen,
@@ -74,6 +74,14 @@ interface Rename {
   key: string;
   value: string;
 }
+
+export const noteViews = {
+  all: '全部文档',
+  recent: '最近访问',
+  favorites: '收藏笔记',
+  trash: '回收站',
+};
+export type NoteView = keyof typeof noteViews;
 interface TreeRowActions {
   onRenameValue: (value: string) => void;
   onRenameCommit: () => void;
@@ -254,6 +262,7 @@ const TreeRow = memo(function TreeRow({
 });
 
 export function NotesSidebar({
+  id,
   rows,
   allRows = rows,
   folders,
@@ -262,16 +271,17 @@ export function NotesSidebar({
   group,
   onGroup,
   onSelect,
-  onCreate,
   onRefresh,
   onLocate,
   onClose,
+  onJump,
   search,
   onSearch,
   filter,
   onFilter,
   onImport,
 }: {
+  id: string;
   rows: Row[];
   allRows?: Row[];
   folders: Row[];
@@ -280,14 +290,14 @@ export function NotesSidebar({
   group: string;
   onGroup: (id: string) => void;
   onSelect: (id: string) => void;
-  onCreate: () => void;
   onRefresh: () => Promise<unknown>;
   onLocate: () => void;
   onClose: () => void;
+  onJump?: () => void;
   search: string;
   onSearch: (value: string) => void;
-  filter: string;
-  onFilter: (value: string) => void;
+  filter: NoteView;
+  onFilter: (value: NoteView) => void;
   onImport: () => void;
 }) {
   const [expanded, setExpanded] = useState<string[]>([ungroupedId]);
@@ -612,8 +622,26 @@ export function NotesSidebar({
     ? (entries.find((entry) => entry.key === menu.entry.key) ?? menu.entry)
     : null;
   return (
-    <aside className="notes-sidebar" ref={host}>
-      <section className="notes-documents" style={{ flexBasis: `${ratio}%` }} aria-label="文档">
+    <aside className="notes-sidebar" id={id} aria-label="文档栏" ref={host}>
+      <section
+        className="notes-documents"
+        style={bookmarks.length ? { flexBasis: `${ratio}%` } : undefined}
+        aria-label="文档"
+      >
+        <div className="notes-sidebar-title">
+          <BookOpen size={19} />
+          <strong>笔记</strong>
+          <Button
+            className="notes-close-sidebar"
+            variant="ghost"
+            aria-label="收起文档栏"
+            aria-controls={id}
+            aria-expanded={true}
+            onClick={onClose}
+          >
+            <PanelLeftClose size={17} />
+          </Button>
+        </div>
         <div className="notes-sidebar-heading notes-sidebar-navigation">
           <SegmentedControl
             label="笔记导航"
@@ -631,9 +659,6 @@ export function NotesSidebar({
           />
           <div className="notes-sidebar-tools">
             <div className="notes-directory-actions" hidden={sidebarView !== 'directory'}>
-              <Button variant="ghost" aria-label="新建笔记" title="新建笔记" onClick={onCreate}>
-                <FilePlus2 size={16} />
-              </Button>
               <Button
                 variant="ghost"
                 aria-label="新建分组"
@@ -667,14 +692,6 @@ export function NotesSidebar({
                 {expanded.length ? <ChevronsDownUp size={16} /> : <ChevronsUpDown size={16} />}
               </Button>
             </div>
-            <Button
-              className="notes-close-sidebar"
-              variant="ghost"
-              aria-label="收起文档栏"
-              onClick={onClose}
-            >
-              <PanelLeftClose size={16} />
-            </Button>
           </div>
         </div>
         <div
@@ -791,11 +808,13 @@ export function NotesSidebar({
             document={document}
             documentId={selected?.id}
             enabled={sidebarView === 'outline'}
+            onJump={onJump}
           />
         </div>
       </section>
       <div
         className="notes-section-resizer"
+        hidden={!bookmarks.length}
         role="separator"
         tabIndex={0}
         aria-label="调整文档与书签比例"
@@ -826,7 +845,11 @@ export function NotesSidebar({
           target.addEventListener('pointercancel', end);
         }}
       />
-      <section className="notes-bookmarks" aria-label="段落书签">
+      <section
+        className="notes-bookmarks"
+        data-empty={!bookmarks.length || undefined}
+        aria-label="段落书签"
+      >
         <div className="notes-sidebar-heading">
           <strong>书签</strong>
           <span>{bookmarks.length || ''}</span>
@@ -849,6 +872,7 @@ export function NotesSidebar({
                   if (target) {
                     target.classList.add('note-bookmark-target');
                     setTimeout(() => target.classList.remove('note-bookmark-target'), 1000);
+                    onJump?.();
                   }
                 }}
               >
@@ -948,14 +972,9 @@ export function NotesSidebar({
         anchor={views}
         label="文档视图"
       >
-        {[
-          ['all', '全部文档'],
-          ['recent', '最近访问'],
-          ['favorites', '收藏笔记'],
-          ['trash', '回收站'],
-        ].map(([value, label]) => (
+        {(Object.keys(noteViews) as NoteView[]).map((value) => (
           <FloatingMenuItem key={value} checked={filter === value} onSelect={() => onFilter(value)}>
-            {label}
+            {noteViews[value]}
           </FloatingMenuItem>
         ))}
       </FloatingMenu>

@@ -1,5 +1,5 @@
 import { Select } from '@islune/ui';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEditor, EditorContent } from '@tiptap/react';
@@ -67,12 +67,14 @@ export const NoteEditor = memo(function NoteEditor({
   trash,
   onDeleted,
   onDocumentChange,
+  navigation,
 }: {
   note: Row;
   folders: Row[];
   trash: boolean;
   onDeleted: () => void;
   onDocumentChange: (id: string, content: NoteDocument) => void;
+  navigation: ReactNode;
 }) {
   const client = useQueryClient();
   const notify = useAppStore((s) => s.notify);
@@ -601,6 +603,7 @@ export const NoteEditor = memo(function NoteEditor({
         inert={historyOpen}
       >
         <div className="notes-editor-topbar">
+          {navigation}
           <span className="notes-save-status" role="status">
             {saveState}
           </span>

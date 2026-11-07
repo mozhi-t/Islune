@@ -49,12 +49,15 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('compact note view tabs share one row with directory actions', async ({ page }) => {
+test('note view tabs share one row with directory actions on desktop and in the narrow drawer', async ({
+  page,
+}) => {
   for (const width of [1440, 540]) {
     await page.setViewportSize({ width, height: 1000 });
+    if (width === 540) await page.getByRole('button', { name: '展开文档栏' }).click();
     const tabs = (await page.getByRole('tablist', { name: '笔记导航' }).boundingBox())!;
     const action = (await page
-      .getByRole('button', { name: '新建笔记', exact: true })
+      .getByRole('button', { name: '新建分组', exact: true })
       .boundingBox())!;
     expect(tabs.width).toBeLessThanOrEqual(90);
     expect(Math.abs(tabs.y + tabs.height / 2 - action.y - action.height / 2)).toBeLessThanOrEqual(
@@ -71,6 +74,43 @@ test('compact note view tabs share one row with directory actions', async ({ pag
     path: join(root, '.test-runtime/notes-sidebar-compact-round3.png'),
     animations: 'disabled',
   });
+});
+
+test('note list fills the main pane and stays usable when the directory becomes a drawer', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: '笔记列表' }).click();
+  await expect(page.getByRole('heading', { name: '全部文档' })).toBeVisible();
+  const sample = page.getByRole('link', { name: /段落编辑验证/ });
+  await expect(sample).toContainText('第一段可以独立设置格式');
+  await expect(sample).toContainText('界面设计');
+  const content = (await page.locator('.content').boundingBox())!;
+  expect(await page.locator('.notes-workspace').boundingBox()).toEqual(content);
+
+  await page.setViewportSize({ width: 540, height: 700 });
+  const directory = page.getByRole('complementary', { name: '文档栏' });
+  const toggle = page.getByRole('button', { name: '展开文档栏' });
+  await expect(directory).toBeHidden();
+  const main = page.locator('.notes-main');
+  const mainBox = await main.boundingBox();
+  await toggle.click();
+  await expect(directory).toBeVisible();
+  await expect(main).toHaveAttribute('inert', '');
+  expect(await main.boundingBox()).toEqual(mainBox);
+  await page.keyboard.press('Escape');
+  await expect(directory).toBeHidden();
+  await expect(toggle).toBeFocused();
+
+  await sample.click();
+  await expect(page.getByRole('textbox', { name: '笔记标题' })).toHaveValue('段落编辑验证');
+  const addNote = page.getByRole('button', { name: '新建笔记' });
+  const addSlot = page.locator('.notes-add-slot');
+  await expect(addSlot).toHaveAttribute('inert', '');
+  await expect(addSlot).not.toBeInViewport();
+  await page.getByRole('button', { name: '笔记列表' }).click();
+  await expect(addNote).toBeInViewport();
+  await expect(addNote).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(addNote.locator('svg')).toHaveCSS('width', '22px');
 });
 
 test('large directories reuse both tab panels and preserve scrolling and outline folds', async ({
@@ -491,7 +531,7 @@ test('paragraph controls align vertically with the first text line across block 
 
 test('collapsing a text selection closes its toolbar once without reopening', async ({ page }) => {
   const paragraph = page.locator('.tiptap p').first();
-  await paragraph.click();
+  await paragraph.click({ position: { x: 16, y: 12 } });
   await page.keyboard.press('Home');
   await page.keyboard.down('Shift');
   await page.keyboard.press('End');
@@ -526,7 +566,7 @@ test('collapsing a text selection closes its toolbar once without reopening', as
   for (let i = firstClosed + 1; i < samples.length; i++) {
     expect(samples[i].opacity).toBeLessThanOrEqual(samples[i - 1].opacity + 0.05);
   }
-  await paragraph.click();
+  await paragraph.click({ position: { x: 16, y: 12 } });
   await page.keyboard.press('Home');
   await page.keyboard.down('Shift');
   await page.keyboard.press('End');
@@ -1128,7 +1168,7 @@ test('an opened paragraph menu pins its marker and closing rechecks the stationa
   await expect(secondMarker).toBeHidden();
 
   await firstMarker.click();
-  await page.getByRole('heading', { name: '笔记', exact: true }).hover();
+  await page.locator('.notes-sidebar-title').hover();
   await expect(firstMarker).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(firstMarker).toBeHidden();
@@ -1150,7 +1190,7 @@ for (const [label, mark, tag, otherLabel, otherTag] of [
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const editor = page.locator('.notes-editor .tiptap');
     const first = editor.locator('p').first();
-    await first.click();
+    await first.click({ position: { x: 16, y: 12 } });
     await expect(editor).toBeFocused();
     await page.keyboard.press('Home');
     await page.keyboard.down('Shift');
@@ -1184,6 +1224,7 @@ for (const [label, mark, tag, otherLabel, otherTag] of [
         ),
       )
       .toContainEqual({ type: mark });
+    await page.getByRole('button', { name: '笔记列表' }).click();
     await page.getByRole('button', { name: '新建笔记', exact: true }).click();
     await expect(page.getByRole('textbox', { name: '笔记标题' })).toHaveValue('未命名笔记');
     await page.getByRole('button', { name: '段落编辑验证', exact: true }).click();
@@ -1315,6 +1356,12 @@ for (const [direction, width] of [
     await page.setViewportSize({ width, height: 700 });
     const editor = page.locator('.notes-editor .tiptap');
     const paragraph = editor.locator('[data-block-id="first"]');
+    await editor.locator('[data-block-id="second"]').click();
+    await page.keyboard.press('End');
+    for (let index = 0; index < 8; index++) {
+      await page.keyboard.press('Enter');
+      await page.keyboard.insertText('用于验证滚动的段落');
+    }
     await paragraph.click();
     await page.keyboard.press('Home');
     await page.keyboard.down('Shift');
@@ -1547,6 +1594,7 @@ for (const [label, alignment, lastLine] of [
         ),
       )
       .toBe(alignment);
+    await page.getByRole('button', { name: '笔记列表' }).click();
     await page.getByRole('button', { name: '新建笔记', exact: true }).click();
     await expect(page.getByRole('textbox', { name: '笔记标题' })).toHaveValue('未命名笔记');
     await page.getByRole('button', { name: '段落编辑验证', exact: true }).click();
@@ -1722,7 +1770,10 @@ test('color panels animate without repeatedly resizing the toolbar', async ({ pa
 for (const width of [1440, 540]) {
   test(`color disclosure keeps the toolbar width at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 });
-    await page.locator('.tiptap p').first().click();
+    await page
+      .locator('.tiptap p')
+      .first()
+      .click({ position: { x: 16, y: 12 } });
     await expect(page.locator('.notes-editor .tiptap')).toBeFocused();
     await page.keyboard.press('Home');
     await page.keyboard.down('Shift');
