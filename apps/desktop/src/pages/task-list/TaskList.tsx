@@ -32,6 +32,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  AnimatedPageHeading,
   Button,
   Checkbox,
   Empty,
@@ -60,7 +61,6 @@ import { useAppStore } from '../../stores/app';
 import { validateRule } from './model';
 import { TaskForm } from './TaskForm';
 import { TaskMenu, CategoryMenu } from './TaskMenus';
-import { TaskHeadingTitle } from './TaskHeadingTitle';
 import { TaskMonth } from './TaskMonth';
 import { TaskAgenda, TaskWeek, TaskYear } from './TaskCalendarViews';
 import { TaskDropZone, TaskPlacement, TaskPriorityGrip, type Placement } from './TaskPlacement';
@@ -797,7 +797,7 @@ export default function TaskList() {
             >
               <Menu size={19} />
             </Button>
-            <TaskHeadingTitle title={title} reduce={reduce} />
+            <AnimatedPageHeading title={title} reduce={reduce} />
             {calendar ? (
               <div className="task-month-nav" role="group" aria-label={`按${period}切换日期`}>
                 <Button

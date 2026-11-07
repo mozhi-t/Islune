@@ -12,9 +12,10 @@ import { Link, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { open } from '@tauri-apps/plugin-dialog';
 import { ArrowLeft, FileText, MoreHorizontal, PanelLeftOpen, Plus } from 'lucide-react';
-import { Button, Empty, IconButton } from '@islune/ui';
+import { AnimatedPageHeading, Button, Empty, IconButton, useReducedUiMotion } from '@islune/ui';
 import { QueryError } from '../../components/QueryState';
 import { useRecords } from '../../hooks/useRecords';
+import { flushSave } from '../../services/autosave';
 import { call, jsonArray, number, settings, text, type Row } from '../../services/core';
 import { loadRecentNotes, recordRecentNote, type RecentNote } from '../../services/recent';
 import { trashCountdown, trashRetentionDays } from '../../services/trash-retention';
@@ -22,11 +23,17 @@ import { useAppStore } from '../../stores/app';
 import { NoteEditor } from './Notes';
 import { NoteBodySkeleton } from './NoteBodySkeleton';
 import { NoteLibraryMenu } from './NoteLibraryMenu';
+import { NoteRowMotion } from './NoteRowMotion';
 import { NotesSidebar, noteViews, type NoteView } from './NotesSidebar';
 import { isLargeNote, noteBodyBatchThreshold, readNote, type NoteDocument } from './note-format';
+import { animateNoteTransition, captureEditorTitle } from './note-open-motion';
 import './notes.css';
 
 const compactSidebarQuery = '(max-width: 800px)';
+type LibraryOrigin = { id: string; scrollTop: number };
+type LibraryReturn = LibraryOrigin & {
+  title: NonNullable<ReturnType<typeof captureEditorTitle>>;
+};
 function subscribeCompactSidebar(onChange: () => void) {
   const media = window.matchMedia(compactSidebarQuery);
   media.addEventListener('change', onChange);
@@ -59,10 +66,14 @@ export default function NotesWorkspace() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const compact = useSyncExternalStore(subscribeCompactSidebar, isCompactSidebar);
   const sidebarVisible = compact ? drawerOpen : !collapsed;
+  const reduced = useReducedUiMotion();
   const sidebarId = useId();
   const [live, setLive] = useState<{ id: string; content: NoteDocument } | null>(null);
   const host = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLDivElement>(null);
+  const activeReveal = useRef<ReturnType<typeof animateNoteTransition>>(undefined);
+  const openedFromList = useRef<LibraryOrigin | undefined>(undefined);
+  const pendingReturn = useRef<LibraryReturn | undefined>(undefined);
   const addSlot = useRef<HTMLDivElement>(null);
   const sidebarToggle = useRef<HTMLButtonElement>(null);
   const notify = useAppStore((state) => state.notify);
@@ -91,6 +102,25 @@ export default function NotesWorkspace() {
   }
   const addOffscreen = !!selectedId || (records.isLoading && !!noteId);
   const previousId = useRef(selectedId);
+  const cancelReveal = useCallback(() => {
+    activeReveal.current?.dispose();
+    activeReveal.current = undefined;
+  }, []);
+  useLayoutEffect(
+    () => () => {
+      cancelReveal();
+      pendingReturn.current = undefined;
+    },
+    [cancelReveal],
+  );
+  useLayoutEffect(() => {
+    cancelReveal();
+    if (openedFromList.current?.id !== noteId) openedFromList.current = undefined;
+    if (noteId && pendingReturn.current?.id !== noteId) pendingReturn.current = undefined;
+  }, [cancelReveal, noteId]);
+  useLayoutEffect(() => {
+    if (reduced) cancelReveal();
+  }, [cancelReveal, reduced]);
   useEffect(() => {
     if (filter !== 'trash') return;
     const update = () => setTrashNow(Date.now());
@@ -103,20 +133,55 @@ export default function NotesWorkspace() {
     };
   }, [filter]);
   useLayoutEffect(() => {
-    if (previousId.current === selectedId) return;
+    const returning = noteId ? undefined : pendingReturn.current;
+    if (previousId.current === selectedId && !returning) return;
     previousId.current = selectedId;
-    main.current?.scrollTo({ top: 0, behavior: 'instant' });
-    main.current?.focus({ preventScroll: true });
-  }, [selectedId]);
+    const pane = main.current;
+    if (!pane) return;
+    pendingReturn.current = undefined;
+    pane.scrollTo({ top: returning?.scrollTop ?? 0, behavior: 'instant' });
+    pane.focus({ preventScroll: true });
+    if (!returning || reduced || !host.current) return;
+
+    const row = pane.querySelector<HTMLElement>(
+      `[data-motion-row="${CSS.escape(returning.id)}"] .notes-library-row`,
+    );
+    if (!row) return;
+    const viewport = pane.getBoundingClientRect();
+    const bounds = row.getBoundingClientRect();
+    if (bounds.bottom <= viewport.top || bounds.top >= viewport.bottom) {
+      pane.scrollTop += bounds.top - viewport.top - (pane.clientHeight - bounds.height) / 2;
+    }
+    const reveal = animateNoteTransition(
+      row,
+      pane,
+      host.current,
+      returning.title.wrap,
+      returning.title,
+    );
+    if (!reveal) return;
+    activeReveal.current = reveal;
+    void reveal.finished.then(
+      () => {
+        requestAnimationFrame(() => {
+          if (activeReveal.current !== reveal) return;
+          cancelReveal();
+          row.focus({ preventScroll: true });
+        });
+      },
+      () => {},
+    );
+  }, [cancelReveal, noteId, reduced, selectedId]);
   useEffect(() => {
     if (!loadingBody) return;
     let cancelled = false;
     let timer: number | undefined;
     let frame = requestAnimationFrame(() => {
-      const animations = addSlot.current?.getAnimations() ?? [];
-      void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+      const animations =
+        addSlot.current?.getAnimations().map((animation) => animation.finished) ?? [];
+      void Promise.allSettled(animations).then(() => {
         if (cancelled) return;
-        // Paint the loading view and let the page action finish its exit before mounting Tiptap.
+        // Paint the loading view and let the page action finish before mounting Tiptap.
         frame = requestAnimationFrame(() => {
           timer = window.setTimeout(() => setOpening({ id: selectedId, pending: false }), 0);
         });
@@ -177,7 +242,24 @@ export default function NotesWorkspace() {
     () => new Map(folders.rows.map((folder) => [folder.id, text(folder, 'name')])),
     [folders.rows],
   );
-  const onDeleted = useCallback(() => setParams({}), [setParams]);
+  const backToLibrary = useCallback(() => {
+    if (pendingReturn.current) return;
+    cancelReveal();
+    const origin = openedFromList.current;
+    const title = !reduced && main.current && captureEditorTitle(main.current);
+    if (!origin || origin.id !== selectedId || !title) {
+      setParams({});
+      return;
+    }
+    const returning = { ...origin, title };
+    pendingReturn.current = returning;
+    // Measure the live list after autosave so edited notes can return to their new position.
+    void flushSave(`notes.${origin.id}`)
+      .catch(() => {})
+      .then(() => {
+        if (pendingReturn.current === returning) setParams({});
+      });
+  }, [cancelReveal, reduced, selectedId, setParams]);
   const onDocumentChange = useCallback(
     (id: string, content: NoteDocument) => setLive({ id, content }),
     [],
@@ -197,6 +279,7 @@ export default function NotesWorkspace() {
         ? storedDocument
         : null;
   async function create() {
+    cancelReveal();
     try {
       const row = await records.insert.mutateAsync({
         title: '未命名笔记',
@@ -222,6 +305,8 @@ export default function NotesWorkspace() {
     }
   }
   async function importMarkdown() {
+    cancelReveal();
+    pendingReturn.current = undefined;
     try {
       const path = await open({
         filters: [{ name: 'Markdown', extensions: ['md', 'markdown', 'txt'] }],
@@ -277,7 +362,9 @@ export default function NotesWorkspace() {
             if (compact) setDrawerOpen(true);
             else setCollapsed(false);
             requestAnimationFrame(() =>
-              host.current?.querySelector<HTMLButtonElement>('.notes-close-sidebar')?.focus(),
+              host.current
+                ?.querySelector<HTMLButtonElement>('.notes-close-sidebar')
+                ?.focus({ preventScroll: true }),
             );
           }}
         >
@@ -290,13 +377,13 @@ export default function NotesWorkspace() {
     () => (
       <div className="notes-editor-navigation">
         {openSidebar}
-        <Button variant="ghost" onClick={onDeleted}>
+        <Button variant="ghost" onClick={backToLibrary}>
           <ArrowLeft size={16} />
           笔记列表
         </Button>
       </div>
     ),
-    [onDeleted, openSidebar],
+    [backToLibrary, openSidebar],
   );
   return (
     <div
@@ -305,6 +392,16 @@ export default function NotesWorkspace() {
       style={{ '--notes-sidebar-width': `${width}px` } as React.CSSProperties}
       ref={host}
       onKeyDown={(event) => {
+        if (
+          event.key === 'Escape' &&
+          (activeReveal.current || pendingReturn.current) &&
+          !event.defaultPrevented
+        ) {
+          cancelReveal();
+          pendingReturn.current = undefined;
+          event.preventDefault();
+          return;
+        }
         if (
           compact &&
           drawerOpen &&
@@ -317,9 +414,10 @@ export default function NotesWorkspace() {
         }
       }}
     >
-      {compact && drawerOpen && (
+      {compact && (
         <button
           className="notes-sidebar-scrim"
+          data-open={drawerOpen || undefined}
           type="button"
           tabIndex={-1}
           aria-hidden="true"
@@ -328,6 +426,8 @@ export default function NotesWorkspace() {
       )}
       <NotesSidebar
         id={sidebarId}
+        visible={sidebarVisible}
+        reduced={reduced}
         rows={directoryRows}
         allRows={activeNotes.rows}
         folders={folders.rows}
@@ -336,6 +436,9 @@ export default function NotesWorkspace() {
         group={group}
         onGroup={setGroup}
         onSelect={(id) => {
+          cancelReveal();
+          openedFromList.current = undefined;
+          pendingReturn.current = undefined;
           if (filter === 'trash') setFilter('all');
           if (compact && id === selectedId) closeSidebar();
           else setDrawerOpen(false);
@@ -346,9 +449,17 @@ export default function NotesWorkspace() {
         onClose={closeSidebar}
         onJump={compact ? afterSidebarJump : undefined}
         search={search}
-        onSearch={setSearch}
+        onSearch={(value) => {
+          cancelReveal();
+          pendingReturn.current = undefined;
+          setSearch(value);
+        }}
         filter={filter}
         onFilter={(value) => {
+          if (value !== filter) {
+            cancelReveal();
+            pendingReturn.current = undefined;
+          }
           setFilter(value);
           if (value === 'trash' || filter === 'trash') setParams({});
           if (compact) closeSidebar();
@@ -431,7 +542,10 @@ export default function NotesWorkspace() {
           <section className="notes-library" aria-labelledby="notes-library-title">
             <header className="notes-library-heading">
               {openSidebar}
-              <h1 id="notes-library-title">{search.trim() ? '搜索结果' : noteViews[filter]}</h1>
+              <AnimatedPageHeading
+                id="notes-library-title"
+                title={search.trim() ? '搜索结果' : noteViews[filter]}
+              />
               {!records.isLoading && <span>{rows.length} 篇笔记</span>}
             </header>
             {filter === 'trash' && (
@@ -440,7 +554,12 @@ export default function NotesWorkspace() {
               </p>
             )}
             {rows.length ? (
-              <ul className="notes-library-list">
+              <NoteRowMotion
+                as="ul"
+                className="notes-library-list"
+                change={rows}
+                enabled={!reduced}
+              >
                 {rows.map((row) => {
                   const preview = text(row, 'plain_text').slice(0, 240).replace(/\s+/g, ' ').trim();
                   const folder = folderNames.get(text(row, 'folder_id'));
@@ -448,10 +567,47 @@ export default function NotesWorkspace() {
                   const countdown =
                     filter === 'trash' ? trashCountdown(text(row, 'deleted_at'), trashNow) : null;
                   return (
-                    <li key={row.id} className="notes-library-entry">
+                    <li key={row.id} className="notes-library-entry" data-motion-row={row.id}>
                       <Link
                         className="notes-library-row"
                         to={{ search: new URLSearchParams({ id: row.id }).toString() }}
+                        onClick={(event) => {
+                          if (
+                            reduced ||
+                            event.defaultPrevented ||
+                            event.button !== 0 ||
+                            event.altKey ||
+                            event.ctrlKey ||
+                            event.metaKey ||
+                            event.shiftKey
+                          )
+                            return;
+                          if (!main.current || !host.current) return;
+                          cancelReveal();
+                          const scrollTop = main.current.scrollTop;
+                          const reveal = animateNoteTransition(
+                            event.currentTarget,
+                            main.current,
+                            host.current,
+                            filter === 'trash' ||
+                              !!number(row, 'locked') ||
+                              isLargeNote(row.content, text(row, 'plain_text')),
+                          );
+                          if (!reveal) return;
+                          event.preventDefault();
+                          activeReveal.current = reveal;
+                          // Keep routing and editor work out of the reveal's frame budget.
+                          void reveal.finished.then(
+                            () => {
+                              requestAnimationFrame(() => {
+                                if (activeReveal.current !== reveal) return;
+                                openedFromList.current = { id: row.id, scrollTop };
+                                setParams({ id: row.id });
+                              });
+                            },
+                            () => {},
+                          );
+                        }}
                       >
                         <FileText size={18} aria-hidden="true" />
                         <span className="notes-library-text">
@@ -492,7 +648,7 @@ export default function NotesWorkspace() {
                     </li>
                   );
                 })}
-              </ul>
+              </NoteRowMotion>
             ) : (
               <Empty
                 title={

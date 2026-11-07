@@ -1,6 +1,8 @@
 import { number, text, type Row } from '../../services/core';
 
 export const ungroupedId = '__ungrouped';
+export const noteTreeIndent = 18;
+export const noteTreeRowHeight = 28;
 export type TreeKind = 'folder' | 'note' | 'ungrouped';
 export interface TreeEntry {
   key: string;
@@ -71,9 +73,8 @@ function compare(a: string, b: string) {
 }
 export function flattenTree(
   entries: TreeEntry[],
-  expanded: string[],
+  expanded: ReadonlySet<string>,
   visibleNotes?: Set<string>,
-  search = '',
 ): TreeEntry[] {
   const children = new Map<string | null, TreeEntry[]>();
   for (const entry of entries) {
@@ -81,7 +82,6 @@ export function flattenTree(
     if (siblings) siblings.push(entry);
     else children.set(entry.parent, [entry]);
   }
-  const expandedIds = new Set(expanded);
   const seen = new Set<string>();
   const stack = sortTreeEntries(children.get(null) ?? [])
     .reverse()
@@ -96,7 +96,7 @@ export function flattenTree(
       continue;
     seen.add(entry.key);
     result.push({ ...entry, depth });
-    if (entry.kind !== 'note' && (expandedIds.has(entry.id) || !!search))
+    if (entry.kind !== 'note' && expanded.has(entry.id))
       for (const child of sortTreeEntries(children.get(entry.id) ?? []).reverse())
         stack.push({ entry: child, depth: depth + 1 });
   }
@@ -129,7 +129,7 @@ export function projectTreeMove(
   const forbidden =
     active.kind === 'folder' ? descendantIds(entries, active.id) : new Set<string>();
   if (forbidden.has(target.id)) return null;
-  const desired = Math.max(0, active.depth + Math.round(offsetX / 20));
+  const desired = Math.max(0, active.depth + Math.round(offsetX / noteTreeIndent));
   let parent: string | null;
   let before: TreeEntry | undefined;
   let slot: string;

@@ -16,6 +16,8 @@
 
 新增或修改 UI 组件前，必须使用 HeroUI React MCP 查阅对应版本的官方文档和示例，核对组件结构、API、变体、状态及键盘和焦点行为，再进行实现。优先使用功能对应的官方组件；布局、颜色和尺寸遵循 [DESIGN.md](DESIGN.md)，具体选型及共享 API 见 [HeroUI 组件系统](docs/design-system/heroui.md)。
 
+每个新插件页面上线前都要满足 [插件基础动效规范](docs/plugin-development/motion.md)。
+
 ## 安装与运行
 
 ```powershell

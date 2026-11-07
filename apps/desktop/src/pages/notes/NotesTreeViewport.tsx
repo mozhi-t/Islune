@@ -1,19 +1,29 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { virtualRange } from '@islune/ui/virtual-range';
-import type { TreeEntry } from './note-tree';
-
-const rowHeight = 32;
+import { NoteRowMotion } from './NoteRowMotion';
+import { noteTreeRowHeight as rowHeight, type TreeEntry } from './note-tree';
 const focusable = 'button:not(:disabled), input:not(:disabled), [tabindex="0"]';
 
 export function NotesTreeViewport({
   items,
   activeKey,
   revealKey,
+  foldVersion,
+  animate,
   render,
 }: {
   items: TreeEntry[];
   activeKey?: string;
   revealKey?: string;
+  foldVersion: number;
+  animate: boolean;
   render: (entry: TreeEntry) => ReactNode;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -91,6 +101,7 @@ export function NotesTreeViewport({
     <div
       ref={host}
       className="notes-tree"
+      style={{ '--notes-tree-row-height': `${rowHeight}px` } as CSSProperties}
       role="navigation"
       aria-label="笔记目录"
       onFocusCapture={(event) => {
@@ -131,13 +142,17 @@ export function NotesTreeViewport({
         setFocused(items[next].key);
       }}
     >
-      <div
+      <NoteRowMotion
         className="notes-tree-content"
+        enabled={animate && !activeKey}
+        change={foldVersion}
+        disclosure
         style={virtual ? { position: 'relative', height: items.length * rowHeight } : undefined}
       >
         {visible.map((index) => (
           <div
             key={items[index].key}
+            data-motion-row={items[index].key}
             className={`notes-tree-entry${virtual ? ' is-virtual' : ''}`}
             style={
               virtual
@@ -148,7 +163,7 @@ export function NotesTreeViewport({
             {render(items[index])}
           </div>
         ))}
-      </div>
+      </NoteRowMotion>
     </div>
   );
 }

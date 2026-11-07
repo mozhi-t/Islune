@@ -1,6 +1,6 @@
 import { Button } from '@islune/ui';
 import { virtualRange } from '@islune/ui/virtual-range';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import {
   memo,
   useCallback,
@@ -19,6 +19,7 @@ import {
   type NoteOutlineEntry,
 } from './note-outline';
 import type { NoteDocument } from './note-format';
+import { NoteRowMotion } from './NoteRowMotion';
 
 const OutlineRow = memo(function OutlineRow({
   entry,
@@ -41,6 +42,7 @@ const OutlineRow = memo(function OutlineRow({
     <div
       className="notes-outline-entry"
       data-outline-entry={entry.id}
+      data-motion-row={entry.id}
       style={
         {
           '--outline-depth': entry.ancestors.length,
@@ -80,7 +82,7 @@ const OutlineRow = memo(function OutlineRow({
           preventFocusOnPress
           onClick={() => onToggle(entry.id)}
         >
-          {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          <ChevronRight size={14} />
         </Button>
       )}
     </div>
@@ -91,11 +93,13 @@ export const NoteOutline = memo(function NoteOutline({
   document,
   documentId,
   enabled = true,
+  animate,
   onJump,
 }: {
   document: NoteDocument | null;
   documentId?: string;
   enabled?: boolean;
+  animate: boolean;
   onJump?: () => void;
 }) {
   const entries = useMemo(() => noteOutline(document), [document]);
@@ -339,7 +343,13 @@ export const NoteOutline = memo(function NoteOutline({
       }}
     >
       {entries.length ? (
-        <div className="notes-outline-items" style={{ height: tree.length * outlineRowHeight + 1 }}>
+        <NoteRowMotion
+          className="notes-outline-items"
+          style={{ height: tree.length * outlineRowHeight + 1 }}
+          change={collapsed}
+          enabled={animate && enabled}
+          disclosure
+        >
           {visible.map((index) => (
             <OutlineRow
               key={tree[index].id}
@@ -352,7 +362,7 @@ export const NoteOutline = memo(function NoteOutline({
               onToggle={toggle}
             />
           ))}
-        </div>
+        </NoteRowMotion>
       ) : (
         <p className="notes-sidebar-empty">
           {documentId ? '为段落设置标题后，将在这里显示大纲' : '打开笔记后查看大纲'}

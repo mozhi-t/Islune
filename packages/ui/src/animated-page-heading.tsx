@@ -1,4 +1,5 @@
 import { Component, createRef } from 'react';
+import { useReducedUiMotion } from './reduced-motion';
 
 const words = new Intl.Segmenter('zh-CN', { granularity: 'word' });
 type TitlePart = { previous: string; current: string };
@@ -56,7 +57,7 @@ function titleParts(previous: string, current: string) {
 
 function sharedPositions(heading: HTMLHeadingElement, parts: TitlePart[], side: keyof TitlePart) {
   const text = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT, (node) =>
-    node.parentElement?.closest('.task-title-outgoing')
+    node.parentElement?.closest('.animated-title-outgoing')
       ? NodeFilter.FILTER_REJECT
       : NodeFilter.FILTER_ACCEPT,
   );
@@ -81,10 +82,11 @@ function sharedPositions(heading: HTMLHeadingElement, parts: TitlePart[], side: 
   });
 }
 
-type TitleProps = { title: string; reduce: boolean };
+type HeadingProps = { id?: string; title: string; reduce?: boolean };
+type TitleProps = HeadingProps & { reduce: boolean };
 type TitleState = { current: string; parts: TitlePart[] | null };
 
-export class TaskHeadingTitle extends Component<TitleProps, TitleState, (DOMRect | null)[] | null> {
+class RollingHeading extends Component<TitleProps, TitleState, (DOMRect | null)[] | null> {
   private heading = createRef<HTMLHeadingElement>();
   state: TitleState = { current: this.props.title, parts: null };
 
@@ -115,7 +117,7 @@ export class TaskHeadingTitle extends Component<TitleProps, TitleState, (DOMRect
     const after = sharedPositions(heading, parts, 'current');
     const easing =
       getComputedStyle(heading).getPropertyValue('--ease-in-out').trim() || 'ease-in-out';
-    heading.querySelectorAll('.task-title-shared').forEach((word, i) => {
+    heading.querySelectorAll('.animated-title-shared').forEach((word, i) => {
       const from = before[i];
       const to = after[i];
       if (!from || !to) return;
@@ -133,29 +135,34 @@ export class TaskHeadingTitle extends Component<TitleProps, TitleState, (DOMRect
   render() {
     const { current: title, parts } = this.state;
     return (
-      <h1 ref={this.heading} aria-label={title}>
+      <h1
+        id={this.props.id}
+        className="animated-page-heading"
+        ref={this.heading}
+        aria-label={title}
+      >
         {parts ? (
           <span
             key={title}
             onAnimationEnd={(event) => {
-              if (event.animationName === 'task-title-enter') {
+              if (event.animationName === 'animated-title-enter') {
                 this.setState((active) => (active.parts === parts ? { parts: null } : null));
               }
             }}
           >
             {parts.map(({ previous, current }, index) =>
               previous === current ? (
-                <span key={index} className="task-title-shared">
+                <span key={index} className="animated-title-shared">
                   {current}
                 </span>
               ) : (
-                <span key={index} className="task-title-change">
+                <span key={index} className="animated-title-change">
                   {previous && (
-                    <span className="task-title-outgoing" aria-hidden="true">
+                    <span className="animated-title-outgoing" aria-hidden="true">
                       {previous}
                     </span>
                   )}
-                  <span className="task-title-incoming">{current}</span>
+                  <span className="animated-title-incoming">{current}</span>
                 </span>
               ),
             )}
@@ -166,4 +173,9 @@ export class TaskHeadingTitle extends Component<TitleProps, TitleState, (DOMRect
       </h1>
     );
   }
+}
+
+export function AnimatedPageHeading({ reduce, ...props }: HeadingProps) {
+  const reduced = useReducedUiMotion();
+  return <RollingHeading {...props} reduce={reduced || !!reduce} />;
 }

@@ -11,7 +11,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   DndContext,
   DragOverlay,
@@ -27,13 +27,10 @@ import {
 import {
   Bookmark,
   BookOpen,
-  ChevronDown,
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
   FileText,
-  Folder,
-  FolderOpen,
   FolderPlus,
   LocateFixed,
   MoreHorizontal,
@@ -67,6 +64,8 @@ import { changeNoteTrash } from './note-trash';
 import {
   descendantIds,
   flattenTree,
+  noteTreeIndent,
+  noteTreeRowHeight,
   projectTreeMove,
   sortTreeEntries,
   treeEntries,
@@ -95,21 +94,6 @@ interface TreeRowActions {
   onToggle: (id: string) => void;
   onSelect: (entry: TreeEntry) => void;
   onMenu: (entry: TreeEntry, anchor: HTMLElement) => void;
-}
-function useTreeReducedMotion() {
-  const system = useReducedMotion();
-  const [application, setApplication] = useState(() =>
-    window.document.documentElement.classList.contains('reduce-motion'),
-  );
-  useEffect(() => {
-    const root = window.document.documentElement;
-    const observer = new MutationObserver(() =>
-      setApplication(root.classList.contains('reduce-motion')),
-    );
-    observer.observe(root, { attributes: true, attributeFilter: ['class'] });
-    return () => observer.disconnect();
-  }, []);
-  return !!system || application;
 }
 // Recycled navigation rows use native buttons; DndKit owns dragging and CSS owns focus/hover.
 const TreeRow = memo(function TreeRow({
@@ -164,7 +148,7 @@ const TreeRow = memo(function TreeRow({
         data-tree-key={entry.key}
         data-tree-depth={entry.depth}
         className={`notes-tree-row ${selected ? 'selected' : ''} ${locating ? 'is-located' : ''} ${drag.isDragging ? 'is-dragging' : ''}`}
-        style={{ paddingLeft: 6 + entry.depth * 20 }}
+        style={{ paddingInlineStart: 4 + entry.depth * noteTreeIndent }}
       >
         {folder ? (
           <button
@@ -178,11 +162,11 @@ const TreeRow = memo(function TreeRow({
             aria-expanded={open}
             onClick={onToggle}
           >
-            {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            <ChevronRight size={14} />
           </button>
-        ) : (
+        ) : editing ? (
           <span className="notes-tree-disclosure-space" />
-        )}
+        ) : null}
         {editing ? (
           <Input
             ref={input}
@@ -238,15 +222,7 @@ const TreeRow = memo(function TreeRow({
               } else drag.listeners?.onKeyDown?.(event);
             }}
           >
-            {folder ? (
-              open ? (
-                <FolderOpen size={16} />
-              ) : (
-                <Folder size={16} />
-              )
-            ) : (
-              <FileText size={16} />
-            )}
+            {!folder && <FileText size={16} />}
             <span>{entry.name}</span>
             {entry.row && number(entry.row, 'favorite') ? <Star size={12} /> : null}
           </button>
@@ -268,6 +244,8 @@ const TreeRow = memo(function TreeRow({
 
 export function NotesSidebar({
   id,
+  visible: sidebarVisible,
+  reduced,
   rows,
   allRows = rows,
   folders,
@@ -287,6 +265,8 @@ export function NotesSidebar({
   onImport,
 }: {
   id: string;
+  visible: boolean;
+  reduced: boolean;
   rows: Row[];
   allRows?: Row[];
   folders: Row[];
@@ -306,6 +286,8 @@ export function NotesSidebar({
   onImport: () => void;
 }) {
   const [expanded, setExpanded] = useState<string[]>([ungroupedId]);
+  const [searchCollapsed, setSearchCollapsed] = useState<string[]>([]);
+  const [foldVersion, setFoldVersion] = useState(0);
   const [sidebarView, setSidebarView] = useState('directory');
   const panelId = useId();
   const [ratio, setRatio] = useState(65);
@@ -328,13 +310,18 @@ export function NotesSidebar({
   const projectionRef = useRef<TreeProjection | null>(null);
   const notify = useAppStore((state) => state.notify);
   const client = useQueryClient();
-  const reduced = useTreeReducedMotion();
   const directorySelection = selected && !text(selected, 'deleted_at') ? selected : undefined;
   const base = useMemo(() => treeEntries(folders, allRows), [folders, allRows]);
   const entries = optimistic ?? base;
+  const folderIds = useMemo(() => [...folders.map((row) => row.id), ungroupedId], [folders]);
+  const openFolders = useMemo(() => {
+    if (!search) return new Set(expanded);
+    const collapsed = new Set(searchCollapsed);
+    return new Set(folderIds.filter((id) => !collapsed.has(id)));
+  }, [expanded, folderIds, search, searchCollapsed]);
   const visible = useMemo(
-    () => flattenTree(entries, expanded, new Set(rows.map((row) => row.id)), search),
-    [entries, expanded, rows, search],
+    () => flattenTree(entries, openFolders, new Set(rows.map((row) => row.id))),
+    [entries, openFolders, rows],
   );
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { delay: 320, tolerance: 6 } }),
@@ -343,10 +330,10 @@ export function NotesSidebar({
       coordinateGetter: (event, { currentCoordinates }) => {
         const delta = (
           {
-            ArrowDown: [0, 32],
-            ArrowUp: [0, -32],
-            ArrowLeft: [-20, 0],
-            ArrowRight: [20, 0],
+            ArrowDown: [0, noteTreeRowHeight],
+            ArrowUp: [0, -noteTreeRowHeight],
+            ArrowLeft: [-noteTreeIndent, 0],
+            ArrowRight: [noteTreeIndent, 0],
           } as Record<string, number[]>
         )[event.code];
         if (delta) {
@@ -411,7 +398,9 @@ export function NotesSidebar({
   }, [locating, rows]);
   const toggle = (id: string) => {
     onGroup(id === ungroupedId ? '' : id);
-    setExpanded((value) =>
+    setFoldVersion((version) => version + 1);
+    const setFolders = search ? setSearchCollapsed : setExpanded;
+    setFolders((value) =>
       value.includes(id) ? value.filter((item) => item !== id) : [...value, id],
     );
   };
@@ -570,11 +559,11 @@ export function NotesSidebar({
         data-drop-parent={projection.move.parentId ?? ''}
         data-drop-depth={projection.depth}
         style={{
-          marginLeft: 12 + projection.depth * 20,
+          marginInlineStart: 10 + projection.depth * noteTreeIndent,
           ...(visible.length > 100
             ? {
                 position: 'absolute',
-                top: slot.startsWith('before:') ? -2 : 30,
+                top: slot.startsWith('before:') ? -2 : noteTreeRowHeight - 2,
                 left: 0,
                 right: 0,
                 zIndex: 2,
@@ -629,7 +618,13 @@ export function NotesSidebar({
     ? (entries.find((entry) => entry.key === menu.entry.key) ?? menu.entry)
     : null;
   return (
-    <aside className="notes-sidebar" id={id} aria-label="笔记侧栏" ref={host}>
+    <aside
+      className="notes-sidebar"
+      id={id}
+      aria-label="笔记侧栏"
+      ref={host}
+      inert={!sidebarVisible}
+    >
       <section
         className="notes-documents"
         style={bookmarks.length ? { flexBasis: `${ratio}%` } : undefined}
@@ -690,13 +685,15 @@ export function NotesSidebar({
               </Button>
               <Button
                 variant="ghost"
-                aria-label={expanded.length ? '全部折叠' : '全部展开'}
-                title={expanded.length ? '全部折叠' : '全部展开'}
-                onClick={() =>
-                  setExpanded(expanded.length ? [] : [...folders.map((row) => row.id), ungroupedId])
-                }
+                aria-label={openFolders.size ? '全部折叠' : '全部展开'}
+                title={openFolders.size ? '全部折叠' : '全部展开'}
+                onClick={() => {
+                  setFoldVersion((version) => version + 1);
+                  if (search) setSearchCollapsed(openFolders.size ? folderIds : []);
+                  else setExpanded(openFolders.size ? [] : folderIds);
+                }}
               >
-                {expanded.length ? <ChevronsDownUp size={16} /> : <ChevronsUpDown size={16} />}
+                {openFolders.size ? <ChevronsDownUp size={16} /> : <ChevronsUpDown size={16} />}
               </Button>
             </div>
           </div>
@@ -712,7 +709,10 @@ export function NotesSidebar({
             <SearchField
               aria-label="搜索笔记"
               value={search}
-              onChange={onSearch}
+              onChange={(value) => {
+                setSearchCollapsed([]);
+                onSearch(value);
+              }}
               variant="secondary"
               fullWidth
             >
@@ -747,6 +747,8 @@ export function NotesSidebar({
           >
             <NotesTreeViewport
               items={visible}
+              foldVersion={foldVersion}
+              animate={sidebarVisible && !reduced}
               activeKey={active?.key}
               revealKey={
                 rename?.key ??
@@ -757,7 +759,7 @@ export function NotesSidebar({
                   {indicator(`before:${entry.key}`)}
                   <TreeRow
                     entry={entry}
-                    open={expanded.includes(entry.id) || !!search}
+                    open={openFolders.has(entry.id)}
                     selected={entry.kind === 'note' && directorySelection?.id === entry.id}
                     group={entry.kind !== 'note' && (group || ungroupedId) === entry.id}
                     locating={locating && directorySelection?.id === entry.id}
@@ -777,7 +779,7 @@ export function NotesSidebar({
               >
                 {active ? (
                   <div className="notes-drag-overlay">
-                    {active.kind === 'folder' ? <FolderOpen size={17} /> : <FileText size={17} />}
+                    {active.kind === 'note' && <FileText size={17} />}
                     <div>
                       <strong>{active.name}</strong>
                       <AnimatePresence mode="popLayout">
@@ -825,6 +827,7 @@ export function NotesSidebar({
             document={document}
             documentId={selected?.id}
             enabled={sidebarView === 'outline'}
+            animate={sidebarVisible && !reduced}
             onJump={onJump}
           />
         </div>

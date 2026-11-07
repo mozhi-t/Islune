@@ -18,6 +18,8 @@ import { Button, FooterForm } from './button';
 import { FieldLabelContext, FieldVariantContext } from './field-context';
 export { Button, type ButtonProps } from './button';
 export { IconButton, type IconButtonProps } from './icon-button';
+export { AnimatedPageHeading } from './animated-page-heading';
+export { useReducedUiMotion } from './reduced-motion';
 export { NavigationItem, type NavigationItemProps } from './navigation-item';
 export {
   SegmentedControl,

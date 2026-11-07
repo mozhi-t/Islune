@@ -123,7 +123,7 @@ test('large directories reuse both tab panels and preserve scrolling and outline
   await expect(page.getByRole('button', { name: '工作记录', exact: true })).toBeVisible();
   expect(await tree.locator('.notes-tree-row').count()).toBeLessThan(50);
   await tree.evaluate((element) => {
-    element.scrollTop = 500 * 32;
+    element.scrollTop = 500 * 28;
   });
   await expect
     .poll(() => tree.locator('.notes-tree-row').first().getAttribute('data-tree-key'))
@@ -248,6 +248,304 @@ test('switching note list views leaves the directory and its actions intact', as
   await expect(page.locator('.notes-editor .tiptap')).toHaveAttribute('contenteditable', 'true');
 });
 
+test('note navigation folds animate visible rows and the sidebar can reverse mid-slide', async ({
+  page,
+}) => {
+  await page.goto('/__notes_editor__/index.html?directoryCount=8&headingCount=18');
+  const sidebar = page.locator('.notes-sidebar');
+  const close = page.getByRole('button', { name: '收起笔记侧栏' });
+  const open = page.getByRole('button', { name: '展开笔记侧栏' });
+  await close.click();
+  const interrupted = await sidebar.evaluate((element) => {
+    const slide = element
+      .getAnimations()
+      .find(
+        (animation) =>
+          animation instanceof CSSTransition && animation.transitionProperty === 'transform',
+      );
+    slide?.pause();
+    if (slide) slide.currentTime = 100;
+    return element.getBoundingClientRect().left;
+  });
+  expect(interrupted).toBeGreaterThan(-270);
+  expect(interrupted).toBeLessThan(0);
+  await open.click();
+  await expect
+    .poll(() => sidebar.evaluate((element) => element.getBoundingClientRect().left))
+    .toBe(0);
+  await expect(close).toBeFocused();
+
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate;
+    const moved: string[] = [];
+    Object.assign(window, { noteRowsMoved: moved });
+    Element.prototype.animate = function (frames, options) {
+      const row = this.getAttribute('data-motion-row');
+      if (row) moved.push(row);
+      return animate.call(this, frames, options);
+    };
+  });
+  await page.getByRole('button', { name: '折叠分组：界面设计', exact: true }).click();
+  await expect(page.getByRole('button', { name: '段落编辑验证', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: '展开分组：界面设计', exact: true }).click();
+  await expect(page.getByRole('button', { name: '段落编辑验证', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => (window as any).noteRowsMoved)).toContain('note:sample');
+
+  await page.getByRole('tab', { name: '大纲', exact: true }).click();
+  const toggle = page.locator('[data-outline-toggle="heading-5"]');
+  await toggle.click();
+  await expect(page.locator('[data-outline-id="heading-6"]')).toHaveCount(0);
+  await toggle.click();
+  await expect(page.locator('[data-outline-id="heading-6"]')).toBeVisible();
+  expect(await page.evaluate(() => (window as any).noteRowsMoved)).toContain('heading-6');
+});
+
+test('a nested folder can be collapsed and reopened while searching notes', async ({ page }) => {
+  const child = page.locator('[data-tree-key="folder:nested"]');
+  const disclosure = child.locator('.notes-tree-disclosure');
+  const note = page.getByRole('button', { name: '段落编辑验证', exact: true });
+  const search = page.getByRole('searchbox', { name: '搜索笔记' });
+
+  await disclosure.click();
+  await expect(note).toHaveCount(0);
+  await search.fill('段落编辑验证');
+  await expect(note).toBeVisible();
+  await disclosure.click();
+  await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
+  await expect(note).toHaveCount(0);
+  await disclosure.click();
+  await expect(note).toBeVisible();
+  await search.clear();
+  await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
+  await expect(note).toHaveCount(0);
+});
+
+test('the selected title starts moving at 40 percent of the scrolled row exits', async ({
+  page,
+}) => {
+  await page.goto('/__notes_editor__/index.html?directoryCount=30');
+  await page.getByRole('button', { name: '笔记列表' }).click();
+  const row = page.getByRole('link', { name: /性能验证笔记 0024/ });
+  await row.scrollIntoViewIfNeeded();
+  const motion = await row.evaluate((link: HTMLElement) => {
+    function textPosition(element: Element) {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const { x, y } = range.getClientRects()[0];
+      return { x, y };
+    }
+    const source = textPosition(link.querySelector('strong')!);
+    link.click();
+    const title = document.querySelector<HTMLElement>('.notes-open-title')!;
+    const reveal = title.getAnimations().find(({ id }) => id === 'notes-open-title')!;
+    const groups = [...document.querySelectorAll<HTMLElement>('.notes-open-group')];
+    const exits = groups.map((group) => group.getAnimations()[0]);
+    const delay = reveal.effect!.getTiming().delay;
+    const exitDuration = Number(exits[0].effect!.getTiming().duration);
+    const initialPositions = groups.map((group) => group.getBoundingClientRect().top);
+    const sampleExit = (time: number) => {
+      for (const exit of exits) exit.currentTime = time;
+      return groups.map((group, index) => ({
+        offset: group.getBoundingClientRect().top - initialPositions[index],
+        blur: Number.parseFloat(getComputedStyle(group).filter.slice(5)),
+      }));
+    };
+    const exitStart = sampleExit(0);
+    const exitQuarter = sampleExit(exitDuration / 4);
+    const exitAtTitleStart = sampleExit(delay);
+    const exitMiddle = sampleExit(exitDuration / 2);
+    const exitEnd = sampleExit(exitDuration);
+    reveal.currentTime = delay / 2;
+    const beforeTitleMotion = getComputedStyle(title).opacity;
+    reveal.currentTime = delay;
+    const start = textPosition(title);
+    const exitDuringTitle = sampleExit(delay + 100);
+    reveal.currentTime = delay + 100;
+    const middle = textPosition(title);
+    const duringTitleMotion = Number(getComputedStyle(title).opacity);
+    const libraryVisible = !!document.querySelector('.notes-main .notes-library');
+    const editorMounted = !!document.querySelector('.notes-main .tiptap');
+    const inert = title.closest('.notes-open-backdrop')?.hasAttribute('inert');
+    reveal.finish();
+    const { x, y } = title.getBoundingClientRect();
+    return {
+      source,
+      start,
+      middle,
+      exitDuration,
+      exitStart,
+      exitQuarter,
+      exitAtTitleStart,
+      exitMiddle,
+      exitEnd,
+      exitDuringTitle,
+      beforeTitleMotion,
+      duringTitleMotion,
+      libraryVisible,
+      editorMounted,
+      inert,
+      end: { x, y, fontSize: getComputedStyle(title).fontSize },
+    };
+  });
+  expect(motion.libraryVisible).toBe(true);
+  expect(motion.editorMounted).toBe(false);
+  expect(motion.inert).toBe(true);
+  expect(motion.exitDuration).toBe(280);
+  expect(motion.exitMiddle[0].offset).toBeLessThan(0);
+  expect(motion.exitMiddle[1].offset).toBeGreaterThan(0);
+  for (const [index, end] of motion.exitEnd.entries()) {
+    expect(motion.exitStart[index].blur).toBe(0);
+    expect(Math.abs(motion.exitQuarter[index].offset / end.offset)).toBeLessThan(0.25);
+    expect(motion.exitAtTitleStart[index].offset / end.offset).toBeCloseTo(0.4, 2);
+    expect(Math.abs(motion.exitDuringTitle[index].offset)).toBeLessThan(Math.abs(end.offset));
+    expect(motion.exitQuarter[index].blur).toBeGreaterThan(0);
+    expect(motion.exitQuarter[index].blur).toBeLessThan(motion.exitMiddle[index].blur);
+    expect(motion.exitMiddle[index].blur).toBeCloseTo(2, 1);
+    expect(end.blur).toBe(4);
+  }
+  expect(motion.beforeTitleMotion).toBe('0');
+  expect(motion.duringTitleMotion).toBeGreaterThan(0);
+  expect(motion.start.x).toBeCloseTo(motion.source.x, 0);
+  expect(motion.start.y).toBeCloseTo(motion.source.y, 0);
+  expect(motion.middle.y).toBeLessThan(motion.start.y);
+  const editorTitle = page.getByRole('textbox', { name: '笔记标题' });
+  await expect(editorTitle).toHaveValue('性能验证笔记 0024');
+  const finalBounds = (await editorTitle.boundingBox())!;
+  expect(motion.end.x).toBeCloseTo(finalBounds.x, 0);
+  expect(motion.end.y).toBeCloseTo(finalBounds.y, 0);
+  await expect(editorTitle).toHaveCSS('font-size', motion.end.fontSize);
+  await expect(page.locator('.notes-open-backdrop')).toHaveCount(0);
+});
+
+test('returning reverses the list transition and restores the scrolled row', async ({ page }) => {
+  await page.goto('/__notes_editor__/index.html?directoryCount=30');
+  const back = page.getByRole('button', { name: '笔记列表' });
+  await back.click();
+  const pane = page.locator('.notes-main');
+  const note = page.getByRole('link', { name: /性能验证笔记 0024/ });
+  await note.scrollIntoViewIfNeeded();
+  const scrollTop = await pane.evaluate((element) => element.scrollTop);
+  expect(scrollTop).toBeGreaterThan(0);
+  await note.click();
+  const editorTitle = page.getByRole('textbox', { name: '笔记标题' });
+  await expect(editorTitle).toHaveValue('性能验证笔记 0024');
+  await editorTitle.fill('返回前重命名的笔记');
+  const editorBounds = (await editorTitle.boundingBox())!;
+
+  await page.evaluate(() => {
+    const frames = new Promise((resolve) => {
+      const observer = new MutationObserver(() => {
+        const layer = document.querySelector('.notes-open-backdrop');
+        if (!layer) return;
+        observer.disconnect();
+        const title = layer.querySelector('.notes-open-title')!;
+        const groups = [...layer.querySelectorAll('.notes-open-group')];
+        const animations = layer.getAnimations({ subtree: true });
+        const startTimes = animations.map((animation) => animation.currentTime);
+        const startTitle = title.getBoundingClientRect();
+        const startRows = groups.map((group) => group.getBoundingClientRect().top);
+        for (const animation of animations) animation.currentTime = 70;
+        const endRows = groups.map((group) => group.getBoundingClientRect().top);
+        const endTitle = title.getBoundingClientRect();
+        animations.forEach((animation, index) => {
+          animation.currentTime = startTimes[index];
+        });
+        resolve({
+          rates: animations.map((animation) => animation.playbackRate),
+          start: { x: startTitle.x, y: startTitle.y, width: startTitle.width },
+          end: { y: endTitle.y, width: endTitle.width },
+          offsets: endRows.map((top, index) => top - startRows[index]),
+        });
+      });
+      observer.observe(document.querySelector('.notes-workspace')!, { childList: true });
+    });
+    Object.assign(window, { noteReturnFrames: frames });
+  });
+  await back.click();
+  const motion = await page.evaluate(() => (window as any).noteReturnFrames);
+  expect(motion.rates).toEqual([-1, -1, -1, -1]);
+  expect(motion.start.x).toBeCloseTo(editorBounds.x, 0);
+  expect(motion.start.y).toBeCloseTo(editorBounds.y, 0);
+  expect(motion.end.y).toBeGreaterThan(motion.start.y);
+  expect(motion.end.width).toBeLessThan(motion.start.width);
+  expect(motion.offsets[0]).toBeGreaterThan(0);
+  expect(motion.offsets[1]).toBeLessThan(0);
+  await expect(page.locator('.notes-open-backdrop')).toHaveCount(0);
+  const renamed = page.getByRole('link', { name: /返回前重命名的笔记/ });
+  await expect(renamed).toBeFocused();
+  expect(await pane.evaluate((element) => element.scrollTop)).toBe(scrollTop);
+
+  await page.getByRole('button', { name: '返回前重命名的笔记', exact: true }).click();
+  await expect(editorTitle).toHaveValue('返回前重命名的笔记');
+  await back.click();
+  await expect(renamed).toBeVisible();
+  await expect(page.locator('.notes-open-backdrop')).toHaveCount(0);
+});
+
+test('note titles roll changed words, list rows reflow, and editors reveal only from list rows', async ({
+  page,
+}) => {
+  await page.goto('/__notes_editor__/index.html?directoryCount=2&trashFlow=1');
+  await page.getByRole('button', { name: '笔记列表' }).click();
+  await page.addStyleTag({
+    content: '.animated-title-incoming, .animated-title-outgoing { animation-play-state: paused; }',
+  });
+  const views = page.getByRole('button', { name: '笔记视图与回收站' });
+  await views.click();
+  await page.getByRole('menuitemcheckbox', { name: '收藏笔记', exact: true }).click();
+  const title = page.getByRole('heading', { name: '收藏笔记', exact: true });
+  await expect(title.locator('.animated-title-shared')).toHaveText('笔记');
+  await expect(title.locator('.animated-title-outgoing')).toHaveText('全部');
+  await expect(title.locator('.animated-title-incoming')).toHaveText('收藏');
+  await views.click();
+  await page.getByRole('menuitemcheckbox', { name: '全部笔记', exact: true }).click();
+
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate;
+    const calls: { key: string | null; frames: Keyframe[] }[] = [];
+    Object.assign(window, { noteMotionCalls: calls });
+    Element.prototype.animate = function (frames, options) {
+      const key = this.matches('.notes-open-title')
+        ? 'reveal'
+        : this.getAttribute('data-motion-row');
+      if (key && Array.isArray(frames)) calls.push({ key, frames });
+      return animate.call(this, frames, options);
+    };
+  });
+  await page.getByRole('button', { name: '笔记操作：段落编辑验证' }).click();
+  await page.getByRole('menuitem', { name: '移入回收站' }).click();
+  const readCalls = () =>
+    page.evaluate(() => (window as any).noteMotionCalls as { key: string; frames: Keyframe[] }[]);
+  await expect
+    .poll(async () =>
+      (await readCalls()).some(
+        ({ key, frames }) =>
+          key === 'directory-0' && frames[0].transform?.startsWith('translateY('),
+      ),
+    )
+    .toBe(true);
+
+  const note = page.getByRole('link', { name: /性能验证笔记 0001/ });
+  // Measure after the reflow has settled so the starting title is visible.
+  await note.evaluate(async (link) => {
+    await Promise.all(link.parentElement!.getAnimations().map(({ finished }) => finished));
+  });
+  await note.click();
+  await expect(page.getByRole('textbox', { name: '笔记标题' })).toHaveValue('性能验证笔记 0001');
+  const reveals = (await readCalls()).filter(({ key }) => key === 'reveal');
+  expect(reveals).toHaveLength(1);
+  expect(reveals[0].frames[0].transform).toContain(`scale(${14 / 30})`);
+  await page.getByRole('button', { name: '性能验证笔记 0000', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: '笔记标题' })).toHaveValue('性能验证笔记 0000');
+  expect((await readCalls()).filter(({ key }) => key === 'reveal')).toHaveLength(1);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByRole('button', { name: '笔记列表' }).click();
+  await note.click();
+  await expect(page.getByRole('textbox', { name: '笔记标题' })).toHaveValue('性能验证笔记 0001');
+  expect((await readCalls()).filter(({ key }) => key === 'reveal')).toHaveLength(1);
+});
+
 test('note library menu can rename, favorite and move a note', async ({ page }) => {
   await page.getByRole('button', { name: '笔记列表' }).click();
   await page.getByRole('button', { name: '笔记操作：段落编辑验证' }).click();
@@ -325,43 +623,36 @@ test('large notes paint navigation before opening the editor and cancel a supers
   await back.click();
   const note = page.locator('.notes-library-row').first();
   await expect(note).toBeVisible();
-  const staged = await page.evaluate(async () => {
-    document.querySelector<HTMLElement>('.notes-library-row')!.click();
-    const started = performance.now();
-    while (performance.now() - started < 5000) {
-      await new Promise(requestAnimationFrame);
-      const pending = document.querySelector('.notes-editor[aria-busy="true"]');
-      if (document.querySelector('.notes-editor .tiptap')) return false;
-      const back = pending?.querySelector<HTMLButtonElement>(
-        '.notes-editor-navigation button:last-child',
-      );
-      if (back) {
-        const skeletons = pending?.querySelectorAll('.notes-body-skeleton > .skeleton');
-        back.click();
-        return skeletons?.length === 4;
-      }
-    }
-    return false;
+  const staged = await note.evaluate((link: HTMLElement) => {
+    link.click();
+    const inert = !!document.querySelector('.notes-open-backdrop[inert]');
+    const editorMounted = !!document.querySelector('.notes-main .tiptap');
+    link.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    return inert && !editorMounted;
   });
   expect(staged).toBe(true);
   await expect(note).toBeVisible();
+  await expect(page.locator('.notes-open-backdrop')).toHaveCount(0);
   await expect(body).toHaveCount(0);
 
   const firstBatch = await page.evaluate(async () => {
     document.querySelector<HTMLElement>('.notes-library-row')!.click();
     const started = performance.now();
+    let skeletons = 0;
     while (performance.now() - started < 5000) {
       await new Promise(requestAnimationFrame);
+      skeletons ||= document.querySelectorAll('.notes-body-skeleton > .skeleton').length;
       const editor = document.querySelector('.notes-editor .tiptap');
       if (editor?.querySelector('[data-block-id="heading-0"]'))
         return {
           editable: editor.getAttribute('contenteditable'),
           includesLast: !!editor.querySelector('[data-block-id="heading-1499"]'),
+          skeletons,
         };
     }
     return null;
   });
-  expect(firstBatch).toEqual({ editable: 'false', includesLast: false });
+  expect(firstBatch).toEqual({ editable: 'false', includesLast: false, skeletons: 4 });
   const last = body.locator('[data-block-id="heading-1499"]');
   await expect(last).toHaveCount(1);
   await expect(body).toHaveAttribute('contenteditable', 'true');
@@ -596,13 +887,17 @@ test('tree controls, paragraph menu sizing and outside dismissal stay aligned', 
   const rows = await page.locator('.notes-tree-row').evaluateAll((elements) =>
     elements.map((element) => {
       const link = element.querySelector('.notes-tree-link')!;
-      const icon = link.querySelector('svg')!;
-      const disclosure = element.querySelector(
-        '.notes-tree-disclosure, .notes-tree-disclosure-space',
-      )!;
+      const disclosure = element.querySelector('.notes-tree-disclosure');
+      const padding = Number.parseFloat(getComputedStyle(element).paddingInlineStart);
       return {
-        iconGap: icon.getBoundingClientRect().left - disclosure.getBoundingClientRect().right,
-        disclosureWidth: disclosure.getBoundingClientRect().width,
+        depth: Number(element.getAttribute('data-tree-depth')),
+        padding,
+        labelInset:
+          link.querySelector('span')!.getBoundingClientRect().left -
+          element.getBoundingClientRect().left -
+          padding,
+        icons: link.querySelectorAll('svg').length,
+        disclosureWidth: disclosure?.getBoundingClientRect().width,
         rowHeight: element.getBoundingClientRect().height,
         linkHeight: link.getBoundingClientRect().height,
       };
@@ -627,9 +922,16 @@ test('tree controls, paragraph menu sizing and outside dismissal stay aligned', 
   await page.mouse.click(1300, 850);
   await expect(menu).toBeHidden();
   for (const row of rows) {
-    expect(row.disclosureWidth).toBeCloseTo(22, 0);
-    expect(row.iconGap).toBeLessThanOrEqual(9);
-    expect(row.linkHeight).toBeLessThanOrEqual(row.rowHeight);
+    expect(row.padding).toBe(4 + row.depth * 18);
+    expect(row.labelInset).toBeCloseTo(28, 0);
+    expect(row.rowHeight).toBeCloseTo(26, 0);
+    expect(row.linkHeight).toBeCloseTo(24, 0);
+    if (row.disclosureWidth) {
+      expect(row.disclosureWidth).toBeCloseTo(24, 0);
+      expect(row.icons).toBe(0);
+    } else {
+      expect(row.icons).toBe(1);
+    }
   }
   for (const box of sizing) expect(box.scroll, box.class).toBeLessThanOrEqual(box.width);
   await page.setViewportSize({ width: 850, height: 620 });
@@ -2211,7 +2513,7 @@ test('long press lifts only one row and animated indicators move between hierarc
   const rootGroup = (await page
     .getByRole('button', { name: '工作记录', exact: true })
     .boundingBox())!;
-  await page.mouse.move(start.x + 20, rootGroup.y + rootGroup.height / 2, { steps: 8 });
+  await page.mouse.move(start.x + 18, rootGroup.y + rootGroup.height / 2, { steps: 8 });
   await expect(page.locator('.notes-drop-indicator')).toHaveAttribute('data-drop-parent', 'root');
   await page.mouse.up();
   await expect(page.locator('.notes-drag-overlay')).toHaveCount(0);
@@ -2230,7 +2532,7 @@ test('dragging a group carries its subtree and auto-opens the destination', asyn
   await expect(page.locator('.notes-drag-overlay strong')).toHaveText('界面设计');
   const target = page.getByRole('button', { name: '归档', exact: true });
   const rect = (await target.boundingBox())!;
-  await page.mouse.move(start.x + 20, rect.y + rect.height / 2, { steps: 8 });
+  await page.mouse.move(start.x + 18, rect.y + rect.height / 2, { steps: 8 });
   await expect(page.locator('.notes-drop-indicator')).toHaveAttribute(
     'data-drop-parent',
     'archive',

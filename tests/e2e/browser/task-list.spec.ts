@@ -554,33 +554,33 @@ test('title transitions animate only changed words and respect reduced motion', 
   page,
 }) => {
   const paused = await page.addStyleTag({
-    content: '.task-title-incoming, .task-title-outgoing { animation-play-state: paused; }',
+    content: '.animated-title-incoming, .animated-title-outgoing { animation-play-state: paused; }',
   });
   const heading = page.locator('.task-heading h1');
   await page.getByRole('button', { name: /^今天任务/ }).click();
   await expect(heading).toHaveAccessibleName('今天任务');
-  await expect(heading.locator('.task-title-outgoing')).toHaveText('所有');
-  await expect(heading.locator('.task-title-incoming')).toHaveText('今天');
-  await expect(heading.locator('.task-title-outgoing')).toHaveCSS('filter', 'none');
-  await expect(heading.locator('.task-title-incoming')).toHaveCSS('filter', 'none');
+  await expect(heading.locator('.animated-title-outgoing')).toHaveText('所有');
+  await expect(heading.locator('.animated-title-incoming')).toHaveText('今天');
+  await expect(heading.locator('.animated-title-outgoing')).toHaveCSS('filter', 'none');
+  await expect(heading.locator('.animated-title-incoming')).toHaveCSS('filter', 'none');
   await expect(heading.getByText('任务', { exact: true })).toHaveCSS('animation-name', 'none');
 
   await page.getByRole('button', { name: /^个人备忘 \d+$/ }).click();
-  await expect(heading.locator('.task-title-outgoing')).toHaveText('今天任务');
-  await expect(heading.locator('.task-title-incoming')).toHaveText('个人备忘');
+  await expect(heading.locator('.animated-title-outgoing')).toHaveText('今天任务');
+  await expect(heading.locator('.animated-title-incoming')).toHaveText('个人备忘');
   await paused.evaluate((style) => style.remove());
   await expect(heading).toHaveText('个人备忘');
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.getByRole('button', { name: /^所有任务/ }).click();
   await expect(heading).toHaveText('所有任务');
-  await expect(heading.locator('.task-title-change')).toHaveCount(0);
+  await expect(heading.locator('.animated-title-change')).toHaveCount(0);
 });
 test('shared title words slide between their measured positions when the prefix changes width', async ({
   page,
 }) => {
   await page.addStyleTag({
-    content: '.task-title-incoming, .task-title-outgoing { animation-play-state: paused; }',
+    content: '.animated-title-incoming, .animated-title-outgoing { animation-play-state: paused; }',
   });
   const heading = page.locator('.task-heading h1');
   const initial = await heading.evaluate((element) => {
@@ -590,7 +590,7 @@ test('shared title words slide between their measured positions when the prefix 
     return range.getBoundingClientRect().left;
   });
   await page.getByRole('button', { name: /^近7天任务/ }).click();
-  const shared = heading.locator('.task-title-shared');
+  const shared = heading.locator('.animated-title-shared');
   await expect(shared).toHaveText('任务');
   await expect(shared).toHaveCSS('filter', 'none');
   const movement = await shared.evaluate((element) => {
