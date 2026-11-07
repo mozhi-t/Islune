@@ -11,15 +11,17 @@ import {
 import { Link, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { open } from '@tauri-apps/plugin-dialog';
-import { ArrowLeft, FileText, PanelLeftOpen, Plus } from 'lucide-react';
+import { ArrowLeft, FileText, MoreHorizontal, PanelLeftOpen, Plus } from 'lucide-react';
 import { Button, Empty, IconButton } from '@islune/ui';
 import { QueryError } from '../../components/QueryState';
 import { useRecords } from '../../hooks/useRecords';
-import { call, jsonArray, number, settings, text } from '../../services/core';
+import { call, jsonArray, number, settings, text, type Row } from '../../services/core';
 import { loadRecentNotes, recordRecentNote, type RecentNote } from '../../services/recent';
+import { trashCountdown, trashRetentionDays } from '../../services/trash-retention';
 import { useAppStore } from '../../stores/app';
 import { NoteEditor } from './Notes';
 import { NoteBodySkeleton } from './NoteBodySkeleton';
+import { NoteLibraryMenu } from './NoteLibraryMenu';
 import { NotesSidebar, noteViews, type NoteView } from './NotesSidebar';
 import { isLargeNote, noteBodyBatchThreshold, readNote, type NoteDocument } from './note-format';
 import './notes.css';
@@ -35,10 +37,21 @@ function isCompactSidebar() {
   return window.matchMedia(compactSidebarQuery).matches;
 }
 
+function searchNotes(rows: Row[], search: string) {
+  if (!search) return rows;
+  return rows.filter((row) =>
+    `${text(row, 'title')} ${text(row, 'plain_text')} ${jsonArray(row, 'tags').join(' ')}`
+      .toLowerCase()
+      .includes(search),
+  );
+}
+
 export default function NotesWorkspace() {
   const [params, setParams] = useSearchParams();
   const [filter, setFilter] = useState<NoteView>('all');
+  const [trashNow, setTrashNow] = useState(Date.now);
   const [search, setSearch] = useState('');
+  const [rowMenu, setRowMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null);
   const [group, setGroup] = useState('');
   const [recent, setRecent] = useState<RecentNote[]>([]);
   const [width, setWidth] = useState(270);
@@ -54,11 +67,17 @@ export default function NotesWorkspace() {
   const sidebarToggle = useRef<HTMLButtonElement>(null);
   const notify = useAppStore((state) => state.notify);
   const client = useQueryClient();
-  const records = useRecords('official.notes', 'documents', {
+  const activeNotes = useRecords('official.notes', 'documents', {
     orderBy: 'updated_at',
     descending: true,
-    ...(filter === 'trash' ? { includeDeleted: true, deletedOnly: true } : {}),
   });
+  const trashedNotes = useRecords(
+    'official.notes',
+    'documents',
+    { orderBy: 'updated_at', descending: true, includeDeleted: true, deletedOnly: true },
+    filter === 'trash',
+  );
+  const records = filter === 'trash' ? trashedNotes : activeNotes;
   const folders = useRecords('official.notes', 'folders');
   const noteId = params.get('id');
   const selected = records.rows.find((row) => row.id === noteId);
@@ -72,6 +91,17 @@ export default function NotesWorkspace() {
   }
   const addOffscreen = !!selectedId || (records.isLoading && !!noteId);
   const previousId = useRef(selectedId);
+  useEffect(() => {
+    if (filter !== 'trash') return;
+    const update = () => setTrashNow(Date.now());
+    update();
+    const timer = window.setInterval(update, 60_000);
+    window.document.addEventListener('visibilitychange', update);
+    return () => {
+      window.clearInterval(timer);
+      window.document.removeEventListener('visibilitychange', update);
+    };
+  }, [filter]);
   useLayoutEffect(() => {
     if (previousId.current === selectedId) return;
     previousId.current = selectedId;
@@ -120,7 +150,7 @@ export default function NotesWorkspace() {
   }, []);
   useEffect(() => {
     if (!selected) return;
-    setGroup(text(selected, 'folder_id'));
+    if (!text(selected, 'deleted_at')) setGroup(text(selected, 'folder_id'));
     let active = true;
     void recordRecentNote(selected.id)
       .then((value) => {
@@ -131,18 +161,18 @@ export default function NotesWorkspace() {
       active = false;
     };
   }, [selected?.id]);
-  const rows = useMemo(
-    () =>
-      records.rows.filter(
-        (row) =>
-          (filter !== 'recent' || recent.some((item) => item.id === row.id)) &&
-          (filter !== 'favorites' || number(row, 'favorite')) &&
-          `${text(row, 'title')} ${text(row, 'plain_text')} ${jsonArray(row, 'tags').join(' ')}`
-            .toLowerCase()
-            .includes(search.toLowerCase()),
-      ),
-    [records.rows, filter, recent, search],
+  const searchTerm = search.toLowerCase();
+  const directoryRows = useMemo(
+    () => searchNotes(activeNotes.rows, searchTerm),
+    [activeNotes.rows, searchTerm],
   );
+  const rows = useMemo(() => {
+    if (filter === 'trash') return searchNotes(records.rows, searchTerm);
+    if (filter === 'recent')
+      return directoryRows.filter((row) => recent.some((item) => item.id === row.id));
+    if (filter === 'favorites') return directoryRows.filter((row) => number(row, 'favorite'));
+    return directoryRows;
+  }, [directoryRows, records.rows, filter, recent, searchTerm]);
   const folderNames = useMemo(
     () => new Map(folders.rows.map((folder) => [folder.id, text(folder, 'name')])),
     [folders.rows],
@@ -240,7 +270,7 @@ export default function NotesWorkspace() {
           ref={sidebarToggle}
           className="notes-open-sidebar"
           variant="ghost"
-          aria-label="展开文档栏"
+          aria-label="展开笔记侧栏"
           aria-controls={sidebarId}
           aria-expanded={false}
           onClick={() => {
@@ -298,23 +328,21 @@ export default function NotesWorkspace() {
       )}
       <NotesSidebar
         id={sidebarId}
-        rows={rows}
-        allRows={records.rows}
+        rows={directoryRows}
+        allRows={activeNotes.rows}
         folders={folders.rows}
         selected={selected}
         document={document}
         group={group}
         onGroup={setGroup}
         onSelect={(id) => {
+          if (filter === 'trash') setFilter('all');
           if (compact && id === selectedId) closeSidebar();
           else setDrawerOpen(false);
           setParams({ id });
         }}
         onRefresh={() => client.invalidateQueries({ queryKey: ['records'] })}
-        onLocate={() => {
-          setSearch('');
-          if (filter !== 'trash') setFilter('all');
-        }}
+        onLocate={() => setSearch('')}
         onClose={closeSidebar}
         onJump={compact ? afterSidebarJump : undefined}
         search={search}
@@ -331,7 +359,7 @@ export default function NotesWorkspace() {
         className="notes-width-resizer"
         role="separator"
         tabIndex={0}
-        aria-label="调整文档栏宽度"
+        aria-label="调整笔记侧栏宽度"
         aria-orientation="vertical"
         aria-valuemin={230}
         aria-valuemax={440}
@@ -371,9 +399,10 @@ export default function NotesWorkspace() {
       />
       <div className="notes-main" ref={main} tabIndex={-1} inert={compact && drawerOpen}>
         <QueryError
-          error={records.error || folders.error}
+          error={records.error || activeNotes.error || folders.error}
           retry={() => {
             void records.refetch();
+            if (filter === 'trash') void activeNotes.refetch();
             void folders.refetch();
           }}
         />
@@ -395,7 +424,6 @@ export default function NotesWorkspace() {
             initialDocument={storedDocument}
             folders={folders.rows}
             trash={filter === 'trash'}
-            onDeleted={onDeleted}
             onDocumentChange={onDocumentChange}
             navigation={editorNavigation}
           />
@@ -406,24 +434,61 @@ export default function NotesWorkspace() {
               <h1 id="notes-library-title">{search.trim() ? '搜索结果' : noteViews[filter]}</h1>
               {!records.isLoading && <span>{rows.length} 篇笔记</span>}
             </header>
+            {filter === 'trash' && (
+              <p className="notes-trash-policy">
+                笔记移入回收站 {trashRetentionDays} 天后自动永久删除，可在到期前恢复。
+              </p>
+            )}
             {rows.length ? (
               <ul className="notes-library-list">
                 {rows.map((row) => {
                   const preview = text(row, 'plain_text').slice(0, 240).replace(/\s+/g, ' ').trim();
                   const folder = folderNames.get(text(row, 'folder_id'));
+                  const title = text(row, 'title') || '未命名笔记';
+                  const countdown =
+                    filter === 'trash' ? trashCountdown(text(row, 'deleted_at'), trashNow) : null;
                   return (
-                    <li key={row.id}>
+                    <li key={row.id} className="notes-library-entry">
                       <Link
                         className="notes-library-row"
                         to={{ search: new URLSearchParams({ id: row.id }).toString() }}
                       >
                         <FileText size={18} aria-hidden="true" />
                         <span className="notes-library-text">
-                          <strong>{text(row, 'title') || '未命名笔记'}</strong>
+                          <strong>{title}</strong>
                           {preview && <span className="notes-library-preview">{preview}</span>}
                         </span>
                         {folder && <span className="notes-library-folder">{folder}</span>}
+                        {countdown && (
+                          <span
+                            className="notes-trash-countdown"
+                            data-urgent={countdown.urgent || undefined}
+                            title={
+                              countdown.expiresAt
+                                ? `将于 ${new Date(countdown.expiresAt).toLocaleString('zh-CN')} 永久删除`
+                                : undefined
+                            }
+                          >
+                            {countdown.label}
+                          </span>
+                        )}
                       </Link>
+                      <Button
+                        variant="ghost"
+                        className="notes-library-more"
+                        aria-label={`笔记操作：${title}`}
+                        aria-haspopup="menu"
+                        aria-expanded={rowMenu?.id === row.id}
+                        onClick={(event) =>
+                          setRowMenu(
+                            rowMenu?.id === row.id
+                              ? null
+                              : { id: row.id, anchor: event.currentTarget },
+                          )
+                        }
+                      >
+                        <MoreHorizontal size={17} />
+                      </Button>
                     </li>
                   );
                 })}
@@ -441,6 +506,13 @@ export default function NotesWorkspace() {
             )}
           </section>
         )}
+        <NoteLibraryMenu
+          note={rowMenu && !selected ? rows.find((row) => row.id === rowMenu.id) : undefined}
+          anchor={rowMenu?.anchor ?? null}
+          onClose={() => setRowMenu(null)}
+          folders={folders.rows}
+          trash={filter === 'trash'}
+        />
       </div>
       {filter !== 'trash' && (
         <div

@@ -14,6 +14,8 @@ import { NoteBlocks, noteNodeTypes } from './NoteBlocks';
 import { NoteMenus } from './NoteMenus';
 import { NoteHistory } from './NoteHistory';
 import { NoteBodySkeleton } from './NoteBodySkeleton';
+import { NoteTrashMenuItems } from './NoteTrashMenuItems';
+import { changeNoteTrash, type NoteTrashOperation } from './note-trash';
 import { AnimatePresence } from 'motion/react';
 import {
   noteFromEditor,
@@ -36,7 +38,6 @@ import {
   History,
   ImagePlus,
   Star,
-  Trash2,
   LockKeyhole,
   LockKeyholeOpen,
   MoreHorizontal,
@@ -72,7 +73,6 @@ export const NoteEditor = memo(function NoteEditor({
   initialDocument,
   folders,
   trash,
-  onDeleted,
   onDocumentChange,
   navigation,
 }: {
@@ -80,7 +80,6 @@ export const NoteEditor = memo(function NoteEditor({
   initialDocument: NoteDocument | null;
   folders: Row[];
   trash: boolean;
-  onDeleted: () => void;
   onDocumentChange: (id: string, content: NoteDocument) => void;
   navigation: ReactNode;
 }) {
@@ -551,29 +550,12 @@ export const NoteEditor = memo(function NoteEditor({
       editor?.setEditable(!trash && !committed, false);
     }
   }
-  async function remove(permanent = false) {
+  async function updateTrash(operation: NoteTrashOperation) {
     if (actionLock.current) return;
-    const targetId = note.id;
     actionLock.current = true;
+    setActionBusy(true);
     try {
-      if (
-        !(await confirmDialog({
-          title: permanent ? '永久删除这篇笔记？' : '将笔记移入回收站？',
-          description: permanent ? '此操作无法撤销。' : '移入回收站后，可以恢复这篇笔记。',
-          confirmLabel: permanent ? '永久删除' : '移入回收站',
-          variant: 'danger',
-        }))
-      )
-        return;
-      setActionBusy(true);
-      await flush();
-      await call('database_request', {
-        pluginId: 'official.notes',
-        operation: permanent ? 'purge' : 'delete',
-        payload: { table: 'documents', where: { id: targetId } },
-      });
-      await client.invalidateQueries({ queryKey: ['records'] });
-      onDeleted();
+      await changeNoteTrash(client, note.id, operation);
     } finally {
       actionLock.current = false;
       setActionBusy(false);
@@ -656,7 +638,7 @@ export const NoteEditor = memo(function NoteEditor({
       if ((error as { code?: string }).code === 'VERSION_CONFLICT') {
         blocked.current = true;
         setConflict(true);
-        setSaveState('版本冲突，请返回文档载入最新版本');
+        setSaveState('版本冲突，请返回笔记载入最新版本');
       }
       throw error;
     } finally {
@@ -732,20 +714,7 @@ export const NoteEditor = memo(function NoteEditor({
           )}
         </div>
         {trash && (
-          <Button
-            disabled={loadingContent}
-            onClick={() =>
-              runAction(async () => {
-                await call('database_request', {
-                  pluginId: 'official.notes',
-                  operation: 'restore',
-                  payload: { table: 'documents', where: { id: note.id } },
-                });
-                await client.invalidateQueries({ queryKey: ['records'] });
-                onDeleted();
-              })
-            }
-          >
+          <Button disabled={loadingContent} onClick={() => runAction(() => updateTrash('restore'))}>
             从回收站恢复
           </Button>
         )}
@@ -758,31 +727,37 @@ export const NoteEditor = memo(function NoteEditor({
           label="笔记更多操作"
           placement="bottom-end"
         >
-          <FloatingMenuItem
-            onSelect={() =>
-              runAction(async () => updateMetadata({ favorite: number(note, 'favorite') ? 0 : 1 }))
-            }
-          >
-            <Star size={16} />
-            {number(note, 'favorite') ? '取消收藏' : '收藏笔记'}
-          </FloatingMenuItem>
-          <FloatingMenuItem onSelect={() => setMetadataOpen(true)}>标签与分组</FloatingMenuItem>
-          <FloatingMenuItem onSelect={() => runAction(showHistory)}>
-            <History size={16} />
-            版本历史
-          </FloatingMenuItem>
-          <FloatingMenuItem onSelect={() => runAction(exportMarkdown)}>
-            <Download size={16} />
-            导出 Markdown
-          </FloatingMenuItem>
-          <FloatingMenuItem disabled={locked || trash} onSelect={() => runAction(importImage)}>
-            <ImagePlus size={16} />
-            插入图片
-          </FloatingMenuItem>
-          <FloatingMenuItem onSelect={() => runAction(() => remove(trash))}>
-            <Trash2 size={16} />
-            {trash ? '永久删除' : '移入回收站'}
-          </FloatingMenuItem>
+          {!trash && (
+            <>
+              <FloatingMenuItem
+                onSelect={() =>
+                  runAction(async () =>
+                    updateMetadata({ favorite: number(note, 'favorite') ? 0 : 1 }),
+                  )
+                }
+              >
+                <Star size={16} />
+                {number(note, 'favorite') ? '取消收藏' : '收藏笔记'}
+              </FloatingMenuItem>
+              <FloatingMenuItem onSelect={() => setMetadataOpen(true)}>标签与分组</FloatingMenuItem>
+              <FloatingMenuItem onSelect={() => runAction(showHistory)}>
+                <History size={16} />
+                版本历史
+              </FloatingMenuItem>
+              <FloatingMenuItem onSelect={() => runAction(exportMarkdown)}>
+                <Download size={16} />
+                导出 Markdown
+              </FloatingMenuItem>
+              <FloatingMenuItem disabled={locked || trash} onSelect={() => runAction(importImage)}>
+                <ImagePlus size={16} />
+                插入图片
+              </FloatingMenuItem>
+            </>
+          )}
+          <NoteTrashMenuItems
+            trash={trash}
+            onAction={(operation) => runAction(() => updateTrash(operation))}
+          />
         </FloatingMenu>
         <Dialog open={metadataOpen} onOpenChange={setMetadataOpen} title="标签与分组">
           <label className="field">

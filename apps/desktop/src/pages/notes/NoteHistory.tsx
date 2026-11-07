@@ -315,7 +315,7 @@ export function NoteHistory({
       <header className="notes-history-topbar">
         <Button variant="ghost" disabled={restoring} onClick={onClose}>
           <ArrowLeft size={16} />
-          返回文档
+          返回笔记
         </Button>
         <span className="notes-history-document-name">{title || '未命名笔记'}</span>
         <div className="notes-history-navigation" aria-label="浏览更改">
@@ -423,7 +423,7 @@ export function NoteHistory({
               comparison.isFetching ||
               query.isError
             }
-            title={locked ? '请返回文档解锁后还原' : '只还原正文，保留当前标题、分组与其他设置'}
+            title={locked ? '请返回笔记解锁后还原' : '只还原正文，保留当前标题、分组与其他设置'}
             onClick={() => void restore()}
           >
             <RotateCcw size={14} />
@@ -613,7 +613,7 @@ export function NoteHistory({
               {restoreError}
             </p>
           )}
-          <span role="status">{restoreDone ? '正文已还原并保存，可返回文档继续编辑。' : ''}</span>
+          <span role="status">{restoreDone ? '正文已还原并保存，可返回笔记继续编辑。' : ''}</span>
         </footer>
       </aside>
     </motion.section>

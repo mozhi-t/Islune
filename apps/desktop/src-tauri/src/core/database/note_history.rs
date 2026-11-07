@@ -237,7 +237,7 @@ pub(super) fn restore(connection: &Connection, payload: &Value) -> CoreResult<Va
     if current["locked"] == 1 {
         return Err(CoreError::new(
             "NOTE_LOCKED",
-            "笔记已锁定，请返回文档解锁后再还原",
+            "笔记已锁定，请返回笔记解锁后再还原",
         ));
     }
     let revision = detail(connection, payload)?;

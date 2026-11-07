@@ -36,6 +36,12 @@ export async function call<T>(command: string, args: Record<string, unknown> = {
   }
 }
 export const db = {
+  changeNoteTrash: (id: string, operation: 'delete' | 'restore' | 'purge', version?: number) =>
+    call<Row>('database_request', {
+      pluginId: 'official.notes',
+      operation,
+      payload: { table: 'documents', where: { id, ...(version === undefined ? {} : { version }) } },
+    }),
   noteHistory: (payload: {
     documentId: string;
     from?: string;

@@ -2,25 +2,10 @@ import type { JSONContent } from '@tiptap/react';
 import type { Row } from '../../services/core';
 
 export const fragmentPlugin = 'official.fragments';
-export const fragmentTrashRetentionDays = 30;
-export function fragmentTrashCountdown(
-  deletedAt: string,
-  now: number,
-  retentionDays = fragmentTrashRetentionDays,
-) {
-  const expires = Date.parse(deletedAt) + retentionDays * 86_400_000;
-  if (!Number.isFinite(expires)) return { label: '删除时间未知', expiresAt: null, urgent: false };
-  const remaining = expires - now;
-  const label =
-    remaining <= 0
-      ? '已到期，等待清理'
-      : remaining >= 86_400_000
-        ? `剩余 ${Math.ceil(remaining / 86_400_000)} 天`
-        : remaining >= 3_600_000
-          ? `剩余 ${Math.ceil(remaining / 3_600_000)} 小时`
-          : `剩余 ${Math.ceil(remaining / 60_000)} 分钟`;
-  return { label, expiresAt: new Date(expires).toISOString(), urgent: remaining < 86_400_000 };
-}
+export {
+  trashRetentionDays as fragmentTrashRetentionDays,
+  trashCountdown as fragmentTrashCountdown,
+} from '../../services/trash-retention';
 export interface FragmentDocument {
   format: 'islune.fragment';
   version: 1;

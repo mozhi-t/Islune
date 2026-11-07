@@ -3,11 +3,17 @@ import { db } from '../services/core';
 import { useAppStore } from '../stores/app';
 import { readAllRows } from '../services/pagination';
 
-export function useRecords(plugin: string, table: string, options: Record<string, unknown> = {}) {
+export function useRecords(
+  plugin: string,
+  table: string,
+  options: Record<string, unknown> = {},
+  enabled = true,
+) {
   const client = useQueryClient();
   const notify = useAppStore((s) => s.notify);
   const query = useQuery({
     queryKey: ['records', plugin, table, options],
+    enabled,
     queryFn: ({ signal }) =>
       options.limit !== undefined
         ? db.select(plugin, table, options)

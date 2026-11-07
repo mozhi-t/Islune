@@ -206,7 +206,9 @@ fn pending_notes_changes_from_before_the_sorting_upgrade_remain_replayable() {
     for mut change in source.pending_sync_changes().unwrap() {
         change.schema_version = 2;
         if change.table_name == "notes_documents" {
-            change.payload.as_object_mut().unwrap().remove("sort_order");
+            let fields = change.payload.as_object_mut().unwrap();
+            fields.remove("sort_order");
+            fields.remove("purged_at");
         }
         assert_eq!(
             target.apply_remote_change(&change).unwrap(),
@@ -231,7 +233,7 @@ fn pending_notes_changes_from_before_the_sorting_upgrade_remain_replayable() {
         )
         .unwrap();
     let mut future = source.pending_sync_changes().unwrap().pop().unwrap();
-    future.schema_version = 5;
+    future.schema_version += 1;
     assert_eq!(
         target.apply_remote_change(&future).unwrap(),
         crate::core::sync::types::RemoteApplyOutcome::Deferred

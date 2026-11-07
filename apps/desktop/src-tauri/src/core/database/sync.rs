@@ -218,10 +218,10 @@ impl Database {
             transaction.commit()?;
             return Ok(RemoteApplyOutcome::Deferred);
         };
-        // Notes v2-v4 only add fields/tables. Keep pending pre-upgrade changes
+        // Notes v2-v5 only add fields/tables. Keep pending pre-upgrade changes
         // replayable; missing fields receive defaults without changing lineage.
         let compatible_notes = change.plugin_id == "official.notes"
-            && matches!(schema_version, 2..=4)
+            && matches!(schema_version, 2..=5)
             && (1..=schema_version).contains(&change.schema_version);
         let compatible_fragments = change.plugin_id == super::fragments::PLUGIN
             && matches!(schema_version, 2 | 3)

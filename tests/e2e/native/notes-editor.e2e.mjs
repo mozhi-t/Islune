@@ -369,7 +369,7 @@ describe('block notes in real Windows WebView2 and SQLite', () => {
       });
       return !!rows[0]?.deleted_at;
     });
-    await $('button[aria-label="文档视图与回收站"]').click();
+    await $('button[aria-label="笔记视图与回收站"]').click();
     await $('button[role="menuitemcheckbox"]*=回收站').click();
     await $('button[title="原地笔记"]').waitForDisplayed();
     await $('button[title="原地笔记"]').click();

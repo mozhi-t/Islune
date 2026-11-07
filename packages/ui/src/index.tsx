@@ -43,6 +43,7 @@ export {
   Label,
   Description,
   Skeleton,
+  SearchField,
   Separator,
   CheckboxGroup,
   RadioGroup,

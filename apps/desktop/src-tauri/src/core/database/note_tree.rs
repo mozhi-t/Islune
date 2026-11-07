@@ -3,6 +3,26 @@ use crate::core::error::{CoreError, CoreResult};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
+pub(super) fn promote_children(connection: &Connection, folder: &Value) -> CoreResult<()> {
+    let parent = connection
+        .query_row(
+            "SELECT id FROM notes_folders WHERE id=?1 AND id<>?2 AND deleted_at IS NULL",
+            params![folder["parent_id"].as_str(), folder["id"].as_str()],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()?;
+    for (table, field) in [("folders", "parent_id"), ("documents", "folder_id")] {
+        query::mutate(
+            connection,
+            "official.notes",
+            "update",
+            json!({"table":table,"where":{field:folder["id"]},"values":{field:parent},"includeDeleted":table=="documents"}),
+            true,
+        )?;
+    }
+    Ok(())
+}
+
 fn invalid(message: &str) -> CoreError {
     CoreError::new("INVALID_NOTE_MOVE", message)
 }
@@ -142,6 +162,87 @@ pub(super) fn reorder(connection: &Connection, payload: &Value) -> CoreResult<Va
 mod tests {
     use super::*;
     use crate::core::database::Database;
+    #[test]
+    fn deleting_a_folder_promotes_children_and_note_trash_expires_after_thirty_days() {
+        let directory = tempfile::tempdir().unwrap();
+        let db = Database::open(&directory.path().join("db")).unwrap();
+        db.seed_official_plugins().unwrap();
+        let request = |operation, payload| db.dispatch("official.notes", operation, payload);
+        for (id, parent) in [
+            ("root", Value::Null),
+            ("folder", json!("root")),
+            ("child", json!("folder")),
+        ] {
+            request(
+                "insert",
+                json!({"table":"folders","values":{"id":id,"name":id,"parent_id":parent}}),
+            )
+            .unwrap();
+        }
+        for id in ["active", "trash"] {
+            request(
+                "insert",
+                json!({"table":"documents","values":{"id":id,"title":id,"folder_id":"folder"}}),
+            )
+            .unwrap();
+        }
+        request(
+            "delete",
+            json!({"table":"documents","where":{"id":"trash"}}),
+        )
+        .unwrap();
+        request("delete", json!({"table":"folders","where":{"id":"folder"}})).unwrap();
+        assert_eq!(
+            request("select", json!({"table":"folders","where":{"id":"child"}})).unwrap()[0]["parent_id"],
+            "root"
+        );
+        let notes = request("select", json!({"table":"documents","includeDeleted":true})).unwrap();
+        assert_eq!(notes.as_array().unwrap().len(), 2);
+        assert!(
+            notes
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|row| row["folder_id"] == "root")
+        );
+        let deleted = chrono::DateTime::parse_from_rfc3339(
+            notes
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["id"] == "trash")
+                .unwrap()["deleted_at"]
+                .as_str()
+                .unwrap(),
+        )
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+        let expiry = deleted + chrono::Duration::days(30);
+        assert_eq!(
+            db.purge_expired_notes(expiry - chrono::Duration::milliseconds(1))
+                .unwrap(),
+            0
+        );
+        assert_eq!(db.purge_expired_notes(expiry).unwrap(), 1);
+        assert_eq!(db.purge_expired_notes(expiry).unwrap(), 0);
+        assert!(
+            request(
+                "restore",
+                json!({"table":"documents","where":{"id":"trash"}})
+            )
+            .is_err()
+        );
+        assert_eq!(
+            request("select", json!({"table":"documents","includeDeleted":true})).unwrap()[0]["id"],
+            "active"
+        );
+        assert!(
+            db.pending_sync_changes().unwrap().iter().any(
+                |change| change.record_id == "trash" && change.payload["purged_at"].is_string()
+            )
+        );
+    }
+
     #[test]
     fn moving_and_ordering_are_atomic_and_reject_descendant_cycles() {
         let directory = tempfile::tempdir().unwrap();

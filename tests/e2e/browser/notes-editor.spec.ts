@@ -54,12 +54,13 @@ test('note view tabs share one row with directory actions on desktop and in the 
 }) => {
   for (const width of [1440, 540]) {
     await page.setViewportSize({ width, height: 1000 });
-    if (width === 540) await page.getByRole('button', { name: '展开文档栏' }).click();
+    if (width === 540) await page.getByRole('button', { name: '展开笔记侧栏' }).click();
     const tabs = (await page.getByRole('tablist', { name: '笔记导航' }).boundingBox())!;
     const action = (await page
       .getByRole('button', { name: '新建分组', exact: true })
       .boundingBox())!;
     expect(tabs.width).toBeLessThanOrEqual(90);
+    expect(tabs.height).toBeLessThanOrEqual(30);
     expect(Math.abs(tabs.y + tabs.height / 2 - action.y - action.height / 2)).toBeLessThanOrEqual(
       1,
     );
@@ -80,7 +81,7 @@ test('note list fills the main pane and stays usable when the directory becomes 
   page,
 }) => {
   await page.getByRole('button', { name: '笔记列表' }).click();
-  await expect(page.getByRole('heading', { name: '全部文档' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '全部笔记', exact: true })).toBeVisible();
   const sample = page.getByRole('link', { name: /段落编辑验证/ });
   await expect(sample).toContainText('第一段可以独立设置格式');
   await expect(sample).toContainText('界面设计');
@@ -88,8 +89,8 @@ test('note list fills the main pane and stays usable when the directory becomes 
   expect(await page.locator('.notes-workspace').boundingBox()).toEqual(content);
 
   await page.setViewportSize({ width: 540, height: 700 });
-  const directory = page.getByRole('complementary', { name: '文档栏' });
-  const toggle = page.getByRole('button', { name: '展开文档栏' });
+  const directory = page.getByRole('complementary', { name: '笔记侧栏' });
+  const toggle = page.getByRole('button', { name: '展开笔记侧栏' });
   await expect(directory).toBeHidden();
   const main = page.locator('.notes-main');
   const mainBox = await main.boundingBox();
@@ -204,6 +205,114 @@ test('large directories reuse both tab panels and preserve scrolling and outline
     }
   });
   expect(rects).toBeLessThan(300);
+});
+
+test('switching note list views leaves the directory and its actions intact', async ({ page }) => {
+  await page.goto('/__notes_editor__/index.html?directoryCount=1&trashFlow=1');
+  await page.getByRole('button', { name: '笔记列表' }).click();
+  const sidebar = page.getByRole('complementary', { name: '笔记侧栏' });
+  const group = sidebar.getByRole('button', { name: '界面设计', exact: true });
+  const active = sidebar.getByRole('button', { name: '段落编辑验证', exact: true });
+  const other = sidebar.getByRole('button', { name: '性能验证笔记 0000', exact: true });
+  const list = page.locator('.notes-library');
+  const otherLink = list.getByRole('link', { name: /性能验证笔记 0000/ });
+  const selectView = async (name: string) => {
+    await sidebar.getByRole('button', { name: '笔记视图与回收站' }).click();
+    await page.getByRole('menuitemcheckbox', { name, exact: true }).click();
+    await expect(list.getByRole('heading', { name, exact: true })).toBeVisible();
+  };
+
+  for (const view of ['收藏笔记', '最近访问']) {
+    await selectView(view);
+    await expect(otherLink).toHaveCount(0);
+    await expect(group).toHaveAttribute('aria-expanded', 'true');
+    await expect(active).toBeVisible();
+    await expect(other).toBeVisible();
+  }
+
+  await selectView('全部笔记');
+  await list.getByRole('button', { name: '笔记操作：性能验证笔记 0000' }).click();
+  await page.getByRole('menuitem', { name: '移入回收站' }).click();
+  await expect(other).toHaveCount(0);
+
+  await selectView('回收站');
+  await expect(otherLink).toBeVisible();
+  await expect(group).toHaveAttribute('aria-expanded', 'true');
+  await expect(other).toHaveCount(0);
+  await expect(active).toBeVisible();
+  await sidebar.getByRole('button', { name: '管理笔记：段落编辑验证' }).click();
+  await expect(page.getByRole('menuitem', { name: '重命名笔记' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: '恢复笔记' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await active.click();
+  await expect(page.locator('.notes-editor .tiptap')).toHaveAttribute('contenteditable', 'true');
+});
+
+test('note library menu can rename, favorite and move a note', async ({ page }) => {
+  await page.getByRole('button', { name: '笔记列表' }).click();
+  await page.getByRole('button', { name: '笔记操作：段落编辑验证' }).click();
+  await expect(page.getByRole('menuitem', { name: '导出为 Markdown' })).toBeVisible();
+  await page.getByRole('menuitem', { name: '重命名笔记' }).click();
+  await page.getByRole('textbox', { name: '笔记名称' }).fill('重命名后的笔记');
+  await page.getByRole('button', { name: '保存名称' }).click();
+
+  const more = page.getByRole('button', { name: '笔记操作：重命名后的笔记' });
+  await more.click();
+  await page.getByRole('menuitem', { name: '收藏笔记', exact: true }).click();
+  await more.click();
+  await expect(page.getByRole('menuitem', { name: '取消收藏' })).toBeVisible();
+  await page.getByRole('menuitem', { name: '移动到分组…' }).click();
+  const dialog = page.getByRole('dialog', { name: '移动到分组' });
+  await dialog.getByRole('button', { name: /目标分组/ }).click();
+  await page.getByRole('option', { name: '归档' }).click();
+  await dialog.getByRole('button', { name: '移动', exact: true }).click();
+  await expect(page.getByRole('link', { name: /重命名后的笔记/ })).toContainText('归档');
+});
+
+test('note library menus support undo, trash actions and deleting a group without deleting notes', async ({
+  page,
+}) => {
+  await page.goto('/__notes_editor__/index.html?trashFlow=1');
+  await page.getByRole('button', { name: '笔记列表' }).click();
+  const note = page.getByRole('link', { name: /段落编辑验证/ });
+  const more = page.getByRole('button', { name: '笔记操作：段落编辑验证' });
+  const search = page.getByRole('searchbox', { name: '搜索笔记' });
+  await search.fill('找不到的笔记');
+  await expect(note).toHaveCount(0);
+  await page.getByRole('button', { name: '清空搜索' }).click();
+  await expect(note).toBeVisible();
+
+  await more.click();
+  const trash = page.getByRole('menuitem', { name: '移入回收站' });
+  await expect(trash).toHaveCSS('color', 'rgb(200, 70, 80)');
+  await trash.click();
+  await expect(note).toHaveCount(0);
+  await expect(page.getByText('笔记已移入回收站', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '撤回', exact: true }).click();
+  await expect(note).toBeVisible();
+  await expect(page.getByRole('button', { name: '已撤回', exact: true })).toBeDisabled();
+  await expect(page.getByText('笔记已移入回收站', { exact: true })).toBeVisible();
+
+  const group = page.getByRole('button', { name: '管理分组：界面设计' });
+  await group.click();
+  await page.getByRole('menuitem', { name: '删除分组' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '删除分组' }).click();
+  await expect(group).toHaveCount(0);
+  await expect(note).toContainText('工作记录');
+
+  await more.click();
+  await trash.click();
+  await expect(note).toHaveCount(0);
+  await page.getByRole('button', { name: '笔记视图与回收站' }).click();
+  await page.getByRole('menuitemcheckbox', { name: '回收站', exact: true }).click();
+  await expect(page.getByText(/30 天后自动永久删除/)).toBeVisible();
+  await expect(note).toContainText('剩余 30 天');
+  await more.click();
+  await expect(page.getByRole('menuitem', { name: '恢复笔记' })).toBeVisible();
+  await expect(trash).toHaveCount(0);
+  await page.getByRole('menuitem', { name: '永久删除' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '永久删除' }).click();
+  await expect(note).toHaveCount(0);
 });
 
 test('large notes paint navigation before opening the editor and cancel a superseded open', async ({
@@ -805,7 +914,7 @@ test('history reader groups events, marks differences, restores only body and re
   expect(stored.document.folder_id).toBe('nested');
   expect(stored.event.operation).toBe('restore');
   await page.screenshot({ path: join(root, '.test-runtime/notes-history.png'), fullPage: true });
-  await reader.getByRole('button', { name: '返回文档', exact: true }).click();
+  await reader.getByRole('button', { name: '返回笔记', exact: true }).click();
   await expect(reader).toHaveCount(0);
   await expect(page.locator('.notes-editor .tiptap')).toContainText('新增之后的正文');
   await expect(page.getByRole('button', { name: '查看历史记录', exact: true })).toBeFocused();
@@ -1314,7 +1423,7 @@ for (const [label, mark, tag, otherLabel, otherTag] of [
     const reader = page.getByRole('region', { name: '笔记历史记录', exact: true });
     await reader.getByRole('switch', { name: '显示更改' }).press('Space');
     await expect(reader.locator(`.tiptap ${tag}`)).toHaveText('第一段可以独立设置格式');
-    await reader.getByRole('button', { name: '返回文档', exact: true }).click();
+    await reader.getByRole('button', { name: '返回笔记', exact: true }).click();
     await page.evaluate(() => {
       (window as any).isTauri = true;
       (window as any).__TAURI_INTERNALS__ = {
@@ -1697,7 +1806,7 @@ for (const [label, alignment, lastLine] of [
       'text-align-last',
       lastLine,
     );
-    await reader.getByRole('button', { name: '返回文档', exact: true }).click();
+    await reader.getByRole('button', { name: '返回笔记', exact: true }).click();
     await openMenu();
     await page.getByRole('menuitemcheckbox', { name: '左对齐', exact: true }).click();
     await expect(first).toHaveCSS('text-align', 'left');
@@ -2007,7 +2116,9 @@ test('rapid menu toggles keep every item and the text layer unclipped', async ({
     if (index % 2 === 0)
       await expect(page.getByRole('menuitem', { name: '新建子分组', exact: true })).toBeVisible();
   }
-  await expect(page.getByRole('menu', { name: '文档管理' }).getByRole('menuitem')).toHaveCount(3);
+  await expect(
+    page.getByRole('menu', { name: '笔记与分组管理' }).getByRole('menuitem'),
+  ).toHaveCount(4);
   await expect(page.locator('.floating-menu-interior')).toHaveCSS('clip-path', 'none');
   await expect(page.locator('.floating-menu-interior')).toHaveCSS('filter', 'none');
   await page.keyboard.press('Escape');

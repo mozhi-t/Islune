@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   DndContext,
@@ -30,7 +31,6 @@ import {
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
-  Download,
   FileText,
   Folder,
   FolderOpen,
@@ -44,12 +44,14 @@ import {
 } from 'lucide-react';
 import {
   Button,
+  confirmDialog,
   Dialog,
   DialogFooter,
   FloatingMenu,
   FloatingMenuItem,
   FloatingMenuSeparator,
   Input,
+  SearchField,
   SegmentedControl,
 } from '@islune/ui';
 import { NoteOutline } from './NoteOutline';
@@ -59,6 +61,9 @@ import { flushAll } from '../../services/autosave';
 import { useAppStore } from '../../stores/app';
 import { blockText, noteBlocks, type NoteDocument } from './note-format';
 import { exportMarkdownNote } from './export-note';
+import { NoteTrashMenuItems } from './NoteTrashMenuItems';
+import { NoteFileMenuItems } from './NoteFileMenuItems';
+import { changeNoteTrash } from './note-trash';
 import {
   descendantIds,
   flattenTree,
@@ -76,7 +81,7 @@ interface Rename {
 }
 
 export const noteViews = {
-  all: '全部文档',
+  all: '全部笔记',
   recent: '最近访问',
   favorites: '收藏笔记',
   trash: '回收站',
@@ -322,7 +327,9 @@ export function NotesSidebar({
   const hoverParent = useRef<string | null>(null);
   const projectionRef = useRef<TreeProjection | null>(null);
   const notify = useAppStore((state) => state.notify);
+  const client = useQueryClient();
   const reduced = useTreeReducedMotion();
+  const directorySelection = selected && !text(selected, 'deleted_at') ? selected : undefined;
   const base = useMemo(() => treeEntries(folders, allRows), [folders, allRows]);
   const entries = optimistic ?? base;
   const visible = useMemo(
@@ -392,8 +399,8 @@ export function NotesSidebar({
     setExpanded((value) => [...new Set([...value, ...ancestors])]);
   };
   useEffect(() => {
-    if (selected) reveal(text(selected, 'folder_id'));
-  }, [selected?.id]);
+    if (directorySelection) reveal(text(directorySelection, 'folder_id'));
+  }, [directorySelection?.id]);
   useEffect(() => {
     if (!locating) return;
     host.current
@@ -622,11 +629,11 @@ export function NotesSidebar({
     ? (entries.find((entry) => entry.key === menu.entry.key) ?? menu.entry)
     : null;
   return (
-    <aside className="notes-sidebar" id={id} aria-label="文档栏" ref={host}>
+    <aside className="notes-sidebar" id={id} aria-label="笔记侧栏" ref={host}>
       <section
         className="notes-documents"
         style={bookmarks.length ? { flexBasis: `${ratio}%` } : undefined}
-        aria-label="文档"
+        aria-label="笔记导航"
       >
         <div className="notes-sidebar-title">
           <BookOpen size={19} />
@@ -634,7 +641,7 @@ export function NotesSidebar({
           <Button
             className="notes-close-sidebar"
             variant="ghost"
-            aria-label="收起文档栏"
+            aria-label="收起笔记侧栏"
             aria-controls={id}
             aria-expanded={true}
             onClick={onClose}
@@ -672,10 +679,10 @@ export function NotesSidebar({
                 variant="ghost"
                 aria-label="定位当前笔记"
                 title="定位当前笔记"
-                disabled={!selected}
+                disabled={!directorySelection}
                 onClick={() => {
                   onLocate();
-                  if (selected) reveal(text(selected, 'folder_id'));
+                  if (directorySelection) reveal(text(directorySelection, 'folder_id'));
                   setLocating(true);
                 }}
               >
@@ -702,12 +709,19 @@ export function NotesSidebar({
           hidden={sidebarView !== 'directory'}
         >
           <div className="notes-tree-filters">
-            <Input
+            <SearchField
               aria-label="搜索笔记"
-              placeholder="搜索笔记…"
               value={search}
-              onChange={(event) => onSearch(event.target.value)}
-            />
+              onChange={onSearch}
+              variant="secondary"
+              fullWidth
+            >
+              <SearchField.Group>
+                <SearchField.SearchIcon />
+                <SearchField.Input placeholder="搜索笔记…" />
+                <SearchField.ClearButton aria-label="清空搜索" />
+              </SearchField.Group>
+            </SearchField>
           </div>
           <DndContext
             sensors={sensors}
@@ -734,16 +748,19 @@ export function NotesSidebar({
             <NotesTreeViewport
               items={visible}
               activeKey={active?.key}
-              revealKey={rename?.key ?? (locating && selected ? `note:${selected.id}` : undefined)}
+              revealKey={
+                rename?.key ??
+                (locating && directorySelection ? `note:${directorySelection.id}` : undefined)
+              }
               render={(entry) => (
                 <>
                   {indicator(`before:${entry.key}`)}
                   <TreeRow
                     entry={entry}
                     open={expanded.includes(entry.id) || !!search}
-                    selected={entry.kind === 'note' && selected?.id === entry.id}
+                    selected={entry.kind === 'note' && directorySelection?.id === entry.id}
                     group={entry.kind !== 'note' && (group || ungroupedId) === entry.id}
-                    locating={locating && selected?.id === entry.id}
+                    locating={locating && directorySelection?.id === entry.id}
                     busy={busy}
                     rename={rename?.key === entry.key ? rename : null}
                     actions={rowActions}
@@ -787,7 +804,7 @@ export function NotesSidebar({
             </Button>
             <Button
               variant="ghost"
-              aria-label="文档视图与回收站"
+              aria-label="笔记视图与回收站"
               onClick={(event) => {
                 setViews(views ? null : event.currentTarget);
                 setMenuOpen(false);
@@ -817,7 +834,7 @@ export function NotesSidebar({
         hidden={!bookmarks.length}
         role="separator"
         tabIndex={0}
-        aria-label="调整文档与书签比例"
+        aria-label="调整导航与书签比例"
         aria-orientation="horizontal"
         aria-valuenow={Math.round(ratio)}
         aria-valuemin={25}
@@ -891,77 +908,85 @@ export function NotesSidebar({
         open={menuOpen}
         onOpenChange={setMenuOpen}
         anchor={menu?.anchor ?? null}
-        label="文档管理"
+        label="笔记与分组管理"
       >
-        <FloatingMenuItem
-          disabled={selectedMenu?.kind === 'note' && !!number(selectedMenu.row!, 'locked')}
-          onSelect={() => {
-            if (selectedMenu) startRename(selectedMenu);
-          }}
-        >
-          <Pencil size={16} />
-          {selectedMenu?.kind === 'folder' ? '重命名分组' : '重命名笔记'}
-        </FloatingMenuItem>
-        {selectedMenu?.kind === 'folder' ? (
-          <FloatingMenuItem onSelect={() => createGroup(selectedMenu.id)}>
-            <FolderPlus size={16} />
-            新建子分组
-          </FloatingMenuItem>
-        ) : (
+        {selectedMenu?.kind === 'note' ? (
           <>
-            <FloatingMenuItem
-              onSelect={() =>
+            <NoteFileMenuItems
+              note={selectedMenu.row!}
+              onRename={() => startRename(selectedMenu)}
+              onFavorite={() =>
                 void run(async () => {
-                  if (!selectedMenu) return;
                   await flushAll();
                   await db.update('official.notes', 'documents', selectedMenu.id, {
                     favorite: number(selectedMenu.row!, 'favorite') ? 0 : 1,
                   });
                 })
               }
-            >
-              <Star size={16} />
-              {selectedMenu?.row && number(selectedMenu.row, 'favorite') ? '取消收藏' : '收藏笔记'}
-            </FloatingMenuItem>
-            <FloatingMenuItem
-              onSelect={() =>
+              onExport={() =>
                 void run(async () => {
-                  if (selectedMenu && (await exportMarkdownNote(selectedMenu.id)))
-                    notify('笔记和图片附件已导出');
+                  if (await exportMarkdownNote(selectedMenu.id)) notify('笔记和图片附件已导出');
                 })
               }
-            >
-              <Download size={16} />
-              导出为 Markdown
-            </FloatingMenuItem>
-          </>
-        )}
-        <FloatingMenuItem
-          onSelect={() => {
-            if (selectedMenu)
-              setMoving({
-                entry: selectedMenu,
-                parent: selectedMenu.parent === ungroupedId ? '' : (selectedMenu.parent ?? ''),
-              });
-          }}
-        >
-          移动到分组…
-        </FloatingMenuItem>
-        {selectedMenu?.kind === 'note' && (
-          <>
+              onMove={() =>
+                setMoving({
+                  entry: selectedMenu,
+                  parent: selectedMenu.parent === ungroupedId ? '' : (selectedMenu.parent ?? ''),
+                })
+              }
+            />
             <FloatingMenuSeparator />
-            <FloatingMenuItem
-              onSelect={() =>
-                void run(async () => {
-                  await flushAll();
-                  await db.remove('official.notes', 'documents', selectedMenu.id);
-                })
+            <NoteTrashMenuItems
+              trash={false}
+              onAction={(operation) =>
+                void run(() => changeNoteTrash(client, selectedMenu.id, operation), false)
               }
-            >
-              <Trash2 size={16} />
-              移入回收站
-            </FloatingMenuItem>
+            />
           </>
+        ) : (
+          selectedMenu?.kind === 'folder' && (
+            <>
+              <FloatingMenuItem onSelect={() => startRename(selectedMenu)}>
+                <Pencil size={16} />
+                重命名分组
+              </FloatingMenuItem>
+              <FloatingMenuItem onSelect={() => createGroup(selectedMenu.id)}>
+                <FolderPlus size={16} />
+                新建子分组
+              </FloatingMenuItem>
+              <FloatingMenuItem
+                onSelect={() =>
+                  setMoving({ entry: selectedMenu, parent: selectedMenu.parent ?? '' })
+                }
+              >
+                移动到分组…
+              </FloatingMenuItem>
+              <FloatingMenuSeparator />
+              <FloatingMenuItem
+                className="notes-menu-danger"
+                onSelect={() =>
+                  void run(async () => {
+                    if (
+                      !(await confirmDialog({
+                        title: '删除这个分组？',
+                        description: '该分组中的笔记和子分组会移到上一级。',
+                        confirmLabel: '删除分组',
+                        variant: 'danger',
+                      }))
+                    )
+                      return;
+                    await flushAll();
+                    await db.remove('official.notes', 'folders', selectedMenu.id);
+                    if (group === selectedMenu.id) onGroup(selectedMenu.parent ?? '');
+                    notify('分组已删除');
+                  })
+                }
+              >
+                <Trash2 size={16} />
+                删除分组
+              </FloatingMenuItem>
+            </>
+          )
         )}
       </FloatingMenu>
       <FloatingMenu
@@ -970,7 +995,7 @@ export function NotesSidebar({
           if (!open) setViews(null);
         }}
         anchor={views}
-        label="文档视图"
+        label="笔记视图"
       >
         {(Object.keys(noteViews) as NoteView[]).map((value) => (
           <FloatingMenuItem key={value} checked={filter === value} onSelect={() => onFilter(value)}>

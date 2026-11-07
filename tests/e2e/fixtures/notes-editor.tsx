@@ -4,12 +4,16 @@ import {
   QueryClient,
   QueryClientProvider,
 } from '../../../apps/desktop/node_modules/@tanstack/react-query/build/modern/index.js';
-import { PluginUIProvider } from '@workspace/plugin-sdk/ui';
+import { PluginUIProvider, Toast } from '@workspace/plugin-sdk/ui';
 import '@workspace/plugin-sdk/ui/styles.css';
 import NotesWorkspace from '../../../apps/desktop/src/pages/notes/NotesWorkspace';
 import { db, settings, type Row } from '../../../apps/desktop/src/services/core';
 import { useAppStore } from '../../../apps/desktop/src/stores/app';
-useAppStore.setState({ notify: (message) => console.error('Note fixture notification:', message) });
+const trashFlow = new URLSearchParams(location.search).has('trashFlow');
+if (!trashFlow)
+  useAppStore.setState({
+    notify: (message) => console.error('Note fixture notification:', message),
+  });
 
 const block = (id: string, text: string) => ({
   id,
@@ -151,6 +155,7 @@ db.select = async (_plugin, table, options = {}) => {
     values
       .filter(
         (row) =>
+          !row.purged_at &&
           (!row.deleted_at || options.includeDeleted) &&
           (!options.deletedOnly || row.deleted_at) &&
           (!where || Object.entries(where).every(([key, value]) => row[key] === value)),
@@ -163,8 +168,25 @@ db.select = async (_plugin, table, options = {}) => {
 };
 db.remove = async (_plugin, table, id) => {
   const row = (table === 'folders' ? folders : documents).find((row) => row.id === id)!;
+  if (table === 'folders') {
+    folders
+      .filter((folder) => folder.parent_id === id)
+      .forEach((folder) => (folder.parent_id = row.parent_id));
+    documents
+      .filter((note) => note.folder_id === id)
+      .forEach((note) => (note.folder_id = row.parent_id));
+  }
   row.deleted_at = new Date().toISOString();
   return structuredClone(row);
+};
+db.changeNoteTrash = async (id, operation, version) => {
+  const note = documents.find((row) => row.id === id && !row.purged_at);
+  if (!note || (version !== undefined && note.version !== version)) throw new Error('记录不存在');
+  if (operation === 'delete') note.deleted_at = new Date().toISOString();
+  if (operation === 'restore') note.deleted_at = null;
+  if (operation === 'purge') note.purged_at = new Date().toISOString();
+  note.version = Number(note.version) + 1;
+  return structuredClone(note);
 };
 db.reorderNotes = async (move) => {
   const source = (move.kind === 'folder' ? folders : documents).find((row) => row.id === move.id)!;
@@ -201,6 +223,20 @@ db.update = async (_plugin, table, id, values, expected) => {
   return structuredClone(row);
 };
 Object.assign(window, { noteFixture: { documents, folders, store, revisions } });
+function FixtureToasts() {
+  const { toasts, dismissToast } = useAppStore();
+  return toasts.map((entry) => (
+    <Toast
+      key={entry.id}
+      kind={entry.kind}
+      duration={entry.duration}
+      action={entry.action}
+      onClose={() => dismissToast(entry.id)}
+    >
+      {entry.message}
+    </Toast>
+  ));
+}
 const client = new QueryClient({
   defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
 });
@@ -210,6 +246,7 @@ createRoot(document.getElementById('root')!).render(
       <PluginUIProvider>
         <main className="content" style={{ height: '100vh', boxSizing: 'border-box' }}>
           <NotesWorkspace />
+          {trashFlow && <FixtureToasts />}
         </main>
       </PluginUIProvider>
     </MemoryRouter>

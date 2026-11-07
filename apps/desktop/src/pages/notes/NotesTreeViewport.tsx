@@ -92,7 +92,7 @@ export function NotesTreeViewport({
       ref={host}
       className="notes-tree"
       role="navigation"
-      aria-label="笔记文档树"
+      aria-label="笔记目录"
       onFocusCapture={(event) => {
         const row = (event.target as HTMLElement).closest<HTMLElement>('[data-tree-key]');
         if (row) setFocused(row.dataset.treeKey);

@@ -79,6 +79,9 @@ fn filtered(
     }
     let mut clauses = Vec::new();
     let mut values = Vec::new();
+    if table.physical == "notes_documents" && table.schema_version >= 5 && !include_deleted {
+        clauses.push("purged_at IS NULL".into());
+    }
     if payload["deletedOnly"].as_bool().unwrap_or(false) {
         clauses.push("deleted_at IS NOT NULL".into());
     } else if !include_deleted
@@ -418,6 +421,7 @@ fn mutate_with_history(
         ));
     }
     if ((plugin_id == super::fragments::PLUGIN && logical == "items")
+        || (plugin_id == "official.notes" && logical == "documents")
         || (plugin_id == super::task_list::PLUGIN && logical == "tasks"))
         && supplied.contains_key("purged_at")
     {
@@ -538,6 +542,9 @@ fn mutate_with_history(
     }
     let mut result = Vec::new();
     for before in records {
+        if operation == "delete" && plugin_id == "official.notes" && logical == "folders" {
+            super::note_tree::promote_children(connection, &before)?;
+        }
         let mut supplied = supplied.clone();
         if operation == "update" && plugin_id == "official.notes" {
             let id = before["id"].as_str().unwrap();

@@ -38,7 +38,7 @@ pub(crate) fn purge_in_transaction(
     .into_iter()
     .next()
     .ok_or_else(|| CoreError::new("RECORD_NOT_FOUND", "记录不存在"))?;
-    if before["deleted_at"].is_null() {
+    if before["deleted_at"].is_null() || !before["purged_at"].is_null() {
         return Err(CoreError::new(
             "CONFIRMATION_REQUIRED",
             "请先将记录移入回收站",
@@ -60,6 +60,14 @@ pub(crate) fn purge_in_transaction(
     cleared.insert("version".into(), json!(super::next_version(base)?));
     if plugin_id == super::fragments::PLUGIN && logical == "items" {
         cleared.insert("purged_at".into(), json!(time));
+    }
+    if plugin_id == "official.notes" && logical == "documents" {
+        cleared.insert("purged_at".into(), json!(time));
+        let row = Value::Object(cleared);
+        query::insert_row(connection, &table, row.as_object().unwrap(), true)?;
+        sync::append_change(connection, plugin_id, &table, "delete", &row, base)?;
+        query::index_record(connection, plugin_id, &table, &row)?;
+        return Ok(json!({"id":id,"purged":true}));
     }
     if plugin_id == super::task_list::PLUGIN && logical == "tasks" {
         cleared.insert("purged_at".into(), json!(time));
@@ -148,10 +156,27 @@ impl Database {
     /// Selection and purge share the writer transaction so a restored note is
     /// never removed using an earlier snapshot. Invalid deletion dates stay put.
     pub fn purge_expired_fragments(&self, at: chrono::DateTime<chrono::Utc>) -> CoreResult<usize> {
+        self.purge_expired_trash(super::fragments::PLUGIN, "items", "fragments_items", at)
+    }
+
+    pub fn purge_expired_notes(&self, at: chrono::DateTime<chrono::Utc>) -> CoreResult<usize> {
+        self.purge_expired_trash("official.notes", "documents", "notes_documents", at)
+    }
+
+    fn purge_expired_trash(
+        &self,
+        plugin: &str,
+        logical: &str,
+        physical: &str,
+        at: chrono::DateTime<chrono::Utc>,
+    ) -> CoreResult<usize> {
         let mut connection = self.lock()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let candidates = {
-            let mut statement=transaction.prepare("SELECT id,deleted_at FROM fragments_items WHERE deleted_at IS NOT NULL AND purged_at IS NULL ORDER BY deleted_at,id")?;
+            let mut statement = transaction.prepare(&format!(
+                "SELECT id,deleted_at FROM {} WHERE deleted_at IS NOT NULL AND purged_at IS NULL ORDER BY deleted_at,id",
+                quote(physical)
+            ))?;
             statement
                 .query_map([], |row| {
                     Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
@@ -169,7 +194,7 @@ impl Database {
             .collect();
         let time = at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
         for id in &ids {
-            purge_in_transaction(&transaction, super::fragments::PLUGIN, "items", id, &time)?;
+            purge_in_transaction(&transaction, plugin, logical, id, &time)?;
         }
         transaction.commit()?;
         Ok(ids.len())
