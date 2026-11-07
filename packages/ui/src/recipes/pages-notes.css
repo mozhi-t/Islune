@@ -1180,6 +1180,40 @@
 .notes-static-title {
   overflow-wrap: anywhere;
 }
+.notes-body-skeleton {
+  position: relative;
+  display: grid;
+  gap: 14px;
+  max-width: 68ch;
+  padding-block: 8px;
+  overflow: hidden;
+}
+.notes-body-skeleton > .skeleton {
+  height: 12px;
+  background: var(--border);
+}
+.notes-body-skeleton > .skeleton:nth-child(2) {
+  width: 92%;
+}
+.notes-body-skeleton > .skeleton:nth-child(3) {
+  width: 97%;
+}
+.notes-body-skeleton > .skeleton:nth-child(4) {
+  width: 64%;
+}
+.notes-body-skeleton.skeleton--shimmer::before {
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 60%), transparent);
+  mix-blend-mode: normal;
+  animation-delay: -500ms;
+}
+:root.reduce-motion .notes-body-skeleton::before {
+  content: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .notes-body-skeleton::before {
+    content: none;
+  }
+}
 .notes-editor .tiptap {
   min-height: 360px;
   padding-left: 40px;
@@ -1214,6 +1248,9 @@
 }
 .notes-editor .tiptap > * {
   scroll-margin-block: 50px;
+}
+.notes-editor-content {
+  position: relative;
 }
 .note-block {
   position: relative;

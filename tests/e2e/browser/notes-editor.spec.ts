@@ -206,6 +206,81 @@ test('large directories reuse both tab panels and preserve scrolling and outline
   expect(rects).toBeLessThan(300);
 });
 
+test('large notes paint navigation before opening the editor and cancel a superseded open', async ({
+  page,
+}) => {
+  await page.goto('/__notes_editor__/index.html?headingCount=1500');
+  const body = page.locator('.notes-editor .tiptap');
+  await expect(body.locator('[data-block-id="heading-1499"]')).toHaveCount(1);
+  const back = page.getByRole('button', { name: '笔记列表' });
+  await back.click();
+  const note = page.locator('.notes-library-row').first();
+  await expect(note).toBeVisible();
+  const staged = await page.evaluate(async () => {
+    document.querySelector<HTMLElement>('.notes-library-row')!.click();
+    const started = performance.now();
+    while (performance.now() - started < 5000) {
+      await new Promise(requestAnimationFrame);
+      const pending = document.querySelector('.notes-editor[aria-busy="true"]');
+      if (document.querySelector('.notes-editor .tiptap')) return false;
+      const back = pending?.querySelector<HTMLButtonElement>(
+        '.notes-editor-navigation button:last-child',
+      );
+      if (back) {
+        const skeletons = pending?.querySelectorAll('.notes-body-skeleton > .skeleton');
+        back.click();
+        return skeletons?.length === 4;
+      }
+    }
+    return false;
+  });
+  expect(staged).toBe(true);
+  await expect(note).toBeVisible();
+  await expect(body).toHaveCount(0);
+
+  const firstBatch = await page.evaluate(async () => {
+    document.querySelector<HTMLElement>('.notes-library-row')!.click();
+    const started = performance.now();
+    while (performance.now() - started < 5000) {
+      await new Promise(requestAnimationFrame);
+      const editor = document.querySelector('.notes-editor .tiptap');
+      if (editor?.querySelector('[data-block-id="heading-0"]'))
+        return {
+          editable: editor.getAttribute('contenteditable'),
+          includesLast: !!editor.querySelector('[data-block-id="heading-1499"]'),
+        };
+    }
+    return null;
+  });
+  expect(firstBatch).toEqual({ editable: 'false', includesLast: false });
+  const last = body.locator('[data-block-id="heading-1499"]');
+  await expect(last).toHaveCount(1);
+  await expect(body).toHaveAttribute('contenteditable', 'true');
+  await expect(page.locator('.notes-body-skeleton')).toHaveCount(0);
+  await expect(body.locator(':scope > [data-block-id^="heading-"]')).toHaveCount(1500);
+  await expect(body.locator(':scope > p:not(:last-child)')).toHaveCount(0);
+  await expect(page.locator('.note-block-marker')).toHaveCount(0);
+  await last.hover();
+  await expect(page.locator('button[data-note-block="heading-1499"]')).toBeVisible();
+  await expect(page.locator('.note-block-marker')).toHaveCount(1);
+  await page.getByRole('textbox', { name: '笔记标题' }).fill('长笔记编辑验证');
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const stored = (window as any).noteFixture.documents[0];
+        const original = stored.content.blocks.slice(0, 1500);
+        return [
+          stored.title,
+          original.length === 1500 &&
+            original.every(
+              (block: { id: string }, index: number) => block.id === `heading-${index}`,
+            ),
+        ];
+      }),
+    )
+    .toEqual(['长笔记编辑验证', true]);
+});
+
 test('virtual directory rows support locating, focus retention, rename and keyboard traversal', async ({
   page,
 }) => {
@@ -312,7 +387,7 @@ for (const [format, selector] of [
       }),
     ).toBe(true);
     expect(await page.evaluate(() => (window as any).formatProbe.options)).toBe(0);
-    await editor.locator('.note-block').first().hover();
+    await editor.locator(':is(p, pre)[data-block-id]').first().hover();
     await page.locator('.note-block-marker.is-hovered').click();
     await expect(page.getByRole('menuitemcheckbox', { name: format, exact: true })).toHaveAttribute(
       'aria-checked',
@@ -597,7 +672,7 @@ test('double clicking the same word can reopen tools after collapsing its select
 });
 
 test('tree, paragraph bookmarks and independent scrolling render', async ({ page }) => {
-  await expect(page.locator('.note-block-marker')).toHaveCount(2);
+  await expect(page.locator('.note-block-marker')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '段落格式：¶' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '段落编辑验证', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '全部折叠', exact: true }).click();
@@ -1002,7 +1077,7 @@ for (const [label, tag, style] of [
     );
     const nested = list.locator(`${tag} p`).first();
     await nested.hover();
-    const control = nested.locator('.note-block-marker');
+    const control = page.locator('.note-block-marker');
     await expect(control).toBeVisible();
     expect((await control.boundingBox())!.x).toBeCloseTo(column, 1);
     // The full gutter remains traversable even across several list levels.
@@ -1034,7 +1109,9 @@ for (const label of ['引用', '任务列表', '插入表格', '代码块']) {
     await first.hover();
     await page.locator('button[data-note-block="first"]').click();
     await page.getByRole('menuitemcheckbox', { name: label, exact: true }).click();
-    const block = page.locator('.tiptap .note-block').first();
+    const block = page
+      .locator('.tiptap :is(p[data-block-id], pre[data-block-id], .tableWrapper)')
+      .first();
     await block.hover();
     const control = page.locator('.note-block-marker.is-hovered');
     await expect(control).toBeVisible();
@@ -1157,7 +1234,7 @@ test('an opened paragraph menu pins its marker and closing rechecks the stationa
   await page.keyboard.press('Escape');
   await expect(firstMarker).toBeHidden();
   await expect(secondMarker).toBeVisible();
-  await expect(firstMarker).toHaveAttribute('aria-expanded', 'false');
+  await expect(secondMarker).toHaveAttribute('aria-expanded', 'false');
 
   await first.hover();
   await firstMarker.click();
@@ -1312,14 +1389,13 @@ test('selection toolbar formats text, block menu converts headings, and lock rem
   await page.keyboard.press('End');
   await page.keyboard.press('Enter');
   await page.keyboard.type('解锁后新段落');
-  await expect(page.locator('[data-note-block]')).toHaveCount(3);
+  const blocks = editor.locator(':is(p, h2)[data-block-id]');
+  await expect(blocks).toHaveCount(3);
   expect(
-    await page
-      .locator('[data-note-block]')
-      .evaluateAll(
-        (elements) =>
-          new Set(elements.map((element) => (element as HTMLElement).dataset.noteBlock)).size,
-      ),
+    await blocks.evaluateAll(
+      (elements) =>
+        new Set(elements.map((element) => (element as HTMLElement).dataset.blockId)).size,
+    ),
   ).toBe(3);
 });
 

@@ -353,6 +353,8 @@ export function NoteMenus({
   }, [editor, selection]);
   useEffect(() => {
     if (!editor) return;
+    const content =
+      editor.view.dom.closest<HTMLElement>('.notes-editor-content') ?? editor.view.dom;
     let frame = 0;
     let pointerSelecting = false;
     let pointerStart: { x: number; y: number } | null = null;
@@ -367,7 +369,7 @@ export function NoteMenus({
         }
         const currentBlock = blockRef.current;
         if (currentBlock) {
-          const anchor = editor.view.dom.querySelector<HTMLElement>(
+          const anchor = content.querySelector<HTMLElement>(
             `[data-note-block="${CSS.escape(currentBlock.id)}"]`,
           );
           if (!anchor) setBlock(null);
@@ -465,7 +467,7 @@ export function NoteMenus({
     editor.on('focus', update);
     editor.on('blur', update);
     window.document.addEventListener('selectionchange', update);
-    editor.view.dom.addEventListener('click', click);
+    content.addEventListener('click', click);
     editor.view.dom.addEventListener('pointerdown', beginPointer, true);
     editor.view.dom.addEventListener('keydown', beginKeyboard, true);
     document.addEventListener('pointerup', endPointer, true);
@@ -484,7 +486,7 @@ export function NoteMenus({
       editor.off('focus', update);
       editor.off('blur', update);
       window.document.removeEventListener('selectionchange', update);
-      editor.view.dom.removeEventListener('click', click);
+      content.removeEventListener('click', click);
       editor.view.dom.removeEventListener('pointerdown', beginPointer, true);
       editor.view.dom.removeEventListener('keydown', beginKeyboard, true);
       document.removeEventListener('pointerup', endPointer, true);

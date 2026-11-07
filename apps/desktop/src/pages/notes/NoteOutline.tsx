@@ -119,16 +119,10 @@ export const NoteOutline = memo(function NoteOutline({
   const headings = useRef(new Map<string, HTMLElement>());
   const requested = useRef<string | null>(null);
   const pendingFocus = useRef<string | null>(null);
-  const readingEnabled = useRef(enabled);
-  const refreshReading = useRef<(() => void) | null>(null);
   const [active, setActive] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
   const [range, setRange] = useState({ start: 0, end: 30 });
   const virtual = tree.length > 100;
-  useLayoutEffect(() => {
-    readingEnabled.current = enabled;
-    if (enabled) refreshReading.current?.();
-  }, [enabled]);
   const toggle = useCallback((id: string) => {
     pendingFocus.current = id;
     setFocused(id);
@@ -211,6 +205,7 @@ export const NoteOutline = memo(function NoteOutline({
   });
 
   useEffect(() => {
+    if (!enabled) return;
     const workspace = host.current?.closest('.notes-workspace');
     const scroller = workspace?.querySelector<HTMLElement>('.notes-main');
     const editor = workspace?.querySelector<HTMLElement>('.notes-editor .tiptap');
@@ -231,7 +226,6 @@ export const NoteOutline = memo(function NoteOutline({
     let frame = 0;
     const read = () => {
       frame = 0;
-      if (!readingEnabled.current) return;
       const edge = scroller.getBoundingClientRect().top + 80;
       const index = outlineReadingIndex(
         ordered.length,
@@ -247,9 +241,8 @@ export const NoteOutline = memo(function NoteOutline({
       setActive(current);
     };
     const update = () => {
-      if (readingEnabled.current && !frame) frame = requestAnimationFrame(read);
+      if (!frame) frame = requestAnimationFrame(read);
     };
-    refreshReading.current = update;
     const resize = new ResizeObserver(update);
     const clearRequest = () => {
       requested.current = null;
@@ -270,14 +263,13 @@ export const NoteOutline = memo(function NoteOutline({
       cancelAnimationFrame(frame);
       resize.disconnect();
       headings.current.clear();
-      refreshReading.current = null;
       scroller.removeEventListener('scroll', update);
       scroller.removeEventListener('scrollend', update);
       scroller.removeEventListener('wheel', clearRequest);
       scroller.removeEventListener('pointerdown', clearRequest);
       scroller.removeEventListener('keydown', scrollKeys);
     };
-  }, [documentId, entries, indices]);
+  }, [documentId, enabled, entries, indices]);
 
   const visible = virtual
     ? Array.from(

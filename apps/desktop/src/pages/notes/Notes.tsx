@@ -2,7 +2,8 @@ import { Select } from '@islune/ui';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEditor, EditorContent } from '@tiptap/react';
+import { createNodeFromContent, useEditor, EditorContent } from '@tiptap/react';
+import { Selection } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import { TextStyle, Color } from '@tiptap/extension-text-style';
 import Highlight from '@tiptap/extension-highlight';
@@ -12,12 +13,15 @@ import UniqueID from '@tiptap/extension-unique-id';
 import { NoteBlocks, noteNodeTypes } from './NoteBlocks';
 import { NoteMenus } from './NoteMenus';
 import { NoteHistory } from './NoteHistory';
+import { NoteBodySkeleton } from './NoteBodySkeleton';
 import { AnimatePresence } from 'motion/react';
 import {
   noteFromEditor,
+  noteDocumentToEditor,
   noteToEditor,
   readNote,
   noteBlocks,
+  noteBodyBatchThreshold,
   type NoteDocument,
 } from './note-format';
 import AttachmentImage, { attachmentImageNode, extractAttachmentIds } from './AttachmentImage';
@@ -58,11 +62,14 @@ const parseTags = (value: string) => [
       .filter(Boolean),
   ),
 ];
+const noteFirstBatchSize = 128;
+const noteBodyBatchSize = 384;
 
 export { default } from './NotesWorkspace';
 
 export const NoteEditor = memo(function NoteEditor({
   note,
+  initialDocument,
   folders,
   trash,
   onDeleted,
@@ -70,6 +77,7 @@ export const NoteEditor = memo(function NoteEditor({
   navigation,
 }: {
   note: Row;
+  initialDocument: NoteDocument | null;
   folders: Row[];
   trash: boolean;
   onDeleted: () => void;
@@ -93,11 +101,16 @@ export const NoteEditor = memo(function NoteEditor({
   const titleRef = useRef(title);
   const saveQueue = useRef(Promise.resolve());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const snapshot = useRef({
-    content: readNote(note.content, note.id),
+  const [initialSnapshot] = useState(() => ({
+    content: initialDocument ?? readNote(note.content, note.id),
     plain_text: text(note, 'plain_text'),
     tags: jsonArray(note, 'tags'),
-  });
+  }));
+  const snapshot = useRef({ ...initialSnapshot });
+  const useBodyBatches = initialSnapshot.content.blocks.length >= noteBodyBatchThreshold;
+  const [loadingContent, setLoadingContent] = useState(useBodyBatches);
+  const [waitingForFirstBatch, setWaitingForFirstBatch] = useState(useBodyBatches);
+  const [loadError, setLoadError] = useState<Error | null>(null);
   const version = useRef(number(note, 'version'));
   const pending = useRef(0);
   const blocked = useRef(false);
@@ -106,8 +119,9 @@ export const NoteEditor = memo(function NoteEditor({
   const editRevision = useRef(0);
   const actionLock = useRef(false);
   const [actionBusy, setActionBusy] = useState(false);
+  const busy = actionBusy || loadingContent;
   const writable = useRef(!trash && !locked);
-  writable.current = !trash && !locked && !actionBusy && !historyOpen;
+  writable.current = !trash && !locked && !busy && !historyOpen;
   const [savedEpoch, setSavedEpoch] = useState(0);
   const extensions = useMemo(
     () => [
@@ -135,12 +149,19 @@ export const NoteEditor = memo(function NoteEditor({
     [],
   );
   // Later versions enter through the guarded synchronization effect below.
-  const initialContent = useMemo(() => noteToEditor(note.content, note.id), [note.id]);
+  const initialContent = useMemo(
+    () =>
+      noteDocumentToEditor(
+        useBodyBatches ? { ...initialSnapshot.content, blocks: [] } : initialSnapshot.content,
+      ),
+    [initialSnapshot, useBodyBatches],
+  );
   const editor = useEditor({
     extensions,
     content: initialContent,
     shouldRerenderOnTransaction: false,
-    editable: !trash && !locked && !actionBusy,
+    editable: !trash && !locked && !busy,
+    enableContentCheck: useBodyBatches,
     onUpdate: ({ editor: current, transaction }) => {
       if (!current.isEditable || transaction.getMeta('noteRevisionUpdate')) return;
       snapshot.current = {
@@ -155,12 +176,60 @@ export const NoteEditor = memo(function NoteEditor({
     },
   });
   useEffect(() => {
-    editor?.setEditable(!trash && !locked && !actionBusy && !historyOpen, false);
+    if (!editor || !loadingContent) return;
+    const source = initialSnapshot.content;
+    let offset = 0;
+    let frame: number;
+    let timer: number | undefined;
+    function queueBatch() {
+      frame = requestAnimationFrame(() => {
+        timer = window.setTimeout(appendBatch, 0);
+      });
+    }
+    function appendBatch() {
+      if (!editor || editor.isDestroyed) return;
+      try {
+        const count = offset === 0 ? noteFirstBatchSize : noteBodyBatchSize;
+        const blocks = source.blocks.slice(offset, offset + count);
+        const batch = noteDocumentToEditor({ ...source, blocks });
+        const fragment = createNodeFromContent(batch.content!, editor.schema, {
+          errorOnInvalidContent: true,
+        });
+        const end = editor.state.doc.content.size;
+        // The first batch replaces Tiptap's empty placeholder. Later batches append to it.
+        const transaction = editor.state.tr.replaceWith(offset === 0 ? 0 : end, end, fragment);
+        if (offset === 0) transaction.setSelection(Selection.atStart(transaction.doc));
+        editor.view.dispatch(
+          transaction
+            .setMeta('addToHistory', false)
+            .setMeta('preventUpdate', true)
+            .setMeta('skipTrailingNode', true),
+        );
+        if (offset === 0) setWaitingForFirstBatch(false);
+        offset += blocks.length;
+        if (offset < source.blocks.length) queueBatch();
+        else {
+          onDocumentChange(note.id, source);
+          setLoadingContent(false);
+        }
+      } catch (error) {
+        setLoadError(new Error('无法加载完整笔记，原始数据已保留', { cause: error }));
+      }
+    }
+    queueBatch();
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [editor, initialSnapshot, loadingContent, note.id, onDocumentChange]);
+  useEffect(() => {
+    const editable = !trash && !locked && !busy && !historyOpen;
+    if (editor && editor.isEditable !== editable) editor.setEditable(editable, false);
     if (locked) {
       editor?.commands.blur();
       setMore(null);
     }
-  }, [editor, locked, trash, actionBusy, historyOpen]);
+  }, [editor, locked, trash, busy, historyOpen]);
   useEffect(() => setLocked(!!number(note, 'locked')), [note.locked]);
   const persistDraft = useCallback(() => {
     const value = { title: titleRef.current, ...snapshot.current, version: version.current };
@@ -296,7 +365,7 @@ export const NoteEditor = memo(function NoteEditor({
     };
   }, [editor, flush, persistDraft]);
   useEffect(() => {
-    if (!editor) return;
+    if (!editor || loadingContent) return;
     let disposed = false;
     void settings
       .get<{
@@ -348,11 +417,12 @@ export const NoteEditor = memo(function NoteEditor({
     return () => {
       disposed = true;
     };
-  }, [editor, note.id]);
+  }, [editor, note.id, loadingContent]);
   useEffect(() => {
     // A query can briefly still contain the previous row after our own save.
     // Never roll the concurrency token or selection back to that stale snapshot.
-    if (!editor || number(note, 'version') <= version.current || pending.current) return;
+    if (!editor || loadingContent || number(note, 'version') <= version.current || pending.current)
+      return;
     if (dirty.current) {
       blocked.current = true;
       setConflict(true);
@@ -371,7 +441,7 @@ export const NoteEditor = memo(function NoteEditor({
       };
       onDocumentChange(note.id, snapshot.current.content);
     }
-  }, [note.version, editor, savedEpoch]);
+  }, [note.version, editor, savedEpoch, loadingContent]);
   async function updateMetadata(values: Record<string, unknown>) {
     if (actionLock.current) return;
     try {
@@ -593,25 +663,26 @@ export const NoteEditor = memo(function NoteEditor({
       actionLock.current = false;
     }
   }
+  if (loadError) throw loadError;
   return (
     <>
       <section
         ref={historyHost}
         className="editor-pane notes-editor"
         data-locked={locked || trash}
-        aria-busy={actionBusy}
+        aria-busy={busy}
         inert={historyOpen}
       >
         <div className="notes-editor-topbar">
           {navigation}
-          <span className="notes-save-status" role="status">
-            {saveState}
+          <span className={waitingForFirstBatch ? 'sr-only' : 'notes-save-status'} role="status">
+            {loadingContent ? '正在加载正文…' : saveState}
           </span>
           <Button
             variant="ghost"
             aria-label={locked ? '解锁笔记' : '锁定笔记'}
             aria-pressed={locked}
-            disabled={trash || actionBusy}
+            disabled={trash || busy}
             title={locked ? '解锁笔记' : '锁定笔记'}
             onClick={() => runAction(toggleLock)}
           >
@@ -621,7 +692,7 @@ export const NoteEditor = memo(function NoteEditor({
             variant="ghost"
             aria-label="查看历史记录"
             title="查看历史记录"
-            disabled={trash || actionBusy}
+            disabled={trash || busy}
             onClick={() => runAction(showHistory)}
           >
             <History size={17} />
@@ -629,6 +700,7 @@ export const NoteEditor = memo(function NoteEditor({
           <Button
             variant="ghost"
             aria-label="笔记更多操作"
+            disabled={loadingContent}
             aria-haspopup="menu"
             aria-expanded={!!more}
             onClick={(event) => {
@@ -648,7 +720,7 @@ export const NoteEditor = memo(function NoteEditor({
               aria-label="笔记标题"
               placeholder="未命名笔记"
               value={title}
-              disabled={actionBusy}
+              disabled={busy}
               onChange={(event) => {
                 setTitle(event.target.value);
                 titleRef.current = event.target.value;
@@ -661,6 +733,7 @@ export const NoteEditor = memo(function NoteEditor({
         </div>
         {trash && (
           <Button
+            disabled={loadingContent}
             onClick={() =>
               runAction(async () => {
                 await call('database_request', {
@@ -750,7 +823,7 @@ export const NoteEditor = memo(function NoteEditor({
         </Dialog>
         <NoteMenus
           editor={editor}
-          disabled={locked || trash || actionBusy || historyOpen}
+          disabled={locked || trash || busy || historyOpen}
           onLink={() => setLinkModal(true)}
           onImage={() => runAction(importImage)}
         />
@@ -763,6 +836,7 @@ export const NoteEditor = memo(function NoteEditor({
             </div>
           )}
           <div
+            className="notes-editor-content"
             onClick={(event) => {
               const a = (event.target as HTMLElement).closest('a');
               const href = a?.getAttribute('href');
@@ -775,10 +849,11 @@ export const NoteEditor = memo(function NoteEditor({
               }
             }}
           >
-            <EditorContent editor={editor} />
+            {waitingForFirstBatch && <NoteBodySkeleton />}
+            <EditorContent editor={editor} hidden={waitingForFirstBatch} />
           </div>
         </>
-        {!trash && (
+        {!trash && !loadingContent && (
           <details className="notes-resources">
             <summary>关联与引用</summary>
             <NoteResources

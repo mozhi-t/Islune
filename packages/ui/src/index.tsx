@@ -42,6 +42,7 @@ export {
   Dropdown,
   Label,
   Description,
+  Skeleton,
   Separator,
   CheckboxGroup,
   RadioGroup,

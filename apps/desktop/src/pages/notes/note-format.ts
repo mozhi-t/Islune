@@ -106,7 +106,9 @@ export function readNote(value: unknown, document: string): NoteDocument {
   throw new Error('不支持的笔记格式，原始数据已保留');
 }
 export function noteToEditor(value: unknown, document: string): JSONContent {
-  const note = readNote(value, document);
+  return noteDocumentToEditor(readNote(value, document));
+}
+export function noteDocumentToEditor(note: NoteDocument): JSONContent {
   function node(block: NoteBlock): JSONContent {
     return {
       type: block.type,
@@ -131,10 +133,36 @@ export function noteToEditor(value: unknown, document: string): JSONContent {
   };
 }
 export function noteBlocks(note: NoteDocument): NoteBlock[] {
-  return note.blocks.flatMap((block) => [
-    block,
-    ...noteBlocks({ format: 'islune.note', blocks: block.children }),
-  ]);
+  const result: NoteBlock[] = [];
+  function visit(blocks: NoteBlock[]) {
+    for (const block of blocks) {
+      result.push(block);
+      visit(block.children);
+    }
+  }
+  visit(note.blocks);
+  return result;
+}
+
+export const noteBodyBatchThreshold = 256;
+
+/** Bound the estimate so navigation never needs to scan an entire large document. */
+export function isLargeNote(value: unknown, plainText: string): boolean {
+  if (plainText.length >= 32768) return true;
+  let remaining = noteBodyBatchThreshold;
+  function exceedsBudget(nodes: unknown): boolean {
+    if (!Array.isArray(nodes)) return false;
+    for (const node of nodes) {
+      if (--remaining <= 0) return true;
+      if (node && typeof node === 'object') {
+        if (Array.isArray(node.inlines)) remaining -= node.inlines.length;
+        if (remaining <= 0 || exceedsBudget(node.children ?? node.content)) return true;
+      }
+    }
+    return false;
+  }
+  const input = value as Partial<NoteDocument & JSONContent> | null;
+  return exceedsBudget(input?.blocks ?? input?.content);
 }
 export function blockText(block: NoteBlock): string {
   return (

@@ -1,6 +1,6 @@
 import { Extension, type Editor } from '@tiptap/react';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
-import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import type { EditorView } from '@tiptap/pm/view';
 import { Fragment, Slice, type Node } from '@tiptap/pm/model';
 import {
   createElement as createIcon,
@@ -79,6 +79,39 @@ function marker(node: Node, parent: Node | null) {
     } as Record<string, string>
   )[node.type.name];
 }
+const markerBlockSelector =
+  ':is(p, h1, h2, h3, h4, h5, h6, pre, hr, figure)[data-block-id], .tableWrapper';
+
+function markerDetails(view: EditorView, block: HTMLElement) {
+  const doc = view.state.doc;
+  const position = doc.resolve(view.posAtDOM(block, 0, -1));
+  const matches = (node: Node | null) =>
+    node &&
+    (block.dataset.blockId
+      ? node.attrs.blockId === block.dataset.blockId
+      : node.type.name === 'table');
+
+  let before = position.pos;
+  if (!matches(position.nodeAfter)) {
+    let depth = position.depth;
+    while (depth && !matches(position.node(depth))) depth--;
+    if (!depth) return null;
+    before = position.before(depth);
+  }
+
+  const node = doc.nodeAt(before);
+  if (!node?.attrs.blockId) return null;
+  const resolved = doc.resolve(before);
+  let label = marker(node, resolved.parent);
+  if (node.type.name === 'paragraph' && resolved.parent.type.name === 'listItem') {
+    const listDepth = Math.max(0, resolved.depth - 1);
+    const list = resolved.node(listDepth);
+    if (list.type.name === 'orderedList')
+      label = `${resolved.index(listDepth) + Number(list.attrs.start || 1)}.`;
+  }
+  return label ? { id: String(node.attrs.blockId), label } : null;
+}
+
 export const NoteBlocks = Extension.create({
   name: 'noteBlocks',
   addGlobalAttributes() {
@@ -116,100 +149,101 @@ export const NoteBlocks = Extension.create({
         view(view) {
           const owner = view.dom.ownerDocument;
           let target: HTMLElement | null = null;
-          let active: HTMLButtonElement | null = null;
+          let button: HTMLButtonElement | null = null;
           let pinned: string | null = null;
           let pointer: { x: number; y: number } | null = null;
+          // Keep a single marker outside the editable DOM for the active paragraph.
+          const getButton = () => {
+            if (button) return button;
+            button = owner.createElement('button');
+            button.type = 'button';
+            button.className = 'note-block-marker is-hovered';
+            button.setAttribute('aria-haspopup', 'menu');
+            button.addEventListener('mousedown', (event) => event.preventDefault());
+            return button;
+          };
           const alignMarker = () => {
+            const active = button;
             const container = active?.offsetParent;
-            if (!active || !(container instanceof HTMLElement)) return;
+            if (!active || !target || !(container instanceof HTMLElement)) return;
             const containerRect = container.getBoundingClientRect();
-            // Keep editor controls in one gutter, independent of list depth,
-            // quote padding, task labels or table cells around the paragraph.
-            const contentLeft =
-              view.dom.getBoundingClientRect().left +
-              view.dom.clientLeft +
-              parseFloat(getComputedStyle(view.dom).paddingLeft);
-            active.style.left = `${
-              contentLeft -
-              containerRect.left -
-              container.clientLeft +
-              container.scrollLeft -
-              active.offsetWidth -
-              9
-            }px`;
-            active.style.right = 'auto';
-            if (target) {
-              const bounds = target.getBoundingClientRect();
-              let center = bounds.top + active.offsetHeight / 2;
-              if (target.tagName === 'HR') center = bounds.top + bounds.height / 2;
-              else if (target.matches('p, h1, h2, h3, h4, h5, h6, pre')) {
-                const walker = owner.createTreeWalker(target, NodeFilter.SHOW_TEXT, {
-                  acceptNode: (node) =>
-                    node.textContent?.length && !node.parentElement?.closest('.note-block-marker')
-                      ? NodeFilter.FILTER_ACCEPT
-                      : NodeFilter.FILTER_REJECT,
-                });
-                const text = walker.nextNode();
-                if (text) {
-                  const range = owner.createRange();
-                  range.setStart(text, 0);
-                  range.setEnd(text, 1);
-                  const line = range.getBoundingClientRect();
-                  center = line.top + line.height / 2;
-                } else {
-                  const style = getComputedStyle(target);
-                  center =
-                    bounds.top +
-                    parseFloat(style.paddingTop) +
-                    parseFloat(style.borderTopWidth) +
-                    parseFloat(style.lineHeight) / 2;
-                }
+            const bounds = target.getBoundingClientRect();
+            let center = bounds.top + active.offsetHeight / 2;
+            if (target.tagName === 'HR') center = bounds.top + bounds.height / 2;
+            else if (target.matches('p, h1, h2, h3, h4, h5, h6, pre')) {
+              const walker = owner.createTreeWalker(target, NodeFilter.SHOW_TEXT, {
+                acceptNode: (node) =>
+                  node.textContent?.length ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT,
+              });
+              const text = walker.nextNode();
+              if (text) {
+                const range = owner.createRange();
+                range.setStart(text, 0);
+                range.setEnd(text, 1);
+                const line = range.getBoundingClientRect();
+                center = line.top + line.height / 2;
+              } else {
+                const style = getComputedStyle(target);
+                center =
+                  bounds.top +
+                  parseFloat(style.paddingTop) +
+                  parseFloat(style.borderTopWidth) +
+                  parseFloat(style.lineHeight) / 2;
               }
-              active.style.top = `${
-                center -
-                containerRect.top -
-                container.clientTop +
-                container.scrollTop -
-                active.offsetHeight / 2
-              }px`;
             }
+            active.style.top = `${
+              center -
+              containerRect.top -
+              container.clientTop +
+              container.scrollTop -
+              active.offsetHeight / 2
+            }px`;
           };
           const clear = () => {
-            active?.classList.remove('is-hovered');
-            active?.setAttribute('aria-expanded', 'false');
-            active = null;
+            button?.remove();
             target = null;
           };
-          const show = (block: HTMLElement) => {
-            if (target === block && active?.isConnected) return;
-            clear();
-            const marker = view.dom.querySelector<HTMLButtonElement>(
-              `[data-note-block="${CSS.escape(block.dataset.noteMarkerId!)}"]`,
-            );
-            if (marker) {
-              target = block;
-              active = marker;
-              alignMarker();
-              marker.classList.add('is-hovered');
-              marker.setAttribute('aria-expanded', String(!!pinned));
+          const show = (block: HTMLElement, refresh = false) => {
+            if (target === block && button?.isConnected && !refresh) return;
+            const container = view.dom.closest('.notes-editor-content');
+            const details = markerDetails(view, block);
+            if (!container || !details || (pinned && details.id !== pinned)) return clear();
+            const active = getButton();
+            const name = `段落格式：${details.label}`;
+            if (active.title !== name) {
+              const [iconName, icon] = markerIcons[details.label] ?? ['list-ordered', ListOrdered];
+              active.replaceChildren(
+                createIcon(icon, {
+                  width: 18,
+                  height: 18,
+                  class: `lucide lucide-${iconName}`,
+                  'aria-hidden': 'true',
+                }),
+              );
+              active.setAttribute('aria-label', name);
+              active.title = name;
             }
+            active.dataset.noteBlock = details.id;
+            active.setAttribute('aria-expanded', String(!!pinned));
+            target = block;
+            if (!active.isConnected) container.append(active);
+            alignMarker();
           };
           const hoverAt = (element: Element | null) => {
             if (!editor.isEditable) return clear();
+            if (element && button?.contains(element)) return;
             if (!element || !view.dom.contains(element)) return clear();
-            const button = element?.closest<HTMLButtonElement>('.note-block-marker');
-            if (button && view.dom.contains(button)) return;
-            const block = element?.closest<HTMLElement>('.note-block[data-note-marker-id]');
+            const block = element.closest<HTMLElement>(markerBlockSelector);
             if (block && view.dom.contains(block)) {
               show(block);
               return;
             }
             // Keep the transparent gutter between a block and its marker usable,
             // including code/atom markers placed outside their scrolling node.
-            if (target && active && pointer) {
+            if (target && button && pointer) {
               const rect = target.getBoundingClientRect();
               if (
-                pointer.x >= active.getBoundingClientRect().left &&
+                pointer.x >= button.getBoundingClientRect().left &&
                 pointer.x <= rect.right &&
                 pointer.y >= rect.top &&
                 pointer.y <= rect.bottom
@@ -223,26 +257,34 @@ export const NoteBlocks = Extension.create({
             if (!editor.isEditable) return clear();
             if (!pinned) hoverAt(event.target instanceof Element ? event.target : null);
           };
-          const leaveEditor = () => {
-            if (!pinned) clear();
-          };
           const leaveDocument = () => {
             pointer = null;
-            leaveEditor();
+            if (!pinned) clear();
           };
           const setMenu = (id: string | null) => {
             pinned = editor.isEditable ? id : null;
             if (pinned) {
-              const block = view.dom.querySelector<HTMLElement>(
-                `.note-block[data-note-marker-id="${CSS.escape(pinned)}"]`,
-              );
-              if (block) {
-                show(block);
-                active?.setAttribute('aria-expanded', 'true');
-              } else clear();
+              if (target && view.dom.contains(target) && button?.dataset.noteBlock === pinned) {
+                button.setAttribute('aria-expanded', 'true');
+                return;
+              }
+              let position: number | undefined;
+              view.state.doc.descendants((node, pos) => {
+                if (position === undefined && node.attrs.blockId === pinned) position = pos;
+                return position === undefined;
+              });
+              const dom = position === undefined ? null : view.nodeDOM(position);
+              const block =
+                dom instanceof HTMLElement
+                  ? dom.matches(markerBlockSelector)
+                    ? dom
+                    : dom.querySelector<HTMLElement>(markerBlockSelector)
+                  : null;
+              if (block instanceof HTMLElement) show(block, true);
+              else clear();
               return;
             }
-            active?.setAttribute('aria-expanded', 'false');
+            button?.setAttribute('aria-expanded', 'false');
             // The exit surface is still mounted for 150ms. Look through that
             // closed, inert menu to the paragraph currently under the pointer.
             const element = pointer
@@ -257,17 +299,16 @@ export const NoteBlocks = Extension.create({
           resize.observe(view.dom);
           owner.addEventListener('pointermove', hover, true);
           view.dom.addEventListener('pointerover', hover);
-          view.dom.addEventListener('pointerleave', leaveEditor);
           owner.addEventListener('pointerleave', leaveDocument);
           return {
-            update() {
+            update(_, previous) {
               if (!editor.isEditable) {
                 pinned = null;
                 clear();
-              } else if (active && !active.isConnected) {
+              } else if (target && !view.dom.contains(target)) {
                 if (pinned) setMenu(pinned);
                 else clear();
-              } else alignMarker();
+              } else if (target && previous.doc !== view.state.doc) show(target, true);
             },
             destroy() {
               markerMenus.delete(editor);
@@ -275,7 +316,6 @@ export const NoteBlocks = Extension.create({
               clear();
               owner.removeEventListener('pointermove', hover, true);
               view.dom.removeEventListener('pointerover', hover);
-              view.dom.removeEventListener('pointerleave', leaveEditor);
               owner.removeEventListener('pointerleave', leaveDocument);
             },
           };
@@ -298,68 +338,6 @@ export const NoteBlocks = Extension.create({
               return Fragment.fromArray(nodes);
             }
             return new Slice(reset(slice.content), slice.openStart, slice.openEnd);
-          },
-          decorations(state) {
-            if (!editor.isEditable) return DecorationSet.empty;
-            const decorations: Decoration[] = [];
-            state.doc.descendants((node, pos, parent) => {
-              let label = marker(node, parent);
-              if (node.type.name === 'paragraph' && parent?.type.name === 'listItem') {
-                const position = state.doc.resolve(pos);
-                const list = position.node(Math.max(0, position.depth - 1));
-                if (list.type.name === 'orderedList')
-                  label = `${position.index(Math.max(0, position.depth - 1)) + Number(list.attrs.start || 1)}.`;
-              }
-              if (!label || !node.attrs.blockId) return;
-              decorations.push(
-                Decoration.node(pos, pos + node.nodeSize, {
-                  class: 'note-block',
-                  'data-note-marker-id': String(node.attrs.blockId),
-                }),
-              );
-              // A decoration is editor chrome: serializers and the stored document
-              // never contain the marker. Mutation observers keep IME untouched.
-              decorations.push(
-                Decoration.widget(
-                  node.isTextblock && node.type.name !== 'codeBlock' ? pos + 1 : pos,
-                  () => {
-                    const button = document.createElement('button');
-                    button.type = 'button';
-                    button.className = 'note-block-marker';
-                    button.contentEditable = 'false';
-                    button.disabled = !editor.isEditable;
-                    button.dataset.noteBlock = String(node.attrs.blockId);
-                    button.setAttribute('aria-haspopup', 'menu');
-                    button.setAttribute('aria-expanded', 'false');
-                    const [name, icon] = markerIcons[label] ?? ['list-ordered', ListOrdered];
-                    button.append(
-                      createIcon(icon, {
-                        width: 18,
-                        height: 18,
-                        class: `lucide lucide-${name}`,
-                        'aria-hidden': 'true',
-                      }),
-                    );
-                    button.setAttribute('aria-label', `段落格式：${label}`);
-                    button.title = `段落格式：${label}`;
-                    button.addEventListener('mousedown', (event) => event.preventDefault());
-                    if (node.isTextblock && node.type.name !== 'codeBlock') return button;
-                    const wrapper = document.createElement('span');
-                    wrapper.className = `note-atom-marker ${node.type.name === 'codeBlock' ? 'note-code-marker' : ''}`;
-                    wrapper.contentEditable = 'false';
-                    wrapper.append(button);
-                    return wrapper;
-                  },
-                  {
-                    side: -1,
-                    key: `${node.attrs.blockId}:${label}:${editor.isEditable}`,
-                    ignoreSelection: true,
-                    stopEvent: () => true,
-                  },
-                ),
-              );
-            });
-            return DecorationSet.create(state.doc, decorations);
           },
           handleDOMEvents: {
             copy(_view, event) {

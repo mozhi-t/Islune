@@ -19,8 +19,9 @@ import { call, jsonArray, number, settings, text } from '../../services/core';
 import { loadRecentNotes, recordRecentNote, type RecentNote } from '../../services/recent';
 import { useAppStore } from '../../stores/app';
 import { NoteEditor } from './Notes';
+import { NoteBodySkeleton } from './NoteBodySkeleton';
 import { NotesSidebar, noteViews, type NoteView } from './NotesSidebar';
-import { readNote, type NoteDocument } from './note-format';
+import { isLargeNote, noteBodyBatchThreshold, readNote, type NoteDocument } from './note-format';
 import './notes.css';
 
 const compactSidebarQuery = '(max-width: 800px)';
@@ -49,6 +50,7 @@ export default function NotesWorkspace() {
   const [live, setLive] = useState<{ id: string; content: NoteDocument } | null>(null);
   const host = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLDivElement>(null);
+  const addSlot = useRef<HTMLDivElement>(null);
   const sidebarToggle = useRef<HTMLButtonElement>(null);
   const notify = useAppStore((state) => state.notify);
   const client = useQueryClient();
@@ -61,6 +63,13 @@ export default function NotesWorkspace() {
   const noteId = params.get('id');
   const selected = records.rows.find((row) => row.id === noteId);
   const selectedId = selected?.id;
+  const [opening, setOpening] = useState<{ id?: string; pending: boolean }>({ pending: false });
+  let loadingBody = opening.pending;
+  if (opening.id !== selectedId) {
+    loadingBody = !!selected && isLargeNote(selected.content, text(selected, 'plain_text'));
+    setOpening({ id: selectedId, pending: loadingBody });
+    if (live) setLive(null);
+  }
   const addOffscreen = !!selectedId || (records.isLoading && !!noteId);
   const previousId = useRef(selectedId);
   useLayoutEffect(() => {
@@ -69,6 +78,26 @@ export default function NotesWorkspace() {
     main.current?.scrollTo({ top: 0, behavior: 'instant' });
     main.current?.focus({ preventScroll: true });
   }, [selectedId]);
+  useEffect(() => {
+    if (!loadingBody) return;
+    let cancelled = false;
+    let timer: number | undefined;
+    let frame = requestAnimationFrame(() => {
+      const animations = addSlot.current?.getAnimations() ?? [];
+      void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+        if (cancelled) return;
+        // Paint the loading view and let the page action finish its exit before mounting Tiptap.
+        frame = requestAnimationFrame(() => {
+          timer = window.setTimeout(() => setOpening({ id: selectedId, pending: false }), 0);
+        });
+      });
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [loadingBody, selectedId]);
   useEffect(() => {
     if (!compact) setDrawerOpen(false);
   }, [compact]);
@@ -123,18 +152,20 @@ export default function NotesWorkspace() {
     (id: string, content: NoteDocument) => setLive({ id, content }),
     [],
   );
-  const document = useMemo<NoteDocument | null>(() => {
+  const storedDocument = useMemo<NoteDocument | null>(() => {
     try {
-      return selected
-        ? live?.id === selected.id
-          ? live.content
-          : readNote(selected.content, selected.id)
-        : null;
+      return selectedId && !loadingBody ? readNote(selected?.content, selectedId) : null;
     } catch {
       /* The editor displays the format error without writing. */
       return null;
     }
-  }, [selected, live]);
+  }, [selectedId, selected?.content, loadingBody]);
+  const document =
+    live && live.id === selectedId
+      ? live.content
+      : (storedDocument?.blocks.length ?? 0) < noteBodyBatchThreshold
+        ? storedDocument
+        : null;
   async function create() {
     try {
       const row = await records.insert.mutateAsync({
@@ -346,10 +377,22 @@ export default function NotesWorkspace() {
             void folders.refetch();
           }}
         />
-        {selected ? (
+        {loadingBody || (records.isLoading && noteId) ? (
+          <section className="editor-pane notes-editor" aria-busy="true">
+            <div className="notes-editor-topbar">{editorNavigation}</div>
+            <h1 className="editor-title notes-static-title">
+              {selected ? text(selected, 'title') || '未命名笔记' : '笔记'}
+            </h1>
+            <span className="sr-only" role="status">
+              正在加载正文…
+            </span>
+            <NoteBodySkeleton />
+          </section>
+        ) : selected ? (
           <NoteEditor
             key={selected.id}
             note={selected}
+            initialDocument={storedDocument}
             folders={folders.rows}
             trash={filter === 'trash'}
             onDeleted={onDeleted}
@@ -401,6 +444,7 @@ export default function NotesWorkspace() {
       </div>
       {filter !== 'trash' && (
         <div
+          ref={addSlot}
           className="notes-add-slot"
           data-offscreen={addOffscreen || undefined}
           inert={addOffscreen || (compact && drawerOpen)}
