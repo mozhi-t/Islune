@@ -22,7 +22,7 @@ import {
   History,
   RotateCcw,
 } from 'lucide-react';
-import { Button, Empty, Switch, Input } from '@islune/ui';
+import { Button, Empty, Switch, Input, Typography } from '@islune/ui';
 import { db } from '../../services/core';
 import AttachmentImage from './AttachmentImage';
 import { NoteBlocks, noteNodeTypes } from './NoteBlocks';
@@ -400,7 +400,9 @@ export function NoteHistory({
                 transition={{ duration: reduced ? 0 : 0.15, ease: 'easeOut' }}
               >
                 <h1>{title || '未命名笔记'}</h1>
-                <EditorContent editor={editor} />
+                <Typography.Prose className="notes-prose">
+                  <EditorContent editor={editor} />
+                </Typography.Prose>
               </motion.div>
             </>
           )

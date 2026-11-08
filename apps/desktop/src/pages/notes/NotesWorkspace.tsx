@@ -12,7 +12,14 @@ import { Link, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { open } from '@tauri-apps/plugin-dialog';
 import { ArrowLeft, FileText, MoreHorizontal, PanelLeftOpen, Plus } from 'lucide-react';
-import { AnimatedPageHeading, Button, Empty, IconButton, useReducedUiMotion } from '@islune/ui';
+import {
+  AnimatedPageHeading,
+  Button,
+  Empty,
+  IconButton,
+  ScrollShadow,
+  useReducedUiMotion,
+} from '@islune/ui';
 import { QueryError } from '../../components/QueryState';
 import { useRecords } from '../../hooks/useRecords';
 import { flushSave } from '../../services/autosave';
@@ -22,6 +29,7 @@ import { trashCountdown, trashRetentionDays } from '../../services/trash-retenti
 import { useAppStore } from '../../stores/app';
 import { NoteEditor } from './Notes';
 import { NoteBodySkeleton } from './NoteBodySkeleton';
+import { NoteBreadcrumb, type NoteBreadcrumbFolder } from './NoteBreadcrumb';
 import { NoteLibraryMenu } from './NoteLibraryMenu';
 import { NoteRowMotion } from './NoteRowMotion';
 import { NotesSidebar, noteViews, type NoteView } from './NotesSidebar';
@@ -238,10 +246,22 @@ export default function NotesWorkspace() {
     if (filter === 'favorites') return directoryRows.filter((row) => number(row, 'favorite'));
     return directoryRows;
   }, [directoryRows, records.rows, filter, recent, searchTerm]);
-  const folderNames = useMemo(
-    () => new Map(folders.rows.map((folder) => [folder.id, text(folder, 'name')])),
+  const foldersById = useMemo(
+    () => new Map(folders.rows.map((folder) => [folder.id, folder])),
     [folders.rows],
   );
+  const selectedFolderId = selected ? text(selected, 'folder_id') : '';
+  const folderPath = useMemo(() => {
+    const path: NoteBreadcrumbFolder[] = [];
+    const seen = new Set<string>();
+    let folder = foldersById.get(selectedFolderId);
+    while (folder && !seen.has(folder.id)) {
+      seen.add(folder.id);
+      path.push({ id: folder.id, name: text(folder, 'name') });
+      folder = foldersById.get(text(folder, 'parent_id'));
+    }
+    return path.length ? path.reverse() : [{ id: '', name: '未分组' }];
+  }, [foldersById, selectedFolderId]);
   const backToLibrary = useCallback(() => {
     if (pendingReturn.current) return;
     cancelReveal();
@@ -377,9 +397,9 @@ export default function NotesWorkspace() {
     () => (
       <div className="notes-editor-navigation">
         {openSidebar}
-        <Button variant="ghost" onClick={backToLibrary}>
+        <Button variant="ghost" aria-label="笔记列表" onClick={backToLibrary}>
           <ArrowLeft size={16} />
-          笔记列表
+          <span>笔记列表</span>
         </Button>
       </div>
     ),
@@ -508,7 +528,13 @@ export default function NotesWorkspace() {
           target.addEventListener('pointercancel', end);
         }}
       />
-      <div className="notes-main" ref={main} tabIndex={-1} inert={compact && drawerOpen}>
+      <ScrollShadow
+        className="notes-main"
+        ref={main}
+        tabIndex={-1}
+        inert={compact && drawerOpen}
+        isEnabled={!!selected && !loadingBody}
+      >
         <QueryError
           error={records.error || activeNotes.error || folders.error}
           retry={() => {
@@ -519,7 +545,15 @@ export default function NotesWorkspace() {
         />
         {loadingBody || (records.isLoading && noteId) ? (
           <section className="editor-pane notes-editor" aria-busy="true">
-            <div className="notes-editor-topbar">{editorNavigation}</div>
+            <div className="notes-editor-topbar">
+              {editorNavigation}
+              {selected && (
+                <NoteBreadcrumb
+                  folders={folderPath}
+                  title={text(selected, 'title') || '未命名笔记'}
+                />
+              )}
+            </div>
             <h1 className="editor-title notes-static-title">
               {selected ? text(selected, 'title') || '未命名笔记' : '笔记'}
             </h1>
@@ -534,6 +568,7 @@ export default function NotesWorkspace() {
             note={selected}
             initialDocument={storedDocument}
             folders={folders.rows}
+            folderPath={folderPath}
             trash={filter === 'trash'}
             onDocumentChange={onDocumentChange}
             navigation={editorNavigation}
@@ -562,7 +597,8 @@ export default function NotesWorkspace() {
               >
                 {rows.map((row) => {
                   const preview = text(row, 'plain_text').slice(0, 240).replace(/\s+/g, ' ').trim();
-                  const folder = folderNames.get(text(row, 'folder_id'));
+                  const folderRecord = foldersById.get(text(row, 'folder_id'));
+                  const folder = folderRecord && text(folderRecord, 'name');
                   const title = text(row, 'title') || '未命名笔记';
                   const countdown =
                     filter === 'trash' ? trashCountdown(text(row, 'deleted_at'), trashNow) : null;
@@ -669,7 +705,7 @@ export default function NotesWorkspace() {
           folders={folders.rows}
           trash={filter === 'trash'}
         />
-      </div>
+      </ScrollShadow>
       {filter !== 'trash' && (
         <div
           ref={addSlot}

@@ -38,6 +38,7 @@ export { confirmDialog, type ConfirmDialogOptions } from './dialog-requests';
 export { Sheet } from './sheet';
 export {
   Calendar,
+  Breadcrumbs,
   DateField,
   DatePicker,
   TimeField,
@@ -45,7 +46,10 @@ export {
   Label,
   Description,
   Skeleton,
+  Typography,
   SearchField,
+  ScrollShadow,
+  type ScrollShadowVisibility,
   Separator,
   CheckboxGroup,
   RadioGroup,

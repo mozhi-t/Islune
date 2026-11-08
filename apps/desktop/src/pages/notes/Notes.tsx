@@ -50,10 +50,12 @@ import {
   Input,
   FloatingMenu,
   FloatingMenuItem,
+  Typography,
 } from '@islune/ui';
 import { call, db, jsonArray, number, settings, text, type Row } from '../../services/core';
 import { useAppStore } from '../../stores/app';
 import { registerSave } from '../../services/autosave';
+import { NoteBreadcrumb, type NoteBreadcrumbFolder } from './NoteBreadcrumb';
 
 const parseTags = (value: string) => [
   ...new Set(
@@ -72,6 +74,7 @@ export const NoteEditor = memo(function NoteEditor({
   note,
   initialDocument,
   folders,
+  folderPath,
   trash,
   onDocumentChange,
   navigation,
@@ -79,6 +82,7 @@ export const NoteEditor = memo(function NoteEditor({
   note: Row;
   initialDocument: NoteDocument | null;
   folders: Row[];
+  folderPath: NoteBreadcrumbFolder[];
   trash: boolean;
   onDocumentChange: (id: string, content: NoteDocument) => void;
   navigation: ReactNode;
@@ -657,41 +661,48 @@ export const NoteEditor = memo(function NoteEditor({
       >
         <div className="notes-editor-topbar">
           {navigation}
-          <span className={waitingForFirstBatch ? 'sr-only' : 'notes-save-status'} role="status">
-            {loadingContent ? '正在加载正文…' : saveState}
-          </span>
-          <Button
-            variant="ghost"
-            aria-label={locked ? '解锁笔记' : '锁定笔记'}
-            aria-pressed={locked}
-            disabled={trash || busy}
-            title={locked ? '解锁笔记' : '锁定笔记'}
-            onClick={() => runAction(toggleLock)}
-          >
-            {locked ? <LockKeyhole size={17} /> : <LockKeyholeOpen size={17} />}
-          </Button>
-          <Button
-            variant="ghost"
-            aria-label="查看历史记录"
-            title="查看历史记录"
-            disabled={trash || busy}
-            onClick={() => runAction(showHistory)}
-          >
-            <History size={17} />
-          </Button>
-          <Button
-            variant="ghost"
-            aria-label="笔记更多操作"
-            disabled={loadingContent}
-            aria-haspopup="menu"
-            aria-expanded={!!more}
-            onClick={(event) => {
-              const anchor = event.currentTarget;
-              setMore((current) => (current === anchor ? null : anchor));
-            }}
-          >
-            <MoreHorizontal size={18} />
-          </Button>
+          <NoteBreadcrumb
+            key={text(note, 'folder_id')}
+            folders={folderPath}
+            title={title || '未命名笔记'}
+          />
+          <div className="notes-editor-actions">
+            <span className={waitingForFirstBatch ? 'sr-only' : 'notes-save-status'} role="status">
+              {loadingContent ? '正在加载正文…' : saveState}
+            </span>
+            <Button
+              variant="ghost"
+              aria-label={locked ? '解锁笔记' : '锁定笔记'}
+              aria-pressed={locked}
+              disabled={trash || busy}
+              title={locked ? '解锁笔记' : '锁定笔记'}
+              onClick={() => runAction(toggleLock)}
+            >
+              {locked ? <LockKeyhole size={17} /> : <LockKeyholeOpen size={17} />}
+            </Button>
+            <Button
+              variant="ghost"
+              aria-label="查看历史记录"
+              title="查看历史记录"
+              disabled={trash || busy}
+              onClick={() => runAction(showHistory)}
+            >
+              <History size={17} />
+            </Button>
+            <Button
+              variant="ghost"
+              aria-label="笔记更多操作"
+              disabled={loadingContent}
+              aria-haspopup="menu"
+              aria-expanded={!!more}
+              onClick={(event) => {
+                const anchor = event.currentTarget;
+                setMore((current) => (current === anchor ? null : anchor));
+              }}
+            >
+              <MoreHorizontal size={18} />
+            </Button>
+          </div>
         </div>
         <div className="notes-title-field">
           {locked || trash ? (
@@ -810,8 +821,8 @@ export const NoteEditor = memo(function NoteEditor({
               <Button onClick={loadLatest}>载入最新版本</Button>
             </div>
           )}
-          <div
-            className="notes-editor-content"
+          <Typography.Prose
+            className="notes-editor-content notes-prose"
             onClick={(event) => {
               const a = (event.target as HTMLElement).closest('a');
               const href = a?.getAttribute('href');
@@ -826,7 +837,7 @@ export const NoteEditor = memo(function NoteEditor({
           >
             {waitingForFirstBatch && <NoteBodySkeleton />}
             <EditorContent editor={editor} hidden={waitingForFirstBatch} />
-          </div>
+          </Typography.Prose>
         </>
         {!trash && !loadingContent && (
           <details className="notes-resources">

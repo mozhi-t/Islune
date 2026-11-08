@@ -44,6 +44,21 @@ const folders: Row[] = [
   { id: 'nested', name: '界面设计', parent_id: 'root' },
 ];
 const workload = new URLSearchParams(location.search);
+if (workload.has('deepPath')) {
+  let parent = 'nested';
+  for (const [index, name] of [
+    '跨部门协作项目',
+    '设计系统与组件规范',
+    '桌面工作台功能迭代',
+    '笔记工作区交互记录',
+    '本周需要确认的事项',
+  ].entries()) {
+    const id = `deep-folder-${index}`;
+    folders.push({ id, name, parent_id: parent });
+    parent = id;
+  }
+  documents[0].folder_id = parent;
+}
 const directoryCount = Math.min(5000, Number(workload.get('directoryCount')) || 0);
 for (let index = 0; index < directoryCount; index++) {
   documents.push({

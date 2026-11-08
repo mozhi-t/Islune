@@ -6,6 +6,8 @@
 
 新增或修改 UI 组件前，必须使用 HeroUI React MCP 查阅对应版本的官方文档和示例，再开始实现。核对组件的完整组合结构、受控状态、变体、键盘操作和焦点行为；文档版本须与 `packages/ui/package.json` 中的依赖一致。
 
+主程序、官方插件和共享 UI 必须先选用满足需求的 HeroUI 官方组件或组件组合。官方组件只覆盖部分需求时，复用能直接使用的部分，再补充缺少的行为。没有合适的官方方案时才自行实现，并在交付说明和对应组件文档中注明组件名称、HeroUI 缺少的能力及采用的实现。混合实现应区分官方组件与自定义部分。
+
 通用控件统一采用 HeroUI。选择器用 Select，日期和时间用 DatePicker／TimeField，任务菜单用 Dropdown，底部面板用 Sheet，颜色选择用 ColorPicker。浮层、设置和卡片内的表单使用官方示例的 `secondary` 变体，避免叠加输入框外投影；独立搜索等入口保留 `primary`。共享封装根据容器上下文选择默认变体，显式 variant 优先。宿主通过 `@islune/ui` 使用共享封装或官方导出，插件通过 `@workspace/plugin-sdk/ui` 使用；业务状态与存储留在调用方。
 
 ## 共享 API
@@ -16,6 +18,7 @@
 | Switch、Toggle                            | HeroUI Switch；保留原生输入回调                                          |
 | Slider                                    | HeroUI Slider；即时 onChange 与结束后的 onValueCommit                    |
 | SegmentedControl                          | HeroUI Tabs；点击和键盘选择立即提交                                      |
+| Breadcrumbs、ScrollShadow                 | HeroUI 面包屑与滚动渐隐                                                   |
 | IconButton、ActionButton                  | HeroUI Button；保留圆形入口和既有业务回调                                |
 | Surface                                   | HeroUI Surface，使用实色背景                                             |
 | Dialog、DialogFooter、confirmDialog       | HeroUI Modal 与固定底部操作；保留异步确认及 portal 表单关联              |
@@ -30,6 +33,10 @@
 旧光学内核、背景捕获、液桥、专用样式与测试已删除，现用 API 不再保留 Glass／Liquid 前缀或空 GlassEffects 入口。Excalidraw、Tiptap、图表与网格等成熟专业视图继续负责其内容交互。
 
 ## 共享控件的布局与编辑器约定
+
+笔记目录路径使用官方 Breadcrumbs 呈现层级，并用官方 ScrollShadow 提供横向滚动和边缘渐隐。笔记页补充鼠标拖动和默认定位到当前笔记，并覆盖全局滚动条样式以隐藏面包屑的滚动条。 [Breadcrumbs](https://heroui.com/en/docs/react/components/breadcrumbs) · [ScrollShadow](https://heroui.com/en/docs/react/components/scroll-shadow)
+
+笔记正文复用同一 ScrollShadow，在内容超出纵向滚动区域时渐隐对应边缘。历史面板打开时由笔记页解除正文遮罩，让面板覆盖整个工作区。
 
 共享 Button 保留最小高度，并让实际高度随内容增长，避免搜索结果的标题和说明被固定按钮高度裁切。图标使用所在组件指定的尺寸，清除 HeroUI 默认 SVG 外边距。搜索结果显式左对齐，文字区域可换行，快捷键保持独立占位；文档树也显式左对齐，长标题在可用宽度内省略。
 

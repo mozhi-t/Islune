@@ -77,6 +77,93 @@ test('note view tabs share one row with directory actions on desktop and in the 
   });
 });
 
+test('the note breadcrumb stays centered and exposes the full directory path by dragging', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 920 });
+  const breadcrumb = page.getByRole('navigation', { name: '笔记目录路径' });
+  const scroller = breadcrumb.getByRole('group', { name: '目录层级' });
+  await expect(breadcrumb.getByRole('listitem')).toHaveText([
+    '工作记录',
+    '界面设计',
+    '段落编辑验证',
+  ]);
+  await expect(breadcrumb.getByText('工作记录')).toHaveCSS('opacity', '1');
+  await expect(scroller).toHaveAttribute('data-left-scroll', 'false');
+  const midpoint = (box: { x: number; width: number }) => box.x + box.width / 2;
+  const toolbar = page.locator('.notes-editor-topbar');
+  expect(midpoint((await breadcrumb.boundingBox())!)).toBeCloseTo(
+    midpoint((await toolbar.boundingBox())!),
+    0,
+  );
+
+  await page.goto('/__notes_editor__/index.html?deepPath=1');
+  const current = breadcrumb.locator('[aria-current="page"]');
+  await expect(current).toHaveText('段落编辑验证');
+  await expect(breadcrumb.getByRole('listitem')).toHaveCount(8);
+  await expect(scroller).toHaveAttribute('data-left-scroll', 'true');
+  await expect(scroller).toHaveAttribute('data-scroll-shadow-size', '34');
+  await expect(scroller).toHaveCSS('scrollbar-width', 'none');
+  const box = (await scroller.boundingBox())!;
+  expect(box.width).toBeLessThanOrEqual(384);
+  const initial = await scroller.evaluate((element) => element.scrollLeft);
+  await page.mouse.move(box.x + 60, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 160, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+  expect(await scroller.evaluate((element) => element.scrollLeft)).toBeLessThan(initial);
+  await expect(scroller).toHaveAttribute('data-left-right-scroll', 'true');
+  await expect(scroller).toHaveCSS('scrollbar-width', 'none');
+  await scroller.press('Home');
+  await expect(scroller).toHaveAttribute('data-right-scroll', 'true');
+  await expect(breadcrumb.getByText('工作记录')).toBeInViewport();
+  await scroller.press('End');
+  await expect(scroller).toHaveAttribute('data-left-scroll', 'true');
+
+  await page.setViewportSize({ width: 540, height: 920 });
+  await expect(scroller).toHaveAttribute('data-left-scroll', 'true');
+  const narrow = (await breadcrumb.boundingBox())!;
+  const navigation = (await page.locator('.notes-editor-navigation').boundingBox())!;
+  const actions = (await page.locator('.notes-editor-actions').boundingBox())!;
+  expect(narrow.x).toBeGreaterThanOrEqual(navigation.x + navigation.width);
+  expect(narrow.x + narrow.width).toBeLessThanOrEqual(actions.x);
+  const title = page.getByRole('textbox', { name: '笔记标题' });
+  await title.fill('重命名后的笔记');
+  await expect(current).toHaveText('重命名后的笔记');
+  await expect(scroller).toHaveAttribute('data-left-scroll', 'true');
+});
+
+test('the note body fades at the edges with more content and leaves the history reader unmasked', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 920 });
+  await page.goto('/__notes_editor__/index.html?headingCount=24');
+  const pane = page.locator('.notes-main');
+  await expect(pane).toHaveAttribute('data-orientation', 'vertical');
+  await expect(pane).toHaveAttribute('data-bottom-scroll', 'true');
+  await expect(pane).toHaveAttribute('data-top-scroll', 'false');
+  await expect(pane).toHaveCSS('mask-image', /linear-gradient/);
+
+  await pane.evaluate((element) => (element.scrollTop = 180));
+  await expect(pane).toHaveAttribute('data-top-bottom-scroll', 'true');
+  await pane.evaluate((element) => (element.scrollTop = element.scrollHeight));
+  await expect(pane).toHaveAttribute('data-top-scroll', 'true');
+  await expect(pane).toHaveAttribute('data-bottom-scroll', 'false');
+
+  await pane.evaluate((element) => (element.scrollTop = 0));
+  await page.getByRole('button', { name: '查看历史记录' }).click();
+  const reader = page.getByRole('region', { name: '笔记历史记录' });
+  await expect(reader).toBeVisible();
+  await expect(pane).toHaveCSS('mask-image', 'none');
+  await reader.getByRole('button', { name: '返回笔记' }).click();
+  await expect(reader).toHaveCount(0);
+  await expect(pane).toHaveCSS('mask-image', /linear-gradient/);
+
+  await page.getByRole('button', { name: '笔记列表' }).click();
+  await expect(page.getByRole('heading', { name: '全部笔记', exact: true })).toBeVisible();
+  await expect(pane).toHaveCSS('mask-image', 'none');
+});
+
 test('note list fills the main pane and stays usable when the directory becomes a drawer', async ({
   page,
 }) => {
@@ -534,7 +621,7 @@ test('note titles roll changed words, list rows reflow, and editors reveal only 
   await expect(page.getByRole('textbox', { name: '笔记标题' })).toHaveValue('性能验证笔记 0001');
   const reveals = (await readCalls()).filter(({ key }) => key === 'reveal');
   expect(reveals).toHaveLength(1);
-  expect(reveals[0].frames[0].transform).toContain(`scale(${14 / 30})`);
+  expect(reveals[0].frames[0].transform).toContain(`scale(${14 / 36})`);
   await page.getByRole('button', { name: '性能验证笔记 0000', exact: true }).click();
   await expect(page.getByRole('textbox', { name: '笔记标题' })).toHaveValue('性能验证笔记 0000');
   expect((await readCalls()).filter(({ key }) => key === 'reveal')).toHaveLength(1);
@@ -1099,6 +1186,121 @@ test('tree, paragraph bookmarks and independent scrolling render', async ({ page
   ).toBeVisible();
   await expect(page.locator('.floating-menu')).toHaveCount(0);
   await page.screenshot({ path: join(root, '.test-runtime/notes-workspace.png'), fullPage: true });
+});
+
+test('note prose uses the HeroUI type scale in editing and locked reading', async ({ page }) => {
+  const editor = page.locator('.notes-editor [data-slot="prose"] .tiptap');
+  await editor.evaluate((element) => {
+    (element as any).editor.commands.setContent({
+      type: 'doc',
+      content: [
+        ...Array.from({ length: 6 }, (_, index) => ({
+          type: 'heading',
+          attrs: { level: index + 1 },
+          content: [{ type: 'text', text: `第 ${index + 1} 级标题` }],
+        })),
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: '正文使用稳定的字号和行距，阅读长段落时也能跟住每一行。' },
+          ],
+        },
+        { type: 'codeBlock', content: [{ type: 'text', text: 'const value = 1;' }] },
+      ],
+    });
+  });
+  const typography = () =>
+    editor.evaluate((element) =>
+      [...element.querySelectorAll(':scope > :is(h1, h2, h3, h4, h5, h6, p, pre)')].map((block) => {
+        const style = getComputedStyle(block);
+        return [style.fontSize, style.lineHeight, style.fontWeight];
+      }),
+    );
+  const editing = await typography();
+  expect(editing.slice(0, 6).map(([size, , weight]) => [size, weight])).toEqual(
+    [36, 30, 24, 20, 18, 16].map((size) => [`${size}px`, '600']),
+  );
+  expect(editing[6].slice(0, 2)).toEqual(['16px', '28px']);
+  expect(editing[7][0]).toBe('14px');
+  await expect(editor.locator('pre > code')).toHaveCSS('padding', '0px');
+  await expect(page.getByRole('textbox', { name: '笔记标题' })).toHaveCSS('font-size', '36px');
+
+  await page.getByRole('button', { name: '锁定笔记' }).click();
+  await expect(editor).toHaveAttribute('contenteditable', 'false');
+  await expect(page.locator('.notes-static-title')).toHaveCSS('font-size', '36px');
+  expect(await typography()).toEqual(editing);
+});
+
+test('note tables size to their content and wrap within the window without narrowing prose', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 920 });
+  const editor = page.locator('.notes-editor .tiptap');
+  const geometry = () =>
+    editor.evaluate((element) => {
+      const pane = element.closest('.notes-main')!;
+      const table = element.querySelector('table');
+      const cells = [...(table?.rows[0].cells ?? [])];
+      const longText = cells[1]?.querySelector('p');
+      const paneRight = pane.getBoundingClientRect().left + pane.clientWidth;
+      return {
+        paragraph: element.querySelector(':scope > p')!.getBoundingClientRect().width,
+        available: element.clientWidth - parseFloat(getComputedStyle(element).paddingLeft),
+        paneOverflow: pane.scrollWidth - pane.clientWidth,
+        tableRightInset: table ? paneRight - table.getBoundingClientRect().right : null,
+        columns: cells.map((cell) => cell.getBoundingClientRect().width),
+        wraps: longText
+          ? longText.getBoundingClientRect().height >
+            parseFloat(getComputedStyle(longText).lineHeight)
+          : false,
+      };
+    });
+  const before = await geometry();
+  expect(before.paragraph).toBeGreaterThan(672);
+  await editor.evaluate((element) => {
+    const table = (values: string[]) => ({
+      type: 'table',
+      content: [
+        {
+          type: 'tableRow',
+          content: values.map((text) => ({
+            type: 'tableCell',
+            attrs: { colwidth: [680] },
+            content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+          })),
+        },
+      ],
+    });
+    const { commands, state } = (element as any).editor;
+    commands.insertContentAt(state.doc.content.size, [
+      table(['阶段', '说明'.repeat(45) + 'https://example.test/' + 'a'.repeat(120), '状态']),
+      table(Array.from({ length: 24 }, (_, index) => `列 ${index + 1}`)),
+    ]);
+  });
+  const checkLayout = async () => {
+    const layout = await geometry();
+    expect(layout.paragraph).toBeCloseTo(layout.available, 0);
+    expect(layout.tableRightInset).toBeGreaterThan(0);
+    expect(layout.paneOverflow).toBeLessThanOrEqual(1);
+    expect(layout.columns[1]).toBeGreaterThan(layout.columns[0] * 2);
+    expect(layout.columns[1]).toBeLessThanOrEqual(22 * 16 + 16);
+    expect(layout.wraps).toBe(true);
+    return layout;
+  };
+  const wide = await checkLayout();
+  expect(wide.paragraph).toBe(before.paragraph);
+
+  await page.setViewportSize({ width: 540, height: 920 });
+  await expect.poll(async () => (await geometry()).available).toBeLessThan(wide.available);
+  const narrow = await checkLayout();
+  const manyColumns = editor.locator('.tableWrapper').last();
+  expect(await manyColumns.evaluate((element) => element.scrollWidth)).toBeGreaterThan(
+    narrow.available,
+  );
+  expect((await manyColumns.boundingBox())!.width).toBeCloseTo(narrow.available, 0);
+  await page.getByRole('button', { name: '锁定笔记' }).click();
+  await expect(editor).toHaveAttribute('contenteditable', 'false');
+  expect(await checkLayout()).toEqual(narrow);
 });
 
 test('outline, paragraph bookmarks and history rows align with their content padding', async ({
@@ -1692,7 +1894,7 @@ for (const [label, mark, tag, otherLabel, otherTag] of [
     await button.click();
     await expect(first.locator(tag)).toHaveText('第一段可以独立设置格式');
     await expect(button).toHaveAttribute('aria-pressed', 'true');
-    await expect(first.locator(tag)).toHaveCSS('font-size', '10.5px');
+    await expect(first.locator(tag)).toHaveCSS('font-size', '12px');
     await button.click();
     await expect(first.locator(tag)).toHaveCount(0);
     await page.getByRole('button', { name: otherLabel, exact: true }).click();

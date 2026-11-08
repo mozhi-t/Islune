@@ -19,6 +19,10 @@
   position: static;
   overflow: hidden;
 }
+.notes-main:has(> .notes-history) {
+  /* A scroll mask would clip the history reader to the editor's pane. */
+  mask-image: none;
+}
 .notes-workspace:has(> .notes-main > .notes-editor[inert]) > .notes-sidebar,
 .notes-workspace:has(> .notes-main > .notes-editor[inert]) > .notes-width-resizer,
 .notes-workspace:has(> .notes-main > .notes-editor[inert]) > .notes-add-slot {
@@ -103,26 +107,14 @@
   margin: 0 auto;
 }
 .notes-history-paper > h1 {
-  font-size: 30px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-  line-height: 1.4;
   margin: 0 0 28px;
   overflow-wrap: anywhere;
 }
 .notes-history-paper .tiptap {
   outline: 0;
-  line-height: 1.8;
   caret-color: transparent;
   min-height: 300px;
-  font-synthesis: style;
   overflow-wrap: anywhere;
-}
-.notes-history-paper .tiptap em {
-  font-style: italic;
-}
-.notes-history-paper .tiptap s {
-  text-decoration-line: line-through;
 }
 .notes-history-paper .tiptap ul[data-type='taskList'] {
   list-style: none;
@@ -140,18 +132,10 @@
 .notes-history-paper .tiptap input[type='checkbox'] {
   pointer-events: none;
 }
-.notes-history-paper .tiptap table {
-  border-collapse: collapse;
-  width: 100%;
-}
 .notes-history-paper .tiptap td,
 .notes-history-paper .tiptap th {
   border: 1px solid var(--border);
   padding: 8px;
-  vertical-align: top;
-}
-.notes-history-paper .tableWrapper {
-  overflow: auto;
 }
 .notes-history-loading {
   display: flex;
@@ -1182,10 +1166,10 @@
   padding: 20px 32px 100px 46px;
 }
 .notes-editor-topbar {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, 24rem) minmax(max-content, 1fr);
   align-items: center;
-  justify-content: flex-end;
-  gap: 5px;
+  gap: clamp(6px, 1vw, 12px);
   min-height: 32px;
   margin-bottom: 18px;
 }
@@ -1199,11 +1183,69 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-inline-end: auto;
 }
 .notes-editor-navigation > .islune-button:not(.notes-open-sidebar) {
   width: auto;
   white-space: nowrap;
+}
+.notes-editor-actions {
+  grid-column: 3;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.notes-breadcrumb {
+  grid-column: 2;
+  justify-self: center;
+  inline-size: max-content;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: 12px;
+}
+.notes-breadcrumb:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.notes-breadcrumb-scroll {
+  overscroll-behavior-inline: contain;
+  /* Override the app theme's unlayered scrollbar rule. */
+  scrollbar-width: none;
+  outline: none;
+}
+.notes-breadcrumb-scroll::-webkit-scrollbar {
+  display: none;
+}
+.notes-breadcrumb-scroll[tabindex] {
+  cursor: grab;
+  user-select: none;
+}
+.notes-breadcrumb-scroll[tabindex]:active {
+  cursor: grabbing;
+}
+.notes-breadcrumb ol {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  inline-size: max-content;
+  min-block-size: 30px;
+  margin: 0;
+  padding: 0 2px;
+  list-style: none;
+}
+.notes-breadcrumb [data-slot='breadcrumbs-item'] {
+  gap: 6px;
+  white-space: nowrap;
+}
+.notes-breadcrumb [role='link'] {
+  color: var(--muted);
+  font-size: inherit;
+  opacity: 1;
+}
+.notes-breadcrumb [aria-current='page'] {
+  color: var(--text);
 }
 .notes-open-sidebar.islune-button,
 .notes-close-sidebar.islune-button {
@@ -1216,15 +1258,22 @@
   color: var(--muted);
   font-size: 11px;
   margin-right: 6px;
+  max-inline-size: 10em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notes-editor .editor-title,
+.notes-history-paper > h1 {
+  font-size: 36px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 40px;
 }
 .notes-editor .editor-title {
-  font-size: 30px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-  line-height: 1.4;
   padding: 4px 0 12px;
   margin: 0 0 20px;
-  min-height: 58px;
+  min-height: 56px;
 }
 .notes-title-field {
   position: relative;
@@ -1264,7 +1313,6 @@
   position: relative;
   display: grid;
   gap: 14px;
-  max-width: 68ch;
   padding-block: 8px;
   overflow: hidden;
 }
@@ -1298,33 +1346,96 @@
   min-height: 360px;
   padding-left: 40px;
   margin-left: -40px;
-  font-synthesis: style;
-  line-height: 1.8;
   caret-color: var(--accent);
 }
-.notes-editor .tiptap em,
-.notes-editor .tiptap i {
+.notes-prose .tiptap {
+  font-size: 16px;
+  line-height: 1.75;
+  font-synthesis: style;
+  overflow-wrap: anywhere;
+}
+.notes-prose .tiptap :is(p, li) {
+  line-height: 1.75;
+}
+.notes-prose .tiptap > p {
+  margin-block: 0.75em;
+}
+.notes-prose .tiptap :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: 0.85em 0.35em;
+}
+/* Restore the Prose scale over the app shell's global heading styles. */
+.notes-prose .tiptap :is(h1, h2, h3) {
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-tight);
+}
+.notes-prose .tiptap h1 {
+  font-size: var(--text-4xl);
+}
+.notes-prose .tiptap h2 {
+  font-size: var(--text-3xl);
+}
+.notes-prose .tiptap h3 {
+  font-size: var(--text-2xl);
+}
+.notes-prose .tiptap :is(ul, ol) :is(ul, ol) {
+  margin-block: 0.4em;
+}
+.notes-prose .tiptap :is(li, td, th) p {
+  margin-block: 0.25em;
+}
+.notes-prose .tiptap .tableWrapper {
+  overflow-x: auto;
+}
+.notes-prose .tiptap table {
+  /* Tiptap writes inline sizes from saved column widths. Let content size the columns. */
+  inline-size: auto !important;
+  min-inline-size: 0 !important;
+  max-inline-size: 100%;
+  table-layout: auto;
+}
+.notes-prose .tiptap col {
+  inline-size: auto !important;
+  min-inline-size: 0 !important;
+}
+.notes-prose .tiptap :is(td, th) {
+  max-inline-size: 22rem;
+  vertical-align: top;
+}
+.notes-prose .tiptap :is(td, th) pre {
+  white-space: pre-wrap;
+}
+.notes-prose .tiptap > :first-child {
+  margin-block-start: 0;
+}
+.notes-prose .tiptap ul[data-type='taskList'] > li > label {
+  height: 1.75em;
+}
+.notes-prose .tiptap :is(em, i) {
   font-style: italic;
 }
-.notes-editor .tiptap s,
-.notes-editor .tiptap del {
+.notes-prose .tiptap :is(s, del) {
   text-decoration-line: line-through;
 }
-.notes-editor .tiptap u {
+.notes-prose .tiptap u {
   text-decoration-line: underline;
   text-underline-offset: 3px;
 }
-.notes-editor .tiptap h4 {
-  font-size: 18px;
-  font-weight: 600;
+.notes-prose .tiptap strong,
+.notes-prose .tiptap :not(pre) > code {
+  color: inherit;
 }
-.notes-editor .tiptap h5 {
-  font-size: 16px;
-  font-weight: 600;
+.notes-prose .tiptap :not(pre) > code {
+  font-size: 0.875em;
 }
-.notes-editor .tiptap h6 {
+.notes-prose .tiptap pre {
   font-size: 14px;
-  font-weight: 600;
+  line-height: 1.6;
+}
+.notes-prose .tiptap pre > code {
+  background: none;
+  color: inherit;
+  font: inherit;
+  padding: 0;
 }
 .notes-editor .tiptap > * {
   scroll-margin-block: 50px;
@@ -1600,6 +1711,14 @@
   }
   .notes-library-heading h1 {
     font-size: 21px;
+  }
+}
+@media (max-width: 440px) {
+  .notes-editor-navigation > .islune-button > span {
+    display: none;
+  }
+  .notes-save-status {
+    max-inline-size: 6em;
   }
 }
 @media (forced-colors: active) {
