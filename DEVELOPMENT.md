@@ -6,6 +6,8 @@
 
 本机已安装 Node.js 24.21、pnpm 12.6.0、Rust 1.99.1、Visual Studio Community 2026 C++ 工具链和 Windows SDK，WebView2 为155.0.4283.62。`pnpm run doctor` 已通过。无需再次安装 MSVC。
 
+Windows 构建 SQLCipher 需要 MSVC、Windows 原生 Perl 和 NASM。项目的 Cargo 和 Tauri 入口会自动加载 MSVC，并把子进程的 `TEMP` 和 `TMP` 指向 `.tools/windows-build/temp`。构建会静态编译 OpenSSL，并使用 NASM 生成支持硬件加速的汇编例程。安装与便携工具路径见 [Windows 构建与打包说明](docs/build-and-package.md)。
+
 根目录 `.cargo/config.toml` 限制两个构建任务，debug/test 关闭调试符号，release 使用16个代码生成单元并关闭 LTO，避免 Wasmtime/AWS SDK 在16 GB机器上过量使用内存。锁文件必须提交，依赖安装使用 `--frozen-lockfile` / `--locked`。
 
 当前使用本地检查和构建，不配置 GitHub Actions 工作流；只有本机实际执行的 Windows 结果算作已验证。
@@ -28,9 +30,9 @@ pnpm dev
 
 `pnpm dev:web` 只提供 `http://127.0.0.1:1421` 界面预览；没有 Tauri 宿主的页面明确报告原生能力不可用，不提供模拟数据库。
 
-首次打开时创建数据目录。开发版使用仓库根目录的 `data/`，安装版使用 `islune.exe` 旁边的 `data/`。Windows 全新安装默认使用 `%USERPROFILE%\Islune`，也可以选择其他当前用户可写的位置，例如 `D:\Apps\Islune`。升级沿用已有安装路径。首次启动时，如果发现旧 AppData 数据库，程序会先导入一致性快照及附件、插件、同步配置、备份和窗口状态，再使用新目录。已有新数据库时继续使用新数据库。
+首次打开时创建数据目录。开发版使用仓库根目录的 `data/`，安装版使用 `islune.exe` 旁边的 `data/`。Windows 全新安装默认使用 `%USERPROFILE%\Islune`，也可以选择其他当前用户可写的位置，例如 `D:\Apps\Islune`。在首次启动页面显式创建数据库后，数据会直接写入 SQLCipher 加密库。
 
-外层 `data/` 下的 `user_data/` 存放数据库和迁移快照。已有内层 `data/` 的运行目录会在启动时自动改名为 `user_data/`。
+外层 `data/` 下的 `user_data/` 存放加密数据库和安全快照。
 
 开发验证时可以指定隔离目录：
 
@@ -39,7 +41,7 @@ $env:ISLUNE_DATA_DIR = Join-Path (Get-Location) '.test-runtime/manual'
 pnpm dev
 ```
 
-目录覆盖只对 debug 生效，且必须是绝对路径。数据库、附件、WebView2 用户数据、日志和 `.window-state.json` 共用该目录，隔离启动使用独立数据。测试后执行 `Remove-Item Env:ISLUNE_DATA_DIR`。SQLite 迁移通过一致性备份读取已提交的数据，包括 WAL 中的内容。
+目录覆盖只对 debug 生效，且必须是绝对路径。数据库、附件、WebView2 用户数据、日志和 `.window-state.json` 共用该目录，隔离启动使用独立数据。测试后执行 `Remove-Item Env:ISLUNE_DATA_DIR`。
 
 主窗口冷启动时恢复上次尺寸，在系统主显示器工作区居中，然后恢复最大化状态；不复用历史x/y坐标。程序仍在托盘运行时，重新显示同一个窗口会保留当前位置。
 
@@ -60,7 +62,7 @@ pnpm dev
 | `pnpm build:desktop --debug --no-bundle`           | 包含生产前端的普通 debug 桌面程序                   |
 | `pnpm build:desktop`                               | Windows NSIS 发行包                                 |
 
-`scripts/rust.mjs` 和 `scripts/native.mjs` 自动把当前用户 Cargo 目录加入子进程 PATH。如果直接运行 cargo，需要终端已有正确 PATH。`pnpm run doctor` 必须显式加 run，避免调用 pnpm 自带的 doctor 子命令。
+`scripts/rust.mjs` 和 `scripts/native.mjs` 自动把当前用户 Cargo 目录加入子进程 PATH。直接运行 cargo 时使用已配置好原生工具的 Visual Studio Developer PowerShell。`pnpm run doctor` 会检查原生工具，须显式加 run 以调用项目脚本。
 
 Rust 默认86项已通过；另外6个真实 MinIO、2个编译插件及1个较慢的性能用例需要显式运行，9个ignored不能算作默认通过。这些显式入口在本轮也已实际执行通过。性能方法和实测数字见 [性能基线](docs/performance.md)。
 

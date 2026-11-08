@@ -2,8 +2,9 @@
 use super::{SyncService, busy, poisoned};
 use crate::core::{
     attachment_paths::{content_directory, content_hash},
-    database::DATABASE_DIRECTORY,
+    database::{DATABASE_DIRECTORY, cipher},
     error::{CoreError, CoreResult},
+    vault::VaultKey,
 };
 use cap_std::fs::{Dir, Metadata};
 use rusqlite::{Connection, OpenFlags};
@@ -170,6 +171,7 @@ fn snapshot_references(
     parent: &Dir,
     name: &Path,
     protected: &mut HashSet<String>,
+    vault: Option<&VaultKey>,
 ) -> CoreResult<()> {
     let metadata = parent.symlink_metadata(name)?;
     if linked(&metadata) || !metadata.is_file() || metadata.len() > MAX_SNAPSHOT_BYTES {
@@ -191,6 +193,12 @@ fn snapshot_references(
     if linked(&source.metadata()?) || !source.metadata()?.is_file() {
         return Err(unsafe_store());
     }
+    let mut header = [0; 16];
+    source.read_exact(&mut header).map_err(|_| unsafe_store())?;
+    if (&header == b"SQLite format 3\0") == vault.is_some() {
+        return Err(unsafe_store());
+    }
+    source.seek(SeekFrom::Start(0))?;
     let mut temporary = tempfile::NamedTempFile::new()?;
     let copied = std::io::copy(
         &mut Read::by_ref(&mut source).take(MAX_SNAPSHOT_BYTES + 1),
@@ -200,15 +208,14 @@ fn snapshot_references(
         return Err(unsafe_store());
     }
     temporary.flush()?;
-    temporary.seek(SeekFrom::Start(0))?;
-    let mut header = [0; 16];
-    temporary
-        .read_exact(&mut header)
-        .map_err(|_| unsafe_store())?;
-    if &header != b"SQLite format 3\0" {
-        return Err(unsafe_store());
-    }
-    let snapshot = Connection::open_with_flags(temporary.path(), OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let snapshot = match vault {
+        Some(vault) => {
+            let snapshot = cipher::open_keyed(temporary.path(), OpenFlags::SQLITE_OPEN_READ_ONLY, vault)?;
+            cipher::check_vault(&snapshot, vault)?;
+            snapshot
+        }
+        None => Connection::open_with_flags(temporary.path(), OpenFlags::SQLITE_OPEN_READ_ONLY)?,
+    };
     snapshot.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON;")?;
     let executable_schema: i64 = snapshot.query_row(
         "SELECT count(*) FROM sqlite_master WHERE type IN ('view','trigger')",
@@ -228,6 +235,7 @@ fn collect_backup_directory(
     protected: &mut HashSet<String>,
     snapshots: &mut HashSet<PathBuf>,
     entries: &mut usize,
+    vault: Option<&VaultKey>,
 ) -> CoreResult<()> {
     for entry in directory.entries()? {
         let entry = entry?;
@@ -251,12 +259,13 @@ fn collect_backup_directory(
                 protected,
                 snapshots,
                 entries,
+                vault,
             )?;
         } else if sqlite_name(&name) {
             if snapshots.len() >= MAX_SNAPSHOTS {
                 return Err(unsafe_store());
             }
-            snapshot_references(directory, &name, protected)?;
+            snapshot_references(directory, &name, protected, vault)?;
             snapshots.insert(relative.join(&name));
         } else if !metadata.is_file() {
             return Err(unsafe_store());
@@ -300,6 +309,7 @@ fn registered_snapshot_path(value: &str, data_dir: &Path) -> CoreResult<Option<P
 impl SyncService {
     pub fn cleanup_orphan_attachments(&self, dry_run: bool) -> CoreResult<AttachmentCleanupReport> {
         let _operation = self.operation_gate.try_lock().map_err(|_| busy())?;
+        let _publication = self.db.lock_attachments()?;
         // Import finalization also holds this lock from publication through commit.
         let connection = self.db.connection.lock().map_err(|_| poisoned())?;
         #[cfg(windows)]
@@ -341,6 +351,7 @@ impl SyncService {
             &mut protected,
             &mut snapshots,
             &mut entries,
+            self.db.vault.as_deref(),
         )?;
         // JSON backup records are untrusted metadata too. Inspect only bounded
         // regular files in the fixed records directory, then compare raw SQLite
@@ -380,11 +391,11 @@ impl SyncService {
         for entry in data.entries()? {
             let name = PathBuf::from(entry?.file_name());
             let text = name.to_string_lossy().to_ascii_lowercase();
-            if text.starts_with("pre-restore-") && text.ends_with(".db") {
+            if (text.starts_with("pre-restore-") || text.starts_with("pre-task-list-")) && text.ends_with(".db") {
                 if snapshots.len() >= MAX_SNAPSHOTS {
                     return Err(unsafe_store());
                 }
-                snapshot_references(&data, &name, &mut protected)?;
+                snapshot_references(&data, &name, &mut protected, self.db.vault.as_deref())?;
                 snapshots.insert(Path::new(DATABASE_DIRECTORY).join(name));
             }
         }

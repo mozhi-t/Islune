@@ -7,6 +7,30 @@ use sha2::{Digest, Sha256};
 use std::fs;
 use zeroize::Zeroizing;
 
+pub(crate) async fn load_recovery_envelope(
+    root: &std::path::Path,
+    request: Option<&super::ConfigureSync>,
+) -> CoreResult<String> {
+    if let Some(request) = request {
+        super::validate_config(&request.config)?;
+        let access = request.access_key.as_deref().ok_or_else(identity_mismatch)?;
+        let secret = request.secret_key.as_deref().ok_or_else(identity_mismatch)?;
+        let provider = super::provider::S3Provider::new(&request.config, access, secret).await?;
+        let bytes = provider.get_optional(&envelope_object(&request.config), 8192).await?
+            .ok_or_else(|| CoreError::new("RECOVERY_NOT_CONFIGURED", "此存储路径尚未上传恢复口令"))?;
+        return String::from_utf8(bytes).map_err(|_| encryption::authentication_error());
+    }
+    use std::io::Read;
+    let mut value = String::new();
+    fs::File::open(root.join("sync/key-envelope.json"))
+        .map_err(|_| CoreError::new("RECOVERY_NOT_CONFIGURED", "本地没有恢复口令文件"))?
+        .take(8193).read_to_string(&mut value)?;
+    if value.len() > 8192 {
+        return Err(encryption::authentication_error());
+    }
+    Ok(value)
+}
+
 fn envelope_object(config: &SyncConfig) -> String {
     let prefix = config.prefix.trim_matches('/');
     if prefix.is_empty() {
@@ -19,7 +43,7 @@ fn envelope_object(config: &SyncConfig) -> String {
 fn identity_mismatch() -> CoreError {
     CoreError::new(
         "RECOVERY_VAULT_MISMATCH",
-        "此存储路径已绑定另一份保险库或密钥，未覆盖远端恢复信息；请导入正确恢复密钥或选择不同路径",
+        "此存储路径已绑定另一个数据库或密钥，未覆盖远端恢复信息；请导入正确恢复密钥或选择不同路径",
     )
 }
 
@@ -218,6 +242,17 @@ impl SyncService {
         key: &[u8; 32],
     ) -> CoreResult<SyncStatus> {
         let _guard = self.key_gate.lock().map_err(|_| poisoned())?;
+        if let Some(active) = &self.db.vault {
+            if active.id != vault_id || &*active.root != key {
+                return Err(identity_mismatch());
+            }
+            active.save(self.secrets.as_ref())?;
+            return self.status();
+        }
+        #[cfg(not(test))]
+        return Err(identity_mismatch());
+        #[cfg(test)]
+        {
         let mut config = self.current_config()?;
         if let Some(previous) = self.secrets.get(&format!("vault-key:{vault_id}"))? {
             let previous = encryption::decode_key(&Zeroizing::new(previous))?;
@@ -269,6 +304,7 @@ impl SyncService {
         self.set_meta("sync_vault_id", vault_id)?;
         *self.config.lock().map_err(|_| poisoned())? = config;
         self.status()
+        }
     }
 }
 

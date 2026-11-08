@@ -1,6 +1,7 @@
 use super::{
     super::{
         attachment_paths::note_attachment_path,
+        attachment_staging::StagedAttachment,
         error::{CoreError, CoreResult},
     },
     CoreServices, database, unavailable,
@@ -11,7 +12,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
-    io::{Read, Write},
+    io::Read,
     path::{Component, Path, PathBuf},
 };
 
@@ -174,8 +175,7 @@ impl CoreServices {
             database::ensure_active(&connection, plugin_id)?;
             database::require_permission(&connection, plugin_id, "storage.own")?;
         }
-        let root = self.data_dir.join("attachments");
-        let mut temporary = tempfile::NamedTempFile::new_in(self.data_dir.join("cache/imports"))?;
+        let mut temporary = StagedAttachment::new(&self.data_dir, &self.db)?;
         let mut hash = Sha256::new();
         let mut buffer = vec![0u8; 1024 * 1024];
         let mut prefix = Vec::new();
@@ -196,9 +196,8 @@ impl CoreServices {
                 prefix.extend_from_slice(&buffer[..count.min(32 - prefix.len())]);
             }
             hash.update(&buffer[..count]);
-            temporary.write_all(&buffer[..count])?;
+            temporary.append(&buffer[..count])?;
         }
-        temporary.as_file().sync_all()?;
         let digest = hex::encode(hash.finalize());
         let mime = media_type(&prefix);
         let relative = if let Some(note_id) = note_id {
@@ -214,20 +213,18 @@ impl CoreServices {
         } else {
             format!("{}/{}", &digest[..2], digest)
         };
-        let destination = root.join(&relative);
         // Final publication and its metadata share the same lock as orphan cleanup.
-        // Streaming to cache happens outside this lock; an abandoned import remains
-        // eligible only after the cleanup grace period.
+        let _publication = self.db.lock_attachments()?;
+        {
+            let connection = self.db.lock()?;
+            database::ensure_active(&connection, plugin_id)?;
+            database::require_permission(&connection, plugin_id, "storage.own")?;
+        }
+        temporary.publish(&self.data_dir, Path::new(&relative), size, &digest)?;
         let mut connection = self.db.connection.lock().map_err(|_| unavailable())?;
         let tx = connection.transaction()?;
         database::ensure_active(&tx, plugin_id)?;
         database::require_permission(&tx, plugin_id, "storage.own")?;
-        fs::create_dir_all(destination.parent().unwrap())?;
-        if !destination.exists() {
-            temporary
-                .persist_noclobber(&destination)
-                .map_err(|e| CoreError::from(e.error))?;
-        }
         let id = uuid::Uuid::new_v4().to_string();
         let time = chrono::Utc::now().to_rfc3339();
         tx.execute("INSERT INTO core_attachments(id,plugin_id,name,path,mime_type,size,sha256,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",params![id,plugin_id,name,relative,mime,size as i64,digest,time])?;
@@ -238,6 +235,7 @@ impl CoreServices {
     }
 
     pub fn read_attachment(&self, plugin_id: &str, id: &str) -> CoreResult<Value> {
+        let _publication = self.db.lock_attachments()?;
         let (name, path, mime, size, hash) = {
             let connection = self.db.connection.lock().map_err(|_| unavailable())?;
             database::ensure_active(&connection, plugin_id)?;

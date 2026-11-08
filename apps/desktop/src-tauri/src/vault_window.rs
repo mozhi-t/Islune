@@ -1,0 +1,409 @@
+use std::{
+    fs::File,
+    io::Read,
+    path::{Path, PathBuf},
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, ipc::Invoke};
+use tauri_plugin_dialog::DialogExt;
+use zeroize::Zeroizing;
+
+use crate::{
+    core::{
+        error::{CoreError, CoreResult},
+        sync::{
+            ConfigureSync, SyncConfig, credentials::SystemSecretStore, encryption,
+            load_recovery_envelope,
+        },
+        vault::VaultKey,
+    },
+    state::AppState,
+    vault_boot::{Unlock, Workspace},
+};
+
+const LOCKED: &str = "vault-locked";
+const LOCKED_COMMANDS: &[&str] = &[
+    "vault_status",
+    "vault_retry",
+    "vault_initialize",
+    "vault_recover",
+    "application_exit",
+];
+
+#[derive(Clone, Serialize)]
+pub(crate) struct VaultStatus {
+    phase: &'static str,
+    code: String,
+    message: String,
+}
+
+pub(crate) struct Controller {
+    workspace: Workspace,
+    busy: tokio::sync::Mutex<()>,
+    ready: AtomicBool,
+    status: Mutex<VaultStatus>,
+}
+
+impl Controller {
+    pub fn new(workspace: Workspace) -> Self {
+        Self {
+            workspace,
+            busy: tokio::sync::Mutex::new(()),
+            ready: AtomicBool::new(false),
+            status: Mutex::new(VaultStatus {
+                phase: "starting",
+                code: String::new(),
+                message: "正在检查数据库".into(),
+            }),
+        }
+    }
+
+    fn set_status(&self, phase: &'static str, code: &str, message: &str) {
+        if let Ok(mut status) = self.status.lock() {
+            *status = VaultStatus {
+                phase,
+                code: code.into(),
+                message: message.into(),
+            };
+        }
+    }
+}
+
+pub(crate) fn locked_error() -> CoreError {
+    CoreError::new("VAULT_LOCKED", "数据库已锁定")
+}
+
+pub(crate) fn ready(app: &AppHandle) -> bool {
+    app.try_state::<Controller>()
+        .is_some_and(|controller| controller.ready.load(Ordering::Acquire))
+}
+
+pub(crate) fn visible_window(app: &AppHandle) -> Option<WebviewWindow> {
+    app.get_webview_window(if ready(app) { "main" } else { LOCKED })
+}
+
+pub(crate) fn allows(invoke: &Invoke<tauri::Wry>) -> bool {
+    let webview = invoke.message.webview();
+    let command = invoke.message.command();
+    if ready(webview.app_handle()) {
+        matches!(webview.label(), "main" | "capture")
+            && (!LOCKED_COMMANDS.contains(&command) || command == "application_exit")
+    } else {
+        webview.label() == LOCKED && LOCKED_COMMANDS.contains(&command)
+    }
+}
+
+fn show_locked(app: &AppHandle) {
+    if ready(app) || app.get_webview_window(LOCKED).is_some() {
+        return;
+    }
+    if let Err(error) = WebviewWindowBuilder::new(app, LOCKED, WebviewUrl::App("index.html".into()))
+        .title("星序 · 数据库")
+        .inner_size(600., 660.)
+        .min_inner_size(420., 420.)
+        .center()
+        .initialization_script("window.__ISLUNE_VAULT_LOCKED__ = true;")
+        .build()
+    {
+        log::error!("Unable to create vault window: {error}");
+    }
+}
+
+pub(crate) fn begin(app: &AppHandle) {
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = attempt(&handle, Action::Retry).await;
+    });
+}
+
+enum Action {
+    Retry,
+    Initialize,
+    Recover {
+        key: VaultKey,
+        backup: Option<PathBuf>,
+        remote: Option<ConfigureSync>,
+    },
+}
+
+async fn attempt(app: &AppHandle, action: Action) -> CoreResult<()> {
+    let controller = app.state::<Controller>();
+    let _busy = controller
+        .busy
+        .try_lock()
+        .map_err(|_| CoreError::new("VAULT_BUSY", "数据库操作正在进行"))?;
+    attempt_locked(app, action).await
+}
+
+async fn attempt_locked(app: &AppHandle, action: Action) -> CoreResult<()> {
+    let controller = app.state::<Controller>();
+    if ready(app) {
+        return Err(locked_error());
+    }
+    controller.set_status("starting", "", "正在打开数据库");
+    let worker = app.clone();
+    let result = crate::commands::blocking(move || {
+        if worker.try_state::<AppState>().is_some() {
+            return if matches!(action, Action::Retry) {
+                Ok(None)
+            } else {
+                Err(CoreError::new(
+                    "WINDOW_UNAVAILABLE",
+                    "数据库已验证，请重试打开主窗口",
+                ))
+            };
+        }
+        let controller = worker.state::<Controller>();
+        let (unlock, remote) = match action {
+            Action::Retry => (Unlock::Retry, None),
+            Action::Initialize => (Unlock::Initialize, None),
+            Action::Recover {
+                key,
+                ref backup,
+                remote,
+            } => (
+                Unlock::Recovery {
+                    key,
+                    backup: backup.as_deref(),
+                },
+                remote,
+            ),
+        };
+        let db = controller.workspace.unlock(&SystemSecretStore, unlock)?;
+        let state = crate::build_state(controller.workspace.root.clone(), db)?;
+        if let Some(mut remote) = remote {
+            remote.config.vault_id = state
+                .database
+                .vault
+                .as_ref()
+                .expect("keyed workspace")
+                .id
+                .clone();
+            state.sync.configure(remote)?;
+        }
+        Ok(Some(state))
+    })
+    .await;
+    let result = match result {
+        Ok(state) => activate(app, state).await,
+        Err(error) => Err(error),
+    };
+    if let Err(error) = &result {
+        controller.set_status("locked", &error.code, &error.message);
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || show_locked(&handle));
+    }
+    result
+}
+
+async fn activate(app: &AppHandle, state: Option<AppState>) -> CoreResult<()> {
+    let (send, receive) = tokio::sync::oneshot::channel();
+    let handle = app.clone();
+    app.run_on_main_thread(move || {
+        let _ = send.send(open_main(&handle, state));
+    })
+    .map_err(|_| CoreError::new("WINDOW_UNAVAILABLE", "无法打开主窗口"))?;
+    receive
+        .await
+        .map_err(|_| CoreError::new("WINDOW_UNAVAILABLE", "无法打开主窗口"))?
+}
+
+fn open_main(handle: &AppHandle, state: Option<AppState>) -> CoreResult<()> {
+    if let Some(state) = state {
+        handle.manage(state);
+    }
+    let controller = handle.state::<Controller>();
+    let config = handle
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|window| window.label == "main");
+    let config = config.ok_or_else(|| CoreError::new("WINDOW_UNAVAILABLE", "找不到主窗口配置"))?;
+    controller.ready.store(true, Ordering::Release);
+    let window = match WebviewWindowBuilder::from_config(handle, config)
+        .and_then(|builder| builder.visible(false).focused(false).build())
+    {
+        Ok(window) => window,
+        Err(error) => {
+            controller.ready.store(false, Ordering::Release);
+            if let Some(partial) = handle.get_webview_window("main") {
+                let _ = partial.destroy();
+            }
+            log::error!("Unable to create the main window: {error}");
+            return Err(CoreError::new("WINDOW_UNAVAILABLE", "无法创建主窗口"));
+        }
+    };
+    crate::window_placement::restore_main_window(handle);
+    if let Err(error) = window.show() {
+        controller.ready.store(false, Ordering::Release);
+        let _ = window.destroy();
+        log::error!("Unable to show the main window: {error}");
+        return Err(CoreError::new("WINDOW_UNAVAILABLE", "无法打开主窗口"));
+    }
+    let _ = window.set_focus();
+    crate::start_workers(handle);
+    if let Some(locked) = handle.get_webview_window(LOCKED) {
+        let _ = locked.destroy();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) fn vault_status(controller: tauri::State<Controller>) -> CoreResult<VaultStatus> {
+    controller
+        .status
+        .lock()
+        .map(|status| status.clone())
+        .map_err(|_| locked_error())
+}
+
+#[tauri::command]
+pub(crate) async fn vault_retry(app: AppHandle) -> CoreResult<()> {
+    attempt(&app, Action::Retry).await
+}
+
+#[tauri::command]
+pub(crate) async fn vault_initialize(app: AppHandle) -> CoreResult<()> {
+    attempt(&app, Action::Initialize).await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RemoteRecovery {
+    endpoint: String,
+    region: String,
+    bucket: String,
+    prefix: String,
+    path_style: bool,
+    access_key: String,
+    secret_key: String,
+}
+
+impl From<RemoteRecovery> for ConfigureSync {
+    fn from(value: RemoteRecovery) -> Self {
+        Self {
+            config: SyncConfig {
+                endpoint: value.endpoint,
+                region: value.region,
+                bucket: value.bucket,
+                prefix: value.prefix,
+                path_style: value.path_style,
+                ..Default::default()
+            },
+            access_key: Some(value.access_key),
+            secret_key: Some(value.secret_key),
+        }
+    }
+}
+
+async fn pick(app: &AppHandle, name: &str, extensions: &[&str]) -> CoreResult<PathBuf> {
+    let (send, receive) = tokio::sync::oneshot::channel();
+    let mut dialog = app.dialog().file().add_filter(name, extensions);
+    if let Some(window) = app.get_webview_window(LOCKED) {
+        dialog = dialog.set_parent(&window);
+    }
+    dialog.pick_file(move |file| {
+        let _ = send.send(file);
+    });
+    receive
+        .await
+        .ok()
+        .flatten()
+        .and_then(|file| file.into_path().ok())
+        .ok_or_else(|| CoreError::new("RECOVERY_CANCELLED", "已取消选择"))
+}
+
+fn read_key_file(path: &Path) -> CoreResult<Zeroizing<String>> {
+    let mut value = Zeroizing::new(String::new());
+    File::open(path)?.take(8193).read_to_string(&mut value)?;
+    if value.len() > 8192 {
+        return Err(encryption::authentication_error());
+    }
+    Ok(value)
+}
+
+#[tauri::command]
+pub(crate) async fn vault_recover(
+    app: AppHandle,
+    from_file: bool,
+    with_backup: bool,
+    passphrase: Option<String>,
+    remote: Option<RemoteRecovery>,
+) -> CoreResult<()> {
+    let controller = app.state::<Controller>();
+    let _busy = controller
+        .busy
+        .try_lock()
+        .map_err(|_| CoreError::new("VAULT_BUSY", "数据库操作正在进行"))?;
+    if ready(&app) || (from_file && remote.is_some()) {
+        return Err(locked_error());
+    }
+    let passphrase = passphrase.map(Zeroizing::new);
+    let remote = remote.map(ConfigureSync::from);
+    let envelope = if from_file {
+        let path = pick(&app, "星序恢复密钥", &["json", "txt", "islune-recovery"]).await?;
+        crate::commands::blocking(move || read_key_file(&path)).await?
+    } else {
+        Zeroizing::new(load_recovery_envelope(&controller.workspace.root, remote.as_ref()).await?)
+    };
+    let (id, root) = crate::commands::blocking(move || {
+        encryption::import_key(&envelope, passphrase.as_deref().map(String::as_str))
+    })
+    .await?;
+    let key = VaultKey::new(id, root)?;
+    let backup = if with_backup {
+        Some(pick(&app, "星序备份", &["islune-backup", "enc"]).await?)
+    } else {
+        None
+    };
+    attempt_locked(
+        &app,
+        Action::Recover {
+            key,
+            backup,
+            remote,
+        },
+    )
+    .await
+}
+
+#[cfg(test)]
+#[test]
+fn lock_window_permissions_match_the_rust_allowlist() {
+    let capability: serde_json::Value =
+        serde_json::from_str(include_str!("../capabilities/vault-locked.json")).unwrap();
+    assert_eq!(capability["windows"], serde_json::json!([LOCKED]));
+    assert_eq!(
+        capability["permissions"],
+        serde_json::json!(
+            LOCKED_COMMANDS
+                .iter()
+                .map(|command| format!("allow-{}", command.replace('_', "-")))
+                .collect::<Vec<_>>()
+        )
+    );
+    let config: serde_json::Value =
+        serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+    assert_eq!(
+        config["app"]["security"]["capabilities"],
+        serde_json::json!(["main", "capture", LOCKED])
+    );
+    let windows_config: serde_json::Value =
+        serde_json::from_str(include_str!("../tauri.windows.conf.json")).unwrap();
+    assert_eq!(config["app"]["windows"][0]["create"], false);
+    assert_eq!(windows_config["app"]["windows"][0]["create"], false);
+    for (label, source) in [
+        ("main", include_str!("../capabilities/main.json")),
+        ("capture", include_str!("../capabilities/capture.json")),
+    ] {
+        let capability: serde_json::Value = serde_json::from_str(source).unwrap();
+        assert_eq!(capability["windows"], serde_json::json!([label]));
+        assert!(capability.get("webviews").is_none());
+    }
+}

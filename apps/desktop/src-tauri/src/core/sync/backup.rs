@@ -1,18 +1,23 @@
 use super::{
     super::{
-        database::Database,
+        attachment_staging::StagedAttachment,
+        database::{Database, cipher},
         error::{CoreError, CoreResult},
+        vault::VaultKey,
     },
     encryption,
     types::BackupRecord,
 };
+use rusqlite::OpenFlags;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
-    io::{Read, Write},
+    io::{Read, Seek, SeekFrom, Write},
     path::{Component, Path, PathBuf},
+    sync::Arc,
 };
+use zeroize::Zeroizing;
 
 const MAGIC: &[u8; 8] = b"ISLUNEB1";
 const CHUNK: usize = 1024 * 1024;
@@ -37,8 +42,11 @@ struct Manifest {
 pub(crate) struct PreparedRestore {
     _directory: tempfile::TempDir,
     pub database_path: PathBuf,
-    pub attachments_path: PathBuf,
-    pub vault_id: String,
+    vault_id: String,
+    archive: File,
+    entries: Vec<(Entry, u64)>,
+    archive_id: String,
+    key: Zeroizing<[u8; 32]>,
 }
 
 pub(crate) fn file_hash(path: &Path) -> CoreResult<String> {
@@ -60,6 +68,9 @@ fn safe_relative(value: &str) -> CoreResult<PathBuf> {
     if value.contains('\\')
         || value.contains(':')
         || value.is_empty()
+        || value
+            .split('/')
+            .any(|part| part.is_empty() || part.ends_with(['.', ' ']))
         || path
             .components()
             .any(|c| !matches!(c, Component::Normal(_)))
@@ -110,9 +121,13 @@ pub(crate) fn create(
     db: &Database,
     data_dir: &Path,
     destination: &Path,
-    vault_id: &str,
-    key: &[u8; 32],
 ) -> CoreResult<BackupRecord> {
+    let vault = db
+        .vault
+        .as_deref()
+        .ok_or_else(encryption::authentication_error)?;
+    let vault_id = vault.id.as_str();
+    let key = &vault.root;
     if destination.exists() {
         return Err(CoreError::new(
             "BACKUP_EXISTS",
@@ -121,13 +136,16 @@ pub(crate) fn create(
     }
     let working = tempfile::tempdir()?;
     let snapshot = working.path().join("workspace.db");
-    db.create_backup(&snapshot)?;
     let mut attachment_paths = Vec::new();
-    collect_files(
-        &data_dir.join("attachments"),
-        data_dir,
-        &mut attachment_paths,
-    )?;
+    {
+        let _publication = db.lock_attachments()?;
+        db.create_backup(&snapshot)?;
+        collect_files(
+            &data_dir.join("attachments"),
+            data_dir,
+            &mut attachment_paths,
+        )?;
+    }
     attachment_paths.sort();
     let mut sources = vec![("workspace.db".to_owned(), snapshot)];
     for path in attachment_paths {
@@ -138,7 +156,7 @@ pub(crate) fn create(
     let id = uuid::Uuid::new_v4().to_string();
     let created_at = chrono::Utc::now().to_rfc3339();
     let mut manifest = Manifest {
-        format: 1,
+        format: 2,
         id: id.clone(),
         vault_id: vault_id.into(),
         created_at: created_at.clone(),
@@ -190,9 +208,7 @@ pub(crate) fn create(
         }
     }
     temporary.as_file().sync_all()?;
-    temporary
-        .persist_noclobber(destination)
-        .map_err(|e| CoreError::from(e.error))?;
+    cipher::publish(temporary, destination, false)?;
     Ok(BackupRecord {
         id,
         path: destination.to_string_lossy().into_owned(),
@@ -203,7 +219,8 @@ pub(crate) fn create(
     })
 }
 
-pub(crate) fn prepare_restore(source: &Path, key: &[u8; 32]) -> CoreResult<PreparedRestore> {
+pub(crate) fn prepare_restore(source: &Path, vault: &VaultKey) -> CoreResult<PreparedRestore> {
+    let key = &vault.root;
     let mut file = File::open(source)?;
     let mut magic = [0u8; 8];
     file.read_exact(&mut magic)?;
@@ -223,21 +240,30 @@ pub(crate) fn prepare_restore(source: &Path, key: &[u8; 32]) -> CoreResult<Prepa
         &encrypted,
         b"islune-backup-manifest-v1",
     )?)?;
-    if manifest.format != 1
-        || manifest.files.len() > 100_001
-        || uuid::Uuid::parse_str(&manifest.vault_id).is_err()
+    if manifest.format != 2 {
+        return Err(CoreError::new(
+            "UNSUPPORTED_BACKUP_FORMAT",
+            "备份格式不受支持",
+        ));
+    }
+    if manifest.files.len() > 100_001
+        || uuid::Uuid::parse_str(&manifest.id).is_err()
+        || manifest.vault_id != vault.id
     {
         return Err(encryption::authentication_error());
     }
+
     let directory = tempfile::tempdir()?;
+    let database_path = directory.path().join("workspace.db");
+    let mut entries = Vec::with_capacity(manifest.files.len());
     let mut paths = std::collections::HashSet::new();
     let mut total = 0u64;
-    for entry in &manifest.files {
-        let relative = safe_relative(&entry.path)?;
-        if entry.path != "workspace.db" && !entry.path.starts_with("attachments/") {
+    for entry in manifest.files {
+        safe_relative(&entry.path)?;
+        let database = entry.path == "workspace.db";
+        if !database && !entry.path.starts_with("attachments/") {
             return Err(CoreError::new("INVALID_BACKUP", "备份包含未知文件类型"));
         }
-        // Case-insensitive duplicates are unsafe when restoring a cross-platform backup to Windows.
         if !paths.insert(entry.path.to_lowercase()) {
             return Err(CoreError::new("INVALID_BACKUP", "备份中存在重复文件路径"));
         }
@@ -248,103 +274,183 @@ pub(crate) fn prepare_restore(source: &Path, key: &[u8; 32]) -> CoreResult<Prepa
                 "解压后的备份超出大小限制",
             ));
         }
-        let output = directory.path().join(relative);
-        if let Some(parent) = output.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        let mut destination = File::create(output)?;
-        let mut remaining = entry.size;
-        let mut index = 0u64;
+        let mut output = if database {
+            Some(File::create_new(&database_path)?)
+        } else {
+            None
+        };
+        let offset = file.stream_position()?;
         let mut hash = Sha256::new();
-        while remaining > 0 {
-            let mut length = [0; 4];
-            file.read_exact(&mut length)?;
-            let count = u32::from_le_bytes(length) as usize;
-            let expected = remaining.min(CHUNK as u64) as usize;
-            if count != expected + 40 {
-                return Err(encryption::authentication_error());
+        for index in 0..entry.size.div_ceil(CHUNK as u64) {
+            let bytes = read_chunk(&mut file, key, &vault.id, &manifest.id, &entry, index)?;
+            hash.update(&*bytes);
+            if let Some(output) = &mut output {
+                // The authenticated archive contains a SQLCipher snapshot.
+                if index == 0 && bytes.starts_with(cipher::SQLITE_HEADER) {
+                    return Err(CoreError::new("INVALID_BACKUP", "备份数据库未加密"));
+                }
+                output.write_all(&bytes)?;
             }
-            let mut encrypted = vec![0; count];
-            file.read_exact(&mut encrypted)?;
-            let aad = format!(
-                "{}:{}:{}:{}",
-                manifest.vault_id, manifest.id, entry.path, index
-            );
-            let bytes = encryption::open(key, &encrypted, aad.as_bytes())?;
-            destination.write_all(&bytes)?;
-            hash.update(&bytes);
-            remaining -= expected as u64;
-            index += 1;
         }
-        destination.sync_all()?;
         if hex::encode(hash.finalize()) != entry.sha256 {
             return Err(encryption::authentication_error());
         }
+        entries.push((entry, offset));
     }
-    let mut trailing = [0];
-    if file.read(&mut trailing)? != 0 {
+    if file.read(&mut [0])? != 0 {
         return Err(CoreError::new("INVALID_BACKUP", "备份尾部存在额外数据"));
     }
-    let database_path = directory.path().join("workspace.db");
-    if !database_path.is_file() {
+    if !paths.contains("workspace.db") {
         return Err(CoreError::new("INVALID_BACKUP", "备份缺少数据库文件"));
     }
-    let connection = rusqlite::Connection::open_with_flags(
-        &database_path,
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-    )?;
-    let integrity: String = connection.query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
-    if integrity != "ok" {
-        return Err(CoreError::new("INVALID_BACKUP", "备份数据库完整性检查失败"));
-    }
-    let core_tables: i64 = connection.query_row(
-        "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='core_meta'",
-        [],
-        |row| row.get(0),
-    )?;
-    if core_tables != 1 {
-        return Err(CoreError::new(
-            "INVALID_BACKUP",
-            "备份数据库与星序格式不兼容",
-        ));
-    }
-    drop(connection);
+    let connection = cipher::open_keyed(&database_path, OpenFlags::SQLITE_OPEN_READ_ONLY, vault)?;
+    cipher::check_vault(&connection, vault)?;
+    cipher::validate_page_authentication(&connection)?;
+    Database::validate_restore_source(&connection)?;
     Ok(PreparedRestore {
         database_path,
-        attachments_path: directory.path().join("attachments"),
         vault_id: manifest.vault_id,
+        archive: file,
+        entries,
+        archive_id: manifest.id,
+        key: vault.root.clone(),
         _directory: directory,
     })
 }
 
-pub(crate) fn restore_attachments(prepared: &PreparedRestore, data_dir: &Path) -> CoreResult<()> {
-    let mut paths = Vec::new();
-    collect_files(
-        &prepared.attachments_path,
-        &prepared.attachments_path,
-        &mut paths,
-    )?;
-    for path in paths {
-        let source = prepared.attachments_path.join(&path);
-        let destination = data_dir.join("attachments").join(path);
-        if destination.exists() {
-            if file_hash(&source)? != file_hash(&destination)? {
-                return Err(CoreError::new(
-                    "ATTACHMENT_CONFLICT",
-                    "恢复附件与本地同名文件内容不同，恢复已停止",
-                ));
-            }
+fn read_chunk(
+    file: &mut File,
+    key: &[u8; 32],
+    vault: &str,
+    archive: &str,
+    entry: &Entry,
+    index: u64,
+) -> CoreResult<Zeroizing<Vec<u8>>> {
+    let mut length = [0; 4];
+    file.read_exact(&mut length)?;
+    let count = u32::from_le_bytes(length) as usize;
+    let expected = (entry.size - index * CHUNK as u64).min(CHUNK as u64) as usize;
+    if count != expected + 40 {
+        return Err(encryption::authentication_error());
+    }
+    let mut encrypted = vec![0; count];
+    file.read_exact(&mut encrypted)?;
+    let aad = format!("{vault}:{archive}:{}:{index}", entry.path);
+    Ok(Zeroizing::new(encryption::open(
+        key,
+        &encrypted,
+        aad.as_bytes(),
+    )?))
+}
+
+pub(crate) fn restore_attachments(
+    prepared: &mut PreparedRestore,
+    data_dir: &Path,
+    db: &Database,
+) -> CoreResult<()> {
+    for (entry, offset) in &prepared.entries {
+        let Some(relative) = entry.path.strip_prefix("attachments/") else {
             continue;
+        };
+        let relative = safe_relative(relative)?;
+        let mut staged = StagedAttachment::new(data_dir, db)?;
+        prepared.archive.seek(SeekFrom::Start(*offset))?;
+        for index in 0..entry.size.div_ceil(CHUNK as u64) {
+            let bytes = read_chunk(
+                &mut prepared.archive,
+                &prepared.key,
+                &prepared.vault_id,
+                &prepared.archive_id,
+                entry,
+                index,
+            )?;
+            staged.append(&bytes)?;
         }
-        if let Some(parent) = destination.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        let mut temporary = tempfile::NamedTempFile::new_in(destination.parent().unwrap())?;
-        std::io::copy(&mut File::open(source)?, &mut temporary)?;
-        temporary.as_file().sync_all()?;
-        temporary
-            .persist_noclobber(destination)
-            .map_err(|e| CoreError::from(e.error))?;
+        let _publication = db.lock_attachments()?;
+        staged.publish(data_dir, &relative, entry.size, &entry.sha256)?;
     }
     Ok(())
+}
+
+pub(crate) fn restore_new_workspace(
+    data_dir: &Path,
+    target: &Path,
+    mut prepared: PreparedRestore,
+    vault: Arc<VaultKey>,
+) -> CoreResult<Database> {
+    let stage = Database::open_keyed(&prepared.database_path, vault.clone())?;
+    stage.seed_official_plugins()?;
+    stage.reset_restored_workspace()?;
+    restore_attachments(&mut prepared, data_dir, &stage)?;
+    stage.create_backup(target)?;
+    Database::open_keyed(target, vault)
+}
+
+#[cfg(test)]
+#[test]
+fn encrypted_backup_restores_into_new_and_existing_databases() {
+    let directory = tempfile::tempdir().unwrap();
+    let id = uuid::Uuid::new_v4().to_string();
+    let key = Arc::new(VaultKey::new(id, encryption::random_key()).unwrap());
+    let encrypted =
+        Database::initialize_keyed(&directory.path().join("encrypted.db"), key.clone()).unwrap();
+    encrypted.seed_official_plugins().unwrap();
+    encrypted
+        .set_setting("sentinel", serde_json::json!("vault-round-trip"))
+        .unwrap();
+    let archive = directory.path().join("encrypted.islune-backup");
+    create(&encrypted, directory.path(), &archive).unwrap();
+
+    let prepared = prepare_restore(&archive, &key).unwrap();
+    assert!(!cipher::is_plaintext(&prepared.database_path).unwrap());
+    let new_root = directory.path().join("restore");
+    let target = new_root.join("workspace.db");
+    let restored = restore_new_workspace(&new_root, &target, prepared, key.clone()).unwrap();
+    assert_eq!(
+        restored.get_setting("sentinel").unwrap(),
+        serde_json::json!("vault-round-trip")
+    );
+
+    encrypted
+        .set_setting("sentinel", serde_json::json!("changed"))
+        .unwrap();
+    let prepared = prepare_restore(&archive, &key).unwrap();
+    encrypted
+        .restore_from_backup(&prepared.database_path)
+        .unwrap();
+    assert_eq!(
+        encrypted.get_setting("sentinel").unwrap(),
+        serde_json::json!("vault-round-trip")
+    );
+}
+
+#[cfg(test)]
+#[test]
+fn rejects_plaintext_snapshot_archive_version() {
+    let directory = tempfile::tempdir().unwrap();
+    let key = VaultKey::new(uuid::Uuid::new_v4().to_string(), encryption::random_key()).unwrap();
+    let manifest = Manifest {
+        format: 1,
+        id: uuid::Uuid::new_v4().to_string(),
+        vault_id: key.id.clone(),
+        created_at: chrono::Utc::now().to_rfc3339(),
+        files: vec![],
+    };
+    let sealed = encryption::seal(
+        &key.root,
+        &serde_json::to_vec(&manifest).unwrap(),
+        b"islune-backup-manifest-v1",
+    )
+    .unwrap();
+    let archive = directory.path().join("unsupported.islune-backup");
+    let mut file = File::create(&archive).unwrap();
+    file.write_all(MAGIC).unwrap();
+    file.write_all(&(sealed.len() as u32).to_le_bytes())
+        .unwrap();
+    file.write_all(&sealed).unwrap();
+    drop(file);
+    assert_eq!(
+        prepare_restore(&archive, &key).err().unwrap().code,
+        "UNSUPPORTED_BACKUP_FORMAT"
+    );
 }

@@ -195,11 +195,9 @@ try {
     Start-TestServer
     if ($Action -eq 'Start') { return }
     try {
-        $cargoPath = Join-Path $env:USERPROFILE '.cargo/bin/cargo.exe'
-        if (-not (Test-Path -LiteralPath $cargoPath)) { $cargoPath = 'cargo' }
         Push-Location $projectRoot
         try {
-            Invoke-CheckedNative $cargoPath @('test', '-p', 'islune', 'minio_', '--locked', '--', '--ignored', '--nocapture')
+            Invoke-CheckedNative node @('scripts/rust.mjs', 'test', '-p', 'islune', 'minio_', '--locked', '--', '--ignored', '--nocapture')
         } finally { Pop-Location }
     } finally {
         if (-not $KeepRunning) { Stop-TestServer }

@@ -239,11 +239,10 @@ fn attachment_cleanup_retains_symlink_shard_and_outside_target() {
     let (path, file) = blob(outside.path(), b"outside target", true);
     let shard = path.split('/').next().unwrap();
     #[cfg(windows)]
-    std::os::windows::fs::symlink_dir(
-        outside.path().join("attachments").join(shard),
-        directory.path().join("attachments").join(shard),
-    )
-    .unwrap();
+    link_directory(
+        &outside.path().join("attachments").join(shard),
+        &directory.path().join("attachments").join(shard),
+    );
     #[cfg(unix)]
     std::os::unix::fs::symlink(
         outside.path().join("attachments").join(shard),
@@ -263,11 +262,28 @@ fn attachment_cleanup_rejects_reparse_point_as_data_root() {
     let (_, file) = blob(directory.path(), b"preserve root", true);
     let alias_container = tempfile::tempdir().unwrap();
     let alias = alias_container.path().join("linked-root");
-    std::os::windows::fs::symlink_dir(directory.path(), &alias).unwrap();
+    link_directory(directory.path(), &alias);
     service.data_dir = alias;
     assert_eq!(
         service.cleanup_orphan_attachments(false).unwrap_err().code,
         "ATTACHMENT_CLEANUP_UNSAFE"
     );
     assert!(file.exists());
+}
+
+#[cfg(windows)]
+fn link_directory(source: &std::path::Path, target: &std::path::Path) {
+    match std::os::windows::fs::symlink_dir(source, target) {
+        Ok(()) => {}
+        Err(error) if error.raw_os_error() == Some(1314) => {
+            let result = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(target)
+                .arg(source)
+                .output()
+                .unwrap();
+            assert!(result.status.success(), "junction fixture creation failed");
+        }
+        Err(error) => panic!("directory link fixture creation failed: {error}"),
+    }
 }

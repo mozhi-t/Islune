@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::{
-    Database, now,
+    Database, cipher, now,
     query::{self, TableAccess},
     schema,
 };
@@ -358,22 +358,103 @@ impl Database {
                 "备份位置不能是当前数据库",
             ));
         }
-        let mut target = Connection::open(path)?;
+        if let Some(vault) = &self.vault {
+            let source = connection.path().filter(|name| !name.is_empty()).ok_or_else(|| {
+                CoreError::new("DATABASE_UNAVAILABLE", "无法定位数据库")
+            })?.to_owned();
+            drop(connection);
+            let reader = cipher::open_keyed(Path::new(&source), OpenFlags::SQLITE_OPEN_READ_ONLY, vault)?;
+            reader.busy_timeout(Duration::from_secs(5))?;
+            reader.execute_batch("BEGIN; SELECT count(*) FROM sqlite_schema;")?;
+            return self.write_snapshot(&reader, path);
+        }
+        self.write_snapshot(&connection, path)
+    }
+
+    pub(super) fn write_snapshot(&self, source: &Connection, path: &Path) -> CoreResult<()> {
+        let parent = path.parent().filter(|path| !path.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let temporary = tempfile::NamedTempFile::new_in(parent)?;
+        let mut target = match &self.vault {
+            Some(vault) => cipher::open_keyed(temporary.path(), OpenFlags::SQLITE_OPEN_READ_WRITE, vault)?,
+            None => Connection::open(temporary.path())?,
+        };
+        target.execute_batch("PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;")?;
         {
-            let backup = Backup::new(&connection, &mut target)?;
+            let backup = Backup::new(source, &mut target)?;
             backup.run_to_completion(128, Duration::from_millis(2), None)?;
         }
-        target.execute_batch("PRAGMA journal_mode=DELETE;")?;
-        integrity(&target)?;
+        target.close().map_err(|(_, error)| error)?;
+        if let Some(vault) = &self.vault {
+            let reopened = cipher::open_keyed(temporary.path(), OpenFlags::SQLITE_OPEN_READ_ONLY, vault)?;
+            cipher::check_vault(&reopened, vault)?;
+            cipher::validate_encrypted(&reopened)?;
+        } else {
+            cipher::validate(&Connection::open_with_flags(temporary.path(), OpenFlags::SQLITE_OPEN_READ_ONLY)?)?;
+        }
+        temporary.as_file().sync_all()?;
+        cipher::publish(temporary, path, false)?;
         Ok(())
     }
 
+    #[cfg(test)]
     pub fn restore_from_backup(&self, path: &Path) -> CoreResult<()> {
-        let source = Connection::open_with_flags(
-            path,
-            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        )?;
-        integrity(&source)?;
+        self.restore_with_safety(path, None)
+    }
+
+    pub(crate) fn restore_with_safety(&self, path: &Path, safety_created_at: Option<&str>) -> CoreResult<()> {
+        let source = match &self.vault {
+            Some(vault) => cipher::open_keyed(path, OpenFlags::SQLITE_OPEN_READ_ONLY, vault)?,
+            None => Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?,
+        };
+        Self::validate_restore_source(&source)?;
+        let stage = if let Some(vault) = &self.vault {
+            cipher::check_vault(&source, vault)?;
+            let directory = tempfile::tempdir_in(path.parent().unwrap_or(Path::new(".")))?;
+            let staged_path = directory.path().join("restore.db");
+            self.write_snapshot(&source, &staged_path)?;
+            let staged = Self::open_keyed(&staged_path, vault.clone())?;
+            staged.seed_official_plugins()?;
+            Self::reset_restore_state(&mut *staged.lock()?, safety_created_at)?;
+            cipher::validate(&*staged.lock()?)?;
+            Some((staged, directory))
+        } else {
+            None
+        };
+        let mut connection = self.lock()?;
+        if connection
+            .path()
+            .is_some_and(|active| same_file(Path::new(active), path))
+        {
+            return Err(CoreError::new(
+                "INVALID_ARGUMENT",
+                "恢复来源不能是当前数据库",
+            ));
+        }
+        // Include writes committed between packaging the archive and replacing the live data.
+        if let Some(active) = connection.path().filter(|path| !path.is_empty()) {
+            let safety_path =
+                Path::new(active).with_file_name(format!("pre-restore-{}.db", Uuid::new_v4()));
+            self.write_snapshot(&connection, &safety_path)?;
+            log::info!("Pre-restore safety snapshot: {}", safety_path.display());
+        }
+        {
+            let staged_connection = stage.as_ref().map(|(staged, _)| staged.lock()).transpose()?;
+            let backup = Backup::new(staged_connection.as_deref().unwrap_or(&source), &mut connection)?;
+            backup.run_to_completion(128, Duration::from_millis(2), None)?;
+        }
+        Self::configure(&connection, self.vault.is_some())?;
+        if stage.is_none() {
+            schema::init_core(&connection)?;
+            Self::reset_restore_state(&mut connection, safety_created_at)?;
+            drop(connection);
+            self.seed_official_plugins()?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn validate_restore_source(source: &Connection) -> CoreResult<()> {
+        source.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY;")?;
+        cipher::validate(source)?;
         let version: Option<String> = source
             .query_row(
                 "SELECT value FROM core_meta WHERE key='core_schema_version'",
@@ -417,45 +498,25 @@ impl Database {
                 schema::normalize_schema(&json!({"schemaVersion":1,"tables":[table]}))?;
             }
         }
-        let mut connection = self.lock()?;
-        if connection
-            .path()
-            .is_some_and(|active| same_file(Path::new(active), path))
-        {
-            return Err(CoreError::new(
-                "INVALID_ARGUMENT",
-                "恢复来源不能是当前数据库",
-            ));
-        }
-        // This snapshot is made while holding the same writer lock as the restore,
-        // so writes after an earlier UI backup cannot disappear without recovery.
-        if let Some(active) = connection.path().filter(|path| !path.is_empty()) {
-            let safety_path =
-                Path::new(active).with_file_name(format!("pre-restore-{}.db", Uuid::new_v4()));
-            let mut safety = Connection::open(&safety_path)?;
-            {
-                let backup = Backup::new(&connection, &mut safety)?;
-                backup.run_to_completion(128, Duration::from_millis(2), None)?;
-            }
-            integrity(&safety)?;
-            log::info!("Pre-restore safety snapshot: {}", safety_path.display());
-        }
-        {
-            let backup = Backup::new(&source, &mut connection)?;
-            backup.run_to_completion(128, Duration::from_millis(2), None)?;
-        }
-        Self::configure(&connection)?;
-        schema::init_core(&connection)?;
+        Ok(())
+    }
+
+    fn reset_restore_state(connection: &mut Connection, safety_created_at: Option<&str>) -> CoreResult<()> {
         let transaction = connection.transaction()?;
         transaction.execute("INSERT INTO core_meta(key,value) VALUES('device_id',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",[Uuid::new_v4().to_string()])?;
         transaction.execute("INSERT INTO core_meta(key,value) VALUES('sync_sequence','0') ON CONFLICT(key) DO UPDATE SET value='0'",[])?;
         // Keep the snapshot's unuploaded operations with their original identity.
         // Later writes use the fresh identity, while these fill missing ancestors.
-        transaction.execute("DELETE FROM core_sync_cursors", [])?;
+        transaction.execute_batch("DELETE FROM core_sync_cursors; DELETE FROM core_sync_attachment_state; DELETE FROM core_sync_attachment_receipts;")?;
+        if let Some(created_at) = safety_created_at {
+            transaction.execute("INSERT INTO core_meta(key,value) VALUES('last_backup_at',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [created_at])?;
+        }
         transaction.commit()?;
-        drop(connection);
-        self.seed_official_plugins()?;
         Ok(())
+    }
+
+    pub(crate) fn reset_restored_workspace(&self) -> CoreResult<()> {
+        Self::reset_restore_state(&mut *self.lock()?, None)
     }
 }
 
@@ -507,14 +568,6 @@ fn validate_change(change: &SyncChange) -> CoreResult<()> {
 
 fn defer(connection: &Connection, change: &SyncChange, reason: &str) -> CoreResult<()> {
     connection.execute("INSERT INTO core_sync_inbox(operation_id,payload,reason,received_at) VALUES(?1,?2,?3,?4) ON CONFLICT(operation_id) DO UPDATE SET reason=excluded.reason",params![change.operation_id,serde_json::to_string(change)?,reason,now()])?;
-    Ok(())
-}
-
-fn integrity(connection: &Connection) -> CoreResult<()> {
-    let result: String = connection.query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
-    if result != "ok" {
-        return Err(CoreError::new("INVALID_BACKUP", "备份数据库完整性校验失败"));
-    }
     Ok(())
 }
 

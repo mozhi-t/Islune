@@ -106,6 +106,11 @@
       "styles": "./ui/recipes.css",
       "note": "应用编排、数据和路由保留在宿主；其导航、通知、空状态、弹窗和引导界面使用开放的组件与样式。"
     },
+    "apps/desktop/src/app/VaultLocked.tsx#VaultLocked": {
+      "presentation": ["Button", "Checkbox", "Field", "Input", "Select", "ShieldCheck"],
+      "styles": "./ui/recipes.css",
+      "note": "数据库解锁和恢复通过宿主 IPC 执行，表单控件与样式使用共享组件。"
+    },
     "apps/desktop/src/components/Bookmarks.tsx#BookmarkEditor": {
       "presentation": [
         "Button",
@@ -1060,6 +1065,7 @@
   },
   "presentations": {
     "apps/desktop/src/app/App.tsx": "cb3e2cd3bb570a34323c5c3e33b06f34d65ab5e14ebfed8eb88211f1a7d4733f",
+    "apps/desktop/src/app/VaultLocked.tsx": "b80bb92b8a3bdf997ce9347f355997568e1b036323c803ea0cc7e3c0c2506273",
     "apps/desktop/src/components/Bookmarks.tsx": "66ea21d5557bf3114ee3620edc62fa28b63cc71c5f2fc963ddc4983a511ac27f",
     "apps/desktop/src/components/DeclarativePlugin.tsx": "6f16a4620f5cee567a742a897276d34931398980160c51ebf99a2b18f684bba9",
     "apps/desktop/src/components/PageActions.tsx": "0e319ea5563101291a2a9db14b631b40bbfa1d232362f5a8c175d3a23c3bc525",
@@ -1080,7 +1086,7 @@
     "apps/desktop/src/pages/plugins/Plugins.tsx": "42b58e70f2334139f37aa474dfe5d77b5d8c276f939bd0f5787333917b266f4e",
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "bed3afee657ca59043ccfcf41a695e2572208bbcdd320c5a88ceb95890c1d17e",
     "apps/desktop/src/pages/settings/Settings.tsx": "c335500f8410101b09adf5e66fd5e2dd2332da87c59c499024b957f43edc5634",
-    "apps/desktop/src/pages/settings/SyncSettings.tsx": "eab736adb0ba7da17802c96541cefb2f6133d6dd4147992713c68dd740d8c22d",
+    "apps/desktop/src/pages/settings/SyncSettings.tsx": "e80d956e308cefa6581625dbdf1dfe18140886044af7c921b55ff714283cee68",
     "apps/desktop/src/pages/subscriptions/Subscriptions.tsx": "169a587d63a7e62bf5e17ffe1d3ad96fab5cceebb015826b3ebcbc9bdfa409dd",
     "apps/desktop/src/pages/whiteboard/Whiteboard.tsx": "6981443c69b018aeeb76c446980539312c050cf1e2c76fb54b067dbc988cdf89",
     "apps/desktop/src/shell/CommandPalette.tsx": "c367dba17368073757bae26379e4cc2c10bc8170d446d709f8152cb65027be66",

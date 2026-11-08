@@ -1,8 +1,9 @@
-use super::Database;
+use super::{Database, cipher};
+use crate::core::{sync::encryption, vault::VaultKey};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::{fs, path::Path, time::Instant};
+use std::{fs, path::Path, sync::Arc, time::Instant};
 
 const NOTE_COUNT: usize = 10_000;
 const PAGE_SIZE: usize = 1_000;
@@ -71,8 +72,14 @@ fn snapshot_digest(connection: &Connection) -> (usize, String) {
 fn core_database_ten_thousand_chinese_notes_baseline() {
     let directory = tempfile::tempdir().unwrap();
     let database_path = directory.path().join("data/current.db");
+    let vault = std::env::var_os("ISLUNE_PERF_SQLCIPHER").map(|_| {
+        Arc::new(VaultKey::new(uuid::Uuid::new_v4().to_string(), encryption::random_key()).unwrap())
+    });
     let started = Instant::now();
-    let database = Database::open(&database_path).unwrap();
+    let database = match &vault {
+        Some(vault) => Database::initialize_keyed(&database_path, vault.clone()).unwrap(),
+        None => Database::open(&database_path).unwrap(),
+    };
     database.seed_official_plugins().unwrap();
     let initialization_ms = milliseconds(started);
 
@@ -112,12 +119,15 @@ fn core_database_ten_thousand_chinese_notes_baseline() {
 
     let started = Instant::now();
     let mut read_count = 0;
+    let mut page_samples = Vec::with_capacity(NOTE_COUNT / PAGE_SIZE);
     for offset in (0..NOTE_COUNT).step_by(PAGE_SIZE) {
+        let started = Instant::now();
         let page = database.dispatch(
             "official.notes",
             "select",
             json!({"table":"documents","orderBy":"id","descending":false,"limit":PAGE_SIZE,"offset":offset}),
         ).unwrap();
+        page_samples.push(milliseconds(started));
         let records = page.as_array().unwrap();
         assert_eq!(records.len(), PAGE_SIZE);
         for (in_page, record) in records.iter().enumerate() {
@@ -125,7 +135,7 @@ fn core_database_ten_thousand_chinese_notes_baseline() {
             assert_eq!(record["id"], note_id(index));
             assert_eq!(record["plain_text"], note_text(index));
             assert_eq!(
-                record["content"]["content"][0]["content"][0]["text"],
+                record["content"]["blocks"][0]["inlines"][0]["text"],
                 note_text(index)
             );
             assert_eq!(record["version"], 1);
@@ -163,18 +173,21 @@ fn core_database_ten_thousand_chinese_notes_baseline() {
     assert_eq!(broad_search.as_array().unwrap().len(), 50);
 
     let started = Instant::now();
+    let mut update_samples = Vec::with_capacity(UPDATE_COUNT);
     for index in 0..UPDATE_COUNT {
+        let started = Instant::now();
         let changed = database.dispatch(
             "official.notes", "update",
             json!({"table":"documents","where":{"id":note_id(index)},"expectedVersion":1,"values":{"title":format!("星序修改后性能笔记 {index:05}")}}),
         ).unwrap();
+        update_samples.push(milliseconds(started));
         assert_eq!(changed["version"], 2);
     }
     let update_with_revision_total_ms = milliseconds(started);
 
     let started = Instant::now();
-    let expected_log_count = (2 * NOTE_COUNT + 2 * UPDATE_COUNT) as i64;
-    let (document_logs, revision_logs, unlogged_records, log_count, live_digest) = {
+    let expected_log_count = (3 * NOTE_COUNT + 2 * UPDATE_COUNT) as i64;
+    let (document_logs, revision_logs, block_logs, unlogged_records, log_count, live_digest) = {
         let connection = database.connection.lock().unwrap();
         let document_logs: i64 = connection
             .query_row(
@@ -186,6 +199,13 @@ fn core_database_ten_thousand_chinese_notes_baseline() {
         let revision_logs: i64 = connection
             .query_row(
                 "SELECT count(*) FROM core_sync_changes WHERE table_name='notes_revisions'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let block_logs: i64 = connection
+            .query_row(
+                "SELECT count(*) FROM core_sync_changes WHERE table_name='notes_block_revisions'",
                 [],
                 |row| row.get(0),
             )
@@ -209,6 +229,7 @@ fn core_database_ten_thousand_chinese_notes_baseline() {
         (
             document_logs,
             revision_logs,
+            block_logs,
             unlogged_records,
             log_count,
             snapshot_digest(&connection),
@@ -216,6 +237,7 @@ fn core_database_ten_thousand_chinese_notes_baseline() {
     };
     assert_eq!(document_logs, (NOTE_COUNT + UPDATE_COUNT) as i64);
     assert_eq!(revision_logs, (NOTE_COUNT + UPDATE_COUNT) as i64);
+    assert_eq!(block_logs, NOTE_COUNT as i64);
     assert_eq!(unlogged_records, 0);
     assert_eq!(log_count, expected_log_count);
     assert_eq!(live_digest.0, NOTE_COUNT);
@@ -244,8 +266,14 @@ fn core_database_ten_thousand_chinese_notes_baseline() {
     database.create_backup(&backup_path).unwrap();
     let online_backup_ms = milliseconds(started);
     let started = Instant::now();
-    let backup_connection =
-        Connection::open_with_flags(&backup_path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    let backup_connection = match &vault {
+        Some(vault) => {
+            cipher::open_keyed(&backup_path, OpenFlags::SQLITE_OPEN_READ_ONLY, vault).unwrap()
+        }
+        None => {
+            Connection::open_with_flags(&backup_path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap()
+        }
+    };
     assert_eq!(snapshot_digest(&backup_connection), live_digest);
     let backup_log_count: i64 = backup_connection
         .query_row("SELECT count(*) FROM core_sync_changes", [], |row| {
@@ -261,8 +289,9 @@ fn core_database_ten_thousand_chinese_notes_baseline() {
 
     let report: Value = json!({
         "os":std::env::consts::OS,"arch":std::env::consts::ARCH,"debugAssertions":cfg!(debug_assertions),
+        "sqlcipher":vault.is_some(),
         "notes":NOTE_COUNT,"pageSize":PAGE_SIZE,"rowsReadAndVerified":read_count,
-        "updates":UPDATE_COUNT,"documentLogRows":document_logs,"historyLogRows":revision_logs,
+        "updates":UPDATE_COUNT,"documentLogRows":document_logs,"historyLogRows":revision_logs,"blockHistoryLogRows":block_logs,
         "totalLogRows":log_count,"unloggedRecords":unlogged_records,
         "searchIterations":SEARCH_COUNT,"shortChineseSearchMatches":1,"broadSearchResultLimit":50,
         "plainTextUtf8Bytes":plain_text_bytes,"insertValuesJsonBytes":payload_bytes,
@@ -271,8 +300,10 @@ fn core_database_ten_thousand_chinese_notes_baseline() {
         "initializationMs":initialization_ms,"insertTotalMs":insert_total_ms,
         "insertP50Ms":percentile(&insert_samples,0.5),"insertP95Ms":percentile(&insert_samples,0.95),
         "paginatedReadAndVerifyMs":paginated_read_verify_ms,
+        "pageP95Ms":percentile(&page_samples,0.95),
         "shortChineseSearchP50Ms":percentile(&search_samples,0.5),"shortChineseSearchP95Ms":percentile(&search_samples,0.95),
         "updatesWithHistoryTotalMs":update_with_revision_total_ms,
+        "updateP95Ms":percentile(&update_samples,0.95),
         "logIntegrityVerifyMs":log_integrity_verify_ms,"onlineBackupMs":online_backup_ms,"backupVerifyMs":backup_verify_ms
     });
     println!("ISLUNE_CORE_PERFORMANCE_BASELINE={report}");

@@ -4,6 +4,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Islune - 星序",
         "width": 1440,
         "height": 950,

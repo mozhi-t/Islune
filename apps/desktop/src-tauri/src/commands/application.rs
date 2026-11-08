@@ -163,7 +163,6 @@ pub async fn cache_clear(state: State<'_, AppState>) -> CoreResult<Value> {
             }
             removed += 1;
         }
-        std::fs::create_dir_all(cache.join("imports"))?;
         Ok(json!({"removed":removed}))
     })
     .await

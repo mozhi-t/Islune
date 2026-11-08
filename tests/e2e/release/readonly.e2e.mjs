@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
+import { initializeVaultIfNeeded } from '../native/helpers.mjs';
 
-// Deliberately independent of native/helpers.mjs: those debug tests complete
-// onboarding and write business data. This Release smoke invokes only these two
-// ordinary read operations, and never clicks an onboarding or settings control.
+// After explicit vault initialization, this smoke runs ordinary read operations.
 async function readCommand(command) {
   assert.ok(['data_info', 'data_integrity'].includes(command));
   const result = await browser.execute(async (command) => {
@@ -24,10 +23,7 @@ async function readCommand(command) {
 describe('Installed Release read-only first launch', () => {
   it('opens the real application and validates its default database without completing onboarding', async () => {
     await browser.setTimeout({ script: 60000 });
-    await browser.waitUntil(
-      async () => browser.execute(() => Boolean(window.__TAURI_INTERNALS__?.invoke)),
-      { timeout: 30000 },
-    );
+    await initializeVaultIfNeeded();
     await $('h1').waitForDisplayed({ timeout: 30000 });
     const info = await readCommand('data_info');
     assert.equal(
@@ -62,9 +58,9 @@ describe('Installed Release read-only first launch', () => {
           attachmentCount: info.attachmentCount,
           integrity,
           onboardingCompletedByTest: false,
-          explicitCommands: ['data_info', 'data_integrity'],
+          explicitCommands: ['vault_status', 'vault_initialize', 'data_info', 'data_integrity'],
           scope:
-            'Real Release first initialization may create default SQLite/config/ui.session. The automation reads IPC/DOM only.',
+            'Explicit vault initialization creates the default encrypted database. Business operations are read-only.',
         },
         null,
         2,

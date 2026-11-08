@@ -1,0 +1,50 @@
+.vault-locked {
+  box-sizing: border-box;
+  height: 100vh;
+  overflow: auto;
+  padding: 28px clamp(20px, 6vw, 40px);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.vault-locked header,
+.vault-locked form {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.vault-locked h1,
+.vault-locked h2,
+.vault-locked p {
+  margin: 0;
+}
+
+.vault-locked form {
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.vault-locked-actions,
+.vault-locked-remote {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.vault-locked-remote > * {
+  flex: 1 1 180px;
+}
+
+.vault-locked header p,
+.vault-locked .vault-locked-hint {
+  color: var(--muted);
+}
+
+.vault-locked .vault-locked-error {
+  color: var(--danger);
+  margin-bottom: 12px;
+}

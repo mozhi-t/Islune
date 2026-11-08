@@ -47,6 +47,14 @@ use tauri::{
     http::{Request, Response, StatusCode},
 };
 
+pub fn locked() -> Response<Vec<u8>> {
+    response(
+        StatusCode::FORBIDDEN,
+        "application/json",
+        serde_json::to_vec(&crate::vault_window::locked_error()).unwrap_or_default(),
+    )
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct BridgeRequest {
@@ -71,7 +79,7 @@ fn serve(
     label: &str,
     request: &Request<Vec<u8>>,
 ) -> CoreResult<(&'static str, Vec<u8>)> {
-    let state = app.state::<AppState>();
+    let state = app.try_state::<AppState>().ok_or_else(crate::vault_window::locked_error)?;
     let id = state
         .plugin_windows
         .lock()

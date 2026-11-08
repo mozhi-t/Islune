@@ -15,15 +15,15 @@
 
 `target` 支持 `note/task/whiteboard`；白板可传 `targetId` 添加到现有白板。Core 在一个 SQLite 事务内检查权限、创建目标资源、写资源引用、标记源想法 converted，并写全部业务同步日志。`converted_to` 按目标类型记录引用，重复转换相同目标返回既有引用。
 
-附件导入上限 256 MiB，流式 SHA256 后按 `<hash前两位>/<hash>` 不可变存储；每个插件拥有独立附件元数据，重复内容共享文件。导入临时文件存入 cache，避免同步/备份扫描到未完成内容。读取限制 20 MiB data URL，校验所有者、插件权限、真实路径与摘要。MIME 由文件头识别，HTML/SVG 等内容以 application/octet-stream 返回。删除仅标记元数据，不提前回收可能被同步历史或备份引用的内容。
+附件导入上限 256 MiB，流式 SHA256 后按 `<hash前两位>/<hash>` 不可变存储。每个插件拥有独立附件元数据，重复内容共享文件。导入、恢复和下载的暂存块及提交记录在 `.vault-staging/` 中加密。正式文件发布完成后才可读取或纳入备份扫描。读取限制 20 MiB data URL，校验所有者、插件权限、真实路径与摘要。MIME 由文件头识别，HTML/SVG 等内容以 application/octet-stream 返回。删除仅标记元数据。
 
 `data.info` 返回数据库位置、大小、附件数量与空间，`data.integrity` 执行 SQLite integrity_check 与 foreign_key_check。此诊断能力仅供主应用设置页。
 
 ## 遗留附件清理
 
-设置页通过主窗口专用 `attachment_cleanup({ dryRun?: boolean })` 先预览，再手动执行。默认 `dryRun=true`，后端每次重新计算候选，不信任上次预览。`SyncService::cleanup_orphan_attachments` 与同步、备份和恢复共用 `operation_gate`，并在全程持有数据库连接锁；附件导入仅流式写 cache 阶段不加此锁，最终内容发布与元数据提交持有同一数据库锁，避免出现扫描和导入之间的删除窗口。
+设置页通过主窗口专用 `attachment_cleanup({ dryRun?: boolean })` 先预览，再手动执行。默认 `dryRun=true`，后端每次重新计算候选。清理与同步、备份和恢复共用 `operation_gate`，并通过附件发布锁与导入串行化。正式文件写入和元数据提交都在附件发布锁内。
 
-保护集合包含 `core_attachments` 的所有路径（包括 `deleted_at` 墓碑）以及 `core_sync_attachment_state`。应用 `data/pre-restore-*.db` 安全快照、`backups/` 内的普通 SQLite 文件也读取相同保护集合；读取前拒绝符号链接、Windows junction/reparse point、未知路径、SQLite WAL/journal、损坏数据库、视图或触发器。SQLite 仅打开从目录 capability 复制出的临时文件，不按备份记录直接打开原生路径。保留快照最多 1000 份、单份最多 2 GiB；超限或任何不确定性均停止清理，且发生在删除前。已登记但位于允许目录外或缺失的原始 SQLite 备份同样阻止清理。`.islune-backup`/`.enc` 加密归档已包含全部附件字节，不依赖当前附件目录，不受清理影响。
+保护集合包含 `core_attachments` 的所有路径（包括 `deleted_at` 墓碑）、`core_sync_attachment_state`、`pre-restore-*.db`、`pre-task-list-*.db` 和 `backups/` 内裸库快照中的引用。SQLite 使用 Vault 密钥打开从目录 capability 复制出的密文文件。链接、边车文件、校验失败、缺失快照或超出限制都阻止清理。保留快照最多 1000 份、单份最多 2 GiB。`.islune-backup` 和 `.enc` 归档包含自己的附件字节。
 
 只考虑 `attachments/<两位小写十六进制>/<64位小写SHA256>` 普通文件，分片必须匹配摘要前缀；年龄不足 7 天、修改时间未知/在未来、名称异常、链接、超过导入上限 256 MiB 或内容摘要不匹配的文件均保留。已受保护文件不读取或重新哈希。只删除未受保护且超过保护期、内容与命名摘要一致的文件，不删除目录、业务元数据、回收站、同步对象或任何备份。目录 capability 限制全部扫描和删除范围。手动清理因此主要回收失败导入/下载遗留的文件，不推断某个附件是否被当前文档引用，也不承担业务附件生命周期管理。
 

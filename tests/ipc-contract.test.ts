@@ -18,9 +18,14 @@ it('gates every application IPC command through the Tauri ACL', () => {
   };
   expect(main.windows).toEqual(['main']);
   expect(main.permissions).not.toContain('*');
-  expect(
-    registered.filter((name) => !main.permissions.includes(`allow-${name.replaceAll('_', '-')}`)),
-  ).toEqual([]);
+  const lockedOnly = ['vault_status', 'vault_retry', 'vault_initialize', 'vault_recover'];
+  const permission = (command: string) => `allow-${command.replaceAll('_', '-')}`;
+  const locked = JSON.parse(read('capabilities/vault-locked.json'));
+  expect(locked.windows).toEqual(['vault-locked']);
+  expect(locked.permissions).toEqual([...lockedOnly, 'application_exit'].map(permission));
+  expect(registered.filter((name) => !main.permissions.includes(permission(name))).sort()).toEqual(
+    lockedOnly.toSorted(),
+  );
 });
 it('limits the floating capture window to its actual needs', () => {
   const capability = JSON.parse(read('capabilities/capture.json')) as {

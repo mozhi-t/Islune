@@ -280,7 +280,7 @@ export function SyncSettings() {
         >
           <Field
             label="恢复口令"
-            hint="至少 12 个字符。新设备配置相同存储位置后，可通过此口令解锁。"
+            hint="至少 12 个字符。新设备可在数据库启动页配置相同存储位置，并使用此口令恢复。"
           >
             <Input
               type="password"

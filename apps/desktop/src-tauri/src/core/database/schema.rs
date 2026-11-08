@@ -317,6 +317,8 @@ CREATE INDEX IF NOT EXISTS idx_sync_pending ON core_sync_changes(synced_at,devic
 CREATE TABLE IF NOT EXISTS core_sync_resolutions(operation_id TEXT PRIMARY KEY,resolved_revisions TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS core_record_heads(table_name TEXT NOT NULL,record_id TEXT NOT NULL,revision TEXT NOT NULL,tombstone INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(table_name,record_id));
 CREATE TABLE IF NOT EXISTS core_sync_cursors(device_id TEXT PRIMARY KEY,sequence INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_sync_attachment_state(path TEXT PRIMARY KEY,sha256 TEXT NOT NULL,remote_manifest TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_sync_attachment_receipts(object_key TEXT PRIMARY KEY,received_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS core_sync_conflicts(id TEXT PRIMARY KEY,operation_id TEXT NOT NULL UNIQUE,plugin_id TEXT NOT NULL,table_name TEXT NOT NULL,record_id TEXT NOT NULL,local_revision TEXT,remote_revision TEXT NOT NULL,payload TEXT NOT NULL,created_at TEXT NOT NULL,resolved_at TEXT,resolution TEXT);
 CREATE TABLE IF NOT EXISTS core_sync_inbox(operation_id TEXT PRIMARY KEY,payload TEXT NOT NULL,reason TEXT NOT NULL,received_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS core_backup_records(id TEXT PRIMARY KEY,path TEXT NOT NULL,provider TEXT NOT NULL DEFAULT 'local',size INTEGER NOT NULL DEFAULT 0,checksum TEXT,created_at TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'complete');

@@ -14,6 +14,8 @@ pnpm run doctor
 
 需要 Node.js 24+、仓库指定的 pnpm、稳定 Rust、Visual Studio 的“使用 C++ 的桌面开发”、Windows SDK 和 WebView2。依赖版本以 `package.json`、`pnpm-lock.yaml`、`Cargo.lock` 为准。
 
+Windows 原生构建还需要 NASM 和 Windows 原生 Perl。可将工具加入 PATH，或将 `nasm.exe` 放在 `.tools/windows-build/nasm/`，将便携版 Strawberry Perl 解压到 `.tools/windows-build/perl/`。普通 PowerShell 中运行项目命令时，脚本会加载已安装的 MSVC，并为子进程使用 `.tools/windows-build/temp`。[NASM 下载](https://www.nasm.us/) · [Strawberry Perl 下载](https://strawberryperl.com/) · [OpenSSL Windows 构建说明](https://github.com/openssl/openssl/blob/master/NOTES-WINDOWS.md)
+
 构建前保存数据并完全退出正在运行的 Islune，包括托盘中的进程。Windows 会锁住运行中的 EXE；遇到 `failed to remove ...islune.exe` / `os error 5`，先正常退出应用再重试，不必删除数据库或依赖。
 
 ## 2. 验证功能
@@ -81,6 +83,7 @@ Get-FileHash -LiteralPath 'target/release/bundle/nsis/Islune - 星序_0.1.0_x64-
 ## 常见问题
 
 - **`link.exe` 或 SDK 缺失**：检查 Visual Studio Installer 中的 C++ 桌面开发组件，重新打开 PowerShell 后执行 `pnpm run doctor`。
+- **`aws-lc-sys` 报 `LNK1104`，路径指向系统 Temp 中的 `lnk*.tmp`**。在仓库根目录执行 `pnpm run doctor`，再用 `pnpm dev` 或 `pnpm build:desktop` 走项目构建入口。
 - **找不到 pnpm / Cargo**：修复本机工具链 PATH；仓库 `scripts/native.mjs` 会为 Tauri 补充当前用户的 Cargo 路径。
 - **程序文件拒绝访问**：保存内容后，通过托盘完全退出 Islune，再重试构建。
 - **前端成功但没有安装包**：`pnpm build` 只构建前端；使用 `pnpm build:desktop` 才生成安装程序。

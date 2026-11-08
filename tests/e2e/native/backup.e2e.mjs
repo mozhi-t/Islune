@@ -231,6 +231,11 @@ describe('real encrypted backup, restore and operating-system key persistence', 
     });
     assert.ok(original.id);
     assert.match(originalAttachment.sha256, /^[a-f0-9]{64}$/);
+    const live = await readFile(databasePath);
+    assert.notEqual(live.subarray(0, 16).toString('ascii'), 'SQLite format 3\0');
+    for (const path of [databasePath, `${databasePath}-wal`]) {
+      assert.equal((await readFile(path)).includes(Buffer.from(originalText)), false);
+    }
   });
 
   it('rejects corrupt ciphertext unchanged, restores data and missing attachment bytes, and makes a recoverable safety snapshot', async () => {
@@ -314,10 +319,16 @@ describe('real encrypted backup, restore and operating-system key persistence', 
       (await invoke('backup_list', { remote: false })).some((record) => record.id === safety.id),
     );
     const databaseFolder = dirname(databasePath);
-    assert.ok(
-      (await readdir(databaseFolder)).some((name) => /^pre-restore-.*\.db$/.test(name)),
-      'The live SQLite writer lock must also protect an immediate safety snapshot',
+    const snapshots = (await readdir(databaseFolder)).filter((name) =>
+      /^pre-restore-.*\.db$/.test(name),
     );
+    assert.ok(snapshots.length > 0, 'Restore must retain an immediate safety snapshot');
+    for (const name of snapshots) {
+      const snapshot = await readFile(join(databaseFolder, name));
+      assert.notEqual(snapshot.subarray(0, 16).toString('ascii'), 'SQLite format 3\0');
+      assert.equal(snapshot.includes(Buffer.from(modifiedText)), false);
+    }
+    assert.equal((await invoke('attachment_cleanup', { dryRun: true })).dryRun, true);
     await assertOriginalData();
     assert.equal(
       (await readFile(attachmentPath)).toString('base64'),

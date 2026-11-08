@@ -43,12 +43,49 @@ export function assertDenied(result, expectedCode) {
     );
 }
 
-export async function waitForMain() {
-  await browser.setTimeout({ script: 60000 });
+export async function initializeVaultIfNeeded() {
   await browser.waitUntil(
     async () => browser.execute(() => Boolean(window.__TAURI_INTERNALS__?.invoke)),
-    { timeout: 30000, timeoutMsg: 'The application must expose its real native bridge' },
+    { timeout: 30000 },
   );
+  if (!(await browser.execute(() => window.__ISLUNE_VAULT_LOCKED__ === true))) return;
+  assert.equal((await browser.getWindowHandles()).length, 1, 'Only the locked window should exist');
+  await browser.waitUntil(async () => (await invoke('vault_status')).phase === 'locked');
+  assert.equal((await invoke('vault_status')).code, 'VAULT_NEW');
+  for (const command of [
+    'database_request',
+    'backup_now',
+    'plugin_list',
+    'file_import',
+    'plugin:dialog|open',
+    'plugin:webview|create_webview_window',
+  ]) {
+    assertDenied(await invokeResult(command));
+  }
+  await $('button=创建数据库').click();
+  await browser.waitUntil(
+    async () => {
+      for (const handle of await browser.getWindowHandles()) {
+        await browser.switchToWindow(handle);
+        if (
+          await browser.execute(
+            () =>
+              window.__ISLUNE_VAULT_LOCKED__ !== true &&
+              Boolean(window.__TAURI_INTERNALS__?.invoke),
+          )
+        ) {
+          return true;
+        }
+      }
+      return false;
+    },
+    { timeout: 30000, timeoutMsg: 'Vault initialization did not open the main window' },
+  );
+}
+
+export async function waitForMain() {
+  await browser.setTimeout({ script: 60000 });
+  await initializeVaultIfNeeded();
   const information = await invoke('data_info');
   assert.match(
     information.databasePath,

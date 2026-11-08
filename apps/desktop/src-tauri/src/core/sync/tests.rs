@@ -27,13 +27,26 @@ fn workspace() -> (tempfile::TempDir, Arc<Database>, SyncService) {
     (directory, db, service)
 }
 
+fn keyed_workspace(key: Arc<crate::core::vault::VaultKey>) -> (tempfile::TempDir, Arc<Database>, SyncService) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = Arc::new(Database::initialize_keyed(&directory.path().join("user_data/workspace.db"), key).unwrap());
+    db.seed_official_plugins().unwrap();
+    let service = SyncService::with_secrets(
+        directory.path().to_path_buf(), db.clone(), Arc::new(MemorySecretStore::new()),
+    ).unwrap();
+    (directory, db, service)
+}
+
 fn create_note(db: &Database, title: &str) {
     db.dispatch("official.notes", "insert", json!({"table":"documents", "values":{"id":"n1","title":title,"content":{"type":"doc","content":[]}}})).unwrap();
 }
 
 #[test]
 fn local_backup_restores_database_and_attachment_and_rotates_device() {
-    let (directory, db, service) = workspace();
+    use rusqlite::limits::Limit;
+
+    let key = crate::core::vault::VaultKey::new(uuid::Uuid::new_v4().to_string(), encryption::random_key()).unwrap();
+    let (directory, db, service) = keyed_workspace(Arc::new(key));
     create_note(&db, "before backup");
     fs::write(
         directory.path().join("attachments/example.txt"),
@@ -57,7 +70,52 @@ fn local_backup_restores_database_and_attachment_and_rotates_device() {
     )
     .unwrap();
     fs::remove_file(directory.path().join("attachments/example.txt")).unwrap();
+    {
+        let connection = db.lock().unwrap();
+        connection
+            .execute_batch(
+                "PRAGMA journal_mode=DELETE; PRAGMA foreign_keys=OFF; PRAGMA trusted_schema=ON;
+                 PRAGMA synchronous=FULL; PRAGMA temp_store=FILE; PRAGMA cache_size=-1024;
+                 PRAGMA wal_autocheckpoint=1; PRAGMA busy_timeout=20;",
+            )
+            .unwrap();
+        connection
+            .set_limit(Limit::SQLITE_LIMIT_LENGTH, 2 * 1024 * 1024)
+            .unwrap();
+        connection
+            .set_limit(Limit::SQLITE_LIMIT_SQL_LENGTH, 128 * 1024)
+            .unwrap();
+    }
     let safety = runtime(service.restore_backup(RestoreRequest { path: backup.path })).unwrap();
+    {
+        let connection = db.lock().unwrap();
+        let journal_mode: String = connection
+            .pragma_query_value(None, "journal_mode", |row| row.get(0))
+            .unwrap();
+        assert_eq!(journal_mode, "wal");
+        for (name, expected) in [
+            ("foreign_keys", 1),
+            ("trusted_schema", 0),
+            ("synchronous", 1),
+            ("temp_store", 2),
+            ("cache_size", -32768),
+            ("wal_autocheckpoint", 4096),
+            ("busy_timeout", 5000),
+        ] {
+            let actual: i32 = connection
+                .pragma_query_value(None, name, |row| row.get(0))
+                .unwrap();
+            assert_eq!(actual, expected, "{name} after restore");
+        }
+        assert_eq!(
+            connection.limit(Limit::SQLITE_LIMIT_LENGTH).unwrap(),
+            8 * 1024 * 1024
+        );
+        assert_eq!(
+            connection.limit(Limit::SQLITE_LIMIT_SQL_LENGTH).unwrap(),
+            256 * 1024
+        );
+    }
     assert!(std::path::Path::new(&safety.path).exists());
     assert_ne!(service.status().unwrap().device_id, device_before);
     assert_eq!(
@@ -74,7 +132,9 @@ fn local_backup_restores_database_and_attachment_and_rotates_device() {
 
 #[test]
 fn backup_authentication_failure_never_changes_live_records() {
-    let (directory, db, service) = workspace();
+    let id = uuid::Uuid::new_v4().to_string();
+    let key = crate::core::vault::VaultKey::new(id.clone(), encryption::random_key()).unwrap();
+    let (directory, db, service) = keyed_workspace(Arc::new(key));
     create_note(&db, "keep me");
     let record = service
         .export_backup(
@@ -85,7 +145,7 @@ fn backup_authentication_failure_never_changes_live_records() {
                 .into(),
         )
         .unwrap();
-    let wrong_key = encryption::random_key();
+    let wrong_key = crate::core::vault::VaultKey::new(id, encryption::random_key()).unwrap();
     assert!(backup::prepare_restore(Path::new(&record.path), &wrong_key).is_err());
     let mut corrupt = fs::read(&record.path).unwrap();
     let index = corrupt.len() - 1;
@@ -310,8 +370,9 @@ fn corrupt_sync_configuration_disables_cloud_without_blocking_local_data() {
 #[ignore = "Requires local MinIO and ISLUNE_TEST_S3_ENDPOINT/BUCKET/ACCESS_KEY/SECRET_KEY environment variables"]
 fn minio_two_device_encrypted_sync_and_remote_backup_restore() {
     runtime(async {
-        let (_one, a, service_a) = workspace();
-        let (_two, b, service_b) = workspace();
+        use crate::core::vault::VaultKey;
+        let key = VaultKey::new(uuid::Uuid::new_v4().to_string(), encryption::random_key()).unwrap();
+        let (_one, a, service_a) = keyed_workspace(Arc::new(key));
         let mut config = service_a.status().unwrap().config;
         config.endpoint = std::env::var("ISLUNE_TEST_S3_ENDPOINT").expect("MinIO endpoint");
         config.bucket = std::env::var("ISLUNE_TEST_S3_BUCKET").expect("MinIO bucket");
@@ -334,7 +395,8 @@ fn minio_two_device_encrypted_sync_and_remote_backup_restore() {
             .unwrap();
         assert!(availability.available_remotely);
         let recovery = service_a.export_recovery_key(None).unwrap();
-        service_b.import_recovery_key(recovery, None).unwrap();
+        let (id, root) = encryption::import_key(&recovery, None).unwrap();
+        let (_two, b, service_b) = keyed_workspace(Arc::new(VaultKey::new(id, root).unwrap()));
         service_b
             .configure(ConfigureSync {
                 config,
@@ -351,24 +413,15 @@ fn minio_two_device_encrypted_sync_and_remote_backup_restore() {
             "from device A"
         );
         // This third device receives no exported recovery key file.
-        let (_three, c, service_c) = workspace();
-        let mut config_c = service_c.status().unwrap().config;
-        let config_a = service_a.status().unwrap().config;
-        config_c.endpoint = config_a.endpoint;
-        config_c.region = config_a.region;
-        config_c.bucket = config_a.bucket;
-        config_c.prefix = config_a.prefix;
-        service_c
-            .configure(ConfigureSync {
-                config: config_c,
-                access_key: Some(std::env::var("ISLUNE_TEST_S3_ACCESS_KEY").unwrap()),
-                secret_key: Some(std::env::var("ISLUNE_TEST_S3_SECRET_KEY").unwrap()),
-            })
-            .unwrap();
-        service_c
-            .unlock_with_passphrase("cloud independent recovery phrase".into())
-            .await
-            .unwrap();
+        let config_c = ConfigureSync {
+            config: service_a.status().unwrap().config,
+            access_key: Some(std::env::var("ISLUNE_TEST_S3_ACCESS_KEY").unwrap()),
+            secret_key: Some(std::env::var("ISLUNE_TEST_S3_SECRET_KEY").unwrap()),
+        };
+        let envelope = load_recovery_envelope(_one.path(), Some(&config_c)).await.unwrap();
+        let (id, root) = encryption::import_key(&envelope, Some("cloud independent recovery phrase")).unwrap();
+        let (_three, c, service_c) = keyed_workspace(Arc::new(VaultKey::new(id, root).unwrap()));
+        service_c.configure(config_c).unwrap();
         service_c.sync_now().await.unwrap();
         assert_eq!(
             c.dispatch("official.notes", "select", json!({"table":"documents"}))

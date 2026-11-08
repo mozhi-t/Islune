@@ -6,12 +6,13 @@ use super::{
     provider::S3Provider,
     vault_prefix,
 };
+use crate::core::attachment_staging::StagedAttachment;
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
-    io::{Read, Write},
+    io::Read,
     path::{Component, Path, PathBuf},
 };
 
@@ -75,6 +76,7 @@ fn safe_path(value: &str) -> CoreResult<PathBuf> {
     if value.is_empty()
         || value.contains('\\')
         || value.contains(':')
+        || value.split('/').any(|part| part.is_empty() || part.ends_with(['.', ' ']))
         || path
             .components()
             .any(|c| !matches!(c, Component::Normal(_)))
@@ -128,10 +130,12 @@ impl SyncService {
         config: &SyncConfig,
         key: &[u8; 32],
     ) -> CoreResult<usize> {
-        self.ensure_attachment_tables()?;
         let root = self.data_dir.join("attachments");
         let mut files = Vec::new();
-        collect(&root, &root, &mut files)?;
+        {
+            let _publication = self.db.lock_attachments()?;
+            collect(&root, &root, &mut files)?;
+        }
         let mut count = 0;
         for relative in files {
             let path = relative.to_string_lossy().replace('\\', "/");
@@ -226,7 +230,6 @@ impl SyncService {
         config: &SyncConfig,
         key: &[u8; 32],
     ) -> CoreResult<usize> {
-        self.ensure_attachment_tables()?;
         let prefix = format!("{}/attachments", vault_prefix(config));
         let mut count = 0;
         for object in provider.list(&format!("{prefix}/manifests/")).await? {
@@ -247,19 +250,20 @@ impl SyncService {
                 return Err(encryption::authentication_error());
             }
             let relative = safe_path(&manifest.path)?;
-            let destination = self.data_dir.join("attachments").join(relative);
-            if destination.exists() {
-                if file_hash(&destination)? != manifest.sha256 {
+            let destination = self.data_dir.join("attachments").join(&relative);
+            let exists = {
+                let _publication = self.db.lock_attachments()?;
+                let exists = destination.try_exists()?;
+                if exists && file_hash(&destination)? != manifest.sha256 {
                     return Err(CoreError::new(
                         "ATTACHMENT_CONFLICT",
                         "发现同路径附件内容冲突，已保留本地文件，请解决附件冲突后重试",
                     ));
                 }
-            } else {
-                if let Some(parent) = destination.parent() {
-                    fs::create_dir_all(parent)?;
-                }
-                let mut temporary = tempfile::NamedTempFile::new_in(destination.parent().unwrap())?;
+                exists
+            };
+            if !exists {
+                let mut temporary = StagedAttachment::new(&self.data_dir, &self.db)?;
                 let mut size = 0u64;
                 let mut hash = Sha256::new();
                 for (index, chunk_key) in manifest.chunks.iter().enumerate() {
@@ -273,17 +277,14 @@ impl SyncService {
                     if size > manifest.size {
                         return Err(encryption::authentication_error());
                     }
-                    temporary.write_all(&bytes)?;
+                    temporary.append(&bytes)?;
                     hash.update(&bytes);
                 }
                 if size != manifest.size || hex::encode(hash.finalize()) != manifest.sha256 {
                     return Err(encryption::authentication_error());
                 }
-                temporary.as_file().sync_all()?;
-                temporary
-                    .persist_noclobber(&destination)
-                    .map_err(|e| CoreError::from(e.error))?;
-                count += 1;
+                let _publication = self.db.lock_attachments()?;
+                count += usize::from(temporary.publish(&self.data_dir, &relative, manifest.size, &manifest.sha256)?);
             }
             {
                 let mut connection = self.db.connection.lock().map_err(|_| poisoned())?;

@@ -22,7 +22,6 @@ pub struct CoreServices {
 impl CoreServices {
     pub fn new(data_dir: PathBuf, db: Arc<Database>) -> CoreResult<Self> {
         fs::create_dir_all(data_dir.join("attachments"))?;
-        fs::create_dir_all(data_dir.join("cache/imports"))?;
         db.connection.lock().map_err(|_| unavailable())?.execute(
             "UPDATE core_notification_jobs SET status='pending' WHERE status='delivering'",
             [],

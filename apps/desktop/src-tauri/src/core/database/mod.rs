@@ -1,3 +1,4 @@
+pub(crate) mod cipher;
 mod fragments;
 #[cfg(test)]
 mod fragments_tests;
@@ -24,17 +25,17 @@ mod tests;
 
 use std::{
     path::{Path, PathBuf},
-    sync::{Mutex, MutexGuard},
+    sync::{Arc, Mutex, MutexGuard},
     time::Duration,
 };
 
 use chrono::Utc;
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use crate::core::error::{CoreError, CoreResult};
+use crate::core::{error::{CoreError, CoreResult}, vault::VaultKey};
 
 pub use official::{official_manifests, official_schemas};
 
@@ -46,6 +47,8 @@ pub(crate) fn workspace_database_path(root: &Path) -> PathBuf {
 
 pub struct Database {
     pub(crate) connection: Mutex<Connection>,
+    pub(crate) vault: Option<Arc<VaultKey>>,
+    attachment_publication: Mutex<()>,
 }
 
 pub(crate) fn now() -> String {
@@ -64,6 +67,7 @@ pub(super) fn next_version(version: i64) -> CoreResult<i64> {
 }
 
 impl Database {
+    #[cfg(test)]
     pub fn open(path: &Path) -> CoreResult<Self> {
         if let Some(parent) = path
             .parent()
@@ -72,7 +76,38 @@ impl Database {
             std::fs::create_dir_all(parent)?;
         }
         let connection = Connection::open(path)?;
-        Self::configure(&connection)?;
+        Self::configure(&connection, false)?;
+        Self::initialize_schema(&connection)?;
+        Ok(Self { connection: Mutex::new(connection), vault: None, attachment_publication: Mutex::new(()) })
+    }
+
+    pub(crate) fn open_keyed(path: &Path, vault: Arc<VaultKey>) -> CoreResult<Self> {
+        let connection = cipher::open_keyed(path, OpenFlags::SQLITE_OPEN_READ_WRITE, &vault)?;
+        cipher::check_vault(&connection, &vault)?;
+        Self::configure(&connection, true)?;
+        Self::initialize_schema(&connection)?;
+        Ok(Self { connection: Mutex::new(connection), vault: Some(vault), attachment_publication: Mutex::new(()) })
+    }
+
+    pub(crate) fn initialize_keyed(path: &Path, vault: Arc<VaultKey>) -> CoreResult<Self> {
+        let parent = path.parent().ok_or_else(|| CoreError::new("INVALID_PATH", "数据库路径无效"))?;
+        std::fs::create_dir_all(parent)?;
+        let temporary = tempfile::NamedTempFile::new_in(parent)?;
+        let connection = cipher::open_keyed(temporary.path(), OpenFlags::SQLITE_OPEN_READ_WRITE, &vault)?;
+        connection.execute_batch("PRAGMA synchronous=FULL; PRAGMA journal_mode=DELETE;")?;
+        Self::initialize_schema(&connection)?;
+        connection.execute(
+            "INSERT INTO core_meta(key,value) VALUES('sync_vault_id',?1)",
+            [&vault.id],
+        )?;
+        cipher::validate_encrypted(&connection)?;
+        connection.close().map_err(|(_, error)| error)?;
+        temporary.as_file().sync_all()?;
+        cipher::publish(temporary, path, false)?;
+        Self::open_keyed(path, vault)
+    }
+
+    fn initialize_schema(connection: &Connection) -> CoreResult<()> {
         schema::init_core(&connection)?;
         connection.execute(
             "INSERT OR IGNORE INTO core_meta(key,value) VALUES('device_id',?1)",
@@ -84,24 +119,30 @@ impl Database {
         )?;
         let time = now();
         connection.execute("INSERT OR IGNORE INTO core_dashboards(id,name,layouts,created_at,updated_at) VALUES('default','主页','{}',?1,?1)", [&time])?;
-        Ok(Self {
-            connection: Mutex::new(connection),
-        })
+        Ok(())
     }
 
-    fn configure(connection: &Connection) -> CoreResult<()> {
+    fn configure(connection: &Connection, encrypted: bool) -> CoreResult<()> {
         connection.busy_timeout(Duration::from_secs(5))?;
-        connection.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; PRAGMA synchronous=NORMAL;")?;
+        connection.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; PRAGMA synchronous=NORMAL; PRAGMA temp_store=MEMORY;")?;
         connection.set_limit(
             rusqlite::limits::Limit::SQLITE_LIMIT_LENGTH,
             8 * 1024 * 1024,
         )?;
         connection.set_limit(rusqlite::limits::Limit::SQLITE_LIMIT_SQL_LENGTH, 256 * 1024)?;
+        if encrypted {
+            // Keep hot decrypted pages available and checkpoint less frequently during edits.
+            connection.execute_batch("PRAGMA cache_size=-32768; PRAGMA wal_autocheckpoint=4096;")?;
+        }
         Ok(())
     }
 
     pub(crate) fn lock(&self) -> CoreResult<MutexGuard<'_, Connection>> {
         self.connection.lock().map_err(|_| lock_error())
+    }
+
+    pub(crate) fn lock_attachments(&self) -> CoreResult<MutexGuard<'_, ()>> {
+        self.attachment_publication.lock().map_err(|_| lock_error())
     }
 
     pub fn seed_official_plugins(&self) -> CoreResult<()> {
@@ -115,12 +156,7 @@ impl Database {
             if legacy && let Some(path) = connection.path().filter(|p| !p.is_empty()) {
                 let snapshot = std::path::Path::new(path)
                     .with_file_name(format!("pre-task-list-{}.db", Uuid::new_v4()));
-                let mut safety = Connection::open(snapshot)?;
-                rusqlite::backup::Backup::new(&connection, &mut safety)?.run_to_completion(
-                    128,
-                    Duration::from_millis(2),
-                    None,
-                )?;
+                self.write_snapshot(&connection, &snapshot)?;
             }
         }
         let schemas = official_schemas();

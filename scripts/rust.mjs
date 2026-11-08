@@ -3,12 +3,19 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { windowsBuildEnv } from './windows-build-env.mjs';
 
 const cargoBin = join(process.env.CARGO_HOME || join(homedir(), '.cargo'), 'bin');
 const local = join(cargoBin, process.platform === 'win32' ? 'cargo.exe' : 'cargo');
-const child = spawn(existsSync(local) ? local : 'cargo', process.argv.slice(2), {
+const args = process.argv.slice(2);
+const command = args.find((arg) => !arg.startsWith('+'));
+const compile =
+  ['build', 'check', 'test', 'clippy', 'run', 'bench', 'doc', 'rustc'].includes(command) &&
+  !args.some((arg) => ['--help', '-h'].includes(arg));
+const env = { ...process.env, PATH: [cargoBin, process.env.PATH].filter(Boolean).join(delimiter) };
+const child = spawn(existsSync(local) ? local : 'cargo', args, {
   cwd: fileURLToPath(new URL('../', import.meta.url)),
-  env: { ...process.env, PATH: [cargoBin, process.env.PATH].filter(Boolean).join(delimiter) },
+  env: compile ? windowsBuildEnv(env) : env,
   stdio: 'inherit',
   windowsHide: true,
 });
