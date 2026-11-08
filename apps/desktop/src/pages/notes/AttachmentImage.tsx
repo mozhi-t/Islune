@@ -4,11 +4,12 @@ import Image from '@tiptap/extension-image';
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
 import { ImagePreview } from '@islune/ui';
 import { call } from '../../services/core';
+import { imageDimension, NoteImageResize } from './NoteImageResize';
 
 import { validAttachmentId, idFromSource, attachmentSource } from './attachments';
 export { attachmentImageNode, extractAttachmentIds, attachmentSource } from './attachments';
 
-function AttachmentImageView({ node, selected }: NodeViewProps) {
+function AttachmentImageView({ node, editor, getPos, updateAttributes }: NodeViewProps) {
   const attachmentId = validAttachmentId(node.attrs.attachmentId)
     ? node.attrs.attachmentId
     : idFromSource(node.attrs.src);
@@ -17,6 +18,7 @@ function AttachmentImageView({ node, selected }: NodeViewProps) {
       ? node.attrs.src
       : '';
   const [failed, setFailed] = useState(false);
+  const [loadedSource, setLoadedSource] = useState('');
   const attachment = useQuery({
     queryKey: ['attachments', 'official.notes', attachmentId],
     enabled: !!attachmentId,
@@ -36,6 +38,8 @@ function AttachmentImageView({ node, selected }: NodeViewProps) {
   const error =
     attachment.error?.message ||
     (failed ? '图片暂时无法显示' : !loading && !src ? '图片引用无效' : '');
+  const width = imageDimension(node.attrs.width);
+  const height = imageDimension(node.attrs.height);
   return (
     <NodeViewWrapper
       as="figure"
@@ -48,21 +52,40 @@ function AttachmentImageView({ node, selected }: NodeViewProps) {
         position: 'relative',
         padding: 4,
         borderRadius: 'calc(var(--radius) + 4px)',
-        outline: selected ? '2px solid var(--accent)' : 'none',
         backgroundColor: node.attrs.backgroundColor || undefined,
       }}
     >
-      <ImagePreview
-        loading={loading}
-        error={error}
-        src={src}
-        alt={String(node.attrs.alt || '')}
-        title={node.attrs.title ? String(node.attrs.title) : undefined}
-        width={node.attrs.width || undefined}
-        height={node.attrs.height || undefined}
-        onError={() => setFailed(true)}
-        onRetry={attachmentId ? () => attachment.refetch() : undefined}
-      />
+      <NoteImageResize
+        ready={!!src && !loading && !error && loadedSource === src}
+        width={width}
+        onSelect={() => {
+          const position = getPos();
+          if (editor.isEditable && typeof position === 'number')
+            editor.commands.setNodeSelection(position);
+        }}
+        onCommit={(size) => {
+          if (editor.isEditable && (width !== size.width || height !== size.height))
+            updateAttributes(size);
+        }}
+      >
+        <ImagePreview
+          loading={loading}
+          error={error}
+          src={src}
+          alt={String(node.attrs.alt || '')}
+          title={node.attrs.title ? String(node.attrs.title) : undefined}
+          width={width ?? undefined}
+          height={height ?? undefined}
+          style={{
+            width: `var(--note-image-preview-width, ${width ? '100%' : 'auto'})`,
+            height: 'var(--note-image-preview-height, auto)',
+            aspectRatio: width && height ? `${width} / ${height}` : undefined,
+          }}
+          onLoad={() => setLoadedSource(src)}
+          onError={() => setFailed(true)}
+          onRetry={attachmentId ? () => attachment.refetch() : undefined}
+        />
+      </NoteImageResize>
     </NodeViewWrapper>
   );
 }

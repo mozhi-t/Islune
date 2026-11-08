@@ -1,3 +1,5 @@
+#[cfg(windows)]
+mod clipboard;
 mod markdown;
 
 use std::{
@@ -25,15 +27,57 @@ const MAX_IMAGE_FILES: usize = 100;
 pub async fn note_import(state: State<'_, AppState>, path: String) -> CoreResult<Value> {
     let services = state.services.clone();
     super::blocking(move || {
-        import_note_with(Path::new(&path), |name, bytes| {
-            let attachment = services.import_attachment_bytes("official.notes", name, bytes)?;
+        let note_id = uuid::Uuid::new_v4().to_string();
+        let mut imported = import_note_with(Path::new(&path), |name, bytes| {
+            let attachment = services.import_note_attachment_bytes(&note_id, name, bytes)?;
             attachment["id"]
                 .as_str()
                 .map(str::to_owned)
                 .ok_or_else(|| CoreError::new("ATTACHMENT_ERROR", "附件保存失败"))
-        })
+        })?;
+        imported["noteId"] = json!(note_id);
+        Ok(imported)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn note_import_clipboard_image(
+    state: State<'_, AppState>,
+    source: String,
+    note_id: String,
+) -> CoreResult<Value> {
+    #[cfg(windows)]
+    {
+        let services = state.services.clone();
+        super::blocking(move || {
+            let path = clipboard::local_image_path(&source)?;
+            let file = std::fs::File::open(&path)?;
+            let metadata = file.metadata()?;
+            if !metadata.is_file() || metadata.len() > MAX_IMAGE_BYTES {
+                return Err(CoreError::new(
+                    "INVALID_FILE",
+                    "请选择不超过 20 MiB 的图片文件",
+                ));
+            }
+            let mut bytes = Vec::new();
+            file.take(MAX_IMAGE_BYTES + 1).read_to_end(&mut bytes)?;
+            if bytes.len() as u64 > MAX_IMAGE_BYTES || !supported_image(&bytes) {
+                return Err(CoreError::new(
+                    "INVALID_FILE",
+                    "剪贴板中的图片格式或大小不受支持",
+                ));
+            }
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            services.import_note_attachment_bytes(&note_id, &name, &bytes)
+        })
+        .await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (state, source, note_id);
+        Err(CoreError::new("INVALID_FILE", "请复制图片本身后重新粘贴"))
+    }
 }
 
 struct PreparedImage {

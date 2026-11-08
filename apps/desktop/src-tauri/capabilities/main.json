@@ -7,6 +7,7 @@
     "allow-capture-create",
     "allow-application-capture-open",
     "allow-note-import",
+    "allow-note-import-clipboard-image",
     "core:default",
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",

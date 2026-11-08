@@ -1231,6 +1231,275 @@ test('note prose uses the HeroUI type scale in editing and locked reading', asyn
   expect(await typography()).toEqual(editing);
 });
 
+test('pasted image bytes become a durable attachment at the original editor position', async ({
+  page,
+}) => {
+  const editor = page.locator('.notes-editor .tiptap');
+  await editor.evaluate(async (element) => {
+    const fixture = window as any;
+    let attachment: { name: string; dataUrl: string } | undefined;
+    fixture.isTauri = true;
+    fixture.__TAURI_INTERNALS__ = {
+      invoke: async (command: string, args: any) => {
+        if (command === 'service_request' && args.operation === 'attachments.create') {
+          if (args.pluginId !== 'official.notes' || args.payload.noteId !== 'sample')
+            throw new Error('Unexpected attachment owner');
+          await new Promise<void>((resolve) => {
+            fixture.completeImagePaste = resolve;
+          });
+          attachment = args.payload;
+          return { id: 'pasted-image' };
+        }
+        if (command === 'attachment_read' && args.id === 'pasted-image') return attachment;
+        throw new Error(`Unexpected command ${command}`);
+      },
+    };
+
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 8;
+    const blob = await new Promise<Blob>((resolve) => canvas.toBlob((value) => resolve(value!)));
+    const clipboard = new DataTransfer();
+    clipboard.items.add(new File([blob], 'screenshot.png', { type: 'image/png' }));
+    clipboard.setData('text/html', '<img src="file:///C:/clipboard/screenshot.png">');
+    (element as any).editor.commands.setTextSelection(1);
+    element.dispatchEvent(
+      new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: clipboard }),
+    );
+  });
+  await expect.poll(() => page.evaluate(() => !!(window as any).completeImagePaste)).toBe(true);
+  const second = editor.locator('[data-block-id="second"]');
+  await second.click();
+  await page.keyboard.press('End');
+  await page.keyboard.insertText('，粘贴时仍可编辑');
+  await page.evaluate(() => (window as any).completeImagePaste());
+
+  const image = editor.locator('figure[data-attachment-id="pasted-image"] img');
+  await expect(image).toBeVisible();
+  await expect
+    .poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth))
+    .toBe(8);
+  expect((await image.boundingBox())!.y).toBeLessThan((await second.boundingBox())!.y);
+  await expect(editor).toContainText('第一段可以独立设置格式');
+  await expect(second).toContainText('粘贴时仍可编辑');
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as any).noteFixture.documents[0].content.blocks.find(
+            (block: any) => block.type === 'image',
+          )?.attrs,
+      ),
+    )
+    .toMatchObject({ attachmentId: 'pasted-image', src: 'islune://attachment/pasted-image' });
+
+  await page.getByRole('button', { name: '笔记列表' }).click();
+  await page.getByRole('button', { name: '段落编辑验证', exact: true }).click();
+  await expect(image).toBeVisible();
+});
+
+test('Windows clipboard HTML with a local image reference uses the native attachment import', async ({
+  page,
+}) => {
+  const editor = page.locator('.notes-editor .tiptap');
+  await editor.evaluate((element) => {
+    const fixture = window as any;
+    const source = 'file:///D:/Tencent%20Files/clipboard/photo.jpg';
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 12;
+    fixture.isTauri = true;
+    fixture.__TAURI_INTERNALS__ = {
+      invoke: async (command: string, args: any) => {
+        if (
+          command === 'note_import_clipboard_image' &&
+          args.source === source &&
+          args.noteId === 'sample'
+        )
+          return { id: 'clipboard-file-image' };
+        if (command === 'attachment_read' && args.id === 'clipboard-file-image')
+          return { dataUrl: canvas.toDataURL('image/jpeg') };
+        throw new Error(`Unexpected command ${command}`);
+      },
+    };
+    const clipboard = new DataTransfer();
+    clipboard.setData('text/html', `<span><img src="${source}"></span>`);
+    element.dispatchEvent(
+      new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: clipboard }),
+    );
+  });
+  const image = editor.locator('figure[data-attachment-id="clipboard-file-image"] img');
+  await expect(image).toBeVisible();
+  await expect
+    .poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth))
+    .toBe(12);
+});
+
+test('note images resize from their handles or dimensions and reopen at the saved size', async ({
+  page,
+}) => {
+  const editor = page.locator('.notes-editor .tiptap');
+  await editor.evaluate((element) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 240;
+    canvas.height = 150;
+    const fixture = window as any;
+    fixture.isTauri = true;
+    fixture.__TAURI_INTERNALS__ = {
+      invoke: async (command: string) => {
+        if (command === 'attachment_read') return { dataUrl: canvas.toDataURL() };
+        throw new Error(`Unexpected command ${command}`);
+      },
+    };
+    fixture.imageEditor = (element as any).editor;
+    const paragraphs = Array.from({ length: 36 }, (_, index) => ({
+      type: 'paragraph',
+      content: [{ type: 'text', text: `正文 ${index + 1}` }],
+    }));
+    fixture.imageEditor.commands.setContent({
+      type: 'doc',
+      content: [
+        ...paragraphs.slice(0, 18),
+        {
+          type: 'image',
+          attrs: { attachmentId: 'resize-fixture', src: 'islune://attachment/resize-fixture' },
+        },
+        ...paragraphs.slice(18),
+      ],
+    });
+  });
+  const photo = editor.locator('figure[data-attachment-id="resize-fixture"]');
+  const select = photo.getByRole('button', { name: '调整图片大小' });
+  const image = photo.locator('img');
+  const positionImage = () =>
+    image.evaluate((element) => {
+      const pane = element.closest('.notes-main')!;
+      pane.scrollTop +=
+        element.getBoundingClientRect().top - pane.getBoundingClientRect().top - 220;
+    });
+  await expect(select).toBeVisible();
+  await positionImage();
+  await image.click();
+  const menu = page.getByRole('dialog', { name: '图片尺寸' });
+  await expect(menu).toBeVisible();
+  await expect(page.locator('.note-image-size-menu')).toHaveCSS(
+    'background-color',
+    'rgb(255, 255, 255)',
+  );
+  const fields = menu.locator('[data-slot="number-field-input"]');
+  const reset = menu.getByRole('button', { name: '恢复原始尺寸', exact: true });
+  await expect(reset.locator('svg')).toBeVisible();
+  await expect(reset).toHaveText('');
+  const ratio = menu.getByRole('checkbox', { name: '保持长宽比' });
+  await expect(ratio).toBeChecked();
+  const resetBox = (await reset.boundingBox())!;
+  for (const field of await fields.all()) {
+    const fieldBox = (await field.boundingBox())!;
+    expect(fieldBox.y + fieldBox.height / 2).toBeCloseTo(resetBox.y + resetBox.height / 2, 0);
+    expect(fieldBox.x + fieldBox.width).toBeLessThan(resetBox.x);
+  }
+  const outline = await photo.locator('.note-image-box').evaluate((box) => {
+    const style = getComputedStyle(box, '::after');
+    return [style.borderTopWidth, style.borderTopStyle, style.top];
+  });
+  expect(outline).toEqual(['2px', 'dashed', '-3px']);
+  await expect(photo.getByRole('button', { name: /^从.*调整图片$/ })).toHaveCount(8);
+  const right = photo.getByRole('button', { name: '从右边调整图片' });
+  await expect(right).toHaveCSS('cursor', 'ew-resize');
+  const pane = page.locator('.notes-main');
+  const scrollPosition = () => pane.evaluate((element) => element.scrollTop);
+  const originalTop = await scrollPosition();
+  expect(originalTop).toBeGreaterThan(0);
+  const rightBox = (await right.boundingBox())!;
+  const rightX = rightBox.x + rightBox.width / 2;
+  const rightY = rightBox.y + rightBox.height / 2;
+  await page.mouse.move(rightX, rightY);
+  await page.mouse.down();
+  await page.mouse.move(rightX + 80, rightY, { steps: 5 });
+  await expect(photo.locator('output')).toHaveText(['320', '200']);
+  await page.mouse.up();
+  await expect(image).toHaveAttribute('width', '320');
+  await expect(image).toHaveAttribute('height', '200');
+  expect(await scrollPosition()).toBe(originalTop);
+
+  const height = fields.last();
+  await height.fill('175');
+  await height.press('Enter');
+  await expect(image).toHaveAttribute('width', '280');
+  await expect(image).toHaveAttribute('height', '175');
+  await reset.click();
+  await expect(image).not.toHaveAttribute('width');
+  await menu.getByText('保持长宽比', { exact: true }).click();
+  await expect(ratio).not.toBeChecked();
+
+  const handle = photo.getByRole('button', { name: '从右下调整图片' });
+  const corner = (await handle.boundingBox())!;
+  const x = corner.x + corner.width / 2;
+  const y = corner.y + corner.height / 2;
+  await handle.evaluate((element) => {
+    element.addEventListener(
+      'gotpointercapture',
+      (event) => {
+        element.releasePointerCapture((event as PointerEvent).pointerId);
+      },
+      { once: true },
+    );
+  });
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 30, y + 10);
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await page.mouse.move(x + 70, y + 40, { steps: 5 });
+  await expect(photo.locator('output')).toHaveText(['310', '190']);
+  await expect(photo.locator('output').first()).toHaveCSS('white-space', 'nowrap');
+  await page.mouse.up();
+  await expect(image).toHaveAttribute('width', '310');
+  await expect(image).toHaveAttribute('height', '190');
+  await expect(image).toHaveCSS('width', '310px');
+  await expect(image).toHaveCSS('height', '190px');
+
+  await height.fill('200');
+  await height.press('Enter');
+  await expect(image).toHaveAttribute('height', '200');
+  await expect(image).toHaveCSS('height', '200px');
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as any).noteFixture.documents[0].content.blocks.find(
+            (block: any) => block.type === 'image',
+          )?.attrs,
+      ),
+    )
+    .toMatchObject({ width: 310, height: 200 });
+  await page.getByRole('button', { name: '笔记列表' }).click();
+  await page.getByRole('button', { name: '段落编辑验证', exact: true }).click();
+  await expect(image).toHaveAttribute('height', '200');
+  await expect(photo.getByRole('button', { name: /^从.*调整图片$/ })).toHaveCount(0);
+
+  await positionImage();
+  await select.press('Enter');
+  await handle.press('Shift+ArrowRight');
+  await expect(image).toHaveAttribute('width', '320');
+  const left = photo.getByRole('button', { name: '从左边调整图片' });
+  const leftBox = (await left.boundingBox())!;
+  const before = (await image.boundingBox())!;
+  await page.mouse.move(leftBox.x + leftBox.width / 2, leftBox.y + leftBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(leftBox.x + leftBox.width / 2 + 25, leftBox.y + leftBox.height / 2);
+  const shrinking = (await image.boundingBox())!;
+  expect(shrinking.x + shrinking.width).toBeCloseTo(before.x + before.width, 0);
+  expect(shrinking.width).toBeLessThan(before.width);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(image).toHaveAttribute('width', '320');
+  await expect(image).toHaveCSS('width', '320px');
+  await reset.click();
+  await expect(image).not.toHaveAttribute('width');
+  await expect(image).toHaveCSS('width', '240px');
+  await page.getByRole('button', { name: '锁定笔记', exact: true }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(select).toHaveCount(0);
+});
+
 test('note tables size to their content and wrap within the window without narrowing prose', async ({
   page,
 }) => {

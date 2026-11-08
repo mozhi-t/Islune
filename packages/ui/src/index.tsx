@@ -55,6 +55,7 @@ export {
   RadioGroup,
   Radio,
   NumberField,
+  Popover,
   Disclosure,
   ColorPicker,
   ColorArea,

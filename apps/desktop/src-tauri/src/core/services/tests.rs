@@ -66,6 +66,59 @@ fn attachment_content_deduplicates_and_owner_permissions_hold() {
 }
 
 #[test]
+fn note_attachments_use_the_document_directory_and_detected_extension() {
+    let (directory, db, services) = workspace();
+    let note_id = uuid::Uuid::new_v4().to_string();
+    let other_note = uuid::Uuid::new_v4().to_string();
+    let png = b"\x89PNG\r\n\x1a\nexample";
+    let jpeg = b"\xff\xd8\xffexample";
+    let pasted = services
+        .request(
+            "official.notes",
+            "attachments.create",
+            json!({"noteId":note_id,"name":"wrong.jpg","dataUrl":"data:image/png;base64,iVBORw0KGgpleGFtcGxl"}),
+        )
+        .unwrap();
+    let imported = services
+        .import_note_attachment_bytes(&note_id, "test.jpeg", jpeg)
+        .unwrap();
+    let copied = services
+        .import_note_attachment_bytes(&other_note, "test.png", png)
+        .unwrap();
+    let root = directory.path().join("attachments");
+    let note_dir = root.join(format!("note-{note_id}"));
+    let other_dir = root.join(format!("note-{other_note}"));
+    let path = |attachment: &Value| {
+        let relative: String = db
+            .connection
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT path FROM core_attachments WHERE id=?1",
+                [attachment["id"].as_str().unwrap()],
+                |row| row.get(0),
+            )
+            .unwrap();
+        root.join(relative)
+    };
+    let png_file = path(&pasted);
+    let jpeg_file = path(&imported);
+    assert_eq!(png_file.parent(), Some(note_dir.as_path()));
+    assert_eq!(jpeg_file.parent(), Some(note_dir.as_path()));
+    assert_eq!(path(&copied).parent(), Some(other_dir.as_path()));
+    assert_eq!(png_file.extension().unwrap(), "png");
+    assert_eq!(jpeg_file.extension().unwrap(), "jpg");
+    assert_eq!(std::fs::read(&png_file).unwrap(), png);
+    assert_eq!(std::fs::read(&jpeg_file).unwrap(), jpeg);
+    assert_eq!(
+        services
+            .read_attachment("official.notes", imported["id"].as_str().unwrap())
+            .unwrap()["mimeType"],
+        "image/jpeg"
+    );
+}
+
+#[test]
 fn idea_conversion_is_transactional_idempotent_and_creates_sync_logs() {
     let (_directory, db, services) = workspace();
     db.dispatch(

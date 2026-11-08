@@ -4,6 +4,7 @@ fn main() {
             "capture_create",
             "application_capture_open",
             "note_import",
+            "note_import_clipboard_image",
             "application_exit",
             "service_request",
             "plugin_permissions",

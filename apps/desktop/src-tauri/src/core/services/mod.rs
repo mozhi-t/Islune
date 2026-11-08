@@ -63,7 +63,7 @@ impl CoreServices {
                 .map(|task| json!({"task":task,"nextTask":null})),
             "calendar.schedule" => self.schedule_calendar_task(caller, &payload),
             "attachments.import" => {
-                self.import_attachment(caller, required(&payload, "path")?.to_owned())
+                self.import_attachment(caller, required(&payload, "path")?.to_owned(), None)
             }
             "attachments.read" => self.read_attachment(caller, required(&payload, "id")?),
             "attachments.create" => self.create_attachment(caller, &payload),

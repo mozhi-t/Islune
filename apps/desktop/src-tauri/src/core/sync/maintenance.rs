@@ -1,6 +1,7 @@
 //! Conservative reclamation of failed-import/download leftovers, never business data.
 use super::{SyncService, busy, poisoned};
 use crate::core::{
+    attachment_paths::{content_directory, content_hash},
     database::DATABASE_DIRECTORY,
     error::{CoreError, CoreResult},
 };
@@ -110,18 +111,10 @@ fn ordinary_file(parent: &Dir, name: &Path) -> CoreResult<cap_std::fs::File> {
     Ok(file)
 }
 
-fn hex_name(value: &str, length: usize) -> bool {
-    value.len() == length
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-}
-
 fn content_path(value: &str) -> bool {
-    let Some((shard, hash)) = value.split_once('/') else {
-        return false;
-    };
-    hex_name(shard, 2) && hex_name(hash, 64) && hash.starts_with(shard)
+    value
+        .split_once('/')
+        .is_some_and(|(directory, file)| content_hash(directory, file).is_some())
 }
 
 fn sqlite_name(path: &Path) -> bool {
@@ -419,7 +412,8 @@ impl SyncService {
         for shard in attachment_dir.entries()? {
             let shard = shard?;
             let shard_name = shard.file_name();
-            let Some(shard_text) = shard_name.to_str().filter(|name| hex_name(name, 2)) else {
+            let Some(shard_text) = shard_name.to_str().filter(|name| content_directory(name))
+            else {
                 report.unsafe_entries += 1;
                 continue;
             };
@@ -442,10 +436,11 @@ impl SyncService {
                     return Err(unsafe_store());
                 }
                 let name = entry.file_name();
-                let Some(hash) = name
-                    .to_str()
-                    .filter(|name| hex_name(name, 64) && name.starts_with(shard_text))
-                else {
+                let Some(file_name) = name.to_str() else {
+                    report.unsafe_entries += 1;
+                    continue;
+                };
+                let Some(hash) = content_hash(shard_text, file_name) else {
                     report.unsafe_entries += 1;
                     continue;
                 };
@@ -454,7 +449,7 @@ impl SyncService {
                     report.unsafe_entries += 1;
                     continue;
                 }
-                let relative = format!("{shard_text}/{hash}");
+                let relative = format!("{shard_text}/{file_name}");
                 if protected.contains(&relative) {
                     report.protected_files += 1;
                     continue;

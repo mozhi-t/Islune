@@ -1,5 +1,8 @@
 use super::{
-    super::error::{CoreError, CoreResult},
+    super::{
+        attachment_paths::note_attachment_path,
+        error::{CoreError, CoreResult},
+    },
     CoreServices, database, unavailable,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -14,6 +17,7 @@ use std::{
 
 const MAX_IMPORT: u64 = 256 * 1024 * 1024;
 const MAX_PREVIEW: u64 = 20 * 1024 * 1024;
+const NOTES_PLUGIN: &str = "official.notes";
 
 fn safe_stored_path(root: &Path, value: &str) -> CoreResult<PathBuf> {
     let relative = Path::new(value);
@@ -83,9 +87,21 @@ impl CoreServices {
                 "data URL 附件最多 20 MiB",
             ));
         }
-        self.import_attachment_bytes(plugin_id, name, &bytes)
+        if let Some(note_id) = payload["noteId"]
+            .as_str()
+            .filter(|_| plugin_id == NOTES_PLUGIN)
+        {
+            self.import_note_attachment_bytes(note_id, name, &bytes)
+        } else {
+            self.import_attachment_bytes(plugin_id, name, &bytes)
+        }
     }
-    pub fn import_attachment(&self, plugin_id: &str, path: String) -> CoreResult<Value> {
+    pub fn import_attachment(
+        &self,
+        plugin_id: &str,
+        path: String,
+        note_id: Option<&str>,
+    ) -> CoreResult<Value> {
         let source = Path::new(&path);
         let metadata = fs::symlink_metadata(source)?;
         if !metadata.is_file() || metadata.file_type().is_symlink() {
@@ -105,7 +121,7 @@ impl CoreServices {
             .take(255)
             .collect::<String>();
         let mut input = File::open(source)?;
-        self.import_reader(plugin_id, &name, &mut input)
+        self.import_reader(plugin_id, note_id, &name, &mut input)
     }
 
     /// A plugin host can accept bounded bytes, never a caller-supplied native path.
@@ -115,21 +131,44 @@ impl CoreServices {
         name: &str,
         bytes: &[u8],
     ) -> CoreResult<Value> {
+        self.import_bytes(plugin_id, None, name, bytes)
+    }
+
+    pub fn import_note_attachment_bytes(
+        &self,
+        note_id: &str,
+        name: &str,
+        bytes: &[u8],
+    ) -> CoreResult<Value> {
+        self.import_bytes(NOTES_PLUGIN, Some(note_id), name, bytes)
+    }
+
+    fn import_bytes(
+        &self,
+        plugin_id: &str,
+        note_id: Option<&str>,
+        name: &str,
+        bytes: &[u8],
+    ) -> CoreResult<Value> {
         if bytes.len() as u64 > MAX_IMPORT {
             return Err(CoreError::new(
                 "ATTACHMENT_TOO_LARGE",
                 "单个附件最多 256 MiB",
             ));
         }
-        self.import_reader(plugin_id, name, &mut std::io::Cursor::new(bytes))
+        self.import_reader(plugin_id, note_id, name, &mut std::io::Cursor::new(bytes))
     }
 
     fn import_reader(
         &self,
         plugin_id: &str,
+        note_id: Option<&str>,
         name: &str,
         reader: &mut impl Read,
     ) -> CoreResult<Value> {
+        if note_id.is_some_and(|id| plugin_id != NOTES_PLUGIN || id.is_empty() || id.len() > 256) {
+            return Err(CoreError::new("INVALID_ARGUMENT", "笔记附件归属无效"));
+        }
         {
             let connection = self.db.connection.lock().map_err(|_| unavailable())?;
             database::ensure_active(&connection, plugin_id)?;
@@ -161,7 +200,20 @@ impl CoreServices {
         }
         temporary.as_file().sync_all()?;
         let digest = hex::encode(hash.finalize());
-        let relative = format!("{}/{}", &digest[..2], digest);
+        let mime = media_type(&prefix);
+        let relative = if let Some(note_id) = note_id {
+            let extension = match mime {
+                "image/png" => "png",
+                "image/jpeg" => "jpg",
+                "image/gif" => "gif",
+                "image/webp" => "webp",
+                "application/pdf" => "pdf",
+                _ => "bin",
+            };
+            note_attachment_path(note_id, &digest, extension)
+        } else {
+            format!("{}/{}", &digest[..2], digest)
+        };
         let destination = root.join(&relative);
         // Final publication and its metadata share the same lock as orphan cleanup.
         // Streaming to cache happens outside this lock; an abandoned import remains
@@ -176,7 +228,6 @@ impl CoreServices {
                 .persist_noclobber(&destination)
                 .map_err(|e| CoreError::from(e.error))?;
         }
-        let mime = media_type(&prefix);
         let id = uuid::Uuid::new_v4().to_string();
         let time = chrono::Utc::now().to_rfc3339();
         tx.execute("INSERT INTO core_attachments(id,plugin_id,name,path,mime_type,size,sha256,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",params![id,plugin_id,name,relative,mime,size as i64,digest,time])?;
@@ -281,7 +332,7 @@ mod cleanup_race_tests {
                 resume: resume_rx,
             };
             done_tx
-                .send(services.import_reader("official.notes", "file.txt", &mut reader))
+                .send(services.import_reader("official.notes", None, "file.txt", &mut reader))
                 .unwrap();
         });
         // The initial permissions check and all streaming have finished. This

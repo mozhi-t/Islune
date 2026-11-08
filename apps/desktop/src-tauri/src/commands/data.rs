@@ -212,6 +212,7 @@ pub async fn attachment_import(
     state: State<'_, AppState>,
     path: String,
     plugin_id: Option<String>,
+    note_id: Option<String>,
 ) -> CoreResult<Value> {
     let plugin_id = plugin_id.unwrap_or_else(|| "official.notes".into());
     let plugin_id = if plugin_id == "official.calendar" {
@@ -221,7 +222,7 @@ pub async fn attachment_import(
     };
     trusted_official(&plugin_id)?;
     let services = state.services.clone();
-    super::blocking(move || services.import_attachment(&plugin_id, path)).await
+    super::blocking(move || services.import_attachment(&plugin_id, path, note_id.as_deref())).await
 }
 #[tauri::command]
 pub async fn attachment_read(

@@ -68,6 +68,31 @@ fn attachment_cleanup_preview_and_delete_only_aged_verified_orphans() {
 }
 
 #[test]
+fn attachment_cleanup_accepts_note_directories_and_preserves_referenced_images() {
+    let (directory, db, service) = workspace();
+    let folder = format!("note-{}", uuid::Uuid::new_v4());
+    let path_for = |bytes: &[u8]| format!("{folder}/{}.png", hex::encode(Sha256::digest(bytes)));
+    let live = path_for(b"live");
+    let orphan = path_for(b"orphan");
+    let root = directory.path().join("attachments");
+    fs::create_dir(root.join(&folder)).unwrap();
+    fs::write(root.join(&live), b"live").unwrap();
+    fs::write(root.join(&orphan), b"orphan").unwrap();
+    fs::File::options()
+        .write(true)
+        .open(root.join(&orphan))
+        .unwrap()
+        .set_modified(SystemTime::now() - Duration::from_secs(8 * 86400))
+        .unwrap();
+    protect(&db, &live, false);
+    let report = service.cleanup_orphan_attachments(false).unwrap();
+    assert_eq!(report.protected_files, 1);
+    assert_eq!(report.deleted_files, 1);
+    assert!(root.join(&live).is_file());
+    assert!(!root.join(&orphan).exists());
+}
+
+#[test]
 fn attachment_cleanup_preserves_live_tombstone_and_sync_history_without_hashing_them() {
     let (directory, db, service) = workspace();
     let (active, active_path) = blob(directory.path(), b"active", true);

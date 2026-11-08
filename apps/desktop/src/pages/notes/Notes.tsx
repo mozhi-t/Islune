@@ -27,6 +27,8 @@ import {
   type NoteDocument,
 } from './note-format';
 import AttachmentImage, { attachmentImageNode, extractAttachmentIds } from './AttachmentImage';
+import { NoteImagePaste } from './note-image-paste';
+import { NoteImageEditing } from './NoteImageResize';
 import { NoteResources } from './NoteResources';
 import { TableKit } from '@tiptap/extension-table';
 import TaskList from '@tiptap/extension-task-list';
@@ -51,6 +53,7 @@ import {
   FloatingMenu,
   FloatingMenuItem,
   Typography,
+  useReducedUiMotion,
 } from '@islune/ui';
 import { call, db, jsonArray, number, settings, text, type Row } from '../../services/core';
 import { useAppStore } from '../../stores/app';
@@ -123,8 +126,13 @@ export const NoteEditor = memo(function NoteEditor({
   const actionLock = useRef(false);
   const [actionBusy, setActionBusy] = useState(false);
   const busy = actionBusy || loadingContent;
+  const reduced = useReducedUiMotion();
+  const imageEditing = useMemo(
+    () => ({ editable: !locked && !trash && !busy && !historyOpen, reduced }),
+    [busy, historyOpen, locked, reduced, trash],
+  );
   const writable = useRef(!trash && !locked);
-  writable.current = !trash && !locked && !busy && !historyOpen;
+  writable.current = imageEditing.editable;
   const [savedEpoch, setSavedEpoch] = useState(0);
   const extensions = useMemo(
     () => [
@@ -132,6 +140,7 @@ export const NoteEditor = memo(function NoteEditor({
         link: { protocols: ['islune'], openOnClick: false, HTMLAttributes: { target: null } },
       }),
       AttachmentImage,
+      NoteImagePaste.configure({ noteId: note.id }),
       TableKit,
       TaskList,
       TaskItem.configure({ nested: true }),
@@ -149,7 +158,7 @@ export const NoteEditor = memo(function NoteEditor({
       NoteSubscript,
       NoteTextAlign,
     ],
-    [],
+    [note.id],
   );
   // Later versions enter through the guarded synchronization effect below.
   const initialContent = useMemo(
@@ -590,7 +599,7 @@ export const NoteEditor = memo(function NoteEditor({
     });
     if (typeof path === 'string') {
       if (!editor.isEditable) return;
-      const attachment = await call<{ id: string }>('attachment_import', { path });
+      const attachment = await call<{ id: string }>('attachment_import', { path, noteId: note.id });
       if (!editor.isEditable) return;
       editor
         ?.chain()
@@ -836,7 +845,9 @@ export const NoteEditor = memo(function NoteEditor({
             }}
           >
             {waitingForFirstBatch && <NoteBodySkeleton />}
-            <EditorContent editor={editor} hidden={waitingForFirstBatch} />
+            <NoteImageEditing.Provider value={imageEditing}>
+              <EditorContent editor={editor} hidden={waitingForFirstBatch} />
+            </NoteImageEditing.Provider>
           </Typography.Prose>
         </>
         {!trash && !loadingContent && (

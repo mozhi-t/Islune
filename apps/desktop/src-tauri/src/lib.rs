@@ -268,6 +268,7 @@ pub fn run() {
             commands::capture::capture_create,
             commands::capture::application_capture_open,
             commands::notes::note_import,
+            commands::notes::note_import_clipboard_image,
             application_exit,
             commands::application::shortcut_set,
             commands::application::attachment_cleanup,

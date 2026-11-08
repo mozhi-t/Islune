@@ -2,6 +2,7 @@ import {
   Checkbox as HeroCheckbox,
   TextArea as HeroTextArea,
   Select as HeroSelect,
+  Label as HeroLabel,
   ListBox,
 } from '@heroui/react';
 import {
@@ -160,6 +161,7 @@ export type CheckboxProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> 
 export function Checkbox({
   className = '',
   variant = 'default',
+  children,
   checked,
   defaultChecked,
   onChange,
@@ -197,6 +199,7 @@ export function Checkbox({
         <HeroCheckbox.Control>
           <HeroCheckbox.Indicator />
         </HeroCheckbox.Control>
+        {children && <HeroLabel>{children}</HeroLabel>}
       </HeroCheckbox.Content>
     </HeroCheckbox>
   );

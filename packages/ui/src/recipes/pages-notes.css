@@ -1443,6 +1443,181 @@
 .notes-editor-content {
   position: relative;
 }
+.note-image-box {
+  --note-image-outline-gap: 3px;
+  position: relative;
+  inline-size: var(--note-image-preview-width, var(--note-image-width, fit-content));
+  max-inline-size: 100%;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
+}
+.note-image-box:has(> [role='status'], > [role='alert']) {
+  inline-size: 100%;
+}
+.note-image-box[data-selected]::after {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--note-image-outline-gap));
+  border: 2px dashed var(--accent);
+  border-radius: calc(var(--radius) + var(--note-image-outline-gap));
+  corner-shape: inherit;
+  pointer-events: none;
+}
+.note-image-box[data-resizing] {
+  z-index: 1;
+  user-select: none;
+}
+.notes-main:has(.note-image-box[data-resizing]) {
+  overflow-anchor: none;
+}
+.note-image-select,
+.note-image-handle {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+}
+.note-image-select {
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.note-image-box[data-editable] > img {
+  cursor: pointer;
+}
+.note-image-select:focus-visible,
+.note-image-handle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.note-image-handle {
+  z-index: 2;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 6px;
+  transform: translate(-50%, -50%);
+  touch-action: none;
+}
+.note-image-handle svg {
+  display: block;
+  pointer-events: none;
+}
+.note-image-handle path {
+  fill: var(--surface);
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-linejoin: round;
+  transition:
+    d 160ms var(--ease-in-out),
+    fill 120ms var(--ease-out);
+}
+.note-image-handle:focus-visible path,
+.note-image-handle[data-active] path {
+  d: var(--note-image-arrow);
+}
+.note-image-handle[data-active] path {
+  fill: var(--accent);
+}
+@media (hover: hover) and (pointer: fine) {
+  .note-image-box:not([data-resizing]) .note-image-handle:hover path {
+    d: var(--note-image-arrow);
+  }
+}
+.note-image-guide,
+.note-image-measure {
+  position: absolute;
+  pointer-events: none;
+}
+.note-image-guide {
+  opacity: 0.45;
+  transition: opacity 160ms var(--ease-out);
+}
+.note-image-guide[data-axis='width'] {
+  inset: 50% 0 auto;
+  border-top: 1px dashed var(--accent);
+}
+.note-image-guide[data-axis='height'] {
+  inset: 0 auto 0 50%;
+  border-left: 1px dashed var(--accent);
+}
+.note-image-measure {
+  z-index: 3;
+  inline-size: max-content;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: white;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  transition:
+    opacity 140ms var(--ease-out),
+    transform 180ms var(--ease-out);
+}
+@starting-style {
+  .note-image-guide,
+  .note-image-measure {
+    opacity: 0;
+  }
+  .note-image-measure {
+    transform: translate(-50%, -50%) scale(0.9);
+  }
+}
+.note-image-size-menu {
+  z-index: 30;
+  max-inline-size: calc(100vw - 20px);
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
+  background: var(--surface);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 14%);
+}
+.note-image-size-menu [role='dialog'] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  white-space: nowrap;
+}
+.note-image-size-fields {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.note-image-size-fields [data-slot='number-field'] {
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+}
+.note-image-size-fields [data-slot='label'] {
+  padding-inline-start: 4px;
+  font-size: 12px;
+}
+.note-image-size-fields [data-slot='number-field-group'] {
+  inline-size: 54px;
+  block-size: 32px;
+}
+.note-image-size-fields input {
+  padding: 4px 6px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.note-image-size-menu [data-slot='checkbox-content'] {
+  gap: 4px;
+  font-size: 12px;
+}
+.note-image-size-menu [data-slot='checkbox-content'] [data-slot='label'] {
+  font-size: inherit;
+}
+.note-image-size-menu [role='dialog'] > button {
+  inline-size: 32px;
+  min-block-size: 32px;
+  padding: 0;
+}
 .note-block {
   position: relative;
   border-radius: var(--radius);

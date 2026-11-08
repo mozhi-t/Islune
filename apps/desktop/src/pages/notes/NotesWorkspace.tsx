@@ -334,12 +334,14 @@ export default function NotesWorkspace() {
       });
       if (typeof path !== 'string') return;
       const data = await call<{
+        noteId: string;
         content: string;
         name: string;
         importedImages: number;
         warnings: string[];
       }>('note_import', { path });
       const row = await records.insert.mutateAsync({
+        id: data.noteId,
         title: data.name.replace(/\.(md|markdown|txt)$/i, ''),
         content: { format: 'islune.note', blocks: [] },
         import_markdown: data.content,
