@@ -325,6 +325,7 @@ export const uiClassNames = [
   "notes-width-resizer",
   "notes-workspace",
   "notification-list",
+  "notification-row",
   "number-field__group",
   "onboarding-choices",
   "outside",

@@ -30,6 +30,7 @@ import {
   Search,
   Settings,
   Shapes,
+  Trash2,
   Wallet,
 } from 'lucide-react';
 import {
@@ -453,30 +454,46 @@ function NotificationPanel({ close }: { close: () => void }) {
         <p className="muted">{query.error.message}</p>
       ) : query.data?.length ? (
         query.data.map((n) => (
-          <Button
-            variant="ghost"
-            className="record-card"
-            key={n.id}
-            onClick={async () => {
-              try {
-                await call('notification_read', { id: n.id });
-                await query.refetch();
-                const ref = n.resourceRef;
-                if (ref && paths[ref.pluginId]) {
-                  navigate(`${paths[ref.pluginId]}?id=${encodeURIComponent(ref.resourceId)}`);
-                  close();
+          <div className="notification-row" key={n.id}>
+            <Button
+              variant="ghost"
+              className="record-card"
+              onClick={async () => {
+                try {
+                  await call('notification_read', { id: n.id });
+                  await query.refetch();
+                  const ref = n.resourceRef;
+                  if (ref && paths[ref.pluginId]) {
+                    navigate(`${paths[ref.pluginId]}?id=${encodeURIComponent(ref.resourceId)}`);
+                    close();
+                  }
+                } catch (e) {
+                  notify((e as Error).message, 'error');
                 }
-              } catch (e) {
-                notify((e as Error).message, 'error');
-              }
-            }}
-          >
-            <strong>
-              {!n.readAt && '• '}
-              {n.title}
-            </strong>
-            <p>{n.body}</p>
-          </Button>
+              }}
+            >
+              <strong>
+                {!n.readAt && '• '}
+                {n.title}
+              </strong>
+              <p>{n.body}</p>
+            </Button>
+            <Button
+              variant="ghost"
+              aria-label="删除通知"
+              onClick={async () => {
+                try {
+                  await call('notification_delete', { id: n.id });
+                  useAppStore.getState().dismissToast(`notice:${n.id}`);
+                  await query.refetch();
+                } catch (e) {
+                  notify((e as Error).message, 'error');
+                }
+              }}
+            >
+              <Trash2 size={14} />
+            </Button>
+          </div>
         ))
       ) : (
         <Empty title="目前没有新通知" description="日程、任务和订阅提醒会在这里汇集。" />

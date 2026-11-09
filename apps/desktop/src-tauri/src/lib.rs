@@ -162,6 +162,7 @@ pub fn run() {
                 commands::data::file_import,
                 commands::data::notification_list,
                 commands::data::notification_read,
+                commands::data::notification_delete,
                 commands::data::data_info,
                 commands::data::data_integrity,
                 commands::data::sync_conflicts,

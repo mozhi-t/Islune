@@ -1436,6 +1436,32 @@ input.task-check:checked:after {
   overflow: auto;
   margin-top: 16px;
 }
+.notification-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 6px 0;
+  padding-right: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
+  background: var(--surface);
+}
+.notification-row:hover {
+  background: var(--surface-hover);
+}
+.notification-row .record-card {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  margin: 0;
+  border: 0;
+  background: none;
+}
+.notification-row .record-card:hover {
+  background: none;
+}
+
 .week-columns {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));

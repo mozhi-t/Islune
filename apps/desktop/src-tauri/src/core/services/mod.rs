@@ -80,6 +80,7 @@ impl CoreServices {
             "events.publish" => self.publish_event(caller, &payload),
             "notifications.read" => self.mark_notification_read(Some(required(&payload, "id")?)),
             "notifications.readAll" => self.mark_notification_read(None),
+            "notifications.delete" => self.delete_notification(required(&payload, "id")?),
             "data.info" => self.data_info(),
             "data.integrity" => self.integrity_check(),
             _ => Err(CoreError::new("UNKNOWN_OPERATION", "Core 服务不支持此操作")),

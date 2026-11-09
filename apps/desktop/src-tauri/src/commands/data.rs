@@ -399,6 +399,12 @@ pub async fn notification_read(state: State<'_, AppState>, id: String) -> CoreRe
     super::blocking(move || services.request("core", "notifications.read", json!({"id":id}))).await
 }
 #[tauri::command]
+pub async fn notification_delete(state: State<'_, AppState>, id: String) -> CoreResult<Value> {
+    let services = state.services.clone();
+    super::blocking(move || services.request("core", "notifications.delete", json!({"id":id})))
+        .await
+}
+#[tauri::command]
 pub async fn data_info(state: State<'_, AppState>) -> CoreResult<Value> {
     let services = state.services.clone();
     super::blocking(move || services.request("core", "data.info", json!({}))).await

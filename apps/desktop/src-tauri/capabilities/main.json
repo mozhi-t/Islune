@@ -37,6 +37,7 @@
     "allow-file-import",
     "allow-notification-list",
     "allow-notification-read",
+    "allow-notification-delete",
     "allow-data-info",
     "allow-data-integrity",
     "allow-sync-status",

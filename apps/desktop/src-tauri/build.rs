@@ -44,6 +44,7 @@ fn main() {
             "file_import",
             "notification_list",
             "notification_read",
+            "notification_delete",
             "data_info",
             "data_integrity",
             "sync_status",

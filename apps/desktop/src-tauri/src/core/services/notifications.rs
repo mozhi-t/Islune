@@ -105,6 +105,12 @@ impl CoreServices {
         Ok(json!({"updated":updated}))
     }
 
+    pub(super) fn delete_notification(&self, id: &str) -> CoreResult<Value> {
+        let connection = self.db.connection.lock().map_err(|_| unavailable())?;
+        let deleted = connection.execute("DELETE FROM core_notifications WHERE id=?1", [id])?;
+        Ok(json!({"deleted":deleted}))
+    }
+
     fn owned_rows(&self, plugin: &str, logical: &str) -> CoreResult<Vec<Value>> {
         let connection = self.db.connection.lock().map_err(|_| unavailable())?;
         if database::ensure_active(&connection, plugin).is_err()
