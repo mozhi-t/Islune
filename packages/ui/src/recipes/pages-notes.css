@@ -12,6 +12,11 @@
   overflow: hidden;
   background: #fff;
 }
+/* The saved width arrives after the first frame; keep the rail hidden until it is known. */
+.notes-workspace[data-width-pending] > .notes-sidebar,
+.notes-workspace[data-width-pending] > .notes-width-resizer {
+  visibility: hidden;
+}
 
 /* The history reader occupies the whole workspace. The live editor stays
    mounted, inert and out of the accessibility tree until the reader closes. */
@@ -1831,13 +1836,21 @@
 .notes-workspace[data-compact] {
   grid-template-columns: 0 0 minmax(0, 1fr);
 }
+/* Collapse and expand animate the rail column so the editor fills the gap in step. */
+.notes-workspace[data-sidebar-animating] {
+  transition: grid-template-columns 240ms var(--ease-out);
+}
 .sidebar-collapsed > .notes-sidebar {
   transform: translateX(-100%);
   visibility: hidden;
   pointer-events: none;
   transition-delay: 0s, 240ms;
 }
-.sidebar-collapsed .notes-width-resizer,
+.sidebar-collapsed > .notes-width-resizer {
+  visibility: hidden;
+  pointer-events: none;
+  transition: visibility 0s 240ms;
+}
 .notes-workspace[data-compact] .notes-width-resizer {
   display: none;
 }
@@ -1906,6 +1919,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .notes-workspace,
   .notes-add-slot,
   .notes-sidebar,
   .notes-sidebar-scrim,
@@ -1922,6 +1936,7 @@
 }
 :root.reduce-motion
   :is(
+    .notes-workspace,
     .notes-sidebar,
     .notes-sidebar-scrim,
     .notes-tree-disclosure > svg,

@@ -38,6 +38,22 @@ import { animateNoteTransition, captureEditorTitle } from './note-open-motion';
 import './notes.css';
 
 const compactSidebarQuery = '(max-width: 800px)';
+const notesSidebarMotionDuration = 240;
+const notesSidebarWidthLimits = { min: 230, max: 440 };
+const notesSidebarDefaultWidth = 270;
+const notesSidebarWidthCacheKey = 'ui.notes.sidebarWidth';
+function clampNotesSidebarWidth(value: number) {
+  return Math.min(notesSidebarWidthLimits.max, Math.max(notesSidebarWidthLimits.min, value));
+}
+// The database read is asynchronous, so cache the last width for the first paint.
+function readCachedNotesSidebarWidth() {
+  try {
+    const value = Number(window.localStorage.getItem(notesSidebarWidthCacheKey));
+    return Number.isFinite(value) && value > 0 ? clampNotesSidebarWidth(value) : null;
+  } catch {
+    return null;
+  }
+}
 type LibraryOrigin = { id: string; scrollTop: number };
 type LibraryReturn = LibraryOrigin & {
   title: NonNullable<ReturnType<typeof captureEditorTitle>>;
@@ -69,13 +85,37 @@ export default function NotesWorkspace() {
   const [rowMenu, setRowMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null);
   const [group, setGroup] = useState('');
   const [recent, setRecent] = useState<RecentNote[]>([]);
-  const [width, setWidth] = useState(270);
+  const [widthCache] = useState(readCachedNotesSidebarWidth);
+  const [width, setWidth] = useState(widthCache ?? notesSidebarDefaultWidth);
+  const [widthReady, setWidthReady] = useState(widthCache !== null);
   const [collapsed, setCollapsed] = useState(false);
+  const [sidebarAnimating, setSidebarAnimating] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const compact = useSyncExternalStore(subscribeCompactSidebar, isCompactSidebar);
   const sidebarVisible = compact ? drawerOpen : !collapsed;
   const reduced = useReducedUiMotion();
   const sidebarId = useId();
+  const applyWidth = useCallback((value: number) => {
+    const next = clampNotesSidebarWidth(value);
+    setWidth(next);
+    try {
+      window.localStorage.setItem(notesSidebarWidthCacheKey, String(next));
+    } catch {
+      /* The database copy still restores the width when storage is unavailable. */
+    }
+    return next;
+  }, []);
+  const sidebarMotion = useRef<number | undefined>(undefined);
+  const animateSidebarToggle = useCallback((update: () => void) => {
+    setSidebarAnimating(true);
+    update();
+    window.clearTimeout(sidebarMotion.current);
+    sidebarMotion.current = window.setTimeout(
+      () => setSidebarAnimating(false),
+      notesSidebarMotionDuration,
+    );
+  }, []);
+  useEffect(() => () => window.clearTimeout(sidebarMotion.current), []);
   const [live, setLive] = useState<{ id: string; content: NoteDocument } | null>(null);
   const host = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLDivElement>(null);
@@ -214,13 +254,17 @@ export default function NotesWorkspace() {
     void settings
       .get<number>('ui.notes.sidebarWidth')
       .then((value) => {
-        if (active && typeof value === 'number') setWidth(Math.min(440, Math.max(230, value)));
+        if (!active) return;
+        if (typeof value === 'number') applyWidth(value);
+        setWidthReady(true);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) setWidthReady(true);
+      });
     return () => {
       active = false;
     };
-  }, []);
+  }, [applyWidth]);
   useEffect(() => {
     if (!selected) return;
     if (!text(selected, 'deleted_at')) setGroup(text(selected, 'folder_id'));
@@ -363,7 +407,7 @@ export default function NotesWorkspace() {
   }
   function closeSidebar() {
     if (compact) setDrawerOpen(false);
-    else setCollapsed(true);
+    else animateSidebarToggle(() => setCollapsed(true));
     requestAnimationFrame(() => sidebarToggle.current?.focus({ preventScroll: true }));
   }
   const afterSidebarJump = useCallback(() => {
@@ -382,7 +426,7 @@ export default function NotesWorkspace() {
           aria-expanded={false}
           onClick={() => {
             if (compact) setDrawerOpen(true);
-            else setCollapsed(false);
+            else animateSidebarToggle(() => setCollapsed(false));
             requestAnimationFrame(() =>
               host.current
                 ?.querySelector<HTMLButtonElement>('.notes-close-sidebar')
@@ -393,7 +437,7 @@ export default function NotesWorkspace() {
           <PanelLeftOpen size={18} />
         </Button>
       ),
-    [compact, sidebarId, sidebarVisible],
+    [animateSidebarToggle, compact, sidebarId, sidebarVisible],
   );
   const editorNavigation = useMemo(
     () => (
@@ -411,6 +455,8 @@ export default function NotesWorkspace() {
     <div
       className={`notes-page notes-workspace ${sidebarVisible ? '' : 'sidebar-collapsed'}`}
       data-compact={compact || undefined}
+      data-width-pending={widthReady ? undefined : ''}
+      data-sidebar-animating={sidebarAnimating || undefined}
       style={{ '--notes-sidebar-width': `${width}px` } as React.CSSProperties}
       ref={host}
       onKeyDown={(event) => {
@@ -494,17 +540,13 @@ export default function NotesWorkspace() {
         tabIndex={0}
         aria-label="调整笔记侧栏宽度"
         aria-orientation="vertical"
-        aria-valuemin={230}
-        aria-valuemax={440}
+        aria-valuemin={notesSidebarWidthLimits.min}
+        aria-valuemax={notesSidebarWidthLimits.max}
         aria-valuenow={Math.round(width)}
         onKeyDown={(event) => {
           if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
             event.preventDefault();
-            const value = Math.min(
-              440,
-              Math.max(230, width + (event.key === 'ArrowRight' ? 10 : -10)),
-            );
-            setWidth(value);
+            const value = applyWidth(width + (event.key === 'ArrowRight' ? 10 : -10));
             void settings.set('ui.notes.sidebarWidth', value).catch(() => {});
           }
         }}
@@ -513,11 +555,7 @@ export default function NotesWorkspace() {
           target.setPointerCapture(event.pointerId);
           let latest = width;
           const move = (event: PointerEvent) => {
-            latest = Math.min(
-              440,
-              Math.max(230, event.clientX - host.current!.getBoundingClientRect().left),
-            );
-            setWidth(latest);
+            latest = applyWidth(event.clientX - host.current!.getBoundingClientRect().left);
           };
           const end = () => {
             target.removeEventListener('pointermove', move);
