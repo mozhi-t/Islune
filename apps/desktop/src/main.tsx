@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router';
 import { App } from './app/App';
 import { DialogHost, ToastProvider } from '@islune/ui';
 import '@islune/ui/styles.css';
+import '@islune/ui/fonts.css';
 import './styles/app.css';
 import './styles/window-material.css';
 

@@ -40,6 +40,7 @@
     "resources": {
       "../../../packages/ui/third-party/AndroidLiquidGlass-LICENSE.txt": "licenses/AndroidLiquidGlass-LICENSE.txt",
       "../../../packages/ui/third-party/NOTICE.txt": "licenses/NOTICE.txt",
+      "../../../packages/ui/src/fonts/HarmonyOS Sans/HarmonyOS_Sans/LICENSE.txt": "licenses/HarmonyOS-Sans-LICENSE.txt",
       "licenses/SQLCipher.txt": "licenses/SQLCipher.txt",
       "licenses/OpenSSL.txt": "licenses/OpenSSL.txt"
     },

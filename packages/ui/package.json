@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.tsx",
     "./styles.css": "./src/styles.css",
+    "./fonts.css": "./src/fonts/harmonyos-sans.css",
     "./theme.css": "./src/theme.css",
     "./plugin.css": "./src/plugin.css",
     "./recipes.css": "./src/recipes.css",

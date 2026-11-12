@@ -603,6 +603,7 @@ export default function SettingsPage() {
                   </SettingGroup>
                   <SettingGroup title="技术与生态">
                     <SettingRow title="技术栈" description="Tauri 2 · React · Rust · SQLite" />
+                    <SettingRow title="界面字体" description="HarmonyOS Sans · 华为终端有限公司" />
                     <SettingRow
                       title="插件生态"
                       description="官方功能可自由启用，第三方插件通过受控 API 扩展"

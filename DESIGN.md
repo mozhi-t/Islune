@@ -15,7 +15,7 @@ colors:
   danger: '#c84650'
 typography:
   headline:
-    fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif'
+    fontFamily: 'HarmonyOS Sans, HarmonyOS Sans SC, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif'
     fontSize: '28px'
     fontWeight: 650
     letterSpacing: '-0.8px'
@@ -23,7 +23,7 @@ typography:
     fontSize: '19px'
     fontWeight: 630
   body:
-    fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif'
+    fontFamily: 'HarmonyOS Sans, HarmonyOS Sans SC, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif'
     fontSize: '14px'
     fontWeight: 400
   list-marker:
@@ -144,7 +144,7 @@ components:
 
 ## Typography
 
-正文与工具标题使用 frontmatter 的系统字体栈，中文回退为 PingFang SC 或 Microsoft YaHei。页面标题、章节标题、正文和控件文字保持现有层级；说明和元信息通常采用较小字号。
+桌面界面的西文使用 HarmonyOS Sans，简体中文使用 HarmonyOS Sans SC，字体缺少的字形回退到系统字体。页面标题、章节标题、正文和控件文字保持现有层级；说明和元信息通常采用较小字号。
 
 笔记正文保留既有富文本规则：行内代码用等宽字体、浅灰底和适量内边距；列表标记使用动作蓝，编号用 Times New Roman、Times、serif 及等高等宽数字。无序列表前三层依次使用圆点、方块和三角形。金额、统计和滑条数值使用等宽数字，避免更新时横向跳动。
 
