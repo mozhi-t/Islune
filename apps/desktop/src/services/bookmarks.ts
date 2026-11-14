@@ -1,4 +1,5 @@
 import { settings } from './core';
+import { resolveSettingsSection } from './settings-sections';
 
 export interface Bookmark {
   path: string;
@@ -27,19 +28,6 @@ const resourcePages = new Set([
   '/subscriptions',
   '/whiteboard',
 ]);
-const sections = new Set([
-  'general',
-  'appearance',
-  'sidebar',
-  'shortcuts',
-  'notifications',
-  'data',
-  'sync',
-  'plugins',
-  'permissions',
-  'privacy',
-  'about',
-]);
 const pluginPath = /^\/plugin\/[a-z][a-z0-9]*(?:\.[a-z][a-z0-9-]*){2,}\/[a-z][a-z0-9._-]{0,95}$/;
 
 /** Store only explicit app routes. Never turn arbitrary URL input into navigation. */
@@ -56,7 +44,7 @@ export function bookmarkPath(value: unknown): string | null {
     if (name === 'id' && (resourcePages.has(pathname) || pluginPath.test(pathname))) {
       if (!content || content.length > 256 || /[\u0000-\u001f\u007f]/.test(content)) return null;
       canonical.set(name, content);
-    } else if (name === 'section' && pathname === '/settings' && sections.has(content)) {
+    } else if (name === 'section' && pathname === '/settings' && resolveSettingsSection(content)) {
       canonical.set(name, content);
     } else return null;
   }

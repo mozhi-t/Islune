@@ -5,6 +5,7 @@ describe('safe local bookmarks', () => {
   it('preserves specific resources and settings while rejecting external and escaped routes', () => {
     expect(bookmarkPath('/notes?id=%E6%98%9F%E5%BA%8F')).toBe('/notes?id=%E6%98%9F%E5%BA%8F');
     expect(bookmarkPath('/settings?section=sync')).toBe('/settings?section=sync');
+    expect(bookmarkPath('/settings?section=privacy')).toBe('/settings?section=privacy');
     expect(bookmarkPath('/plugin/com.example.focus/focus-history?id=session-1')).toBe(
       '/plugin/com.example.focus/focus-history?id=session-1',
     );

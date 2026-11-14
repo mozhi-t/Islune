@@ -853,7 +853,7 @@
       "presentation": [
         "Badge",
         "Button",
-        "Empty",
+        "PageHeader",
         "Slider",
         "SettingChildren",
         "SettingGroup",
@@ -871,7 +871,9 @@
         "DialogFooter",
         "Field",
         "Input",
-        "SettingGroup"
+        "SettingGroup",
+        "SettingRow",
+        "Toggle"
       ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
@@ -1085,7 +1087,7 @@
     "apps/desktop/src/pages/notes/NotesWorkspace.tsx": "d4bda2813ba7faaf75e65ed50b8b714b9440b9dd9858ffdf769d3097193a6396",
     "apps/desktop/src/pages/plugins/Plugins.tsx": "42b58e70f2334139f37aa474dfe5d77b5d8c276f939bd0f5787333917b266f4e",
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "bed3afee657ca59043ccfcf41a695e2572208bbcdd320c5a88ceb95890c1d17e",
-    "apps/desktop/src/pages/settings/Settings.tsx": "c335500f8410101b09adf5e66fd5e2dd2332da87c59c499024b957f43edc5634",
+    "apps/desktop/src/pages/settings/Settings.tsx": "cc66b640e16ccdcac3871d8dc25092ff9b296cf07b23cf80473f576e9bee99fc",
     "apps/desktop/src/pages/settings/SyncSettings.tsx": "e80d956e308cefa6581625dbdf1dfe18140886044af7c921b55ff714283cee68",
     "apps/desktop/src/pages/subscriptions/Subscriptions.tsx": "169a587d63a7e62bf5e17ffe1d3ad96fab5cceebb015826b3ebcbc9bdfa409dd",
     "apps/desktop/src/pages/whiteboard/Whiteboard.tsx": "6981443c69b018aeeb76c446980539312c050cf1e2c76fb54b067dbc988cdf89",

@@ -409,6 +409,7 @@ export const uiClassNames = [
   "settings-menu-content",
   "settings-menu-heading",
   "settings-nav",
+  "settings-page",
   "settings-panel",
   "settings-reorder-actions",
   "sheet__content",

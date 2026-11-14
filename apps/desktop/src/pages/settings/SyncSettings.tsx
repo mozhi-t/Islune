@@ -12,11 +12,12 @@ import {
   Field,
   Input,
   SettingGroup,
+  SettingRow,
+  Toggle,
 } from '@islune/ui';
 import { QueryError } from '../../components/QueryState';
 import { call } from '../../services/core';
 import { useAppStore } from '../../stores/app';
-import { SettingRow, Toggle } from './Settings';
 
 interface Config {
   vaultId: string;

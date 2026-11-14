@@ -1,35 +1,22 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { open, save } from '@tauri-apps/plugin-dialog';
-import {
-  ArrowDown,
-  ArrowUp,
-  CheckCircle2,
-  Download,
-  FolderOpen,
-  HardDrive,
-  Moon,
-  Shield,
-  Sun,
-  Upload,
-} from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, FolderOpen, Upload } from 'lucide-react';
 import {
   Badge,
   Button,
   confirmDialog,
-  Empty,
+  PageHeader,
   Slider,
-  Input,
   SettingRow,
   SettingGroup,
   SettingChildren,
   Toggle,
 } from '@islune/ui';
-export { SettingRow, Toggle } from '@islune/ui';
-import { PageHeader } from '../../components/PageHeader';
 import { QueryError } from '../../components/QueryState';
 import { call, settings } from '../../services/core';
+import { resolveSettingsSection, settingsSections } from '../../services/settings-sections';
 import { useAppStore } from '../../stores/app';
 import { SyncSettings } from './SyncSettings';
 import { AttachmentCleanup } from './AttachmentCleanup';
@@ -42,19 +29,6 @@ import {
   windowsTint,
 } from '../../shell/window-material';
 
-const sections = [
-  ['general', '通用'],
-  ['appearance', '外观'],
-  ['sidebar', '侧边栏'],
-  ['shortcuts', '快捷键'],
-  ['notifications', '通知'],
-  ['data', '数据管理'],
-  ['sync', '备份与同步'],
-  ['plugins', '插件设置'],
-  ['permissions', '插件权限'],
-  ['privacy', '隐私与安全'],
-  ['about', '关于'],
-];
 const tools = [
   ['/notes', '笔记'],
   ['/task-list', '任务清单'],
@@ -75,7 +49,10 @@ interface Preferences {
 }
 export default function SettingsPage() {
   const [params, setParams] = useSearchParams();
-  const section = params.get('section') || 'general';
+  const [section, title] =
+    resolveSettingsSection(params.get('section') ?? '') ?? settingsSections[0];
+  const navigate = useNavigate();
+  const contentRef = useRef<HTMLDivElement>(null);
   const client = useQueryClient();
   const store = useAppStore();
   const windowMaterial = useWindowsMaterialSupport();
@@ -104,6 +81,9 @@ export default function SettingsPage() {
     !preferences.isPending &&
     preferences.data?.windowsBackdrop !== false;
   const materialReady = useWindowMaterialReady(micaOpen);
+  useLayoutEffect(() => {
+    contentRef.current?.scrollTo(0, 0);
+  }, [section]);
   useEffect(() => {
     setAnimateMica(false);
     setWaitForMaterial(false);
@@ -235,11 +215,11 @@ export default function SettingsPage() {
     }
   }
   return (
-    <>
+    <div className="settings-page">
       <PageHeader title="设置" />
       <div className="settings-layout">
         <nav className="settings-nav" aria-label="设置分类">
-          {sections.map(([id, title]) => (
+          {settingsSections.map(([id, label]) => (
             <Button
               variant="ghost"
               className={section === id ? 'active' : ''}
@@ -247,23 +227,22 @@ export default function SettingsPage() {
               key={id}
               onClick={() => setParams({ section: id })}
             >
-              {title}
+              {label}
             </Button>
           ))}
         </nav>
-        <div className="settings-menu-content">
+        <div
+          className="settings-menu-content"
+          ref={contentRef}
+          role="region"
+          aria-label={`${title}内容`}
+          tabIndex={0}
+        >
           {section === 'sync' ? (
             <SyncSettings />
           ) : (
             <section className="settings-panel surface">
-              <h2>{sections.find((s) => s[0] === section)?.[1] || '通用'}</h2>
-              <p>
-                {section === 'appearance'
-                  ? '保持清晰，也保留一点柔和。'
-                  : section === 'data'
-                    ? '你的数据始终保存在本机，可随时检查、导出与恢复。'
-                    : '所有更改会自动保存。'}
-              </p>
+              <h2>{title}</h2>
               {section === 'general' && (
                 <>
                   <SettingGroup title="语言与地区">
@@ -361,10 +340,6 @@ export default function SettingsPage() {
                       />
                     </SettingRow>
                   </SettingGroup>
-                </>
-              )}
-              {section === 'sidebar' && (
-                <>
                   <SettingGroup title="导航入口" description="隐藏入口不会删除插件或数据">
                     {order.map((path) => {
                       const title = tools.find(([id]) => id === path)![1];
@@ -415,41 +390,47 @@ export default function SettingsPage() {
                 </>
               )}
               {section === 'plugins' && (
-                <SettingGroup title="插件设置入口" padded>
-                  <PluginSettings showHeading={false} />
-                </SettingGroup>
-              )}
-              {section === 'shortcuts' && <ShortcutSettings />}
-              {section === 'notifications' && (
                 <>
-                  <SettingGroup title="提醒方式">
-                    <SettingRow title="系统通知" description="向操作系统发送日程、订阅和插件提醒">
-                      <Toggle
-                        checked={notifications.data?.enabled !== false}
-                        onChange={(enabled) =>
-                          writeSetting('notifications.preferences', 'notification.preferences', {
-                            enabled,
-                          })
-                        }
-                      />
-                    </SettingRow>
+                  <SettingGroup title="插件设置入口" padded>
+                    <PluginSettings showHeading={false} />
                   </SettingGroup>
-                  <SettingGroup
-                    title="勿扰设置"
-                    footer="完全退出程序后将停止提醒，下一次启动时会检查错过的通知。"
-                  >
-                    <SettingRow title="勿扰模式" description="暂缓系统通知，应用内通知仍会保留">
-                      <Toggle
-                        checked={!!notifications.data?.doNotDisturb}
-                        onChange={(doNotDisturb) =>
-                          writeSetting('notifications.preferences', 'notification.preferences', {
-                            doNotDisturb,
-                          })
-                        }
-                      />
+                  <SettingGroup title="授权管理">
+                    <SettingRow
+                      title="插件权限"
+                      description="查看插件声明的权限，或撤销已授予的权限"
+                    >
+                      <Button onClick={() => navigate('/plugins')}>打开插件管理</Button>
                     </SettingRow>
                   </SettingGroup>
                 </>
+              )}
+              {section === 'shortcuts' && <ShortcutSettings />}
+              {section === 'notifications' && (
+                <SettingGroup
+                  title="提醒设置"
+                  footer="完全退出程序后将停止提醒，下一次启动时会检查错过的通知。"
+                >
+                  <SettingRow title="系统通知" description="向操作系统发送日程、订阅和插件提醒">
+                    <Toggle
+                      checked={notifications.data?.enabled !== false}
+                      onChange={(enabled) =>
+                        writeSetting('notifications.preferences', 'notification.preferences', {
+                          enabled,
+                        })
+                      }
+                    />
+                  </SettingRow>
+                  <SettingRow title="勿扰模式" description="暂缓系统通知，应用内通知仍会保留">
+                    <Toggle
+                      checked={!!notifications.data?.doNotDisturb}
+                      onChange={(doNotDisturb) =>
+                        writeSetting('notifications.preferences', 'notification.preferences', {
+                          doNotDisturb,
+                        })
+                      }
+                    />
+                  </SettingRow>
+                </SettingGroup>
               )}
               {section === 'data' && (
                 <>
@@ -539,54 +520,19 @@ export default function SettingsPage() {
                       </Button>
                     </SettingRow>
                   </SettingGroup>
-                </>
-              )}
-              {section === 'permissions' && (
-                <SettingGroup title="授权管理" padded>
-                  <Empty
-                    title="按插件管理授权"
-                    description="可以查看插件声明的权限，并随时撤销授权。"
-                    action={
-                      <Button
-                        onClick={() => {
-                          window.history.pushState({}, '', '/plugins');
-                          window.dispatchEvent(new PopStateEvent('popstate'));
-                        }}
-                      >
-                        打开插件管理
-                      </Button>
-                    }
-                  />
-                </SettingGroup>
-              )}
-              {section === 'privacy' && (
-                <>
-                  <SettingGroup
-                    title="本地数据"
-                    footer="本机数据库采用 SQLite，由当前操作系统用户权限保护。请妥善保管设备和导出的恢复密钥。"
-                  >
+                  <SettingGroup title="隐私与安全" footer="请妥善保管设备和导出的恢复密钥。">
                     <SettingRow
-                      title="本地优先"
-                      description="离线时笔记、日程和其他本地功能继续可用"
-                    >
-                      <CheckCircle2 color="#62a07a" size={18} />
-                    </SettingRow>
-                  </SettingGroup>
-                  <SettingGroup title="加密与密钥">
+                      title="本地数据保护"
+                      description="本机 SQLite 数据库受当前操作系统用户权限保护，离线时仍可使用本地功能。"
+                    />
                     <SettingRow
                       title="云端数据加密"
-                      description="上传前完成客户端认证加密，S3 凭据和加密密钥独立保存"
-                    >
-                      <Shield size={18} />
-                    </SettingRow>
-                  </SettingGroup>
-                  <SettingGroup title="插件隔离">
+                      description="数据在本机完成认证加密后上传，S3 凭据与加密密钥分别保存。"
+                    />
                     <SettingRow
-                      title="第三方插件权限"
-                      description="插件代码隔离运行，不能直接访问数据库文件或其他插件表"
-                    >
-                      <Shield size={18} />
-                    </SettingRow>
+                      title="插件隔离"
+                      description="第三方插件隔离运行，不能直接访问数据库文件或其他插件的数据表。"
+                    />
                   </SettingGroup>
                 </>
               )}
@@ -615,6 +561,6 @@ export default function SettingsPage() {
           )}
         </div>
       </div>
-    </>
+    </div>
   );
 }

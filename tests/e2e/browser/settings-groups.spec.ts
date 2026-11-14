@@ -3,15 +3,12 @@ import { mkdir } from 'node:fs/promises';
 
 const menus = [
   ['general', '通用', ['语言与地区', '启动与窗口']],
-  ['appearance', '外观', ['界面与材质', '辅助功能']],
-  ['sidebar', '侧边栏', ['导航入口', '排列顺序']],
+  ['appearance', '外观', ['界面与材质', '辅助功能', '导航入口', '排列顺序']],
   ['shortcuts', '快捷键', ['应用内操作', '全局收集', '编辑操作']],
-  ['notifications', '通知', ['提醒方式', '勿扰设置']],
-  ['data', '数据管理', ['本地存储', '维护与清理', '导出与恢复']],
+  ['notifications', '通知', ['提醒设置']],
+  ['data', '数据管理', ['本地存储', '维护与清理', '导出与恢复', '隐私与安全']],
   ['sync', '备份与同步', ['恢复口令', '恢复密钥', '历史备份']],
-  ['plugins', '插件设置', ['插件设置入口']],
-  ['permissions', '插件权限', ['授权管理']],
-  ['privacy', '隐私与安全', ['本地数据', '加密与密钥', '插件隔离']],
+  ['plugins', '插件设置', ['插件设置入口', '授权管理']],
   ['about', '关于', ['应用信息', '技术与生态']],
 ] as const;
 
@@ -58,7 +55,7 @@ async function syncFixture(page: Page) {
   });
 }
 
-test('settings navigation keeps equal width highlights and separates the content', async ({
+test('settings navigation reaches the bottom and stays fixed while content scrolls', async ({
   page,
 }) => {
   await page.goto('/settings');
@@ -75,10 +72,31 @@ test('settings navigation keeps equal width highlights and separates the content
   expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
   await expect(navigation).toHaveCSS('border-inline-end-width', '1px');
   await expect(navigation.getByRole('button').first()).toHaveCSS('justify-content', 'flex-start');
-  const height = (await navigation.boundingBox())!.height;
-  for (const name of ['外观', '数据管理', '备份与同步', '隐私与安全', '关于']) {
-    await navigation.getByRole('button', { name, exact: true }).click();
-    expect((await navigation.boundingBox())!.height).toBeCloseTo(height, 0);
+  for (const viewport of [
+    { width: 1440, height: 1000 },
+    { width: 780, height: 600 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await navigation.getByRole('button', { name: '外观', exact: true }).click();
+    const shell = page.locator('main.content');
+    const content = page.getByRole('region', { name: '外观内容', exact: true });
+    const firstButton = navigation.getByRole('button').first();
+    const before = (await navigation.boundingBox())!;
+    const buttonBefore = await firstButton.boundingBox();
+    const { y, height } = (await shell.boundingBox())!;
+    expect(before.y + before.height).toBeCloseTo(y + height, 0);
+    await expect(navigation).toHaveCSS('flex-direction', 'column');
+    await expect(navigation).toHaveCSS('border-inline-end-width', '1px');
+    await content.hover();
+    await page.mouse.wheel(0, 720);
+    await expect.poll(() => content.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    expect(await shell.evaluate((element) => element.scrollTop)).toBe(0);
+    expect(await navigation.boundingBox()).toEqual(before);
+    expect(await firstButton.boundingBox()).toEqual(buttonBefore);
+    await navigation.getByRole('button', { name: '数据管理', exact: true }).click();
+    const data = page.getByRole('region', { name: '数据管理内容', exact: true });
+    await expect.poll(() => data.evaluate((element) => element.scrollTop)).toBe(0);
+    await expect(data.getByRole('heading', { name: '数据管理', exact: true })).toBeInViewport();
   }
 });
 
@@ -89,6 +107,7 @@ test('every settings menu groups its existing functions into labeled white panel
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/settings');
   const navigation = page.getByRole('navigation', { name: '设置分类' });
+  await expect(navigation.getByRole('button')).toHaveText(menus.map(([, menu]) => menu));
   for (const [, menu, groups] of menus) {
     await navigation.getByRole('button', { name: menu, exact: true }).click();
     await expect(navigation.getByRole('button', { name: menu, exact: true })).toHaveAttribute(
@@ -120,7 +139,7 @@ test('every settings menu groups its existing functions into labeled white panel
 test('groups keep the settings controls labeled and fit a compact desktop window', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 780, height: 700 });
+  await page.setViewportSize({ width: 780, height: 600 });
   await page.goto('/settings?section=appearance');
   await expect(page.getByRole('slider', { name: '背景柔和度' })).toHaveCount(0);
   await expect(
@@ -131,7 +150,6 @@ test('groups keep the settings controls labeled and fit a compact desktop window
   const accessibility = page.getByRole('region', { name: '辅助功能', exact: true });
   for (const label of ['减少动态效果', '减少透明效果', '高对比度'])
     await expect(accessibility.getByRole('switch', { name: label, exact: true })).toBeEnabled();
-  await page.getByRole('button', { name: '侧边栏', exact: true }).click();
   await expect(page.getByRole('region', { name: '导航入口' }).getByRole('switch')).toHaveCount(5);
   await expect(page.getByRole('region', { name: '排列顺序' }).getByRole('button')).toHaveCount(10);
   await page.getByRole('button', { name: '快捷键', exact: true }).click();
@@ -145,7 +163,7 @@ test('groups keep the settings controls labeled and fit a compact desktop window
       .click();
     expect(
       await page
-        .locator('.content')
+        .locator('.settings-menu-content')
         .evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
       menu,
     ).toBe(true);
@@ -158,10 +176,36 @@ test('groups keep the settings controls labeled and fit a compact desktop window
       menu,
     ).toBe(true);
   }
+  await page.getByRole('button', { name: '通知', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\?section=notifications$/);
+  const notificationSettings = page.getByRole('region', { name: '提醒设置', exact: true });
+  for (const label of ['系统通知', '勿扰模式']) {
+    await expect(
+      notificationSettings.getByRole('switch', { name: label, exact: true }),
+    ).toBeEnabled();
+  }
   await page.getByRole('button', { name: '外观', exact: true }).click();
   await expect(page.getByRole('heading', { name: '外观', exact: true })).toBeVisible();
   await mkdir('test-results/settings-groups', { recursive: true });
   await page.screenshot({ path: 'test-results/settings-groups/appearance-compact.png' });
+});
+
+test('legacy settings links still open their groups in the merged pages', async ({ page }) => {
+  for (const [section, menu, group] of [
+    ['sidebar', '外观', '导航入口'],
+    ['privacy', '数据管理', '隐私与安全'],
+    ['permissions', '插件设置', '授权管理'],
+  ]) {
+    await page.goto(`/settings?section=${section}`);
+    const navigation = page.getByRole('navigation', { name: '设置分类' });
+    await expect(navigation.getByRole('button', { name: menu, exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await expect(page.getByRole('region', { name: group, exact: true })).toBeVisible();
+  }
+  await page.getByRole('button', { name: '打开插件管理' }).click();
+  await expect(page).toHaveURL(/\/plugins$/);
 });
 
 test('sync configuration, recovery, backup history and conflicts use the same groups', async ({

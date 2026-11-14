@@ -973,22 +973,46 @@ input.task-check:checked:after {
   border-top: 1px solid var(--border);
   padding-top: 14px;
 }
+.content:has(> .settings-page) {
+  overflow: hidden;
+  padding: 0;
+}
+.settings-page {
+  --settings-page-top: 24px;
+  --settings-page-inline: 40px;
+  --settings-nav-width: 187px;
+  --settings-column-gap: 24px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+}
+.settings-page > .page-header {
+  margin: 0;
+  padding: var(--settings-page-top) var(--settings-page-inline) 24px;
+}
 .settings-layout {
   display: grid;
-  grid-template-columns: 187px minmax(0, 1fr);
-  gap: 24px;
+  grid-template-columns: calc(var(--settings-nav-width) + var(--settings-page-inline)) minmax(
+      0,
+      1fr
+    );
+  grid-template-rows: minmax(0, 1fr);
 }
 .settings-nav {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  min-width: 0;
-  align-self: start;
-  padding-inline-end: 16px;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  padding-block: 4px 24px;
+  padding-inline: var(--settings-page-inline) 16px;
   border-inline-end: 1px solid var(--border);
 }
 .settings-nav button {
   width: 100%;
+  flex-shrink: 0;
   justify-content: flex-start;
   white-space: normal;
   border: 0;
@@ -1012,11 +1036,21 @@ input.task-check:checked:after {
 }
 .settings-menu-content {
   min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scroll-padding-block: 12px 24px;
+  padding-block-end: 24px;
+  padding-inline: var(--settings-column-gap) var(--settings-page-inline);
+}
+.settings-menu-content:focus-visible {
+  outline: 2px solid var(--muted);
+  outline-offset: -2px;
 }
 .settings-panel h2 {
   font-size: 22px;
   line-height: 1.4;
-  margin-bottom: 8px;
+  margin-bottom: 24px;
 }
 .settings-panel > p {
   font-size: 13px;
@@ -1176,9 +1210,6 @@ input.task-check:checked:after {
   flex-wrap: wrap;
   gap: 10px;
   margin: -12px 0 32px;
-}
-.settings-menu-content {
-  min-width: 0;
 }
 .settings-about-brand {
   display: flex;
@@ -1495,10 +1526,17 @@ input.task-check:checked:after {
     padding-left: 50px;
     padding-right: 50px;
   }
+  .settings-page {
+    --settings-page-inline: 50px;
+  }
 }
 @media (max-width: 1100px) {
   .content {
     padding: 20px 28px 116px;
+  }
+  .settings-page {
+    --settings-page-top: 20px;
+    --settings-page-inline: 28px;
   }
   .calendar-layout {
     grid-template-columns: 1fr;
@@ -1527,22 +1565,11 @@ input.task-check:checked:after {
   .editor-pane {
     padding: 16px;
   }
-  .settings-layout {
-    grid-template-columns: 1fr;
-  }
-  .settings-nav {
-    flex-direction: row;
-    overflow: auto;
-    border-inline-end: 0;
-    border-bottom: 1px solid var(--border);
-    padding-inline-end: 0;
-    padding-bottom: 12px;
-  }
-  .settings-nav button {
-    width: 120px;
-    flex: 0 0 120px;
-    justify-content: center;
-    white-space: nowrap;
+  .settings-page {
+    --settings-page-top: 16px;
+    --settings-page-inline: 22px;
+    --settings-nav-width: 132px;
+    --settings-column-gap: 16px;
   }
   .calendar-day {
     min-height: 90px;
