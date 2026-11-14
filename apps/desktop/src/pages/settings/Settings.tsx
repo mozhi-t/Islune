@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { ArrowDown, ArrowUp, Download, FolderOpen, Upload } from 'lucide-react';
@@ -19,6 +19,8 @@ import { call, settings } from '../../services/core';
 import { resolveSettingsSection, settingsSections } from '../../services/settings-sections';
 import { useAppStore } from '../../stores/app';
 import { SyncSettings } from './SyncSettings';
+import { SettingsSearch, SettingsResultsSearch, SettingsSearchResults } from './SettingsSearch';
+import { findSettings, navigationTools, type SettingsSearchResult } from './settings-search';
 import { AttachmentCleanup } from './AttachmentCleanup';
 import { ShortcutSettings } from '../../components/ShortcutSettings';
 import { PluginSettings } from '../../components/PluginContributions';
@@ -29,13 +31,7 @@ import {
   windowsTint,
 } from '../../shell/window-material';
 
-const tools = [
-  ['/notes', '笔记'],
-  ['/task-list', '任务清单'],
-  ['/fragments', '碎片笔记'],
-  ['/subscriptions', '订阅与开销'],
-  ['/whiteboard', '白板'],
-];
+const highlightHold = 1000;
 interface Preferences {
   theme?: string;
   collapsed?: boolean;
@@ -49,8 +45,13 @@ interface Preferences {
 }
 export default function SettingsPage() {
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
   const [section, title] =
     resolveSettingsSection(params.get('section') ?? '') ?? settingsSections[0];
+  const resultsPage = params.has('q');
+  const [suggestionQuery, setSuggestionQuery] = useState('');
+  const query = params.get('q') ?? suggestionQuery;
+  const targetId = location.state?.settingsTarget as string | undefined;
   const navigate = useNavigate();
   const contentRef = useRef<HTMLDivElement>(null);
   const client = useQueryClient();
@@ -81,9 +82,99 @@ export default function SettingsPage() {
     !preferences.isPending &&
     preferences.data?.windowsBackdrop !== false;
   const materialReady = useWindowMaterialReady(micaOpen);
+  const showMicaTint = micaOpen && (!waitForMaterial || materialReady);
+  const results = findSettings(query, showMicaTint);
   useLayoutEffect(() => {
     contentRef.current?.scrollTo(0, 0);
-  }, [section]);
+  }, [section, resultsPage]);
+  useLayoutEffect(() => {
+    const content = contentRef.current;
+    if (!targetId || resultsPage || !content) return;
+    let highlighted: HTMLElement | undefined;
+    let jumpFocus: HTMLElement | undefined;
+    let frame: number | undefined;
+    let timer: number | undefined;
+    let cancelled = false;
+    const getHighlightTransition = (target: HTMLElement) => {
+      // Start the pending style transition before querying it.
+      void getComputedStyle(target, '::before').opacity;
+      return target
+        .getAnimations({ subtree: true })
+        .find(
+          (animation) =>
+            animation instanceof CSSTransition &&
+            animation.transitionProperty === 'opacity' &&
+            animation.effect instanceof KeyframeEffect &&
+            animation.effect.target === target &&
+            animation.effect.pseudoElement === '::before',
+        );
+    };
+    const focusTarget = () => {
+      const target = document.getElementById(targetId);
+      if (!target || !content.contains(target) || !target.getClientRects().length) return;
+      observer.disconnect();
+      window.clearTimeout(timer);
+      const row = target.getBoundingClientRect();
+      const panel = content.getBoundingClientRect();
+      content.scrollTop += row.top - panel.top - Math.max(12, (panel.height - row.height) / 2);
+      const surface = target.matches('.setting-group')
+        ? (target.querySelector<HTMLElement>('.setting-group-panel') ?? target)
+        : (target.closest<HTMLElement>('.setting-children-inner') ?? target);
+      surface.dataset.settingsTarget = '';
+      highlighted = surface;
+      const focusable = 'button:not(:disabled), input:not(:disabled), a[href]';
+      const control = target.matches(focusable)
+        ? target
+        : target.querySelector<HTMLElement>(focusable);
+      if (!control) target.tabIndex = -1;
+      jumpFocus = control ?? target;
+      jumpFocus.dataset.settingsJumpFocus = '';
+      jumpFocus.addEventListener('blur', clearJumpFocus, { once: true });
+      jumpFocus.focus({ preventScroll: true });
+      const hold = () => {
+        if (cancelled) return;
+        timer = window.setTimeout(() => {
+          delete surface.dataset.settingsHighlight;
+          const clearLayer = () => {
+            if (!cancelled) delete surface.dataset.settingsTarget;
+          };
+          const fadeOut = getHighlightTransition(surface);
+          if (fadeOut) void fadeOut.finished.then(clearLayer, clearLayer);
+          else clearLayer();
+        }, highlightHold);
+      };
+      // Give the scrolled destination a paint with the highlight still transparent.
+      frame = window.requestAnimationFrame(() => {
+        frame = window.requestAnimationFrame(() => {
+          surface.dataset.settingsHighlight = '';
+          const fadeIn = getHighlightTransition(surface);
+          if (fadeIn) void fadeIn.finished.then(hold, hold);
+          else hold();
+        });
+      });
+    };
+    function clearJumpFocus() {
+      if (!jumpFocus) return;
+      jumpFocus.removeEventListener('blur', clearJumpFocus);
+      delete jumpFocus.dataset.settingsJumpFocus;
+      jumpFocus = undefined;
+    }
+    const observer = new MutationObserver(focusTarget);
+    observer.observe(content, { childList: true, subtree: true });
+    focusTarget();
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+      if (frame !== undefined) window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+      clearJumpFocus();
+      if (highlighted) {
+        delete highlighted.dataset.settingsHighlight;
+        delete highlighted.dataset.settingsTarget;
+        highlighted = undefined;
+      }
+    };
+  }, [location.key, resultsPage, targetId]);
   useEffect(() => {
     setAnimateMica(false);
     setWaitForMaterial(false);
@@ -120,7 +211,7 @@ export default function SettingsPage() {
         dataDirectory: string;
         pluginCount: number;
       }>('data_info'),
-    enabled: section === 'data',
+    enabled: !resultsPage && section === 'data',
   });
   async function writeSetting(key: string, queryKey: string, values: Record<string, unknown>) {
     // Reflect the gesture immediately. Serialize full-setting snapshots so rapid
@@ -162,9 +253,20 @@ export default function SettingsPage() {
   function setGeneral(key: string, value: unknown) {
     return writeSetting('general.preferences', 'general', { [key]: value });
   }
+  function openSearchResult(result: SettingsSearchResult) {
+    setSuggestionQuery('');
+    setParams({ section: result.section }, { state: { settingsTarget: result.id } });
+  }
+  function changeResultsQuery(q: string) {
+    contentRef.current?.scrollTo(0, 0);
+    setParams({ q }, { replace: true });
+  }
   const order = [
-    ...new Set([...(preferences.data?.navigationOrder || []), ...tools.map(([path]) => path)]),
-  ].filter((path) => tools.some(([id]) => id === path));
+    ...new Set([
+      ...(preferences.data?.navigationOrder || []),
+      ...navigationTools.map(([path]) => path),
+    ]),
+  ].filter((path) => navigationTools.some(([id]) => id === path));
   async function moveTool(path: string, direction: number) {
     const next = [...order];
     const at = next.indexOf(path),
@@ -218,14 +320,26 @@ export default function SettingsPage() {
     <div className="settings-page">
       <PageHeader title="设置" />
       <div className="settings-layout">
+        <div className="settings-search-bar">
+          <SettingsSearch
+            query={query}
+            results={results}
+            onQueryChange={resultsPage ? changeResultsQuery : setSuggestionQuery}
+            onSelect={openSearchResult}
+            onShowAll={() => setParams({ q: query.trim() })}
+          />
+        </div>
         <nav className="settings-nav" aria-label="设置分类">
           {settingsSections.map(([id, label]) => (
             <Button
               variant="ghost"
-              className={section === id ? 'active' : ''}
-              aria-current={section === id ? 'page' : undefined}
+              className={!resultsPage && section === id ? 'active' : ''}
+              aria-current={!resultsPage && section === id ? 'page' : undefined}
               key={id}
-              onClick={() => setParams({ section: id })}
+              onClick={() => {
+                setSuggestionQuery('');
+                setParams({ section: id });
+              }}
             >
               {label}
             </Button>
@@ -235,10 +349,18 @@ export default function SettingsPage() {
           className="settings-menu-content"
           ref={contentRef}
           role="region"
-          aria-label={`${title}内容`}
+          aria-label={resultsPage ? '搜索结果内容' : `${title}内容`}
           tabIndex={0}
         >
-          {section === 'sync' ? (
+          {resultsPage ? (
+            <>
+              <div className="settings-results-header">
+                <h2 className="settings-results-heading">搜索结果</h2>
+                <SettingsResultsSearch query={query} onQueryChange={changeResultsQuery} />
+              </div>
+              <SettingsSearchResults query={query} results={results} onSelect={openSearchResult} />
+            </>
+          ) : section === 'sync' ? (
             <SyncSettings />
           ) : (
             <section className="settings-panel surface">
@@ -246,12 +368,17 @@ export default function SettingsPage() {
               {section === 'general' && (
                 <>
                   <SettingGroup title="语言与地区">
-                    <SettingRow title="界面语言" description="当前提供简体中文界面">
+                    <SettingRow
+                      id="setting-language"
+                      title="界面语言"
+                      description="当前提供简体中文界面"
+                    >
                       <Badge color="gray">简体中文</Badge>
                     </SettingRow>
                   </SettingGroup>
                   <SettingGroup title="启动与窗口">
                     <SettingRow
+                      id="setting-close-to-tray"
                       title="关闭主窗口后留在托盘"
                       description="继续接收提醒与执行同步；托盘菜单可完全退出"
                     >
@@ -260,7 +387,11 @@ export default function SettingsPage() {
                         onChange={(v) => setGeneral('closeToTray', v)}
                       />
                     </SettingRow>
-                    <SettingRow title="启动时恢复页面" description="回到上一次打开的工具">
+                    <SettingRow
+                      id="setting-restore-session"
+                      title="启动时恢复页面"
+                      description="回到上一次打开的工具"
+                    >
                       <Toggle
                         checked={general.data?.restoreSession !== false}
                         onChange={(v) => setGeneral('restoreSession', v)}
@@ -273,6 +404,7 @@ export default function SettingsPage() {
                 <>
                   <SettingGroup title="界面与材质">
                     <SettingRow
+                      id="setting-mica"
                       title="启用 Windows 云母材质"
                       description={
                         windowMaterial.supported
@@ -293,12 +425,16 @@ export default function SettingsPage() {
                       />
                     </SettingRow>
                     <SettingChildren
-                      open={micaOpen && (!waitForMaterial || materialReady)}
+                      open={showMicaTint}
                       animated={animateMica}
                       id={micaChildrenId}
                       label="云母材质子设置"
                     >
-                      <SettingRow title="着色程度" description="调节壁纸色彩的显示强度">
+                      <SettingRow
+                        id="setting-mica-tint"
+                        title="着色程度"
+                        description="调节壁纸色彩的显示强度"
+                      >
                         <div className="setting-slider-control">
                           <Slider
                             aria-label="云母材质着色程度"
@@ -316,24 +452,40 @@ export default function SettingsPage() {
                         </div>
                       </SettingRow>
                     </SettingChildren>
-                    <SettingRow title="界面背景" description="页面采用纯白背景">
+                    <SettingRow
+                      id="setting-background"
+                      title="界面背景"
+                      description="页面采用纯白背景"
+                    >
                       <Badge color="gray">纯白</Badge>
                     </SettingRow>
                   </SettingGroup>
                   <SettingGroup title="辅助功能">
-                    <SettingRow title="减少动态效果" description="关闭复杂动画，保留即时操作反馈">
+                    <SettingRow
+                      id="setting-reduce-motion"
+                      title="减少动态效果"
+                      description="关闭复杂动画，保留即时操作反馈"
+                    >
                       <Toggle
                         checked={!!preferences.data?.reduceMotion}
                         onChange={(v) => setPreference({ reduceMotion: v })}
                       />
                     </SettingRow>
-                    <SettingRow title="减少透明效果" description="为窗口框架使用实色背景">
+                    <SettingRow
+                      id="setting-reduce-transparency"
+                      title="减少透明效果"
+                      description="为窗口框架使用实色背景"
+                    >
                       <Toggle
                         checked={!!preferences.data?.reduceTransparency}
                         onChange={(v) => setPreference({ reduceTransparency: v })}
                       />
                     </SettingRow>
-                    <SettingRow title="高对比度" description="增强边界与辅助文字的可读性">
+                    <SettingRow
+                      id="setting-high-contrast"
+                      title="高对比度"
+                      description="增强边界与辅助文字的可读性"
+                    >
                       <Toggle
                         checked={!!preferences.data?.highContrast}
                         onChange={(v) => setPreference({ highContrast: v })}
@@ -342,9 +494,13 @@ export default function SettingsPage() {
                   </SettingGroup>
                   <SettingGroup title="导航入口" description="隐藏入口不会删除插件或数据">
                     {order.map((path) => {
-                      const title = tools.find(([id]) => id === path)![1];
+                      const title = navigationTools.find(([id]) => id === path)![1];
                       return (
-                        <SettingRow key={path} title={`显示${title}`}>
+                        <SettingRow
+                          key={path}
+                          id={`setting-show-${path.slice(1)}`}
+                          title={`显示${title}`}
+                        >
                           <Toggle
                             checked={!preferences.data?.hiddenNavigation?.includes(path)}
                             onChange={(value) =>
@@ -363,9 +519,9 @@ export default function SettingsPage() {
                   </SettingGroup>
                   <SettingGroup title="排列顺序">
                     {order
-                      .map((path) => [path, tools.find(([id]) => id === path)![1]])
+                      .map((path) => [path, navigationTools.find(([id]) => id === path)![1]])
                       .map(([path, title]) => (
-                        <SettingRow key={path} title={title}>
+                        <SettingRow key={path} id={`setting-order-${path.slice(1)}`} title={title}>
                           <div className="settings-reorder-actions">
                             <Button
                               aria-label={`上移${title}`}
@@ -391,11 +547,12 @@ export default function SettingsPage() {
               )}
               {section === 'plugins' && (
                 <>
-                  <SettingGroup title="插件设置入口" padded>
+                  <SettingGroup id="setting-plugin-settings" title="插件设置入口" padded>
                     <PluginSettings showHeading={false} />
                   </SettingGroup>
                   <SettingGroup title="授权管理">
                     <SettingRow
+                      id="setting-plugin-permissions"
                       title="插件权限"
                       description="查看插件声明的权限，或撤销已授予的权限"
                     >
@@ -410,7 +567,11 @@ export default function SettingsPage() {
                   title="提醒设置"
                   footer="完全退出程序后将停止提醒，下一次启动时会检查错过的通知。"
                 >
-                  <SettingRow title="系统通知" description="向操作系统发送日程、订阅和插件提醒">
+                  <SettingRow
+                    id="setting-system-notifications"
+                    title="系统通知"
+                    description="向操作系统发送日程、订阅和插件提醒"
+                  >
                     <Toggle
                       checked={notifications.data?.enabled !== false}
                       onChange={(enabled) =>
@@ -420,7 +581,11 @@ export default function SettingsPage() {
                       }
                     />
                   </SettingRow>
-                  <SettingRow title="勿扰模式" description="暂缓系统通知，应用内通知仍会保留">
+                  <SettingRow
+                    id="setting-do-not-disturb"
+                    title="勿扰模式"
+                    description="暂缓系统通知，应用内通知仍会保留"
+                  >
                     <Toggle
                       checked={!!notifications.data?.doNotDisturb}
                       onChange={(doNotDisturb) =>
@@ -437,6 +602,7 @@ export default function SettingsPage() {
                   <QueryError error={info.error} retry={info.refetch} />
                   <SettingGroup title="本地存储">
                     <SettingRow
+                      id="setting-database-path"
                       title="数据库位置"
                       description={info.data?.databasePath || '正在读取…'}
                     >
@@ -450,16 +616,19 @@ export default function SettingsPage() {
                       </Button>
                     </SettingRow>
                     <SettingRow
+                      id="setting-database-size"
                       title="数据库大小"
                       description={`${((info.data?.databaseSize || 0) / 1024 / 1024).toFixed(2)} MB`}
                     />
                     <SettingRow
+                      id="setting-attachments"
                       title="附件"
                       description={`${info.data?.attachmentCount || 0} 个 · ${((info.data?.attachmentBytes || 0) / 1024 / 1024).toFixed(2)} MB`}
                     />
                   </SettingGroup>
                   <SettingGroup title="维护与清理">
                     <SettingRow
+                      id="setting-integrity"
                       title="数据完整性检查"
                       description={
                         integrity
@@ -486,6 +655,7 @@ export default function SettingsPage() {
                       </Button>
                     </SettingRow>
                     <SettingRow
+                      id="setting-clear-cache"
                       title="清理缓存"
                       description="仅清理当前应用缓存，不删除个人数据和附件"
                     >
@@ -502,6 +672,7 @@ export default function SettingsPage() {
                   </SettingGroup>
                   <SettingGroup title="导出与恢复">
                     <SettingRow
+                      id="setting-export-backup"
                       title="导出完整加密备份"
                       description="包含数据库、附件、主页布局与插件 Schema"
                     >
@@ -511,6 +682,7 @@ export default function SettingsPage() {
                       </Button>
                     </SettingRow>
                     <SettingRow
+                      id="setting-restore-backup"
                       title="恢复备份"
                       description="先保存当前数据的安全快照，再恢复；需要对应恢复密钥"
                     >
@@ -522,14 +694,17 @@ export default function SettingsPage() {
                   </SettingGroup>
                   <SettingGroup title="隐私与安全" footer="请妥善保管设备和导出的恢复密钥。">
                     <SettingRow
+                      id="setting-local-protection"
                       title="本地数据保护"
                       description="本机 SQLite 数据库受当前操作系统用户权限保护，离线时仍可使用本地功能。"
                     />
                     <SettingRow
+                      id="setting-cloud-encryption"
                       title="云端数据加密"
                       description="数据在本机完成认证加密后上传，S3 凭据与加密密钥分别保存。"
                     />
                     <SettingRow
+                      id="setting-plugin-isolation"
                       title="插件隔离"
                       description="第三方插件隔离运行，不能直接访问数据库文件或其他插件的数据表。"
                     />
@@ -538,7 +713,7 @@ export default function SettingsPage() {
               )}
               {section === 'about' && (
                 <>
-                  <SettingGroup title="应用信息" padded>
+                  <SettingGroup id="setting-app-info" title="应用信息" padded>
                     <div className="brand settings-about-brand">
                       <div className="brand-symbol">✦</div>
                       <div className="brand-name">
@@ -548,9 +723,18 @@ export default function SettingsPage() {
                     <p className="muted">一个属于自己的、有序而自由的个人桌面工具。</p>
                   </SettingGroup>
                   <SettingGroup title="技术与生态">
-                    <SettingRow title="技术栈" description="Tauri 2 · React · Rust · SQLite" />
-                    <SettingRow title="界面字体" description="HarmonyOS Sans · 华为终端有限公司" />
                     <SettingRow
+                      id="setting-tech-stack"
+                      title="技术栈"
+                      description="Tauri 2 · React · Rust · SQLite"
+                    />
+                    <SettingRow
+                      id="setting-font"
+                      title="界面字体"
+                      description="HarmonyOS Sans · 华为终端有限公司"
+                    />
+                    <SettingRow
+                      id="setting-plugin-ecosystem"
                       title="插件生态"
                       description="官方功能可自由启用，第三方插件通过受控 API 扩展"
                     />

@@ -48,6 +48,7 @@ export {
   Skeleton,
   Typography,
   SearchField,
+  ComboBox,
   ScrollShadow,
   type ScrollShadowVisibility,
   Separator,
@@ -101,17 +102,19 @@ export function Input({
   );
 }
 export function Field({
+  id,
   label,
   children,
   hint,
 }: {
+  id?: string;
   label: string;
   children: ReactNode;
   hint?: string;
 }) {
   const labelId = useId();
   return (
-    <div className="field" role="group" aria-labelledby={labelId}>
+    <div id={id} className="field" role="group" aria-labelledby={labelId}>
       <label id={labelId} htmlFor={`${labelId}-control`}>
         {label}
       </label>

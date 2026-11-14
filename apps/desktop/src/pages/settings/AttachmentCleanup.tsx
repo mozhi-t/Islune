@@ -51,7 +51,7 @@ export function AttachmentCleanup() {
   }
   return (
     <>
-      <div className="setting-row">
+      <div className="setting-row" id="setting-clean-attachments">
         <div>
           <strong>清理遗留附件</strong>
           <p>仅清理超过 7 天且没有附件记录的遗留文件。已有附件、回收站和历史备份所需内容会保留。</p>

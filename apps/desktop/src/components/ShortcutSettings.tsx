@@ -2,17 +2,9 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Dialog, DialogFooter, SettingGroup } from '@islune/ui';
 import { call, settings } from '../services/core';
-import { defaultShortcuts } from '../services/shortcuts';
+import { defaultShortcuts, shortcutLabels as labels } from '../services/shortcuts';
 import { useAppStore } from '../stores/app';
 
-const labels: Record<string, string> = {
-  search: '搜索与命令',
-  new: '快速新建',
-  capture: '全局快捷收集',
-  settings: '打开设置',
-  close: '关闭当前页面',
-  restore: '恢复关闭的页面',
-};
 export function ShortcutSettings() {
   const query = useQuery({
     queryKey: ['shortcuts'],
@@ -50,7 +42,7 @@ export function ShortcutSettings() {
           {group.ids
             .map((id) => [id, labels[id]])
             .map(([id, label]) => (
-              <div className="setting-row" key={id}>
+              <div className="setting-row" key={id} id={`setting-shortcut-${id}`}>
                 <div>
                   <strong>{label}</strong>
                   {id === 'capture' && <p>后台可用，注册时会检查系统占用</p>}
@@ -69,7 +61,7 @@ export function ShortcutSettings() {
         </SettingGroup>
       ))}
       <SettingGroup title="编辑操作">
-        <div className="setting-row">
+        <div className="setting-row" id="setting-undo-redo">
           <strong>撤销 / 重做</strong>
           <kbd className="badge badge-gray">Ctrl / ⌘ + Z / Shift + Z</kbd>
         </div>

@@ -116,26 +116,30 @@ export function SyncSettings() {
           <>
             <SettingGroup title="对象存储" padded>
               <div className="form-grid">
-                <Field label="Endpoint" hint="AWS、MinIO 或与区域对应的七牛 S3 服务域名">
+                <Field
+                  id="setting-sync-endpoint"
+                  label="Endpoint"
+                  hint="AWS、MinIO 或与区域对应的七牛 S3 服务域名"
+                >
                   <Input
                     placeholder="https://s3.example.com"
                     value={config.endpoint}
                     onChange={(e) => patch({ endpoint: e.target.value })}
                   />
                 </Field>
-                <Field label="Region">
+                <Field id="setting-sync-region" label="Region">
                   <Input
                     value={config.region}
                     onChange={(e) => patch({ region: e.target.value })}
                   />
                 </Field>
-                <Field label="Bucket" hint="七牛请填写 S3 空间名">
+                <Field id="setting-sync-bucket" label="Bucket" hint="七牛请填写 S3 空间名">
                   <Input
                     value={config.bucket}
                     onChange={(e) => patch({ bucket: e.target.value })}
                   />
                 </Field>
-                <Field label="存储路径前缀">
+                <Field id="setting-sync-prefix" label="存储路径前缀">
                   <Input
                     value={config.prefix}
                     onChange={(e) => patch({ prefix: e.target.value })}
@@ -143,6 +147,7 @@ export function SyncSettings() {
                 </Field>
               </div>
               <SettingRow
+                id="setting-sync-path-style"
                 title="Path-style 地址"
                 description="MinIO 及部分兼容存储使用路径式 Bucket 地址"
               >
@@ -151,14 +156,18 @@ export function SyncSettings() {
             </SettingGroup>
             <SettingGroup title="访问凭据" padded>
               <div className="form-grid">
-                <Field label="Access Key" hint="仅写入系统安全凭据存储，留空保留现有值">
+                <Field
+                  id="setting-sync-access-key"
+                  label="Access Key"
+                  hint="仅写入系统安全凭据存储，留空保留现有值"
+                >
                   <Input
                     autoComplete="off"
                     value={access}
                     onChange={(e) => setAccess(e.target.value)}
                   />
                 </Field>
-                <Field label="Secret Key">
+                <Field id="setting-sync-secret-key" label="Secret Key">
                   <Input
                     type="password"
                     autoComplete="new-password"
@@ -169,17 +178,25 @@ export function SyncSettings() {
               </div>
             </SettingGroup>
             <SettingGroup title="自动任务" padded>
-              <SettingRow title="自动同步" description="交换每台设备的增量变更，保留并发修改版本">
+              <SettingRow
+                id="setting-sync-enabled"
+                title="自动同步"
+                description="交换每台设备的增量变更，保留并发修改版本"
+              >
                 <Toggle checked={config.enabled} onChange={(v) => patch({ enabled: v })} />
               </SettingRow>
-              <SettingRow title="自动备份" description="默认每天创建一次一致性快照">
+              <SettingRow
+                id="setting-cloud-backup-enabled"
+                title="自动备份"
+                description="默认每天创建一次一致性快照"
+              >
                 <Toggle
                   checked={config.backupEnabled}
                   onChange={(v) => patch({ backupEnabled: v })}
                 />
               </SettingRow>
               <div className="form-grid" style={{ marginTop: 20 }}>
-                <Field label="同步间隔（分钟）">
+                <Field id="setting-sync-interval" label="同步间隔（分钟）">
                   <Input
                     type="number"
                     min={1}
@@ -188,7 +205,7 @@ export function SyncSettings() {
                     onChange={(e) => patch({ syncIntervalMinutes: Number(e.target.value) })}
                   />
                 </Field>
-                <Field label="备份间隔（小时）">
+                <Field id="setting-backup-interval" label="备份间隔（小时）">
                   <Input
                     type="number"
                     min={1}
@@ -201,6 +218,7 @@ export function SyncSettings() {
             </SettingGroup>
             <div className="settings-config-actions">
               <Button
+                id="setting-sync-test"
                 busy={busy === 'test'}
                 disabled={!!busy}
                 onClick={() =>
@@ -224,6 +242,7 @@ export function SyncSettings() {
                 测试连接
               </Button>
               <Button
+                id="setting-sync-save"
                 variant="primary"
                 busy={busy === 'save'}
                 disabled={!!busy}
@@ -251,7 +270,11 @@ export function SyncSettings() {
             title="同步与备份状态"
             footer={`待上传 ${status.data.pendingChanges} 条 · 待处理冲突 ${status.data.conflicts} 条`}
           >
-            <SettingRow title="上次同步" description={status.data.lastSyncAt || '尚未同步'}>
+            <SettingRow
+              id="setting-sync-now"
+              title="上次同步"
+              description={status.data.lastSyncAt || '尚未同步'}
+            >
               <Button
                 busy={busy === 'sync'}
                 disabled={!!busy || !status.data.configured}
@@ -261,7 +284,11 @@ export function SyncSettings() {
                 立即同步
               </Button>
             </SettingRow>
-            <SettingRow title="上次备份" description={status.data.lastBackupAt || '尚未备份'}>
+            <SettingRow
+              id="setting-backup-now"
+              title="上次备份"
+              description={status.data.lastBackupAt || '尚未备份'}
+            >
               <Button
                 busy={busy === 'backup'}
                 disabled={!!busy}
@@ -280,6 +307,7 @@ export function SyncSettings() {
           padded
         >
           <Field
+            id="setting-recovery-passphrase"
             label="恢复口令"
             hint="至少 12 个字符。新设备可在数据库启动页配置相同存储位置，并使用此口令恢复。"
           >
@@ -329,7 +357,11 @@ export function SyncSettings() {
           </div>
         </SettingGroup>
         <SettingGroup title="恢复密钥">
-          <SettingRow title="导出随机恢复密钥" description="持有密钥即可解密备份，不包含 S3 凭据">
+          <SettingRow
+            id="setting-export-recovery-key"
+            title="导出随机恢复密钥"
+            description="持有密钥即可解密备份，不包含 S3 凭据"
+          >
             <Button
               disabled={!!busy}
               onClick={() =>
@@ -348,6 +380,7 @@ export function SyncSettings() {
             </Button>
           </SettingRow>
           <SettingRow
+            id="setting-import-recovery-key"
             title="导入已有恢复密钥"
             description="用于恢复旧备份或连接另一台设备的同一份数据"
           >
@@ -363,6 +396,7 @@ export function SyncSettings() {
           </SettingRow>
         </SettingGroup>
         <SettingGroup
+          id="setting-backup-history"
           title="历史备份"
           action={
             <Button variant="ghost" onClick={() => setRemote((value) => !value)}>

@@ -5,6 +5,7 @@ import { FieldVariantContext } from './field-context';
 const SettingLabel = createContext<string | undefined>(undefined);
 
 export interface SettingGroupProps {
+  id?: string;
   title: string;
   description?: string;
   children: ReactNode;
@@ -14,6 +15,7 @@ export interface SettingGroupProps {
 }
 
 export function SettingGroup({
+  id,
   title,
   description,
   children,
@@ -23,7 +25,7 @@ export function SettingGroup({
 }: SettingGroupProps) {
   const titleId = useId();
   return (
-    <section className="setting-group" aria-labelledby={titleId}>
+    <section id={id} className="setting-group" aria-labelledby={titleId}>
       <header className="setting-group-heading">
         <div>
           <h3 id={titleId} className="setting-group-title">
@@ -42,17 +44,19 @@ export function SettingGroup({
 }
 
 export function SettingRow({
+  id,
   title,
   description,
   children,
 }: {
+  id?: string;
   title: string;
   description?: string;
   children?: ReactNode;
 }) {
   const labelId = useId();
   return (
-    <div className="setting-row">
+    <div id={id} className="setting-row">
       <div>
         <strong id={labelId}>{title}</strong>
         {description && <p style={{ overflowWrap: 'anywhere' }}>{description}</p>}

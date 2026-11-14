@@ -1,0 +1,128 @@
+import { settingsSections, type SettingsSection } from '../../services/settings-sections';
+import { shortcutLabels } from '../../services/shortcuts';
+
+export const navigationTools = [
+  ['/notes', '笔记'],
+  ['/task-list', '任务清单'],
+  ['/fragments', '碎片笔记'],
+  ['/subscriptions', '订阅与开销'],
+  ['/whiteboard', '白板'],
+] as const;
+
+type SearchEntry = [id: string, title: string, keywords?: string, requiresMica?: boolean];
+
+const entries: Record<SettingsSection, SearchEntry[]> = {
+  general: [
+    ['language', '界面语言', '简体中文 地区'],
+    ['close-to-tray', '关闭主窗口后留在托盘', '后台 退出 启动与窗口'],
+    ['restore-session', '启动时恢复页面', '上一次 会话 启动与窗口'],
+  ],
+  appearance: [
+    ['mica', '启用 Windows 云母材质', 'Mica 壁纸 侧边栏 标题栏 着色'],
+    ['mica-tint', '着色程度', '云母 Mica 壁纸 色彩 显示强度', true],
+    ['background', '界面背景', '纯白 主题'],
+    ['reduce-motion', '减少动态效果', '动效 动画 辅助功能'],
+    ['reduce-transparency', '减少透明效果', '实色 辅助功能'],
+    ['high-contrast', '高对比度', '对比 辅助功能'],
+    ...navigationTools.flatMap(([path, title]): SearchEntry[] => [
+      [`show-${path.slice(1)}`, `显示${title}`, '隐藏 侧边栏 导航入口'],
+      [`order-${path.slice(1)}`, `调整${title}顺序`, '排列 上移 下移 侧边栏 导航入口'],
+    ]),
+  ],
+  shortcuts: [
+    ...Object.entries(shortcutLabels).map(([id, label]): SearchEntry => [
+      `shortcut-${id}`,
+      label,
+      '快捷键 修改 热键',
+    ]),
+    ['undo-redo', '撤销 / 重做', '快捷键 编辑 Ctrl Z'],
+  ],
+  notifications: [
+    ['system-notifications', '系统通知', '提醒 消息 推送 日程 订阅 插件'],
+    ['do-not-disturb', '勿扰模式', '静音 暂缓 提醒 通知'],
+  ],
+  data: [
+    ['database-path', '数据库位置', '本地存储 文件 打开目录 SQLite'],
+    ['database-size', '数据库大小', '本地存储 容量 SQLite'],
+    ['attachments', '附件', '本地存储 文件 空间'],
+    ['integrity', '数据完整性检查', '数据库 SQLite 维护'],
+    ['clear-cache', '清理缓存', '维护 删除 空间'],
+    ['clean-attachments', '清理遗留附件', '扫描 文件 清理 空间'],
+    ['export-backup', '导出完整加密备份', '下载 数据 备份 导出'],
+    ['restore-backup', '恢复备份', '导入 数据 备份 恢复'],
+    ['local-protection', '本地数据保护', '隐私与安全 离线 SQLite'],
+    ['cloud-encryption', '云端数据加密', '隐私与安全 S3 密钥 凭据'],
+    ['plugin-isolation', '插件隔离', '隐私与安全 第三方插件 权限'],
+  ],
+  sync: [
+    ['sync-endpoint', 'Endpoint', 'S3 对象存储 服务器 地址 AWS MinIO'],
+    ['sync-region', 'Region', 'S3 对象存储 区域'],
+    ['sync-bucket', 'Bucket', 'S3 对象存储 存储桶 空间'],
+    ['sync-prefix', '存储路径前缀', 'S3 对象存储 prefix'],
+    ['sync-path-style', 'Path-style 地址', 'S3 对象存储 MinIO 路径式'],
+    ['sync-access-key', 'Access Key', '访问凭据 S3 账号'],
+    ['sync-secret-key', 'Secret Key', '访问凭据 S3 密钥'],
+    ['sync-enabled', '自动同步', '自动任务 多设备 云端'],
+    ['cloud-backup-enabled', '自动备份', '自动任务 快照 云端'],
+    ['sync-interval', '同步间隔（分钟）', '自动任务 频率 周期'],
+    ['backup-interval', '备份间隔（小时）', '自动任务 频率 周期'],
+    ['sync-test', '测试连接', '对象存储 S3 检查 配置'],
+    ['sync-save', '保存配置', '对象存储 S3 配置'],
+    ['sync-now', '立即同步', '手动 上次同步 云端'],
+    ['backup-now', '立即备份', '手动 上次备份 快照'],
+    ['recovery-passphrase', '恢复口令', '解锁 密码 云端'],
+    ['export-recovery-key', '导出随机恢复密钥', '查看 解密 备份'],
+    ['import-recovery-key', '导入已有恢复密钥', '解密 备份 还原'],
+    ['backup-history', '历史备份', '本地 云端 恢复'],
+  ],
+  plugins: [
+    ['plugin-settings', '插件设置入口', '第三方插件'],
+    ['plugin-permissions', '插件权限', '授权管理 撤销 打开插件管理'],
+  ],
+  about: [
+    ['app-info', '应用信息', '版本 Islune 星序'],
+    ['tech-stack', '技术栈', 'React Rust Tauri SQLite'],
+    ['font', '界面字体', 'HarmonyOS Sans 华为'],
+    ['plugin-ecosystem', '插件生态', '第三方 官方 插件 API'],
+  ],
+};
+
+const normalize = (value: string) => value.normalize('NFKC').toLowerCase().trim();
+
+const searchIndex = settingsSections.flatMap(([section, category]) =>
+  entries[section].map(([id, title, keywords, requiresMica]) => ({
+    id: `setting-${id}`,
+    section,
+    category,
+    title,
+    requiresMica,
+    name: normalize(title),
+    terms: normalize(`${title} ${keywords ?? ''} ${category}`),
+  })),
+);
+
+export type SettingsSearchResult = (typeof searchIndex)[number];
+
+export function findSettings(query: string, micaAvailable: boolean): SettingsSearchResult[] {
+  const term = normalize(query);
+  if (!term) return [];
+  const words = term.split(/\s+/);
+  return searchIndex
+    .filter(
+      (entry) =>
+        (!entry.requiresMica || micaAvailable) && words.every((word) => entry.terms.includes(word)),
+    )
+    .map((entry) => ({
+      entry,
+      score:
+        entry.name === term
+          ? 0
+          : entry.name.startsWith(term)
+            ? 1
+            : entry.name.includes(term)
+              ? 2
+              : 3,
+    }))
+    .sort((a, b) => a.score - b.score)
+    .map(({ entry }) => entry);
+}

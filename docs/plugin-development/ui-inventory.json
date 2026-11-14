@@ -863,6 +863,29 @@
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
+    "apps/desktop/src/pages/settings/SettingsSearch.tsx#SettingsSearch": {
+      "presentation": [
+        "ComboBox",
+        "Input",
+        "ListBox"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "HeroUI ComboBox 与 ListBox 提供候选、键盘导航与关闭行为。"
+    },
+    "apps/desktop/src/pages/settings/SettingsSearch.tsx#SettingsResultsSearch": {
+      "presentation": [
+        "SearchField"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "HeroUI SearchField 提供搜索与清空操作。"
+    },
+    "apps/desktop/src/pages/settings/SettingsSearch.tsx#SettingsSearchResults": {
+      "presentation": [
+        "Button"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "完整结果通过共享按钮定位设置项。"
+    },
     "apps/desktop/src/pages/settings/SyncSettings.tsx#SyncSettings": {
       "presentation": [
         "Badge",
@@ -1073,7 +1096,7 @@
     "apps/desktop/src/components/PageActions.tsx": "0e319ea5563101291a2a9db14b631b40bbfa1d232362f5a8c175d3a23c3bc525",
     "apps/desktop/src/components/PageHeader.tsx": "092473a14fadaa129145e36353a6c3ac8a19782465a684dbbb135d3542548519",
     "apps/desktop/src/components/PluginContributions.tsx": "12caf20cf7b088d19eb4307794d3bffea7851680c2ba37c48417cd1c39d4219d",
-    "apps/desktop/src/components/ShortcutSettings.tsx": "62e43c67babfda7e2216112f423915b3660e1b98ed231a93851253f99b4a1dd4",
+    "apps/desktop/src/components/ShortcutSettings.tsx": "790ddf33193ef0141f94a37bb55dbfe00fe5763095552c175ae00bb005ff83a4",
     "apps/desktop/src/pages/dashboard/Dashboard.tsx": "849b92cbe99f4e2cb7d659aa3f513b2db1cd48fcf5b3ef60d89c709ad80891e5",
     "apps/desktop/src/pages/dashboard/OfficialWidget.tsx": "e77bcfd8953d83f9b5d983b21004241d9b1e2e79cb4de0569ccc2d48385bc383",
     "apps/desktop/src/pages/fragments/Fragments.tsx": "e1a2e56b24289741f19932cea31f8718a9d3dcba45a7fecf1ced250b78f3985f",
@@ -1086,9 +1109,10 @@
     "apps/desktop/src/pages/notes/NotesSidebar.tsx": "678bb3c3a9c0d85a61aaeae4eeda82f0915107b097fa799f215ef47a3b6317b6",
     "apps/desktop/src/pages/notes/NotesWorkspace.tsx": "d4bda2813ba7faaf75e65ed50b8b714b9440b9dd9858ffdf769d3097193a6396",
     "apps/desktop/src/pages/plugins/Plugins.tsx": "42b58e70f2334139f37aa474dfe5d77b5d8c276f939bd0f5787333917b266f4e",
-    "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "bed3afee657ca59043ccfcf41a695e2572208bbcdd320c5a88ceb95890c1d17e",
-    "apps/desktop/src/pages/settings/Settings.tsx": "cc66b640e16ccdcac3871d8dc25092ff9b296cf07b23cf80473f576e9bee99fc",
-    "apps/desktop/src/pages/settings/SyncSettings.tsx": "e80d956e308cefa6581625dbdf1dfe18140886044af7c921b55ff714283cee68",
+    "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "8d4e2642b9e9de72d96fa0769f25a23d9855fbdab7c1071d89acfa03f1748d6c",
+    "apps/desktop/src/pages/settings/Settings.tsx": "1bca235ea238ca1f2658155bfae04c717f3d142132192badfc921a3f7589e969",
+    "apps/desktop/src/pages/settings/SettingsSearch.tsx": "3bc01b93ea0e6d9d673c6f87b885d5b60b885050198ddbdcf2ee2fd54e21764b",
+    "apps/desktop/src/pages/settings/SyncSettings.tsx": "80682d333edef9e19761433390a71e58abb82b2738d5bf8cf6c07ed4d08ddc5f",
     "apps/desktop/src/pages/subscriptions/Subscriptions.tsx": "169a587d63a7e62bf5e17ffe1d3ad96fab5cceebb015826b3ebcbc9bdfa409dd",
     "apps/desktop/src/pages/whiteboard/Whiteboard.tsx": "6981443c69b018aeeb76c446980539312c050cf1e2c76fb54b067dbc988cdf89",
     "apps/desktop/src/shell/CommandPalette.tsx": "c367dba17368073757bae26379e4cc2c10bc8170d446d709f8152cb65027be66",
