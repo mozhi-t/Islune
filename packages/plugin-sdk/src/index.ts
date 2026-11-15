@@ -12,6 +12,7 @@ export type {
   DatabaseQuery,
   Json,
   PluginManifest,
+  PluginSettingOption,
   ResourceCreate,
   ResourceQuery,
   ResourceRef,

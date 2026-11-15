@@ -290,7 +290,8 @@ export default function Dashboard() {
           >
             {widgets.map((w) => {
               const d = definitions.find((d) => d.id === w.widgetId);
-              const enabled = !plugins.data?.some((p) => p.id === w.pluginId && !p.enabled);
+              const enabled =
+                !plugins.isSuccess || plugins.data.some((p) => p.id === w.pluginId && p.enabled);
               const Icon = d?.icon || LayoutGrid;
               return (
                 <section key={w.instanceId} className="widget">
@@ -350,7 +351,7 @@ export default function Dashboard() {
                       )
                     ) : (
                       <div className="widget-empty">
-                        插件已停用<Link to="/plugins">前往插件管理重新启用</Link>
+                        插件不可用<Link to="/settings?section=plugins">前往插件管理</Link>
                       </div>
                     )}
                   </div>
@@ -385,7 +386,10 @@ export default function Dashboard() {
       >
         <div className="widget-picker">
           {definitions
-            .filter((d) => !plugins.data?.some((p) => p.id === d.pluginId && !p.enabled))
+            .filter(
+              (d) =>
+                !plugins.isSuccess || plugins.data.some((p) => p.id === d.pluginId && p.enabled),
+            )
             .map((d) => (
               <Button
                 variant="ghost"

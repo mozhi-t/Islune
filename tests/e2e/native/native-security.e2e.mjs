@@ -45,6 +45,33 @@ async function focusFixture() {
 describe('native IPC authorization and optimistic writes', () => {
   before(completeOnboarding);
 
+  it('opens a restricted marketplace window and changes the bundled plugin installation', async () => {
+    const main = await browser.getWindowHandle();
+    await invoke('plugin_uninstall', { id: 'official.whiteboard', purge: false });
+    try {
+      await invoke('plugin_market_open');
+      await switchToOtherWindow(
+        main,
+        () => window.__TAURI_INTERNALS__?.metadata?.currentWindow?.label === 'marketplace',
+      );
+      await $('h1=插件市场').waitForDisplayed();
+      const catalog = await invoke('plugin_market_catalog');
+      assert.ok(catalog.official.some((plugin) => plugin.id === 'official.whiteboard'));
+      assert.equal(catalog.allowThirdParty, false);
+      assertDenied(await invokeResult('setting_set', { key: 'ui.pluginPreferences', value: {} }));
+      assertDenied(await invokeResult('plugin_uninstall', { id: 'official.notes', purge: false }));
+      await invoke('plugin_install_official', { id: 'official.whiteboard' });
+      assert.ok(
+        (await invoke('plugin_list')).some(
+          (plugin) => plugin.id === 'official.whiteboard' && plugin.enabled,
+        ),
+      );
+      await browser.closeWindow();
+    } finally {
+      await browser.switchToWindow(main);
+    }
+  });
+
   it('rejects third-party identity spoofing and arbitrary table access through main IPC', async () => {
     assertDenied(
       await invokeResult('database_request', {
@@ -191,6 +218,7 @@ describe('real installable WASM and isolated plugin WebView', () => {
   let packagePath;
   before(async () => {
     await completeOnboarding();
+    await invoke('setting_set', { key: 'ui.pluginPreferences', value: { allowThirdParty: true } });
     packagePath = await focusFixture();
   });
 

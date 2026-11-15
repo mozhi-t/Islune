@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "marketplace",
+  "description": "Plugin catalog and package installation",
+  "windows": ["marketplace"],
+  "permissions": [
+    "core:event:default",
+    "dialog:allow-open",
+    "allow-plugin-list",
+    "allow-plugin-market-catalog",
+    "allow-plugin-install-official",
+    "allow-plugin-open-market-directory",
+    "allow-plugin-inspect",
+    "allow-plugin-install",
+    "allow-plugin-enable"
+  ]
+}

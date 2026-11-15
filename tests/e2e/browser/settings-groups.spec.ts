@@ -8,7 +8,7 @@ const menus = [
   ['notifications', '通知', ['提醒设置']],
   ['data', '数据管理', ['本地存储', '维护与清理', '导出与恢复', '隐私与安全']],
   ['sync', '备份与同步', ['恢复口令', '恢复密钥', '历史备份']],
-  ['plugins', '插件设置', ['插件设置入口', '授权管理']],
+  ['plugins', '插件管理', ['插件市场与更新']],
   ['about', '关于', ['应用信息', '技术与生态']],
 ] as const;
 
@@ -194,7 +194,7 @@ test('legacy settings links still open their groups in the merged pages', async 
   for (const [section, menu, group] of [
     ['sidebar', '外观', '导航入口'],
     ['privacy', '数据管理', '隐私与安全'],
-    ['permissions', '插件设置', '授权管理'],
+    ['permissions', '插件管理', '插件市场与更新'],
   ]) {
     await page.goto(`/settings?section=${section}`);
     const navigation = page.getByRole('navigation', { name: '设置分类' });
@@ -204,8 +204,6 @@ test('legacy settings links still open their groups in the merged pages', async 
     );
     await expect(page.getByRole('region', { name: group, exact: true })).toBeVisible();
   }
-  await page.getByRole('button', { name: '打开插件管理' }).click();
-  await expect(page).toHaveURL(/\/plugins$/);
 });
 
 test('sync configuration, recovery, backup history and conflicts use the same groups', async ({

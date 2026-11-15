@@ -59,14 +59,49 @@ test('command palette and quick capture work from the keyboard', async ({ page }
   await expect(capture).toBeHidden();
 });
 
-test('plugin discovery presents real local sources and local updates', async ({ page }) => {
+test('plugin management uses the settings route and opens a searchable marketplace', async ({
+  page,
+}) => {
   await page.goto('/plugins');
-  await page.getByRole('tab', { name: '发现', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '专注计时器', exact: true })).toBeVisible();
-  await expect(page.getByText('plugins/examples/focus-timer/dist/')).toBeVisible();
-  await page.getByRole('tab', { name: '更新', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '从本地安装包更新' })).toBeVisible();
-  await expect(page.getByRole('button', { name: '选择更新包' })).toBeEnabled();
+  await expect(page).toHaveURL(/\/settings\?section=plugins$/);
+  await expect(page.getByRole('link', { name: '插件管理' })).toHaveCount(0);
+  const opened = page.waitForEvent('popup');
+  await page.getByRole('button', { name: '浏览', exact: true }).click();
+  const market = await opened;
+  await expect(market.getByRole('heading', { name: '插件市场' })).toBeVisible();
+  await market.getByRole('searchbox', { name: '搜索插件' }).fill('白板');
+  await expect(market.getByRole('tabpanel').getByText('白板', { exact: true })).toBeVisible();
+  await expect(market.getByRole('tabpanel').getByText('任务清单', { exact: true })).toHaveCount(0);
+  await market.getByRole('tab', { name: '第三方插件' }).click();
+  await expect(market.getByText('第三方插件已被禁用')).toBeVisible();
+});
+
+test('installed plugins use the inline controls, right sheets and a compact action menu', async ({
+  page,
+}) => {
+  await page.goto('/settings?section=plugins');
+  const installed = page.getByRole('region', { name: '已安装插件' });
+  const settings = installed.getByRole('button', { name: '笔记 · 设置', exact: true });
+  await expect(settings).toBeVisible();
+  await expect(installed.getByRole('button', { name: '笔记 · 卸载', exact: true })).toBeDisabled();
+  await settings.click();
+  const options = page.getByRole('dialog', { name: '笔记插件-设置项' });
+  await expect(options.getByText('此插件暂未提供设置项。')).toBeVisible();
+  await expect
+    .poll(async () => {
+      const pane = (await options.boundingBox())!;
+      return pane.x + pane.width;
+    })
+    .toBeCloseTo(page.viewportSize()!.width, 0);
+  await page.keyboard.press('Escape');
+  await expect(options).toBeHidden();
+
+  await page.setViewportSize({ width: 780, height: 600 });
+  await expect(settings).toBeHidden();
+  await installed.getByRole('button', { name: '笔记 · 更多选项', exact: true }).click();
+  await page.getByRole('menuitem', { name: '权限' }).click();
+  const permissions = page.getByRole('dialog', { name: '笔记插件-权限管理' });
+  await expect(permissions.getByText('保存自身数据')).toBeVisible();
 });
 
 test('dashboard editing offers undo and restores its local preview state', async ({ page }) => {
@@ -101,8 +136,7 @@ test('the white redesign remains readable with a dark system theme and reduced m
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(page.locator('main.content')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(page.getByRole('heading', { name: '插件管理', exact: true })).toBeVisible();
-  await page.getByRole('tab', { name: '发现', exact: true }).click();
-  await expect(page.getByRole('button', { name: '选择安装包' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '浏览', exact: true })).toBeVisible();
   await expect(page.locator('body')).not.toHaveCSS('overflow-x', 'scroll');
   await visualSnapshot(page, 'plugins-dark.png');
 });

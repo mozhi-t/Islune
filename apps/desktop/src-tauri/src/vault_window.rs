@@ -91,6 +91,18 @@ pub(crate) fn allows(invoke: &Invoke<tauri::Wry>) -> bool {
     let webview = invoke.message.webview();
     let command = invoke.message.command();
     if ready(webview.app_handle()) {
+        if webview.label() == crate::commands::plugins::MARKET_WINDOW {
+            return matches!(
+                command,
+                "plugin_list"
+                    | "plugin_market_catalog"
+                    | "plugin_install_official"
+                    | "plugin_open_market_directory"
+                    | "plugin_inspect"
+                    | "plugin_install"
+                    | "plugin_enable"
+            );
+        }
         matches!(webview.label(), "main" | "capture")
             && (!LOCKED_COMMANDS.contains(&command) || command == "application_exit")
     } else {
@@ -392,7 +404,7 @@ fn lock_window_permissions_match_the_rust_allowlist() {
         serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
     assert_eq!(
         config["app"]["security"]["capabilities"],
-        serde_json::json!(["main", "capture", LOCKED])
+        serde_json::json!(["main", "capture", LOCKED, "marketplace"])
     );
     let windows_config: serde_json::Value =
         serde_json::from_str(include_str!("../tauri.windows.conf.json")).unwrap();
@@ -401,6 +413,10 @@ fn lock_window_permissions_match_the_rust_allowlist() {
     for (label, source) in [
         ("main", include_str!("../capabilities/main.json")),
         ("capture", include_str!("../capabilities/capture.json")),
+        (
+            "marketplace",
+            include_str!("../capabilities/marketplace.json"),
+        ),
     ] {
         let capability: serde_json::Value = serde_json::from_str(source).unwrap();
         assert_eq!(capability["windows"], serde_json::json!([label]));

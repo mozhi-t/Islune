@@ -78,7 +78,12 @@ pub async fn setting_get(state: State<'_, AppState>, key: String) -> CoreResult<
     super::blocking(move || db.get_setting(&key)).await
 }
 #[tauri::command]
-pub async fn setting_set(state: State<'_, AppState>, key: String, value: Value) -> CoreResult<()> {
+pub async fn setting_set(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    key: String,
+    value: Value,
+) -> CoreResult<()> {
     if !key.starts_with("ui.")
         && !key.starts_with("draft.")
         && !key.starts_with("onboarding.")
@@ -94,7 +99,12 @@ pub async fn setting_set(state: State<'_, AppState>, key: String, value: Value) 
         return Err(CoreError::new("LIMIT_EXCEEDED", "设置内容过大"));
     }
     let db = state.database.clone();
-    super::blocking(move || db.set_setting(&key, value)).await
+    let plugin_preferences = key == "ui.pluginPreferences";
+    super::blocking(move || db.set_setting(&key, value)).await?;
+    if plugin_preferences {
+        let _ = app.emit("plugin-preferences-changed", ());
+    }
+    Ok(())
 }
 #[tauri::command]
 pub async fn dashboard_load(state: State<'_, AppState>) -> CoreResult<Value> {

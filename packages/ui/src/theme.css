@@ -630,6 +630,16 @@ body {
 .islune-sheet-compact {
   height: min(360px, calc(100dvh - 32px));
 }
+.islune-sheet-content.islune-sheet-side {
+  width: min(480px, 96vw);
+  max-width: 96vw;
+  height: 100%;
+  max-height: none;
+  margin-inline: 0;
+}
+.islune-sheet-side .islune-sheet-header {
+  padding-block-start: 18px;
+}
 .islune-sheet-dialog {
   width: 100%;
   display: flex;

@@ -168,6 +168,13 @@ pub fn run() {
                 commands::data::sync_conflicts,
                 commands::data::sync_resolve_conflict,
                 commands::plugins::plugin_list,
+                commands::plugins::plugin_market_open,
+                commands::plugins::plugin_market_catalog,
+                commands::plugins::plugin_install_official,
+                commands::plugins::plugin_open_market_directory,
+                commands::plugins::plugin_updates,
+                commands::plugins::plugin_settings_get,
+                commands::plugins::plugin_setting_set,
                 commands::plugins::plugin_inspect,
                 commands::plugins::plugin_install,
                 commands::plugins::plugin_enable,
@@ -310,6 +317,35 @@ fn start_workers(app: &tauri::AppHandle) {
     let sync = state.sync.clone();
     let shortcut_app = app.clone();
     let shortcut_database = app.state::<AppState>().database.clone();
+    let update_database = state.database.clone();
+    let update_plugins = plugins.clone();
+    let update_app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let mut previous = json!({});
+        loop {
+            let database = update_database.clone();
+            let plugins = update_plugins.clone();
+            match commands::blocking(move || {
+                let preferences = database.get_setting("ui.pluginPreferences")?;
+                if preferences["autoCheckUpdates"] == false
+                    || preferences["allowThirdParty"] != true
+                {
+                    return Ok(json!({}));
+                }
+                plugins.available_updates()
+            })
+            .await
+            {
+                Ok(updates) if previous != updates => {
+                    previous = updates;
+                    let _ = update_app.emit("plugin-updates-changed", ());
+                }
+                Ok(_) => {}
+                Err(error) => log::warn!("Plugin update check: {}", error.code),
+            }
+            tokio::time::sleep(Duration::from_secs(5 * 60)).await;
+        }
+    });
     tauri::async_runtime::spawn_blocking(move || {
         if let Err(error) =
             commands::application::initialize_shortcut(shortcut_app, shortcut_database)

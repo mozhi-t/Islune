@@ -801,44 +801,95 @@
       "styles": "./ui/recipes.css",
       "note": "宿主编排笔记及插件状态，浮层和全部便携样式通过共享UI及插件SDK开放。"
     },
-    "apps/desktop/src/pages/plugins/Plugins.tsx#PermissionChoices": {
+    "apps/desktop/src/pages/plugins/PluginControls.tsx#PermissionChoices": {
       "presentation": [
-        "Badge",
-        "Button",
-        "Dialog",
-        "DialogFooter",
-        "Empty",
-        "Switch",
-        "Input"
+        "Checkbox"
       ],
       "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
+      "note": "使用共享复选框编辑授权。"
     },
-    "apps/desktop/src/pages/plugins/Plugins.tsx#PluginIcon": {
+    "apps/desktop/src/pages/plugins/PluginControls.tsx#PluginIcon": {
+      "presentation": [],
+      "styles": "./ui/recipes.css",
+      "note": "根据已知插件身份选择 Lucide 图标。"
+    },
+    "apps/desktop/src/pages/plugins/PluginControls.tsx#PluginSearch": {
       "presentation": [
-        "Badge",
-        "Button",
-        "Dialog",
-        "DialogFooter",
-        "Empty",
-        "Switch",
-        "Input"
+        "SearchField"
       ],
       "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
+      "note": "使用 HeroUI SearchField 搜索插件。"
+    },
+    "apps/desktop/src/pages/plugins/PluginControls.tsx#PluginIdentity": {
+      "presentation": [],
+      "styles": "./ui/recipes.css",
+      "note": "插件列表复用名称、版本、作者和简介排版。"
+    },
+    "apps/desktop/src/pages/plugins/PluginInstall.tsx#usePluginInstall": {
+      "presentation": [
+        "Dialog",
+        "DialogFooter",
+        "Button",
+        "Checkbox"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "沿用签名、权限确认和安装流程。"
+    },
+    "apps/desktop/src/pages/plugins/PluginMarketplace.tsx#PluginMarketplace": {
+      "presentation": [
+        "Tabs",
+        "Badge",
+        "Button",
+        "ButtonGroup",
+        "Loading",
+        "QueryError"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "独立插件市场使用 HeroUI Tabs 与共享组件。"
     },
     "apps/desktop/src/pages/plugins/Plugins.tsx#Plugins": {
       "presentation": [
-        "Badge",
-        "Button",
+        "SettingGroup",
+        "SettingRow",
+        "Toggle",
+        "Table",
+        "Sheet",
         "Dialog",
-        "DialogFooter",
-        "Empty",
-        "Switch",
-        "Input"
+        "Button",
+        "ButtonGroup"
       ],
       "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
+      "note": "已安装插件管理使用 HeroUI Table 和右侧 Sheet。"
+    },
+    "apps/desktop/src/pages/plugins/Plugins.tsx#PluginActions": {
+      "presentation": [
+        "Toggle",
+        "Button",
+        "Dropdown",
+        "Label"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "窄窗将管理动作收进 HeroUI Dropdown。"
+    },
+    "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx#PluginSettingsPanel": {
+      "presentation": [
+        "SettingGroup",
+        "Loading",
+        "QueryError"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "为清单设置项及已有贡献提供设置面板。"
+    },
+    "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx#PluginSettingField": {
+      "presentation": [
+        "Field",
+        "Input",
+        "Select",
+        "SettingRow",
+        "Toggle"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享表单组件渲染设置类型。"
     },
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx#AttachmentCleanup": {
       "presentation": [
@@ -1089,7 +1140,7 @@
     }
   },
   "presentations": {
-    "apps/desktop/src/app/App.tsx": "783627a494a9b9a47295ce5921b927cfb66599ee9cc498cf833299c5c922b976",
+    "apps/desktop/src/app/App.tsx": "036ca7144935941b5654f82d0349f6a32a19d9263b48e50c5719ad6303b0289a",
     "apps/desktop/src/app/VaultLocked.tsx": "b80bb92b8a3bdf997ce9347f355997568e1b036323c803ea0cc7e3c0c2506273",
     "apps/desktop/src/components/Bookmarks.tsx": "66ea21d5557bf3114ee3620edc62fa28b63cc71c5f2fc963ddc4983a511ac27f",
     "apps/desktop/src/components/DeclarativePlugin.tsx": "6f16a4620f5cee567a742a897276d34931398980160c51ebf99a2b18f684bba9",
@@ -1097,7 +1148,7 @@
     "apps/desktop/src/components/PageHeader.tsx": "092473a14fadaa129145e36353a6c3ac8a19782465a684dbbb135d3542548519",
     "apps/desktop/src/components/PluginContributions.tsx": "12caf20cf7b088d19eb4307794d3bffea7851680c2ba37c48417cd1c39d4219d",
     "apps/desktop/src/components/ShortcutSettings.tsx": "790ddf33193ef0141f94a37bb55dbfe00fe5763095552c175ae00bb005ff83a4",
-    "apps/desktop/src/pages/dashboard/Dashboard.tsx": "849b92cbe99f4e2cb7d659aa3f513b2db1cd48fcf5b3ef60d89c709ad80891e5",
+    "apps/desktop/src/pages/dashboard/Dashboard.tsx": "1b556a98f37af2f38ee1e7f162fd95c9cc65a8872dfd1050c97374e20270321a",
     "apps/desktop/src/pages/dashboard/OfficialWidget.tsx": "e77bcfd8953d83f9b5d983b21004241d9b1e2e79cb4de0569ccc2d48385bc383",
     "apps/desktop/src/pages/fragments/Fragments.tsx": "e1a2e56b24289741f19932cea31f8718a9d3dcba45a7fecf1ced250b78f3985f",
     "apps/desktop/src/pages/notes/AttachmentImage.tsx": "b3904b21bd1eb0fe964cacc0d3808336833f3b9cc4dd2bea7f78919bec42b438",
@@ -1108,14 +1159,18 @@
     "apps/desktop/src/pages/notes/Notes.tsx": "7aea65828d1ad215bf4ebbee44e58bb7f8d8461831a783620ee7f9cd89504b32",
     "apps/desktop/src/pages/notes/NotesSidebar.tsx": "678bb3c3a9c0d85a61aaeae4eeda82f0915107b097fa799f215ef47a3b6317b6",
     "apps/desktop/src/pages/notes/NotesWorkspace.tsx": "d4bda2813ba7faaf75e65ed50b8b714b9440b9dd9858ffdf769d3097193a6396",
-    "apps/desktop/src/pages/plugins/Plugins.tsx": "42b58e70f2334139f37aa474dfe5d77b5d8c276f939bd0f5787333917b266f4e",
+    "apps/desktop/src/pages/plugins/Plugins.tsx": "84d07e2f5c2d37a1eeb2271deb9e9f0691baebc037823a6bc64f0dd59d045e86",
+    "apps/desktop/src/pages/plugins/PluginControls.tsx": "7f87242daabb3c927c71a0ca61912b7d74ea677f69174dc1f812d3a1f8ec2151",
+    "apps/desktop/src/pages/plugins/PluginInstall.tsx": "5b9f8b7fc6fead69871c08a19a77a186c88159402a40e2249f5ecbb816026b08",
+    "apps/desktop/src/pages/plugins/PluginMarketplace.tsx": "7cb764cb2ebc59d825eafde1f3fe2b0ee1f140840fc916ee913654de5118bde6",
+    "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx": "4264fecad8e1f7b91a05166cd1f4bae159a7ba7b52a014a679b4412438d38eb9",
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "8d4e2642b9e9de72d96fa0769f25a23d9855fbdab7c1071d89acfa03f1748d6c",
-    "apps/desktop/src/pages/settings/Settings.tsx": "1bca235ea238ca1f2658155bfae04c717f3d142132192badfc921a3f7589e969",
-    "apps/desktop/src/pages/settings/SettingsSearch.tsx": "3bc01b93ea0e6d9d673c6f87b885d5b60b885050198ddbdcf2ee2fd54e21764b",
+    "apps/desktop/src/pages/settings/Settings.tsx": "5096574c18dbae4d803e0fe664cb1ad1ad101d4047dd1eca0b2cacb9ad129620",
+    "apps/desktop/src/pages/settings/SettingsSearch.tsx": "37f28ef998e339f6ec6e8119db4c0cd06e2ffe686a8e6cd474276fd677f29fb0",
     "apps/desktop/src/pages/settings/SyncSettings.tsx": "80682d333edef9e19761433390a71e58abb82b2738d5bf8cf6c07ed4d08ddc5f",
     "apps/desktop/src/pages/subscriptions/Subscriptions.tsx": "169a587d63a7e62bf5e17ffe1d3ad96fab5cceebb015826b3ebcbc9bdfa409dd",
     "apps/desktop/src/pages/whiteboard/Whiteboard.tsx": "6981443c69b018aeeb76c446980539312c050cf1e2c76fb54b067dbc988cdf89",
-    "apps/desktop/src/shell/CommandPalette.tsx": "c367dba17368073757bae26379e4cc2c10bc8170d446d709f8152cb65027be66",
+    "apps/desktop/src/shell/CommandPalette.tsx": "f719e9cbca53d7d2b52fbed1bd2c8e4b4c1b10be3fa5e07f78130ff47a621458",
     "apps/desktop/src/shell/WindowChrome.tsx": "404d7b244a23ff457a50760ed28146ce87161d0d7d2e510e82c0476084031638",
     "apps/desktop/src/pages/fragments/FragmentEditor.tsx": "e565b16990f3fb5b20e21ed596c22e7f8d5464f722a58fe445d5b85ea3bc4f8b",
     "apps/desktop/src/pages/notes/NotesTreeViewport.tsx": "39cae32abd65fc6a88223b07162d89bacef8a04c75ccf656093e8bc9e86c15c8",

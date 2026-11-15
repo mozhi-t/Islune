@@ -38,6 +38,33 @@ const contribution = z.object({
 const size = z
   .object({ w: z.number().int().min(1).max(24), h: z.number().int().min(1).max(48) })
   .strict();
+const optionBase = {
+  key: z.string().regex(/^[a-zA-Z][a-zA-Z0-9._-]{0,95}$/),
+  label: z.string().min(1).max(100),
+  description: z.string().max(500).optional(),
+};
+export const PluginSettingOptionSchema = z.discriminatedUnion('type', [
+  z.object({ ...optionBase, type: z.literal('boolean'), default: z.boolean() }).strict(),
+  z.object({ ...optionBase, type: z.literal('text'), default: z.string().max(1000) }).strict(),
+  z.object({ ...optionBase, type: z.literal('number'), default: z.number() }).strict(),
+  z
+    .object({
+      ...optionBase,
+      type: z.literal('select'),
+      default: z.string().min(1).max(100),
+      choices: z
+        .array(
+          z
+            .object({ value: z.string().min(1).max(100), label: z.string().min(1).max(100) })
+            .strict(),
+        )
+        .min(1)
+        .max(32),
+    })
+    .strict(),
+]);
+export type PluginSettingOption = z.infer<typeof PluginSettingOptionSchema>;
+
 export const ManifestSchema = z
   .object({
     id: identity,
@@ -56,6 +83,7 @@ export const ManifestSchema = z
       })
       .strict(),
     permissions: z.array(PermissionSchema).max(8),
+    settingsOptions: z.array(PluginSettingOptionSchema).max(32).optional(),
     contributes: z
       .object({
         pages: z
@@ -122,6 +150,18 @@ export const ManifestSchema = z
       .map((item) => item.id);
     if (new Set(ids).size !== ids.length)
       ctx.addIssue({ code: 'custom', message: 'Contribution IDs must be unique' });
+    const options = manifest.settingsOptions ?? [];
+    if (new Set(options.map((option) => option.key)).size !== options.length)
+      ctx.addIssue({ code: 'custom', message: 'Setting keys must be unique' });
+    for (const option of options) {
+      if (option.type !== 'select') continue;
+      const values = new Set(option.choices.map((choice) => choice.value));
+      if (values.size !== option.choices.length || !values.has(option.default))
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Select choices must be unique and contain the default',
+        });
+    }
   });
 export type PluginManifest = z.infer<typeof ManifestSchema>;
 export type Permission = z.infer<typeof PermissionSchema>;

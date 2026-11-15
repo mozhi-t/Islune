@@ -55,6 +55,7 @@ import { BookmarksSidebar } from '../components/Bookmarks';
 import { WindowChrome } from '../shell/WindowChrome';
 import { z } from 'zod';
 import { NotificationToasts } from '../components/NotificationToasts';
+import { pluginManagementPath, usePluginChangeEvents } from '../pages/plugins/plugin-management';
 
 const Dashboard = lazy(() => import('../pages/dashboard/Dashboard'));
 const Notes = lazy(() => import('../pages/notes/Notes'));
@@ -62,7 +63,6 @@ const TaskList = lazy(() => import('../pages/task-list/TaskList'));
 const Fragments = lazy(() => import('../pages/fragments/Fragments'));
 const Subscriptions = lazy(() => import('../pages/subscriptions/Subscriptions'));
 const Whiteboard = lazy(() => import('../pages/whiteboard/Whiteboard'));
-const Plugins = lazy(() => import('../pages/plugins/Plugins'));
 const SettingsPage = lazy(() => import('../pages/settings/Settings'));
 
 export const navigation = [
@@ -72,7 +72,6 @@ export const navigation = [
   { path: '/fragments', title: '碎片笔记', icon: Lightbulb, plugin: 'official.fragments' },
   { path: '/subscriptions', title: '订阅与开销', icon: Wallet, plugin: 'official.subscriptions' },
   { path: '/whiteboard', title: '白板', icon: Shapes, plugin: 'official.whiteboard' },
-  { path: '/plugins', title: '插件管理', icon: LayoutGrid },
   { path: '/settings', title: '设置', icon: Settings },
 ];
 class PageBoundary extends Component<{ children: ReactNode }, { error: string | null }> {
@@ -152,6 +151,7 @@ function CaptureWindow() {
   );
 }
 function DesktopApp() {
+  usePluginChangeEvents();
   const store = useAppStore();
   const client = useQueryClient();
   const location = useLocation();
@@ -176,7 +176,7 @@ function DesktopApp() {
   });
   const activePage = navigation.find((p) => p.path === location.pathname) ?? navigation[0];
   const activePlugin = installed.data?.find((p) => p.id === activePage.plugin);
-  const unavailable = Boolean(activePlugin && !activePlugin.enabled);
+  const unavailable = Boolean(activePage.plugin && installed.isSuccess && !activePlugin?.enabled);
   useEffect(() => {
     if (prefs.isSuccess && !ready) {
       if (prefs.data) {
@@ -290,7 +290,8 @@ function DesktopApp() {
             .filter(
               (item) =>
                 !prefs.data?.hiddenNavigation?.includes(item.path) &&
-                !installed.data?.some((p) => p.id === item.plugin && !p.enabled),
+                (!installed.isSuccess ||
+                  installed.data.some((p) => p.id === item.plugin && p.enabled)),
             )
             .map((item) => (
               <NavigationItem key={item.path} asChild title={item.title} aria-label={item.title}>
@@ -355,9 +356,9 @@ function DesktopApp() {
           <PageBoundary key={location.pathname}>
             {unavailable ? (
               <Empty
-                title="这个插件已停用"
-                description="启用后即可继续访问原有数据。"
-                action={<Button onClick={() => navigate('/plugins')}>管理插件</Button>}
+                title="这个插件不可用"
+                description="安装并启用后即可继续访问原有数据。"
+                action={<Button onClick={() => navigate(pluginManagementPath)}>管理插件</Button>}
               />
             ) : (
               <Suspense fallback={<Loading />}>
@@ -378,7 +379,7 @@ function DesktopApp() {
                   />
                   <Route path="/subscriptions" element={<Subscriptions />} />
                   <Route path="/whiteboard" element={<Whiteboard />} />
-                  <Route path="/plugins" element={<Plugins />} />
+                  <Route path="/plugins" element={<Navigate to={pluginManagementPath} replace />} />
                   <Route path="/settings" element={<SettingsPage />} />
                   <Route path="/plugin/:pluginId/:pageId" element={<PluginPage />} />
                   <Route

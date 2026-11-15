@@ -76,8 +76,10 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
     ['backup-history', '历史备份', '本地 云端 恢复'],
   ],
   plugins: [
-    ['plugin-settings', '插件设置入口', '第三方插件'],
-    ['plugin-permissions', '插件权限', '授权管理 撤销 打开插件管理'],
+    ['plugin-market', '插件市场', '浏览 官方插件 第三方插件'],
+    ['third-party-plugins', '允许安装第三方插件', '授权 导入'],
+    ['plugin-update-check', '自动检测插件更新', '检查 版本'],
+    ['installed-plugins', '已安装插件', '插件设置 权限 授权 管理 卸载'],
   ],
   about: [
     ['app-info', '应用信息', '版本 Islune 星序'],

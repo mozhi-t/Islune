@@ -47,11 +47,11 @@ export function SettingsSearch({
       allowsCustomValue
       allowsEmptyCollection
     >
-      <div className="settings-search-group">
-        <Search className="settings-search-icon" size={17} aria-hidden="true" />
+      <div className="inset-search-group">
+        <Search className="inset-search-icon" size={17} aria-hidden="true" />
         <Input
           variant="secondary"
-          className="settings-search-input"
+          className="inset-search-input"
           placeholder="搜索设置"
           onKeyDown={(event) => {
             if (
@@ -102,9 +102,9 @@ export function SettingsResultsSearch({
       onChange={onQueryChange}
       autoFocus
     >
-      <SearchField.Group className="settings-search-group">
-        <SearchField.SearchIcon className="settings-search-icon" />
-        <SearchField.Input className="settings-search-input" placeholder="搜索设置" />
+      <SearchField.Group className="inset-search-group">
+        <SearchField.SearchIcon className="inset-search-icon" />
+        <SearchField.Input className="inset-search-input" placeholder="搜索设置" />
         <SearchField.ClearButton aria-label="清空搜索" />
       </SearchField.Group>
     </SearchField>

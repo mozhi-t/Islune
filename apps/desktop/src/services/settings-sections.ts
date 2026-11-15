@@ -5,7 +5,7 @@ export const settingsSections = [
   ['notifications', '通知'],
   ['data', '数据管理'],
   ['sync', '备份与同步'],
-  ['plugins', '插件设置'],
+  ['plugins', '插件管理'],
   ['about', '关于'],
 ] as const;
 

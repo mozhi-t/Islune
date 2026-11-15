@@ -4,11 +4,77 @@ use crate::{
 };
 use serde_json::Value;
 use std::path::Path;
-use tauri::{Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+
+pub const MARKET_WINDOW: &str = "marketplace";
 
 #[tauri::command]
 pub fn plugin_list(state: State<AppState>) -> CoreResult<Value> {
     state.plugins.list()
+}
+#[tauri::command]
+pub async fn plugin_market_open(app: AppHandle) -> CoreResult<()> {
+    let handle = app.clone();
+    let (send, receive) = tokio::sync::oneshot::channel();
+    app.run_on_main_thread(move || {
+        let result = if let Some(window) = handle.get_webview_window(MARKET_WINDOW) {
+            window.show().and_then(|()| window.set_focus())
+        } else {
+            WebviewWindowBuilder::new(&handle, MARKET_WINDOW, WebviewUrl::App("index.html".into()))
+                .title("插件市场 · Islune")
+                .inner_size(900., 680.)
+                .min_inner_size(520., 480.)
+                .center()
+                .build()
+                .map(|_| ())
+        };
+        let _ = send.send(result.map_err(native));
+    })
+    .map_err(native)?;
+    receive
+        .await
+        .map_err(|_| CoreError::new("PLUGIN_WINDOW_ERROR", "无法打开插件市场"))?
+}
+#[tauri::command]
+pub async fn plugin_market_catalog(state: State<'_, AppState>) -> CoreResult<Value> {
+    let plugins = state.plugins.clone();
+    super::blocking(move || plugins.market_catalog()).await
+}
+#[tauri::command]
+pub fn plugin_install_official(
+    app: AppHandle,
+    state: State<AppState>,
+    id: String,
+) -> CoreResult<()> {
+    state.plugins.install_official(&id)?;
+    let _ = app.emit("plugins-changed", ());
+    Ok(())
+}
+#[tauri::command]
+pub async fn plugin_updates(state: State<'_, AppState>) -> CoreResult<Value> {
+    let plugins = state.plugins.clone();
+    super::blocking(move || plugins.available_updates()).await
+}
+#[tauri::command]
+pub async fn plugin_settings_get(state: State<'_, AppState>, id: String) -> CoreResult<Value> {
+    let database = state.database.clone();
+    super::blocking(move || database.plugin_setting_options(&id, None)).await
+}
+#[tauri::command]
+pub async fn plugin_setting_set(
+    state: State<'_, AppState>,
+    id: String,
+    key: String,
+    value: Value,
+) -> CoreResult<Value> {
+    let database = state.database.clone();
+    super::blocking(move || database.plugin_setting_options(&id, Some((key, value)))).await
+}
+#[tauri::command]
+pub fn plugin_open_market_directory(state: State<'_, AppState>) -> CoreResult<()> {
+    let directory = state.data_dir.join("plugins").join("market");
+    std::fs::create_dir_all(&directory)?;
+    crate::commands::application::open_directory(&directory)
 }
 #[tauri::command]
 pub async fn plugin_inspect(state: State<'_, AppState>, path: String) -> CoreResult<Value> {
@@ -17,36 +83,60 @@ pub async fn plugin_inspect(state: State<'_, AppState>, path: String) -> CoreRes
 }
 #[tauri::command]
 pub async fn plugin_install(
+    app: AppHandle,
     state: State<'_, AppState>,
     path: String,
     permissions: Vec<String>,
     allow_unsigned: bool,
 ) -> CoreResult<Value> {
     let plugins = state.plugins.clone();
-    super::blocking(move || {
+    let database = state.database.clone();
+    let result = super::blocking(move || {
+        if database.get_setting("ui.pluginPreferences")?["allowThirdParty"] != true {
+            return Err(CoreError::new("THIRD_PARTY_DISABLED", "第三方插件已被禁用"));
+        }
         Ok(serde_json::to_value(plugins.install(
             Path::new(&path),
             &permissions,
             allow_unsigned,
         )?)?)
     })
-    .await
+    .await?;
+    let _ = app.emit("plugins-changed", ());
+    Ok(result)
 }
 #[tauri::command]
-pub fn plugin_enable(state: State<AppState>, id: String, enabled: bool) -> CoreResult<()> {
-    state.plugins.set_enabled(&id, enabled)
+pub fn plugin_enable(
+    app: AppHandle,
+    state: State<AppState>,
+    id: String,
+    enabled: bool,
+) -> CoreResult<()> {
+    state.plugins.set_enabled(&id, enabled)?;
+    let _ = app.emit("plugins-changed", ());
+    Ok(())
 }
 #[tauri::command]
 pub fn plugin_permissions(
+    app: AppHandle,
     state: State<AppState>,
     id: String,
     permissions: Vec<String>,
 ) -> CoreResult<()> {
-    state.plugins.set_permissions(&id, &permissions)
+    state.plugins.set_permissions(&id, &permissions)?;
+    let _ = app.emit("plugins-changed", ());
+    Ok(())
 }
 #[tauri::command]
-pub fn plugin_uninstall(state: State<AppState>, id: String, purge: bool) -> CoreResult<()> {
-    state.plugins.uninstall(&id, purge)
+pub fn plugin_uninstall(
+    app: AppHandle,
+    state: State<AppState>,
+    id: String,
+    purge: bool,
+) -> CoreResult<()> {
+    state.plugins.uninstall(&id, purge)?;
+    let _ = app.emit("plugins-changed", ());
+    Ok(())
 }
 #[tauri::command]
 pub async fn plugin_invoke(

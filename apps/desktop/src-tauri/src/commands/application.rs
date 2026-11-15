@@ -96,13 +96,17 @@ fn update_shortcut(
 }
 #[tauri::command]
 pub fn open_data_directory(state: State<AppState>) -> CoreResult<()> {
+    open_directory(&state.data_dir)
+}
+
+pub(super) fn open_directory(directory: &std::path::Path) -> CoreResult<()> {
     #[cfg(target_os = "windows")]
     let mut command = std::process::Command::new("explorer.exe");
     #[cfg(target_os = "macos")]
     let mut command = std::process::Command::new("open");
     #[cfg(target_os = "linux")]
     let mut command = std::process::Command::new("xdg-open");
-    command.arg(&state.data_dir).spawn()?;
+    command.arg(directory).spawn()?;
     Ok(())
 }
 #[tauri::command]

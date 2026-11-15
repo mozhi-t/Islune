@@ -8,6 +8,12 @@ Manifest 必填：`id`（反向域名）、`name`、`version`（SemVer）、`api
 
 安装先在同盘暂存目录检查包、WASM 和签名，再写持久恢复日志、切换文件目录，最后在数据库事务内迁移并授予用户选定权限。数据库失败则恢复旧文件；进程在中途退出时，启动根据数据库已提交版本恢复或完成清理。成功升级要求版本严格递增，避免同版本恢复歧义。
 
+## 插件设置项
+
+在清单的 `settingsOptions` 数组中声明选项。每项提供 `key`、`label`、`type` 和 `default`，也可以提供 `description`。类型支持 `boolean`、`text`、`number` 和 `select`。下拉选项还需提供 `choices`，每项含 `value` 和 `label`，默认值须在选项内。
+
+宿主在「设置 → 插件管理」的右侧面板渲染这些选项。插件通过 SDK 的 `settings.get(key)` 读取保存的值，尚未保存时由插件使用清单中的默认值。已有的 `contributes.settings` 入口仍可在面板中渲染自定义声明式设置。
+
 ## 签名
 
 CLI 支持 `pack --sign-key publisher.pem --key-id publisher`，使用 Ed25519 对按 UTF-8 字节序排序的 `{包内路径: SHA256}` JSON 签名。`signature.json` 包含 algorithm、keyId、files 和 signature。宿主仅接受用户预先信任的公钥，拒绝未知签名者或任何文件不匹配；公钥不从安装包获取。未签名包必须明确确认来源。

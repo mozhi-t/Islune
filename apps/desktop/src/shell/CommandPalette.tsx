@@ -14,6 +14,7 @@ import { call, db, settings, text } from '../services/core';
 import { useAppStore } from '../stores/app';
 import { navigation } from '../app/App';
 import { pluginPagePath } from '../components/PluginContributions';
+import { pluginManagementPath } from '../pages/plugins/plugin-management';
 
 export function CommandPalette() {
   const store = useAppStore();
@@ -229,7 +230,11 @@ export function CommandPalette() {
               ))}
             </>
           )}
-          {navigation
+          {[
+            ...navigation.slice(0, -1),
+            { path: pluginManagementPath, title: '插件管理', icon: LayoutGrid },
+            ...navigation.slice(-1),
+          ]
             .filter((n) => !search || n.title.includes(search))
             .map((n) => (
               <Button
@@ -274,7 +279,11 @@ export function CommandPalette() {
                 variant="ghost"
                 key={`page:${page.pluginId}:${page.id}`}
                 className="command-result"
-                onClick={() => go(pluginPagePath(page.pluginId, page.id))}
+                onClick={() =>
+                  setting
+                    ? go(pluginManagementPath, { pluginSettingsId: page.pluginId })
+                    : go(pluginPagePath(page.pluginId, page.id))
+                }
               >
                 <Icon size={17} />
                 <div>

@@ -111,6 +111,79 @@ impl PluginManager {
         .inspection)
     }
 
+    pub fn market_catalog(&self) -> CoreResult<Value> {
+        let preferences = self.database.get_setting("ui.pluginPreferences")?;
+        let allow_third_party = preferences["allowThirdParty"] == true;
+        let directory = self.root.join("market");
+        let mut third_party = BTreeMap::new();
+        if allow_third_party {
+            fs::create_dir_all(&directory)?;
+            if fs::symlink_metadata(&directory)?.file_type().is_symlink() {
+                return Err(invalid("插件市场目录不能为符号链接"));
+            }
+            for entry in fs::read_dir(&directory)? {
+                let entry = entry?;
+                let path = entry.path();
+                if !entry.file_type()?.is_file()
+                    || path.extension().and_then(|value| value.to_str()) != Some("workspace-plugin")
+                {
+                    continue;
+                }
+                let Ok(manifest) = installer::catalog_manifest(&path) else {
+                    continue;
+                };
+                if manifest.id.starts_with("official.") {
+                    continue;
+                }
+                let version = semver::Version::parse(&manifest.version)
+                    .map_err(|_| invalid("插件版本无效"))?;
+                let id = manifest.id.clone();
+                let package = serde_json::json!({"manifest": manifest, "path": path});
+                let latest = third_party
+                    .entry(id)
+                    .or_insert_with(|| (version.clone(), package.clone()));
+                if version > latest.0 {
+                    *latest = (version, package);
+                }
+            }
+        }
+        Ok(serde_json::json!({
+            "allowThirdParty": allow_third_party,
+            "official": crate::core::database::official_manifests(),
+            "thirdParty": third_party.into_values().map(|(_, package)| package).collect::<Vec<_>>(),
+        }))
+    }
+
+    pub fn available_updates(&self) -> CoreResult<Value> {
+        let catalog = self.market_catalog()?;
+        let installed = self.database.plugin_list()?;
+        let mut updates = serde_json::Map::new();
+        for package in catalog["thirdParty"].as_array().into_iter().flatten() {
+            let manifest = &package["manifest"];
+            let Some(current) = installed.as_array().into_iter().flatten().find(|plugin| {
+                plugin["id"] == manifest["id"] && plugin["dbNamespace"] == manifest["dbNamespace"]
+            }) else {
+                continue;
+            };
+            if let (Some(id), Some(version), Some(current)) = (
+                manifest["id"].as_str(),
+                manifest["version"]
+                    .as_str()
+                    .and_then(|value| semver::Version::parse(value).ok()),
+                current["version"]
+                    .as_str()
+                    .and_then(|value| semver::Version::parse(value).ok()),
+            ) && version > current
+            {
+                updates.insert(
+                    id.into(),
+                    serde_json::json!({"version": version.to_string(), "path": package["path"]}),
+                );
+            }
+        }
+        Ok(Value::Object(updates))
+    }
+
     pub fn install(
         &self,
         package_path: &Path,
@@ -279,6 +352,13 @@ impl PluginManager {
     pub fn uninstall(&self, id: &str, purge: bool) -> CoreResult<()> {
         let _guard = self.lifecycle.lock().map_err(lock_error)?;
         self.recover_installations()?;
+        if crate::core::database::official_manifests()
+            .iter()
+            .any(|manifest| manifest["id"] == id)
+        {
+            self.database.remove_plugin(id, purge)?;
+            return self.refresh_registry();
+        }
         let manifest = self.read_manifest(id)?;
         if let Some(instance) = self.instances.lock().map_err(lock_error)?.get_mut(id)
             && let Err(error) = instance.deactivate()
@@ -318,6 +398,12 @@ impl PluginManager {
             log::warn!("Plugin uninstall cleanup deferred: {error}");
         }
         Ok(())
+    }
+
+    pub fn install_official(&self, id: &str) -> CoreResult<()> {
+        let _guard = self.lifecycle.lock().map_err(lock_error)?;
+        self.database.install_official_plugin(id)?;
+        self.refresh_registry()
     }
 
     pub fn invoke(&self, id: &str, entrypoint: &str, payload: Value) -> CoreResult<Value> {

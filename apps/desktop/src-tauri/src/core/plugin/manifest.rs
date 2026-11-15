@@ -20,6 +20,8 @@ pub struct PluginManifest {
     pub db_namespace: String,
     pub entrypoints: Entrypoints,
     pub permissions: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings_options: Option<Vec<Value>>,
     #[serde(default)]
     pub contributes: Value,
     pub description: Option<String>,
@@ -82,6 +84,25 @@ impl PluginManifest {
         let manifest: Self = serde_json::from_value(value)?;
         if manifest.permissions.iter().collect::<HashSet<_>>().len() != manifest.permissions.len() {
             return Err(invalid("插件权限不可重复声明"));
+        }
+        let mut keys = HashSet::new();
+        for option in manifest.settings_options.iter().flatten() {
+            if !keys.insert(option["key"].as_str()) {
+                return Err(invalid("插件设置键必须唯一"));
+            }
+            if let Some(choices) = option["choices"].as_array() {
+                let values: HashSet<_> = choices
+                    .iter()
+                    .filter_map(|choice| choice["value"].as_str())
+                    .collect();
+                if values.len() != choices.len()
+                    || !option["default"]
+                        .as_str()
+                        .is_some_and(|value| values.contains(value))
+                {
+                    return Err(invalid("选项值必须唯一，并包含默认值"));
+                }
+            }
         }
         semver::Version::parse(&manifest.version)
             .map_err(|_| invalid("插件版本不符合语义化版本格式"))?;

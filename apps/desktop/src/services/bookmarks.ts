@@ -18,7 +18,6 @@ const pages = new Set([
   '/fragments',
   '/subscriptions',
   '/whiteboard',
-  '/plugins',
   '/settings',
 ]);
 const resourcePages = new Set([
@@ -35,6 +34,8 @@ export function bookmarkPath(value: unknown): string | null {
   if (typeof value !== 'string' || value.length > 2048 || /[\\#\u0000-\u001f\u007f]/.test(value))
     return null;
   const [originalPathname, ...queryParts] = value.split('?');
+  if (originalPathname === '/plugins')
+    return queryParts.length ? null : '/settings?section=plugins';
   const pathname = originalPathname === '/ideas' ? '/fragments' : originalPathname;
   if (queryParts.length > 1 || (!pages.has(pathname) && !pluginPath.test(pathname))) return null;
   const query = new URLSearchParams(queryParts[0] ?? '');

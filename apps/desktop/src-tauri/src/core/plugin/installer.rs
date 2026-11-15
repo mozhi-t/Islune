@@ -57,6 +57,24 @@ pub fn prepare(
     prepare_bytes(&bytes, checksum, staging_root, trusted_keys)
 }
 
+pub(super) fn catalog_manifest(path: &Path) -> CoreResult<PluginManifest> {
+    let file = File::open(path)?;
+    if file.metadata()?.len() > MAX_ARCHIVE_BYTES {
+        return Err(invalid("插件安装包超过 64 MiB 限制"));
+    }
+    let mut zip =
+        zip::ZipArchive::new(file).map_err(|_| invalid("文件不是有效的插件 ZIP 安装包"))?;
+    if zip.len() > 4096 {
+        return Err(invalid("插件文件数量无效"));
+    }
+    let manifest = zip
+        .by_name("manifest.json")
+        .map_err(|_| invalid("插件包缺少清单"))?;
+    let mut bytes = Vec::new();
+    manifest.take(256 * 1024 + 1).read_to_end(&mut bytes)?;
+    PluginManifest::parse(&bytes)
+}
+
 fn prepare_bytes(
     bytes: &[u8],
     checksum: String,

@@ -42,6 +42,104 @@ fn setup() -> (tempfile::TempDir, Arc<Database>, PluginManager) {
 }
 
 #[test]
+fn market_uses_valid_local_packages_and_detects_newer_versions() {
+    let (temp, db, manager) = setup();
+    assert_eq!(manager.market_catalog().unwrap()["allowThirdParty"], false);
+    let directory = temp.path().join("plugins/market");
+    fs::create_dir(&directory).unwrap();
+    package(&directory, &manifest("1.2.0"), &schema(1));
+    package(&directory, &manifest("1.10.0"), &schema(1));
+    fs::write(directory.join("invalid.workspace-plugin"), b"bad archive").unwrap();
+    assert_eq!(manager.market_catalog().unwrap()["thirdParty"], json!([]));
+    db.set_setting("ui.pluginPreferences", json!({"allowThirdParty": true}))
+        .unwrap();
+    let catalog = manager.market_catalog().unwrap();
+    assert_eq!(catalog["official"].as_array().unwrap().len(), 5);
+    assert_eq!(catalog["thirdParty"].as_array().unwrap().len(), 1);
+    assert_eq!(catalog["thirdParty"][0]["manifest"]["version"], "1.10.0");
+    let old = package(temp.path(), &manifest("1.2.0"), &schema(1));
+    manager
+        .install(&old, &["storage.own".into()], true)
+        .unwrap();
+    assert_eq!(
+        manager.available_updates().unwrap()["com.example.test"]["version"],
+        "1.10.0"
+    );
+    db.set_setting("ui.pluginPreferences", json!({"allowThirdParty": false}))
+        .unwrap();
+    assert_eq!(manager.available_updates().unwrap(), json!({}));
+}
+
+#[test]
+fn bundled_plugins_can_be_removed_and_reinstalled_without_losing_records() {
+    let (_temp, db, manager) = setup();
+    db.seed_official_plugins().unwrap();
+    let id = "official.notes";
+    let item = db
+        .dispatch(
+            id,
+            "insert",
+            json!({"table":"documents","values":{"title":"Kept"}}),
+        )
+        .unwrap();
+    manager.uninstall(id, false).unwrap();
+    db.seed_official_plugins().unwrap();
+    assert!(
+        !manager
+            .list()
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|plugin| plugin["id"] == id)
+    );
+    manager.install_official(id).unwrap();
+    assert_eq!(
+        db.dispatch(
+            id,
+            "select",
+            json!({"table":"documents","where":{"id":item["id"]}})
+        )
+        .unwrap()[0]["title"],
+        "Kept"
+    );
+}
+
+#[test]
+fn manifest_settings_use_defaults_and_the_plugins_existing_storage_namespace() {
+    let (temp, db, manager) = setup();
+    let mut draft = manifest("1.0.0");
+    draft["settingsOptions"] = json!([
+        {"key":"compact","label":"Compact","type":"boolean","default":false},
+        {"key":"view","label":"View","type":"select","default":"list","choices":[{"value":"list","label":"List"}]},
+    ]);
+    let path = package(temp.path(), &draft, &schema(1));
+    manager
+        .install(&path, &["storage.own".into()], true)
+        .unwrap();
+    let id = "com.example.test";
+    assert_eq!(
+        db.plugin_setting_options(id, None).unwrap(),
+        json!({"compact":false,"view":"list"})
+    );
+    assert!(
+        db.plugin_setting_options(id, Some(("view".into(), json!("invalid"))))
+            .is_err()
+    );
+    assert!(
+        db.plugin_setting_options(id, Some(("undeclared".into(), json!(true))))
+            .is_err()
+    );
+    db.plugin_setting_options(id, Some(("compact".into(), json!(true))))
+        .unwrap();
+    assert_eq!(
+        db.dispatch(id, "settings.get", json!({"key":"compact"}))
+            .unwrap(),
+        true
+    );
+}
+
+#[test]
 fn install_requires_confirmation_and_owns_its_tables() {
     let (temp, db, manager) = setup();
     let path = package(temp.path(), &manifest("1.0.0"), &schema(1));

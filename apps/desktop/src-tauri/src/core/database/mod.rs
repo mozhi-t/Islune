@@ -35,7 +35,10 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use crate::core::{error::{CoreError, CoreResult}, vault::VaultKey};
+use crate::core::{
+    error::{CoreError, CoreResult},
+    vault::VaultKey,
+};
 
 pub use official::{official_manifests, official_schemas};
 
@@ -78,7 +81,11 @@ impl Database {
         let connection = Connection::open(path)?;
         Self::configure(&connection, false)?;
         Self::initialize_schema(&connection)?;
-        Ok(Self { connection: Mutex::new(connection), vault: None, attachment_publication: Mutex::new(()) })
+        Ok(Self {
+            connection: Mutex::new(connection),
+            vault: None,
+            attachment_publication: Mutex::new(()),
+        })
     }
 
     pub(crate) fn open_keyed(path: &Path, vault: Arc<VaultKey>) -> CoreResult<Self> {
@@ -86,14 +93,21 @@ impl Database {
         cipher::check_vault(&connection, &vault)?;
         Self::configure(&connection, true)?;
         Self::initialize_schema(&connection)?;
-        Ok(Self { connection: Mutex::new(connection), vault: Some(vault), attachment_publication: Mutex::new(()) })
+        Ok(Self {
+            connection: Mutex::new(connection),
+            vault: Some(vault),
+            attachment_publication: Mutex::new(()),
+        })
     }
 
     pub(crate) fn initialize_keyed(path: &Path, vault: Arc<VaultKey>) -> CoreResult<Self> {
-        let parent = path.parent().ok_or_else(|| CoreError::new("INVALID_PATH", "数据库路径无效"))?;
+        let parent = path
+            .parent()
+            .ok_or_else(|| CoreError::new("INVALID_PATH", "数据库路径无效"))?;
         std::fs::create_dir_all(parent)?;
         let temporary = tempfile::NamedTempFile::new_in(parent)?;
-        let connection = cipher::open_keyed(temporary.path(), OpenFlags::SQLITE_OPEN_READ_WRITE, &vault)?;
+        let connection =
+            cipher::open_keyed(temporary.path(), OpenFlags::SQLITE_OPEN_READ_WRITE, &vault)?;
         connection.execute_batch("PRAGMA synchronous=FULL; PRAGMA journal_mode=DELETE;")?;
         Self::initialize_schema(&connection)?;
         connection.execute(
@@ -132,7 +146,8 @@ impl Database {
         connection.set_limit(rusqlite::limits::Limit::SQLITE_LIMIT_SQL_LENGTH, 256 * 1024)?;
         if encrypted {
             // Keep hot decrypted pages available and checkpoint less frequently during edits.
-            connection.execute_batch("PRAGMA cache_size=-32768; PRAGMA wal_autocheckpoint=4096;")?;
+            connection
+                .execute_batch("PRAGMA cache_size=-32768; PRAGMA wal_autocheckpoint=4096;")?;
         }
         Ok(())
     }
@@ -298,7 +313,7 @@ impl Database {
             return Err(schema::invalid("修改 Schema 必须增加 schemaVersion"));
         }
         let time = now();
-        transaction.execute("INSERT INTO core_plugins(id,name,version,api_version,db_namespace,manifest,schema_json,schema_version,official,installed_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?10) ON CONFLICT(id) DO UPDATE SET name=excluded.name,version=excluded.version,api_version=excluded.api_version,manifest=excluded.manifest,schema_json=excluded.schema_json,schema_version=excluded.schema_version,enabled=CASE WHEN core_plugins.installed=0 THEN 1 ELSE core_plugins.enabled END,installed=1,updated_at=excluded.updated_at", params![id,name,version,api,namespace,serde_json::to_string(manifest)?,encoded,schema.schema_version,official,time])?;
+        transaction.execute("INSERT INTO core_plugins(id,name,version,api_version,db_namespace,manifest,schema_json,schema_version,official,installed_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?10) ON CONFLICT(id) DO UPDATE SET name=excluded.name,version=excluded.version,api_version=excluded.api_version,manifest=excluded.manifest,schema_json=excluded.schema_json,schema_version=excluded.schema_version,enabled=CASE WHEN excluded.official=0 AND core_plugins.installed=0 THEN 1 ELSE core_plugins.enabled END,installed=CASE WHEN excluded.official=1 THEN core_plugins.installed ELSE 1 END,updated_at=excluded.updated_at", params![id,name,version,api,namespace,serde_json::to_string(manifest)?,encoded,schema.schema_version,official,time])?;
         schema::install_schema(&transaction, id, namespace, &schema, previous.as_ref())?;
         if id == fragments::PLUGIN {
             let initialized: bool = transaction.query_row(
@@ -409,10 +424,10 @@ impl Database {
             )
             .optional()?
             .ok_or_else(|| CoreError::new("PLUGIN_NOT_FOUND", "插件尚未安装"))?;
-        if official {
+        if official && purge {
             return Err(CoreError::new(
                 "OFFICIAL_PLUGIN",
-                "官方插件可以禁用，不能卸载",
+                "卸载内置插件时保留现有数据",
             ));
         }
         if purge {
@@ -442,6 +457,17 @@ impl Database {
         Ok(())
     }
 
+    pub(crate) fn install_official_plugin(&self, id: &str) -> CoreResult<()> {
+        let connection = self.lock()?;
+        if connection.execute(
+            "UPDATE core_plugins SET installed=1,enabled=1,updated_at=?2 WHERE id=?1 AND official=1",
+            params![id, now()],
+        )? == 0 {
+            return Err(CoreError::new("PLUGIN_NOT_FOUND", "未找到内置官方插件"));
+        }
+        Ok(())
+    }
+
     pub fn get_setting(&self, key: &str) -> CoreResult<Value> {
         validate_key(key)?;
         let encoded: Option<String> = self
@@ -455,6 +481,57 @@ impl Database {
         encoded
             .map(|value| serde_json::from_str(&value).map_err(Into::into))
             .unwrap_or(Ok(Value::Null))
+    }
+
+    pub fn plugin_setting_options(
+        &self,
+        id: &str,
+        change: Option<(String, Value)>,
+    ) -> CoreResult<Value> {
+        let connection = self.lock()?;
+        let manifest: String = connection
+            .query_row(
+                "SELECT manifest FROM core_plugins WHERE id=?1 AND installed=1",
+                [id],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| CoreError::new("PLUGIN_NOT_FOUND", "插件尚未安装"))?;
+        let manifest: Value = serde_json::from_str(&manifest)?;
+        let options = manifest["settingsOptions"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        if let Some((key, value)) = change {
+            let option = options
+                .iter()
+                .find(|option| option["key"] == key)
+                .ok_or_else(|| CoreError::new("INVALID_ARGUMENT", "插件未声明此设置项"))?;
+            if !valid_setting_option(option, &value) {
+                return Err(CoreError::new("INVALID_ARGUMENT", "设置值与插件声明不符"));
+            }
+            plugin_kv(
+                &connection,
+                id,
+                "settings.set",
+                &json!({"key": key, "value": value}),
+            )?;
+        }
+        let mut settings = serde_json::Map::new();
+        for option in options {
+            if let Some(key) = option["key"].as_str() {
+                let stored = plugin_kv(&connection, id, "settings.get", &json!({"key": key}))?;
+                settings.insert(
+                    key.to_string(),
+                    if valid_setting_option(option, &stored) {
+                        stored
+                    } else {
+                        option["default"].clone()
+                    },
+                );
+            }
+        }
+        Ok(Value::Object(settings))
     }
 
     pub fn set_setting(&self, key: &str, value: Value) -> CoreResult<()> {
@@ -658,6 +735,20 @@ fn validate_key(key: &str) -> CoreResult<()> {
         Err(CoreError::new("INVALID_ARGUMENT", "设置键名无效"))
     } else {
         Ok(())
+    }
+}
+
+fn valid_setting_option(option: &Value, value: &Value) -> bool {
+    match option["type"].as_str() {
+        Some("boolean") => value.is_boolean(),
+        Some("text") => value
+            .as_str()
+            .is_some_and(|text| text.chars().count() <= 1000),
+        Some("number") => value.is_number(),
+        Some("select") => option["choices"]
+            .as_array()
+            .is_some_and(|choices| choices.iter().any(|choice| &choice["value"] == value)),
+        _ => false,
     }
 }
 

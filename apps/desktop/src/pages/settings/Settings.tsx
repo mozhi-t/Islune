@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { useLocation, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { ArrowDown, ArrowUp, Download, FolderOpen, Upload } from 'lucide-react';
@@ -23,7 +23,7 @@ import { SettingsSearch, SettingsResultsSearch, SettingsSearchResults } from './
 import { findSettings, navigationTools, type SettingsSearchResult } from './settings-search';
 import { AttachmentCleanup } from './AttachmentCleanup';
 import { ShortcutSettings } from '../../components/ShortcutSettings';
-import { PluginSettings } from '../../components/PluginContributions';
+import Plugins from '../plugins/Plugins';
 import {
   previewWindowsTint,
   useWindowMaterialReady,
@@ -52,7 +52,6 @@ export default function SettingsPage() {
   const [suggestionQuery, setSuggestionQuery] = useState('');
   const query = params.get('q') ?? suggestionQuery;
   const targetId = location.state?.settingsTarget as string | undefined;
-  const navigate = useNavigate();
   const contentRef = useRef<HTMLDivElement>(null);
   const client = useQueryClient();
   const store = useAppStore();
@@ -545,22 +544,7 @@ export default function SettingsPage() {
                   </SettingGroup>
                 </>
               )}
-              {section === 'plugins' && (
-                <>
-                  <SettingGroup id="setting-plugin-settings" title="插件设置入口" padded>
-                    <PluginSettings showHeading={false} />
-                  </SettingGroup>
-                  <SettingGroup title="授权管理">
-                    <SettingRow
-                      id="setting-plugin-permissions"
-                      title="插件权限"
-                      description="查看插件声明的权限，或撤销已授予的权限"
-                    >
-                      <Button onClick={() => navigate('/plugins')}>打开插件管理</Button>
-                    </SettingRow>
-                  </SettingGroup>
-                </>
-              )}
+              {section === 'plugins' && <Plugins />}
               {section === 'shortcuts' && <ShortcutSettings />}
               {section === 'notifications' && (
                 <SettingGroup
