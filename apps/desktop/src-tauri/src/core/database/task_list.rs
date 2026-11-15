@@ -25,14 +25,8 @@ pub fn migrate_data(connection: &Connection) -> CoreResult<()> {
         return Ok(());
     }
     let reminders = rows(connection, "reminders", true)?;
-    let zone: chrono_tz::Tz = connection
-        .query_row(
-            "SELECT value FROM core_settings WHERE key='general.preferences'",
-            [],
-            |r| r.get::<_, String>(0),
-        )
+    let zone: chrono_tz::Tz = super::settings::read_app(connection, "general.preferences")
         .ok()
-        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
         .and_then(|v| v["timezone"].as_str().and_then(|s| s.parse().ok()))
         .unwrap_or(chrono_tz::Asia::Shanghai);
     let original = rows(connection, "tasks", true)?;
@@ -399,6 +393,10 @@ pub fn migrate_identity(connection: &Connection) -> CoreResult<()> {
             [PLUGIN],
         )?;
     }
+    connection.execute(
+        "UPDATE core_settings SET owner_id=?1 WHERE scope='plugin' AND owner_id=?2",
+        [PLUGIN, "official.calendar"],
+    )?;
     connection.execute(
         "UPDATE core_plugins SET id=?1,db_namespace='task_list' WHERE id='official.calendar'",
         [PLUGIN],

@@ -8,7 +8,7 @@ import { build as esbuild, transform } from 'esbuild';
 import { assertExportContract } from './export-contract.mjs';
 import { buildPluginUI } from './ui-build.mjs';
 import { zipSync, strToU8 } from 'fflate';
-import { ManifestSchema } from '@workspace/plugin-protocol';
+import { ManifestSchema, parsePluginSettings } from '@workspace/plugin-protocol';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const args = process.argv.slice(2);
@@ -64,6 +64,15 @@ function exec(file, childArgs, cwd) {
 
 async function validate(dir, requireWasm = true) {
   const manifest = await manifestAt(dir);
+  const settings = await readFile(join(dir, 'settings.json')).catch((error) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
+  if (settings) {
+    if (settings.length > 128 * 1024) throw new Error('Settings declaration exceeds 128 KiB.');
+    if (manifest.settingsOptions) throw new Error('Use settings.json or manifest.settingsOptions.');
+    parsePluginSettings(JSON.parse(settings.toString('utf8')));
+  }
   if (requireWasm) {
     const wasm = await readFile(join(dir, manifest.entrypoints.wasm));
     if (!wasm.subarray(0, 8).equals(Buffer.from([0, 97, 115, 109, 1, 0, 0, 0])))
@@ -168,6 +177,7 @@ async function pack(dir) {
   const files = {};
   for (const path of [
     'manifest.json',
+    'settings.json',
     manifest.entrypoints.wasm,
     'ui',
     'database',
@@ -247,6 +257,10 @@ async function create(dir) {
   await mkdir(join(dir, 'src'), { recursive: true });
   await mkdir(join(dir, 'database'), { recursive: true });
   await writeFile(join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+  await writeFile(
+    join(dir, 'settings.json'),
+    JSON.stringify({ schemaVersion: 1, groups: [] }, null, 2),
+  );
   await writeFile(
     join(dir, 'database/schema.json'),
     JSON.stringify({ schemaVersion: 1, tables: [] }, null, 2),

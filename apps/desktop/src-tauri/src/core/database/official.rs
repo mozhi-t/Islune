@@ -102,3 +102,26 @@ pub fn official_manifests() -> Vec<Value> {
     })
     .collect()
 }
+
+pub(super) fn settings(id: &str) -> crate::core::error::CoreResult<Option<Value>> {
+    let source = match id {
+        "official.notes" => {
+            include_bytes!("../../../../../../plugins/official/notes/settings.json").as_slice()
+        }
+        "official.task-list" => {
+            include_bytes!("../../../../../../plugins/official/task-list/settings.json").as_slice()
+        }
+        "official.fragments" => {
+            include_bytes!("../../../../../../plugins/official/fragments/settings.json").as_slice()
+        }
+        "official.subscriptions" => {
+            include_bytes!("../../../../../../plugins/official/subscriptions/settings.json")
+                .as_slice()
+        }
+        "official.whiteboard" => {
+            include_bytes!("../../../../../../plugins/official/whiteboard/settings.json").as_slice()
+        }
+        _ => return Ok(None),
+    };
+    super::settings::declaration(source, true).map(Some)
+}

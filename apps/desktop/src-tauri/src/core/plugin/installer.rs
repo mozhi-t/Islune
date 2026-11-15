@@ -31,6 +31,7 @@ pub struct PackageInspection {
 pub struct PreparedPackage {
     pub inspection: PackageInspection,
     pub schema: Value,
+    pub settings: Option<Value>,
     pub staging: tempfile::TempDir,
 }
 
@@ -157,6 +158,20 @@ fn prepare_bytes(
             }
         }
     }
+    let settings_path = staging.path().join("settings.json");
+    let settings = if settings_path.exists() {
+        let metadata = fs::metadata(&settings_path)?;
+        if !metadata.is_file() || metadata.len() > 128 * 1024 || manifest.settings_options.is_some()
+        {
+            return Err(invalid("插件必须只使用一种有效的设置声明"));
+        }
+        Some(crate::core::database::settings::declaration(
+            &fs::read(&settings_path)?,
+            false,
+        )?)
+    } else {
+        None
+    };
     let schema_path = staging.path().join("database/schema.json");
     let schema = if schema_path.is_file() {
         if fs::metadata(&schema_path)?.len() > 256 * 1024 {
@@ -209,6 +224,7 @@ fn prepare_bytes(
             warnings,
         },
         schema,
+        settings,
         staging,
     })
 }

@@ -44,7 +44,22 @@ pub(crate) fn purge_in_transaction(
             "请先将记录移入回收站",
         ));
     }
+    purge_row(connection, plugin_id, &table, &before, time)
+}
+
+pub(super) fn purge_row(
+    connection: &rusqlite::Connection,
+    plugin_id: &str,
+    table: &TableAccess,
+    before: &Value,
+    time: &str,
+) -> CoreResult<Value> {
+    let logical = table.spec.name.as_str();
+    let id = before["id"].as_str().unwrap();
     let mut cleared = before.as_object().unwrap().clone();
+    if before["deleted_at"].is_null() {
+        cleared.insert("deleted_at".into(), json!(time));
+    }
     let base = before["version"].as_i64().unwrap_or(0);
     for column in &table.spec.columns {
         if !["id", "created_at", "updated_at", "deleted_at", "version"]
@@ -90,6 +105,77 @@ pub(crate) fn purge_in_transaction(
     })?;
     query::index_record(connection, plugin_id, &table, &row)?;
     Ok(json!({"id":id,"purged":true}))
+}
+
+pub(super) fn purge_plugin_data(connection: &rusqlite::Connection, id: &str) -> CoreResult<()> {
+    let tables = {
+        let mut statement = connection.prepare(
+            "SELECT logical_name FROM core_plugin_tables WHERE plugin_id=?1 ORDER BY logical_name",
+        )?;
+        statement
+            .query_map([id], |row| row.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?
+    };
+    let time = now();
+    for logical in tables {
+        let table = query::access(connection, id, &logical)?;
+        let mut after = String::new();
+        loop {
+            let ids = {
+                let mut statement = connection.prepare(&format!(
+                    "SELECT id FROM {} WHERE id>?1 ORDER BY id LIMIT 100",
+                    quote(&table.physical)
+                ))?;
+                statement
+                    .query_map([&after], |row| row.get::<_, String>(0))?
+                    .collect::<Result<Vec<_>, _>>()?
+            };
+            if ids.is_empty() {
+                break;
+            }
+            for record_id in ids {
+                after = record_id;
+                if let Some(row) = query::read_rows(
+                    connection,
+                    &table,
+                    &json!({"where":{"id":after},"limit":1}),
+                    true,
+                    1,
+                )?
+                .pop()
+                    && row["purged_at"].is_null()
+                {
+                    purge_row(connection, id, &table, &row, &time)?;
+                }
+            }
+        }
+    }
+    for table in [
+        "core_plugin_storage",
+        "core_notifications",
+        "core_notification_jobs",
+    ] {
+        connection.execute(&format!("DELETE FROM {table} WHERE plugin_id=?1"), [id])?;
+    }
+    connection.execute(
+        "DELETE FROM core_resource_links WHERE source_plugin_id=?1 OR target_plugin_id=?1",
+        [id],
+    )?;
+    connection.execute("DELETE FROM core_attachments WHERE plugin_id=?1", [id])?;
+    let pattern = match id {
+        "official.notes" => "draft.notes.*",
+        "official.fragments" => "draft.fragments.*",
+        "official.task-list" => "draft.task-list",
+        "official.whiteboard" => "draft.whiteboard.*",
+        _ => "",
+    };
+    if !pattern.is_empty() {
+        connection.execute(
+            "DELETE FROM core_settings WHERE scope='app' AND section='' AND key GLOB ?1",
+            [pattern],
+        )?;
+    }
+    Ok(())
 }
 
 impl Database {

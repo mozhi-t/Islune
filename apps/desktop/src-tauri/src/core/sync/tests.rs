@@ -176,7 +176,7 @@ fn credentials_are_kept_out_of_configuration_and_database() {
             secret_key: Some("SECRET_NEVER_PERSIST_PLAIN".into()),
         })
         .unwrap();
-    let config_bytes = fs::read_to_string(directory.path().join("sync/config.json")).unwrap();
+    let config_bytes = db.get_setting("sync.preferences").unwrap().to_string();
     assert!(!config_bytes.contains("ACCESS_EXAMPLE"));
     assert!(!config_bytes.contains("SECRET_NEVER_PERSIST_PLAIN"));
     let snapshot = directory.path().join("test.db");

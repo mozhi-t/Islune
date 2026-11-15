@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import settingsSchema from '../schemas/settings.schema.json' with { type: 'json' };
 
 export const API_VERSION = '1.x' as const;
 export const permissions = [
@@ -64,6 +65,67 @@ export const PluginSettingOptionSchema = z.discriminatedUnion('type', [
     .strict(),
 ]);
 export type PluginSettingOption = z.infer<typeof PluginSettingOptionSchema>;
+
+export type PluginValueOption =
+  | Exclude<PluginSettingOption, { type: 'number' }>
+  | (Extract<PluginSettingOption, { type: 'number' }> & {
+      min?: number;
+      max?: number;
+      integer?: boolean;
+    });
+
+export type PluginActionOption = {
+  key: string;
+  label: string;
+  description?: string;
+  type: 'action';
+  action: string;
+};
+
+export type PluginSettings = {
+  schemaVersion: 1;
+  groups: {
+    id: string;
+    title: string;
+    description?: string;
+    options: (PluginValueOption | PluginActionOption)[];
+  }[];
+};
+
+const settingsDocumentSchema = z.fromJSONSchema(
+  settingsSchema as Parameters<typeof z.fromJSONSchema>[0],
+);
+
+export function parsePluginSettings(input: unknown, allowActions = false): PluginSettings {
+  const settings = settingsDocumentSchema.parse(input) as PluginSettings;
+  const groups = new Set<string>();
+  const keys = new Set<string>();
+  for (const group of settings.groups) {
+    if (groups.has(group.id)) throw new Error('Setting groups must have unique IDs.');
+    groups.add(group.id);
+    for (const option of group.options) {
+      if (keys.has(option.key) || keys.size >= 128)
+        throw new Error('Settings must have unique keys with a maximum of 128 options.');
+      keys.add(option.key);
+      if (option.type === 'action' && !allowActions)
+        throw new Error('Host actions are reserved for bundled plugins.');
+      if (
+        option.type === 'select' &&
+        (new Set(option.choices.map((choice) => choice.value)).size !== option.choices.length ||
+          !option.choices.some((choice) => choice.value === option.default))
+      )
+        throw new Error('Select choices must be unique and include the default.');
+      if (
+        option.type === 'number' &&
+        ((option.integer && !Number.isSafeInteger(option.default)) ||
+          option.default < (option.min ?? -Infinity) ||
+          option.default > (option.max ?? Infinity))
+      )
+        throw new Error('Numeric defaults must satisfy their bounds.');
+    }
+  }
+  return settings;
+}
 
 export const ManifestSchema = z
   .object({

@@ -287,22 +287,20 @@ export default function Plugins() {
         }}
         title={`卸载${current?.name ?? '插件'}`}
         description={
-          current?.official
-            ? '卸载会移除插件入口，数据将保留。可在插件市场重新安装。'
-            : '卸载后默认保留插件数据，重新安装时可以继续使用。'
+          purge
+            ? '卸载将清除该插件的设置和当前业务数据。已有备份可能仍包含副本。'
+            : '保留数据和设置，重新安装后可继续使用。'
         }
       >
-        {!current?.official && (
-          <label className="plugin-permission">
-            <Checkbox
-              aria-label="同时清除插件数据"
-              checked={purge}
-              disabled={busy}
-              onChange={(event) => setPurge(event.target.checked)}
-            />
-            <span>同时清除插件数据</span>
-          </label>
-        )}
+        <label className="plugin-permission">
+          <Checkbox
+            aria-label="保留插件数据和设置"
+            checked={!purge}
+            disabled={busy}
+            onChange={(event) => setPurge(!event.target.checked)}
+          />
+          <span>保留插件数据和设置</span>
+        </label>
         <DialogFooter>
           <Button disabled={busy} onClick={() => setPanel(null)}>
             取消

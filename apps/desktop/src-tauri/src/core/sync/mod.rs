@@ -14,8 +14,10 @@ use super::{
     database::Database,
     error::{CoreError, CoreResult},
 };
+pub(crate) use backup::{prepare_restore, restore_new_workspace};
 use credentials::{SecretStore, SystemSecretStore};
 pub use maintenance::AttachmentCleanupReport;
+pub(crate) use recovery::load_recovery_envelope;
 use rusqlite::{OptionalExtension, params};
 use std::{
     fs,
@@ -25,8 +27,6 @@ use std::{
 };
 pub use types::*;
 use zeroize::Zeroizing;
-pub(crate) use backup::{prepare_restore, restore_new_workspace};
-pub(crate) use recovery::load_recovery_envelope;
 
 #[derive(Default)]
 struct RuntimeState {
@@ -73,23 +73,40 @@ impl SyncService {
         let bound = db.vault.as_ref().map(|key| key.id.as_str());
         let mut has_valid_config = false;
         let mut fallback = SyncConfig::default();
-        if let Some(vault) = persisted_vault.as_ref().filter(|value| uuid::Uuid::parse_str(value).is_ok()) {
+        if let Some(vault) = persisted_vault
+            .as_ref()
+            .filter(|value| uuid::Uuid::parse_str(value).is_ok())
+        {
             fallback.vault_id = vault.clone();
         }
         if let Some(id) = bound {
             fallback.vault_id = id.into();
         }
         let mut config_error = None;
-        let config = if config_path.exists() {
-            match fs::read(&config_path)
+        let stored = db.get_setting("sync.preferences")?;
+        let config = if !stored.is_null() {
+            match serde_json::from_value::<SyncConfig>(stored)
                 .ok()
-                .and_then(|bytes| serde_json::from_slice::<SyncConfig>(&bytes).ok())
-                .filter(|config| validate_config(config).is_ok() && bound.is_none_or(|id| id == config.vault_id))
-            {
+                .filter(|config| {
+                    validate_config(config).is_ok() && bound.is_none_or(|id| id == config.vault_id)
+                }) {
                 Some(config) => {
                     has_valid_config = true;
                     config
                 }
+                None => {
+                    config_error = Some("同步配置损坏，已停用云同步；本地数据可继续使用".into());
+                    fallback
+                }
+            }
+        } else if config_path.exists() {
+            match fs::read(&config_path)
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<SyncConfig>(&bytes).ok())
+                .filter(|config| {
+                    validate_config(config).is_ok() && bound.is_none_or(|id| id == config.vault_id)
+                }) {
+                Some(config) => config,
                 None => {
                     fs::rename(
                         &config_path,
@@ -127,6 +144,10 @@ impl SyncService {
         let config = service.current_config()?;
         if !has_valid_config {
             service.persist_config(&config)?;
+        }
+        if config_path.is_file() {
+            // The database commit makes the previous file obsolete.
+            let _ = fs::remove_file(config_path);
         }
         if persisted_vault.as_deref() != Some(&config.vault_id) {
             service.set_meta("sync_vault_id", &config.vault_id)?;
@@ -370,20 +391,36 @@ impl SyncService {
         self.set_phase("restoring", None)?;
         let result = async {
             let config = self.current_config()?;
-            let vault = self.db.vault.as_deref().ok_or_else(encryption::authentication_error)?;
+            let vault = self
+                .db
+                .vault
+                .as_deref()
+                .ok_or_else(encryption::authentication_error)?;
             let remote_temporary = tempfile::NamedTempFile::new()?;
             let source = if request.path.starts_with("s3:") {
                 let remote_key = request.path.trim_start_matches("s3:");
-                if !remote_key.starts_with(&format!("{}/backups/", vault_prefix(&config))) { return Err(CoreError::new("INVALID_BACKUP", "远端备份路径与当前数据库不匹配")); }
-                self.provider(&config).await?.get_file(remote_key, remote_temporary.path()).await?;
+                if !remote_key.starts_with(&format!("{}/backups/", vault_prefix(&config))) {
+                    return Err(CoreError::new(
+                        "INVALID_BACKUP",
+                        "远端备份路径与当前数据库不匹配",
+                    ));
+                }
+                self.provider(&config)
+                    .await?
+                    .get_file(remote_key, remote_temporary.path())
+                    .await?;
                 remote_temporary.path().to_path_buf()
-            } else { PathBuf::from(&request.path) };
+            } else {
+                PathBuf::from(&request.path)
+            };
             let mut prepared = backup::prepare_restore(&source, vault)?;
             let safety = self.backup_inner(false).await?;
             backup::restore_attachments(&mut prepared, &self.data_dir, &self.db)?;
-            self.db.restore_with_safety(&prepared.database_path, Some(&safety.created_at))?;
+            self.db
+                .restore_with_safety(&prepared.database_path, Some(&safety.created_at))?;
             Ok(safety)
-        }.await;
+        }
+        .await;
         self.finish(&result)?;
         result
     }
@@ -497,14 +534,14 @@ impl SyncService {
         return Err(encryption::authentication_error());
         #[cfg(test)]
         {
-        let _guard = self.key_gate.lock().map_err(|_| poisoned())?;
-        let name = format!("vault-key:{vault_id}");
-        if let Some(encoded) = self.secrets.get(&name)? {
-            return encryption::decode_key(&Zeroizing::new(encoded));
-        }
-        let key = encryption::random_key();
-        self.secrets.set(&name, &encryption::encode_key(&key))?;
-        Ok(key)
+            let _guard = self.key_gate.lock().map_err(|_| poisoned())?;
+            let name = format!("vault-key:{vault_id}");
+            if let Some(encoded) = self.secrets.get(&name)? {
+                return encryption::decode_key(&Zeroizing::new(encoded));
+            }
+            let key = encryption::random_key();
+            self.secrets.set(&name, &encryption::encode_key(&key))?;
+            Ok(key)
         }
     }
     async fn provider(&self, config: &SyncConfig) -> CoreResult<provider::S3Provider> {
@@ -527,7 +564,8 @@ impl SyncService {
         provider::S3Provider::new(config, &credentials.access_key, &credentials.secret_key).await
     }
     fn persist_config(&self, config: &SyncConfig) -> CoreResult<()> {
-        write_json_atomic(&self.data_dir.join("sync/config.json"), config)
+        self.db
+            .set_setting("sync.preferences", serde_json::to_value(config)?)
     }
     fn set_meta(&self, key: &str, value: &str) -> CoreResult<()> {
         self.db.connection.lock().map_err(|_| poisoned())?.execute("INSERT INTO core_meta(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", params![key,value])?;

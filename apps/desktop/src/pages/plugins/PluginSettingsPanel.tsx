@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Field,
+  Button,
   Input,
   Loading,
   QueryError,
@@ -10,25 +11,48 @@ import {
   SettingRow,
   Toggle,
 } from '@islune/ui';
-import type { PluginSettingOption } from '@workspace/plugin-protocol';
+import { isTauri } from '@tauri-apps/api/core';
+import type { PluginValueOption, PluginActionOption } from '@workspace/plugin-protocol';
 import { call } from '../../services/core';
 import { useAppStore } from '../../stores/app';
 import { PluginWidget } from '../../components/DeclarativePlugin';
-import type { InstalledPlugin } from './plugin-management';
+import { pluginOptionsKey, type InstalledPlugin } from './plugin-management';
 
-type OptionValue = PluginSettingOption['default'];
+type OptionValue = PluginValueOption['default'];
 type SavedOptions = Record<string, OptionValue>;
 
-export function PluginSettingsPanel({ plugin }: { plugin: InstalledPlugin }) {
-  const options = plugin.settingsOptions ?? [];
+export function PluginSettingsPanel({
+  plugin,
+  renderAction,
+  confirmChange,
+}: {
+  plugin: InstalledPlugin;
+  renderAction?: (option: PluginActionOption) => ReactNode;
+  confirmChange?: (key: string, value: OptionValue, previous: SavedOptions) => Promise<boolean>;
+}) {
+  const legacy = plugin.settingsOptions ?? [];
+  const groups =
+    plugin.settings?.groups ??
+    (legacy.length
+      ? [
+          {
+            id: 'legacy',
+            title: '插件选项',
+            description: undefined,
+            options: legacy,
+          },
+        ]
+      : []);
+  const hasValues = groups.some((group) => group.options.some((item) => item.type !== 'action'));
+  const native = isTauri();
   const contributions = plugin.contributes?.settings ?? [];
-  const key = ['plugin-settings-options', plugin.id];
+  const key = pluginOptionsKey(plugin.id);
   const client = useQueryClient();
   const notify = useAppStore((state) => state.notify);
   const query = useQuery({
     queryKey: key,
     queryFn: () => call<SavedOptions>('plugin_settings_get', { id: plugin.id }),
-    enabled: options.length > 0,
+    enabled: native && hasValues,
   });
   const save = useMutation({
     mutationFn: ({ key, value }: { key: string; value: OptionValue }) =>
@@ -41,30 +65,47 @@ export function PluginSettingsPanel({ plugin }: { plugin: InstalledPlugin }) {
       notify(error.message, 'error');
     },
   });
-  if (!options.length && !contributions.length)
+  if (!groups.length && !contributions.length)
     return <p className="muted">此插件暂未提供设置项。</p>;
   return (
     <>
-      {options.length > 0 && (
-        <SettingGroup title="插件选项" padded>
-          <QueryError error={query.error} retry={query.refetch} />
-          {query.isPending && <Loading />}
-          {query.data &&
-            options.map((option) => (
-              <PluginSettingField
-                key={option.key}
-                option={option}
-                value={query.data[option.key] ?? option.default}
-                disabled={save.isPending}
-                save={(value) =>
-                  save.mutateAsync({ key: option.key, value }).then(
-                    () => true,
-                    () => false,
-                  )
-                }
-              />
-            ))}
-        </SettingGroup>
+      <QueryError error={query.error} retry={query.refetch} />
+      {native && hasValues && query.isPending ? (
+        <Loading />
+      ) : (
+        groups.map((group) => (
+          <SettingGroup key={group.id} title={group.title} description={group.description} padded>
+            {group.options.map((option) =>
+              option.type === 'action' ? (
+                <SettingRow key={option.key} title={option.label} description={option.description}>
+                  {renderAction?.(option) ?? (
+                    <Button disabled aria-label={option.label}>
+                      打开
+                    </Button>
+                  )}
+                </SettingRow>
+              ) : (
+                <PluginSettingField
+                  key={option.key}
+                  option={option}
+                  value={query.data?.[option.key] ?? option.default}
+                  disabled={!native || save.isPending || query.isError}
+                  save={async (value) => {
+                    if (
+                      confirmChange &&
+                      !(await confirmChange(option.key, value, query.data ?? {}))
+                    )
+                      return false;
+                    return save.mutateAsync({ key: option.key, value }).then(
+                      () => true,
+                      () => false,
+                    );
+                  }}
+                />
+              ),
+            )}
+          </SettingGroup>
+        ))
       )}
       {contributions.length > 0 &&
         (plugin.enabled ? (
@@ -86,19 +127,28 @@ function PluginSettingField({
   disabled,
   save,
 }: {
-  option: PluginSettingOption;
+  option: PluginValueOption;
   value: OptionValue;
   disabled: boolean;
   save: (value: OptionValue) => Promise<boolean>;
 }) {
   const [draft, setDraft] = useState(String(value));
+  const [invalid, setInvalid] = useState(false);
   useEffect(() => {
     setDraft(String(value));
   }, [value]);
   function commit() {
     const next = option.type === 'number' ? Number(draft) : draft;
-    if (option.type === 'number' && (!draft.trim() || !Number.isFinite(next))) {
-      setDraft(String(value));
+    if (
+      option.type === 'number' &&
+      (!draft.trim() ||
+        typeof next !== 'number' ||
+        !Number.isFinite(next) ||
+        (option.integer && !Number.isSafeInteger(next)) ||
+        next < (option.min ?? -Infinity) ||
+        next > (option.max ?? Infinity))
+    ) {
+      setInvalid(true);
       return;
     }
     if (next !== value)
@@ -109,7 +159,12 @@ function PluginSettingField({
   if (option.type === 'boolean') {
     return (
       <SettingRow title={option.label} description={option.description}>
-        <Toggle checked={value === true} disabled={disabled} onChange={save} />
+        <Toggle
+          aria-label={option.label}
+          checked={value === true}
+          disabled={disabled}
+          onChange={save}
+        />
       </SettingRow>
     );
   }
@@ -133,9 +188,15 @@ function PluginSettingField({
             type={option.type}
             value={draft}
             maxLength={option.type === 'text' ? 1000 : undefined}
-            step={option.type === 'number' ? 'any' : undefined}
+            min={option.type === 'number' ? option.min : undefined}
+            max={option.type === 'number' ? option.max : undefined}
+            step={option.type === 'number' ? (option.integer ? 1 : 'any') : undefined}
+            aria-invalid={invalid || undefined}
             disabled={disabled}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => {
+              setInvalid(false);
+              setDraft(event.target.value);
+            }}
             onBlur={commit}
             onKeyDown={(event) => {
               if (event.key === 'Enter') event.currentTarget.blur();
@@ -143,6 +204,7 @@ function PluginSettingField({
           />
         )}
       </Field>
+      {invalid && <p role="alert">请输入范围内的有效数值。</p>}
     </div>
   );
 }

@@ -267,6 +267,7 @@ impl PluginManager {
             &manifest_json,
             &package.schema,
             granted_permissions,
+            package.settings.as_ref(),
         ) {
             installer::safe_remove_directory(&self.root, &destination)?;
             if journal.old_exists {

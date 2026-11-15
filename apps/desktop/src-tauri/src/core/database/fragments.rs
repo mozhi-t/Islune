@@ -459,6 +459,10 @@ pub fn migrate_identity(connection: &Connection) -> CoreResult<()> {
         )?;
     }
     connection.execute(
+        "UPDATE core_settings SET owner_id=?1 WHERE scope='plugin' AND owner_id=?2",
+        [PLUGIN, "official.ideas"],
+    )?;
+    connection.execute(
         "UPDATE core_plugins SET id=?1,db_namespace='fragments' WHERE id='official.ideas'",
         [PLUGIN],
     )?;

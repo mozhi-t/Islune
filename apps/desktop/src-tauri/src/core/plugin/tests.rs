@@ -249,8 +249,13 @@ fn uncommitted_install_is_recovered_after_restart() {
 #[test]
 fn bridge_ignores_spoofed_identity_and_checks_revocation_each_call() {
     let (_temp, db, _manager) = setup();
-    db.register_plugin_with_grants(&manifest("1.0.0"), &schema(1), &["storage.own".into()])
-        .unwrap();
+    db.register_plugin_with_grants(
+        &manifest("1.0.0"),
+        &schema(1),
+        &["storage.own".into()],
+        None,
+    )
+    .unwrap();
     let bridge = HostBridge {
         database: db.clone(),
         registry: Arc::new(Mutex::new(ContributionRegistry::default())),

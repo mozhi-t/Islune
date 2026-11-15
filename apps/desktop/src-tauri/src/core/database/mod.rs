@@ -9,6 +9,7 @@ mod official;
 pub(crate) mod query;
 pub(crate) mod records;
 mod schema;
+pub(crate) mod settings;
 mod sync;
 pub(crate) mod task_list;
 #[cfg(test)]
@@ -185,7 +186,7 @@ impl Database {
     }
 
     pub fn register_plugin(&self, manifest: &Value, schema: &Value) -> CoreResult<()> {
-        self.register_inner(manifest, schema, None)
+        self.register_inner(manifest, schema, None, None)
     }
 
     pub fn register_plugin_with_grants(
@@ -193,8 +194,9 @@ impl Database {
         manifest: &Value,
         schema: &Value,
         permissions: &[String],
+        settings: Option<&Value>,
     ) -> CoreResult<()> {
-        self.register_inner(manifest, schema, Some(permissions))
+        self.register_inner(manifest, schema, Some(permissions), settings)
     }
 
     fn register_inner(
@@ -202,6 +204,7 @@ impl Database {
         manifest: &Value,
         raw_schema: &Value,
         grants: Option<&[String]>,
+        package_settings: Option<&Value>,
     ) -> CoreResult<()> {
         let id = manifest["id"]
             .as_str()
@@ -315,6 +318,31 @@ impl Database {
         let time = now();
         transaction.execute("INSERT INTO core_plugins(id,name,version,api_version,db_namespace,manifest,schema_json,schema_version,official,installed_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?10) ON CONFLICT(id) DO UPDATE SET name=excluded.name,version=excluded.version,api_version=excluded.api_version,manifest=excluded.manifest,schema_json=excluded.schema_json,schema_version=excluded.schema_version,enabled=CASE WHEN excluded.official=0 AND core_plugins.installed=0 THEN 1 ELSE core_plugins.enabled END,installed=CASE WHEN excluded.official=1 THEN core_plugins.installed ELSE 1 END,updated_at=excluded.updated_at", params![id,name,version,api,namespace,serde_json::to_string(manifest)?,encoded,schema.schema_version,official,time])?;
         schema::install_schema(&transaction, id, namespace, &schema, previous.as_ref())?;
+        let bundled = if official {
+            official::settings(id)?
+        } else {
+            None
+        };
+        let definition = bundled.as_ref().or(package_settings);
+        let encoded_settings = definition.map(serde_json::to_string).transpose()?;
+        transaction.execute(
+            "UPDATE core_plugins SET settings_json=?2 WHERE id=?1",
+            params![id, encoded_settings],
+        )?;
+        let installed: bool = transaction.query_row(
+            "SELECT installed FROM core_plugins WHERE id=?1",
+            [id],
+            |row| row.get(0),
+        )?;
+        if installed {
+            let legacy = settings::legacy(manifest);
+            settings::reconcile(
+                &transaction,
+                id,
+                definition.unwrap_or(&legacy),
+                definition.is_some(),
+            )?;
+        }
         if id == fragments::PLUGIN {
             let initialized: bool = transaction.query_row(
                 "SELECT EXISTS(SELECT 1 FROM core_meta WHERE key='fragments_projection_v1')",
@@ -349,7 +377,7 @@ impl Database {
 
     pub fn plugin_list(&self) -> CoreResult<Value> {
         let connection = self.lock()?;
-        let mut statement = connection.prepare("SELECT id,manifest,enabled,schema_version,official FROM core_plugins WHERE installed=1 ORDER BY official DESC,installed_at,id")?;
+        let mut statement = connection.prepare("SELECT id,manifest,enabled,schema_version,official,settings_json FROM core_plugins WHERE installed=1 ORDER BY official DESC,installed_at,id")?;
         let rows = statement.query_map([], |row| {
             Ok((
                 row.get::<_, String>(0)?,
@@ -357,13 +385,18 @@ impl Database {
                 row.get::<_, bool>(2)?,
                 row.get::<_, i64>(3)?,
                 row.get::<_, bool>(4)?,
+                row.get::<_, Option<String>>(5)?,
             ))
         })?;
         let mut result = Vec::new();
         for row in rows {
-            let (id, manifest, enabled, schema_version, official) = row?;
+            let (id, manifest, enabled, schema_version, official, settings_json) = row?;
             let mut value: Value = serde_json::from_str(&manifest)?;
             value["manifest"] = serde_json::from_str(&manifest)?;
+            value["settings"] = match settings_json {
+                Some(raw) => serde_json::from_str(&raw)?,
+                None => settings::legacy(&value),
+            };
             value["enabled"] = json!(enabled);
             value["installed"] = json!(true);
             value["official"] = json!(official);
@@ -416,39 +449,11 @@ impl Database {
     pub fn remove_plugin(&self, id: &str, purge: bool) -> CoreResult<()> {
         let mut connection = self.lock()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let official: bool = transaction
-            .query_row(
-                "SELECT official FROM core_plugins WHERE id=?1 AND installed=1",
-                [id],
-                |row| row.get(0),
-            )
-            .optional()?
-            .ok_or_else(|| CoreError::new("PLUGIN_NOT_FOUND", "插件尚未安装"))?;
-        if official && purge {
-            return Err(CoreError::new(
-                "OFFICIAL_PLUGIN",
-                "卸载内置插件时保留现有数据",
-            ));
-        }
+        settings::definition(&transaction, id)?;
         if purge {
-            let tables = {
-                let mut statement = transaction
-                    .prepare("SELECT logical_name FROM core_plugin_tables WHERE plugin_id=?1")?;
-                statement
-                    .query_map([id], |row| row.get::<_, String>(0))?
-                    .collect::<Result<Vec<_>, _>>()?
-            };
-            for table in tables {
-                query::mutate(
-                    &transaction,
-                    id,
-                    "delete",
-                    json!({"table":table,"where":{}}),
-                    true,
-                )?;
-            }
-            transaction.execute("DELETE FROM core_plugin_storage WHERE plugin_id=?1", [id])?;
+            records::purge_plugin_data(&transaction, id)?;
         }
+        settings::remove(&transaction, id, purge)?;
         transaction.execute(
             "UPDATE core_plugins SET installed=0,enabled=0,updated_at=?2 WHERE id=?1",
             params![id, now()],
@@ -458,29 +463,23 @@ impl Database {
     }
 
     pub(crate) fn install_official_plugin(&self, id: &str) -> CoreResult<()> {
-        let connection = self.lock()?;
-        if connection.execute(
+        let mut connection = self.lock()?;
+        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if tx.execute(
             "UPDATE core_plugins SET installed=1,enabled=1,updated_at=?2 WHERE id=?1 AND official=1",
             params![id, now()],
         )? == 0 {
             return Err(CoreError::new("PLUGIN_NOT_FOUND", "未找到内置官方插件"));
         }
+        let (definition, declared) = settings::definition(&tx, id)?;
+        settings::reconcile(&tx, id, &definition, declared)?;
+        tx.commit()?;
         Ok(())
     }
 
     pub fn get_setting(&self, key: &str) -> CoreResult<Value> {
         validate_key(key)?;
-        let encoded: Option<String> = self
-            .lock()?
-            .query_row(
-                "SELECT value FROM core_settings WHERE key=?1",
-                [key],
-                |row| row.get(0),
-            )
-            .optional()?;
-        encoded
-            .map(|value| serde_json::from_str(&value).map_err(Into::into))
-            .unwrap_or(Ok(Value::Null))
+        settings::read_app(&*self.lock()?, key)
     }
 
     pub fn plugin_setting_options(
@@ -488,50 +487,14 @@ impl Database {
         id: &str,
         change: Option<(String, Value)>,
     ) -> CoreResult<Value> {
-        let connection = self.lock()?;
-        let manifest: String = connection
-            .query_row(
-                "SELECT manifest FROM core_plugins WHERE id=?1 AND installed=1",
-                [id],
-                |row| row.get(0),
-            )
-            .optional()?
-            .ok_or_else(|| CoreError::new("PLUGIN_NOT_FOUND", "插件尚未安装"))?;
-        let manifest: Value = serde_json::from_str(&manifest)?;
-        let options = manifest["settingsOptions"]
-            .as_array()
-            .map(Vec::as_slice)
-            .unwrap_or_default();
-        if let Some((key, value)) = change {
-            let option = options
-                .iter()
-                .find(|option| option["key"] == key)
-                .ok_or_else(|| CoreError::new("INVALID_ARGUMENT", "插件未声明此设置项"))?;
-            if !valid_setting_option(option, &value) {
-                return Err(CoreError::new("INVALID_ARGUMENT", "设置值与插件声明不符"));
-            }
-            plugin_kv(
-                &connection,
-                id,
-                "settings.set",
-                &json!({"key": key, "value": value}),
-            )?;
+        let mut connection = self.lock()?;
+        if change.is_none() {
+            return settings::plugin_settings(&connection, id, None);
         }
-        let mut settings = serde_json::Map::new();
-        for option in options {
-            if let Some(key) = option["key"].as_str() {
-                let stored = plugin_kv(&connection, id, "settings.get", &json!({"key": key}))?;
-                settings.insert(
-                    key.to_string(),
-                    if valid_setting_option(option, &stored) {
-                        stored
-                    } else {
-                        option["default"].clone()
-                    },
-                );
-            }
-        }
-        Ok(Value::Object(settings))
+        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let result = settings::plugin_settings(&tx, id, change)?;
+        tx.commit()?;
+        Ok(result)
     }
 
     pub fn set_setting(&self, key: &str, value: Value) -> CoreResult<()> {
@@ -556,7 +519,10 @@ impl Database {
         if encoded.len() > 1024 * 1024 {
             return Err(CoreError::new("PAYLOAD_TOO_LARGE", "设置内容超过大小限制"));
         }
-        self.lock()?.execute("INSERT INTO core_settings(key,value,updated_at) VALUES(?1,?2,?3) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",params![key,encoded,now()])?;
+        let mut connection = self.lock()?;
+        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        settings::write_app(&tx, key, &value, &now())?;
+        tx.commit()?;
         Ok(())
     }
 
@@ -620,8 +586,11 @@ impl Database {
                 transaction.commit()?;
                 Ok(result)
             }
-            "storage.get" | "storage.set" | "storage.delete" | "settings.get" | "settings.set" => {
+            "storage.get" | "storage.set" | "storage.delete" => {
                 plugin_kv(&connection, plugin_id, operation, &payload)
+            }
+            "settings.get" | "settings.set" => {
+                settings::sdk(&connection, plugin_id, operation, &payload)
             }
             _ => Err(CoreError::new("UNKNOWN_OPERATION", "数据库操作不受支持")),
         }
@@ -738,20 +707,6 @@ fn validate_key(key: &str) -> CoreResult<()> {
     }
 }
 
-fn valid_setting_option(option: &Value, value: &Value) -> bool {
-    match option["type"].as_str() {
-        Some("boolean") => value.is_boolean(),
-        Some("text") => value
-            .as_str()
-            .is_some_and(|text| text.chars().count() <= 1000),
-        Some("number") => value.is_number(),
-        Some("select") => option["choices"]
-            .as_array()
-            .is_some_and(|choices| choices.iter().any(|choice| &choice["value"] == value)),
-        _ => false,
-    }
-}
-
 fn plugin_kv(
     connection: &Connection,
     id: &str,
@@ -762,11 +717,7 @@ fn plugin_kv(
         .as_str()
         .ok_or_else(|| CoreError::new("INVALID_ARGUMENT", "缺少存储键名"))?;
     validate_key(key)?;
-    let kind = if operation.starts_with("settings.") {
-        "settings"
-    } else {
-        "storage"
-    };
+    let kind = "storage";
     match operation.split('.').nth(1).unwrap_or_default() {
         "get" => {
             let encoded:Option<String>=connection.query_row("SELECT value FROM core_plugin_storage WHERE plugin_id=?1 AND kind=?2 AND key=?3",params![id,kind,key],|row|row.get(0)).optional()?;

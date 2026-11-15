@@ -359,11 +359,14 @@ impl Database {
             ));
         }
         if let Some(vault) = &self.vault {
-            let source = connection.path().filter(|name| !name.is_empty()).ok_or_else(|| {
-                CoreError::new("DATABASE_UNAVAILABLE", "无法定位数据库")
-            })?.to_owned();
+            let source = connection
+                .path()
+                .filter(|name| !name.is_empty())
+                .ok_or_else(|| CoreError::new("DATABASE_UNAVAILABLE", "无法定位数据库"))?
+                .to_owned();
             drop(connection);
-            let reader = cipher::open_keyed(Path::new(&source), OpenFlags::SQLITE_OPEN_READ_ONLY, vault)?;
+            let reader =
+                cipher::open_keyed(Path::new(&source), OpenFlags::SQLITE_OPEN_READ_ONLY, vault)?;
             reader.busy_timeout(Duration::from_secs(5))?;
             reader.execute_batch("BEGIN; SELECT count(*) FROM sqlite_schema;")?;
             return self.write_snapshot(&reader, path);
@@ -372,10 +375,15 @@ impl Database {
     }
 
     pub(super) fn write_snapshot(&self, source: &Connection, path: &Path) -> CoreResult<()> {
-        let parent = path.parent().filter(|path| !path.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let parent = path
+            .parent()
+            .filter(|path| !path.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
         let temporary = tempfile::NamedTempFile::new_in(parent)?;
         let mut target = match &self.vault {
-            Some(vault) => cipher::open_keyed(temporary.path(), OpenFlags::SQLITE_OPEN_READ_WRITE, vault)?,
+            Some(vault) => {
+                cipher::open_keyed(temporary.path(), OpenFlags::SQLITE_OPEN_READ_WRITE, vault)?
+            }
             None => Connection::open(temporary.path())?,
         };
         target.execute_batch("PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;")?;
@@ -385,11 +393,15 @@ impl Database {
         }
         target.close().map_err(|(_, error)| error)?;
         if let Some(vault) = &self.vault {
-            let reopened = cipher::open_keyed(temporary.path(), OpenFlags::SQLITE_OPEN_READ_ONLY, vault)?;
+            let reopened =
+                cipher::open_keyed(temporary.path(), OpenFlags::SQLITE_OPEN_READ_ONLY, vault)?;
             cipher::check_vault(&reopened, vault)?;
             cipher::validate_encrypted(&reopened)?;
         } else {
-            cipher::validate(&Connection::open_with_flags(temporary.path(), OpenFlags::SQLITE_OPEN_READ_ONLY)?)?;
+            cipher::validate(&Connection::open_with_flags(
+                temporary.path(),
+                OpenFlags::SQLITE_OPEN_READ_ONLY,
+            )?)?;
         }
         temporary.as_file().sync_all()?;
         cipher::publish(temporary, path, false)?;
@@ -401,7 +413,11 @@ impl Database {
         self.restore_with_safety(path, None)
     }
 
-    pub(crate) fn restore_with_safety(&self, path: &Path, safety_created_at: Option<&str>) -> CoreResult<()> {
+    pub(crate) fn restore_with_safety(
+        &self,
+        path: &Path,
+        safety_created_at: Option<&str>,
+    ) -> CoreResult<()> {
         let source = match &self.vault {
             Some(vault) => cipher::open_keyed(path, OpenFlags::SQLITE_OPEN_READ_ONLY, vault)?,
             None => Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?,
@@ -437,14 +453,27 @@ impl Database {
             self.write_snapshot(&connection, &safety_path)?;
             log::info!("Pre-restore safety snapshot: {}", safety_path.display());
         }
+        let sync_preferences = super::settings::read_app(&connection, "sync.preferences")?;
         {
-            let staged_connection = stage.as_ref().map(|(staged, _)| staged.lock()).transpose()?;
-            let backup = Backup::new(staged_connection.as_deref().unwrap_or(&source), &mut connection)?;
+            let mut staged_connection = stage
+                .as_ref()
+                .map(|(staged, _)| staged.lock())
+                .transpose()?;
+            if let Some(staged) = staged_connection.as_mut() {
+                let tx = staged.transaction_with_behavior(TransactionBehavior::Immediate)?;
+                super::settings::write_app(&tx, "sync.preferences", &sync_preferences, &now())?;
+                tx.commit()?;
+            }
+            let backup = Backup::new(
+                staged_connection.as_deref().unwrap_or(&source),
+                &mut connection,
+            )?;
             backup.run_to_completion(128, Duration::from_millis(2), None)?;
         }
         Self::configure(&connection, self.vault.is_some())?;
         if stage.is_none() {
             schema::init_core(&connection)?;
+            super::settings::write_app(&connection, "sync.preferences", &sync_preferences, &now())?;
             Self::reset_restore_state(&mut connection, safety_created_at)?;
             drop(connection);
             self.seed_official_plugins()?;
@@ -501,7 +530,10 @@ impl Database {
         Ok(())
     }
 
-    fn reset_restore_state(connection: &mut Connection, safety_created_at: Option<&str>) -> CoreResult<()> {
+    fn reset_restore_state(
+        connection: &mut Connection,
+        safety_created_at: Option<&str>,
+    ) -> CoreResult<()> {
         let transaction = connection.transaction()?;
         transaction.execute("INSERT INTO core_meta(key,value) VALUES('device_id',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",[Uuid::new_v4().to_string()])?;
         transaction.execute("INSERT INTO core_meta(key,value) VALUES('sync_sequence','0') ON CONFLICT(key) DO UPDATE SET value='0'",[])?;

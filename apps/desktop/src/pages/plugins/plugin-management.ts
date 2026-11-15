@@ -1,9 +1,9 @@
 import { listen } from '@tauri-apps/api/event';
 import { isTauri } from '@tauri-apps/api/core';
 import { useEffect } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import type { PluginManifest } from '@workspace/plugin-protocol';
-import type { PluginInfo } from '../../services/core';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { PluginManifest, PluginSettings } from '@workspace/plugin-protocol';
+import { call, type PluginInfo } from '../../services/core';
 import notes from '../../../../../plugins/official/notes/manifest.json';
 import tasks from '../../../../../plugins/official/task-list/manifest.json';
 import fragments from '../../../../../plugins/official/fragments/manifest.json';
@@ -26,6 +26,7 @@ export interface InstalledPlugin extends PluginInfo {
   entrypoints?: PluginManifest['entrypoints'];
   contributes?: Partial<PluginManifest['contributes']>;
   settingsOptions?: PluginManifest['settingsOptions'];
+  settings?: PluginSettings;
 }
 
 export interface PluginPackage {
@@ -41,6 +42,39 @@ export interface PluginCatalog {
 
 export type PluginUpdates = Record<string, { version: string; path: string }>;
 
+const bundledSettings = import.meta.glob<PluginSettings>(
+  '../../../../../plugins/official/*/settings.json',
+  { eager: true, import: 'default' },
+);
+
+export function bundledPluginSettings(id: string): PluginSettings {
+  return (
+    bundledSettings[
+      '../../../../../plugins/official/' + id.replace('official.', '') + '/settings.json'
+    ] ?? { schemaVersion: 1, groups: [] }
+  );
+}
+
+export function pluginOptionsKey(id: string) {
+  return ['plugin-settings-options', id];
+}
+
+export function usePluginOptions(id: string) {
+  const defaults = Object.fromEntries(
+    bundledPluginSettings(id).groups.flatMap((group) =>
+      group.options.flatMap((option) =>
+        option.type === 'action' ? [] : [[option.key, option.default]],
+      ),
+    ),
+  );
+  const query = useQuery({
+    queryKey: pluginOptionsKey(id),
+    queryFn: () => call<Record<string, string | number | boolean>>('plugin_settings_get', { id }),
+    enabled: isTauri(),
+  });
+  return { ...defaults, ...query.data };
+}
+
 export const bundledPlugins: InstalledPlugin[] = [
   notes,
   tasks,
@@ -55,6 +89,7 @@ export const bundledPlugins: InstalledPlugin[] = [
   description,
   permissions,
   official: true,
+  settings: bundledPluginSettings(id),
   enabled: true,
 }));
 

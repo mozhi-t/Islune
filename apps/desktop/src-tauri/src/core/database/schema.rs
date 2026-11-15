@@ -261,6 +261,7 @@ pub fn install_schema(
 pub fn init_core(connection: &Connection) -> CoreResult<()> {
     let transaction = connection.unchecked_transaction()?;
     transaction.execute_batch(CORE_SCHEMA)?;
+    super::settings::migrate(&transaction)?;
     let search_version: Option<String> = transaction
         .query_row(
             "SELECT value FROM core_meta WHERE key='search_rowid_version'",

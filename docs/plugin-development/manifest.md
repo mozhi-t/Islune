@@ -10,9 +10,9 @@ Manifest 必填：`id`（反向域名）、`name`、`version`（SemVer）、`api
 
 ## 插件设置项
 
-在清单的 `settingsOptions` 数组中声明选项。每项提供 `key`、`label`、`type` 和 `default`，也可以提供 `description`。类型支持 `boolean`、`text`、`number` 和 `select`。下拉选项还需提供 `choices`，每项含 `value` 和 `label`，默认值须在选项内。
+在插件根目录提供 `settings.json`。文件包含 `schemaVersion: 1` 和 `groups`。每组声明 `id`、`title` 和 `options`。每个选项提供唯一的 `key`、`label`、`type` 和 `default`，可补充 `description`。类型支持 `boolean`、`text`、`number` 和 `select`。数字可设置 `min`、`max` 和 `integer`。单选声明 `choices`，每项包含 `value` 和 `label`，默认值须在候选中。
 
-宿主在「设置 → 插件管理」的右侧面板渲染这些选项。插件通过 SDK 的 `settings.get(key)` 读取保存的值，尚未保存时由插件使用清单中的默认值。已有的 `contributes.settings` 入口仍可在面板中渲染自定义声明式设置。
+宿主在「设置 → 插件管理」按分类显示选项。安装时写入默认值，插件用 SDK 的 `settings.get(key)` 和 `settings.set(key, value)` 访问自己的设置。已有插件可以继续使用清单里的 `settingsOptions`，也可以迁移到独立文件。旧的 `contributes.settings` 仍可提供自定义设置界面。
 
 ## 签名
 

@@ -374,7 +374,7 @@ mod tests {
         db.lock()
             .unwrap()
             .execute(
-                "INSERT INTO core_settings VALUES ('sentinel',?1,'now')",
+                "INSERT INTO core_settings(scope,owner_id,key,value,updated_at) VALUES ('app','','sentinel',?1,'now')",
                 [std::str::from_utf8(sentinel).unwrap()],
             )
             .unwrap();
