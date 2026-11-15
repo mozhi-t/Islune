@@ -1,4 +1,177 @@
 {
   "schemaVersion": 1,
-  "groups": []
+  "groups": [
+    {
+      "id": "new",
+      "title": "新建订阅",
+      "options": [
+        {
+          "key": "defaultCurrency",
+          "label": "默认币种",
+          "type": "select",
+          "default": "CNY",
+          "choices": [
+            {
+              "value": "CNY",
+              "label": "人民币（CNY）"
+            },
+            {
+              "value": "USD",
+              "label": "美元（USD）"
+            },
+            {
+              "value": "EUR",
+              "label": "欧元（EUR）"
+            },
+            {
+              "value": "JPY",
+              "label": "日元（JPY）"
+            },
+            {
+              "value": "HKD",
+              "label": "港元（HKD）"
+            },
+            {
+              "value": "GBP",
+              "label": "英镑（GBP）"
+            },
+            {
+              "value": "KWD",
+              "label": "科威特第纳尔（KWD）"
+            }
+          ]
+        },
+        {
+          "key": "defaultCycle",
+          "label": "默认扣费周期",
+          "type": "select",
+          "default": "month",
+          "choices": [
+            {
+              "value": "day",
+              "label": "天"
+            },
+            {
+              "value": "week",
+              "label": "周"
+            },
+            {
+              "value": "month",
+              "label": "月"
+            },
+            {
+              "value": "year",
+              "label": "年"
+            }
+          ]
+        },
+        {
+          "key": "defaultInterval",
+          "label": "默认扣费间隔",
+          "type": "number",
+          "default": 1,
+          "min": 1,
+          "max": 120,
+          "integer": true
+        },
+        {
+          "key": "defaultAutoRenew",
+          "label": "默认自动续费",
+          "type": "boolean",
+          "default": true
+        },
+        {
+          "key": "defaultReminderDays",
+          "label": "默认提前提醒（天）",
+          "type": "number",
+          "default": 3,
+          "min": 0,
+          "max": 30,
+          "integer": true
+        }
+      ]
+    },
+    {
+      "id": "browse",
+      "title": "浏览与统计",
+      "options": [
+        {
+          "key": "defaultView",
+          "label": "默认布局",
+          "type": "select",
+          "default": "list",
+          "choices": [
+            {
+              "value": "list",
+              "label": "列表"
+            },
+            {
+              "value": "cards",
+              "label": "卡片"
+            }
+          ]
+        },
+        {
+          "key": "defaultFilter",
+          "label": "默认筛选",
+          "type": "select",
+          "default": "active",
+          "choices": [
+            {
+              "value": "active",
+              "label": "有效订阅"
+            },
+            {
+              "value": "paused",
+              "label": "已暂停"
+            },
+            {
+              "value": "cancelled",
+              "label": "已取消"
+            },
+            {
+              "value": "all",
+              "label": "全部"
+            }
+          ]
+        },
+        {
+          "key": "statsCurrency",
+          "label": "默认统计币种",
+          "type": "select",
+          "default": "CNY",
+          "choices": [
+            {
+              "value": "CNY",
+              "label": "人民币（CNY）"
+            },
+            {
+              "value": "USD",
+              "label": "美元（USD）"
+            },
+            {
+              "value": "EUR",
+              "label": "欧元（EUR）"
+            },
+            {
+              "value": "JPY",
+              "label": "日元（JPY）"
+            },
+            {
+              "value": "HKD",
+              "label": "港元（HKD）"
+            },
+            {
+              "value": "GBP",
+              "label": "英镑（GBP）"
+            },
+            {
+              "value": "KWD",
+              "label": "科威特第纳尔（KWD）"
+            }
+          ]
+        }
+      ]
+    }
+  ]
 }

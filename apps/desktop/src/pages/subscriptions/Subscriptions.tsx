@@ -1,3 +1,4 @@
+import { usePluginOptions } from '../plugins/plugin-management';
 import { Select } from '@islune/ui';
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -48,6 +49,7 @@ function asService(r: Row): Service {
   };
 }
 export default function Subscriptions() {
+  const options = usePluginOptions('official.subscriptions');
   const records = useRecords('official.subscriptions', 'services', {
     orderBy: 'next_billing_date',
   });
@@ -59,9 +61,12 @@ export default function Subscriptions() {
   const [paying, setPaying] = useState<Row | null>(null);
   const [history, setHistory] = useState<Row | null>(null);
   const [month, setMonth] = useState(today().slice(0, 7));
-  const [currency, setCurrency] = useState('CNY');
-  const [filter, setFilter] = useState('active');
-  const [view, setView] = useState('list');
+  const [chosenCurrency, setCurrency] = useState<string>();
+  const [chosenFilter, setFilter] = useState<string>();
+  const [chosenView, setView] = useState<string>();
+  const currency = chosenCurrency ?? String(options.statsCurrency ?? 'CNY');
+  const filter = chosenFilter ?? String(options.defaultFilter ?? 'active');
+  const view = chosenView ?? String(options.defaultView ?? 'list');
   const notify = useAppStore((s) => s.notify);
   const services = records.rows.map(asService);
   const paymentValues: Payment[] = payments.rows.map((r) => ({
@@ -72,6 +77,7 @@ export default function Subscriptions() {
   const currencies = [
     ...new Set([
       'CNY',
+      currency,
       ...services.map((s) => s.currency),
       ...paymentValues.map((p) => p.currency),
     ]),
@@ -244,7 +250,7 @@ export default function Subscriptions() {
           </Button>
         ))}
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
-          <Button variant="ghost" onClick={() => setView((v) => (v === 'list' ? 'cards' : 'list'))}>
+          <Button variant="ghost" onClick={() => setView(view === 'list' ? 'cards' : 'list')}>
             {view === 'list' ? '卡片视图' : '列表视图'}
           </Button>
           <span className="muted" style={{ alignSelf: 'center', fontSize: 10 }}>
@@ -388,6 +394,7 @@ export default function Subscriptions() {
       {editing && (
         <ServiceForm
           record={editing}
+          defaults={options}
           onClose={() => setEditing(null)}
           onSave={async (values) => {
             try {
@@ -453,14 +460,26 @@ export default function Subscriptions() {
 }
 function ServiceForm({
   record,
+  defaults,
   onClose,
   onSave,
 }: {
   record: Row | 'new';
+  defaults: Record<string, string | number | boolean>;
   onClose: () => void;
   onSave: (values: Record<string, unknown>) => Promise<void>;
 }) {
-  const row = record === 'new' ? { id: '' } : record;
+  const row =
+    record === 'new'
+      ? {
+          id: '',
+          currency: defaults.defaultCurrency,
+          billing_cycle: defaults.defaultCycle,
+          billing_interval: defaults.defaultInterval,
+          auto_renew: defaults.defaultAutoRenew === false ? 0 : 1,
+          reminder_days: defaults.defaultReminderDays,
+        }
+      : record;
   const [name, setName] = useState(text(row, 'name'));
   const [currency, setCurrency] = useState(text(row, 'currency', 'CNY'));
   const [amount, setAmount] = useState(
@@ -472,7 +491,7 @@ function ServiceForm({
   const [next, setNext] = useState(text(row, 'next_billing_date', today()));
   const [category, setCategory] = useState(text(row, 'category'));
   const [status, setStatus] = useState(text(row, 'status', 'active'));
-  const [renew, setRenew] = useState(record === 'new' || !!number(row, 'auto_renew'));
+  const [renew, setRenew] = useState(!!number(row, 'auto_renew'));
   const [trial, setTrial] = useState(text(row, 'trial_end_date'));
   const [cancel, setCancel] = useState(text(row, 'cancel_before_date'));
   const [method, setMethod] = useState(text(row, 'payment_method'));
