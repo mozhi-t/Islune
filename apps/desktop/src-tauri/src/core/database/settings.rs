@@ -320,17 +320,24 @@ fn set_plugin_value(connection: &Connection, id: &str, key: &str, value: &Value)
 pub fn plugin_settings(
     connection: &Connection,
     id: &str,
-    change: Option<(String, Value)>,
+    changes: Option<&Map<String, Value>>,
 ) -> CoreResult<Value> {
     let (document, _) = definition(connection, id)?;
-    if let Some((key, value)) = change {
-        let option = options(&document)
-            .find(|option| option["key"] == key)
-            .ok_or_else(|| invalid("插件未声明此设置项"))?;
-        if !valid(option, &value) {
-            return Err(invalid("设置值与插件声明不符"));
+    if let Some(changes) = changes {
+        if changes.len() > 128 {
+            return Err(invalid("一次最多保存 128 项插件设置"));
         }
-        set_plugin_value(connection, id, &key, &value)?;
+        for (key, value) in changes {
+            let option = options(&document)
+                .find(|option| option["key"].as_str() == Some(key.as_str()))
+                .ok_or_else(|| invalid("插件未声明此设置项"))?;
+            if !valid(option, value) {
+                return Err(invalid("设置值与插件声明不符"));
+            }
+        }
+        for (key, value) in changes {
+            set_plugin_value(connection, id, key, value)?;
+        }
     }
     let mut result = Map::new();
     for option in options(&document) {
@@ -403,9 +410,21 @@ mod tests {
         ).unwrap();
         migrate(&connection).unwrap();
         migrate(&connection).unwrap();
-        assert_eq!(read_app(&connection, "ui.preferences").unwrap(), json!({"theme":"dark","reduceMotion":true}));
-        assert_eq!(plugin_value(&connection, "example.test.plugin", "compact").unwrap(), json!(true));
-        let count: i64 = connection.query_row("SELECT count(*) FROM core_settings WHERE scope='app'", [], |row| row.get(0)).unwrap();
+        assert_eq!(
+            read_app(&connection, "ui.preferences").unwrap(),
+            json!({"theme":"dark","reduceMotion":true})
+        );
+        assert_eq!(
+            plugin_value(&connection, "example.test.plugin", "compact").unwrap(),
+            json!(true)
+        );
+        let count: i64 = connection
+            .query_row(
+                "SELECT count(*) FROM core_settings WHERE scope='app'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
         assert_eq!(count, 2);
     }
 
@@ -417,19 +436,41 @@ mod tests {
         let manifest = json!({"id":id,"name":"Settings","version":"1.0.0","dbNamespace":"settings_test","permissions":[]});
         let schema = json!({"schemaVersion":1,"tables":[]});
         let document = json!({"schemaVersion":1,"groups":[{"id":"view","title":"View","options":[
-            {"type":"number","key":"width","label":"Width","default":25,"integer":true,"min":10,"max":50}
+            {"type":"number","key":"width","label":"Width","default":25,"integer":true,"min":10,"max":50},
+            {"type":"boolean","key":"compact","label":"Compact","default":false}
         ]}]});
         let definition = declaration(&serde_json::to_vec(&document).unwrap(), false).unwrap();
-        db.register_plugin_with_grants(&manifest, &schema, &[], Some(&definition)).unwrap();
-        assert_eq!(db.plugin_setting_options(id,None).unwrap()["width"], 25);
-        assert!(db.plugin_setting_options(id,Some(("width".into(),json!(99)))).is_err());
-        db.plugin_setting_options(id,Some(("width".into(),json!(40)))).unwrap();
-        db.remove_plugin(id,false).unwrap();
-        assert_eq!(plugin_value(&*db.lock().unwrap(), id, "width").unwrap(), Value::Null);
-        db.register_plugin_with_grants(&manifest, &schema, &[], Some(&definition)).unwrap();
-        assert_eq!(db.plugin_setting_options(id,None).unwrap()["width"], 40);
-        db.remove_plugin(id,true).unwrap();
-        db.register_plugin_with_grants(&manifest, &schema, &[], Some(&definition)).unwrap();
-        assert_eq!(db.plugin_setting_options(id,None).unwrap()["width"], 25);
+        db.register_plugin_with_grants(&manifest, &schema, &[], Some(&definition))
+            .unwrap();
+        assert_eq!(db.plugin_setting_options(id, None).unwrap()["width"], 25);
+        assert!(
+            db.plugin_setting_options(id, Some(("width".into(), json!(99))))
+                .is_err()
+        );
+        let invalid_batch =
+            Map::from_iter([("compact".into(), json!(true)), ("width".into(), json!(99))]);
+        assert!(db.save_plugin_settings(id, invalid_batch).is_err());
+        assert_eq!(
+            db.plugin_setting_options(id, None).unwrap(),
+            json!({"width":25,"compact":false})
+        );
+        let changes =
+            Map::from_iter([("compact".into(), json!(true)), ("width".into(), json!(40))]);
+        assert_eq!(
+            db.save_plugin_settings(id, changes).unwrap(),
+            json!({"width":40,"compact":true})
+        );
+        db.remove_plugin(id, false).unwrap();
+        assert_eq!(
+            plugin_value(&*db.lock().unwrap(), id, "width").unwrap(),
+            Value::Null
+        );
+        db.register_plugin_with_grants(&manifest, &schema, &[], Some(&definition))
+            .unwrap();
+        assert_eq!(db.plugin_setting_options(id, None).unwrap()["width"], 40);
+        db.remove_plugin(id, true).unwrap();
+        db.register_plugin_with_grants(&manifest, &schema, &[], Some(&definition))
+            .unwrap();
+        assert_eq!(db.plugin_setting_options(id, None).unwrap()["width"], 25);
     }
 }

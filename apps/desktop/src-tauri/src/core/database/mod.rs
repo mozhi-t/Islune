@@ -488,12 +488,20 @@ impl Database {
         id: &str,
         change: Option<(String, Value)>,
     ) -> CoreResult<Value> {
-        let mut connection = self.lock()?;
-        if change.is_none() {
-            return settings::plugin_settings(&connection, id, None);
+        if let Some(change) = change {
+            return self.save_plugin_settings(id, serde_json::Map::from_iter([change]));
         }
+        settings::plugin_settings(&*self.lock()?, id, None)
+    }
+
+    pub fn save_plugin_settings(
+        &self,
+        id: &str,
+        changes: serde_json::Map<String, Value>,
+    ) -> CoreResult<Value> {
+        let mut connection = self.lock()?;
         let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let result = settings::plugin_settings(&tx, id, change)?;
+        let result = settings::plugin_settings(&tx, id, Some(&changes))?;
         tx.commit()?;
         Ok(result)
     }

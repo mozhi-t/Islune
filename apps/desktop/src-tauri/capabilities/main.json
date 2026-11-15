@@ -25,6 +25,7 @@
     "allow-plugin-updates",
     "allow-plugin-settings-get",
     "allow-plugin-setting-set",
+    "allow-plugin-settings-save",
     "allow-plugin-inspect",
     "allow-plugin-install",
     "allow-plugin-enable",

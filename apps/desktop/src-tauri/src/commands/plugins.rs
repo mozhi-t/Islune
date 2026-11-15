@@ -71,6 +71,15 @@ pub async fn plugin_setting_set(
     super::blocking(move || database.plugin_setting_options(&id, Some((key, value)))).await
 }
 #[tauri::command]
+pub async fn plugin_settings_save(
+    state: State<'_, AppState>,
+    id: String,
+    changes: serde_json::Map<String, Value>,
+) -> CoreResult<Value> {
+    let database = state.database.clone();
+    super::blocking(move || database.save_plugin_settings(&id, changes)).await
+}
+#[tauri::command]
 pub fn plugin_open_market_directory(state: State<'_, AppState>) -> CoreResult<()> {
     let directory = state.data_dir.join("plugins").join("market");
     std::fs::create_dir_all(&directory)?;

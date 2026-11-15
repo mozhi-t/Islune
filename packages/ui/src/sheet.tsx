@@ -10,6 +10,7 @@ export function Sheet({
   footer,
   compact = false,
   placement = 'bottom',
+  className,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -18,6 +19,7 @@ export function Sheet({
   footer?: ReactNode;
   compact?: boolean;
   placement?: 'bottom' | 'right';
+  className?: string;
 }) {
   const side = placement === 'right';
   return (
@@ -25,7 +27,7 @@ export function Sheet({
       <HeroSheet isOpen={open} onOpenChange={onOpenChange} placement={placement}>
         <HeroSheet.Backdrop className="islune-sheet-backdrop">
           <HeroSheet.Content
-            className={`islune-sheet-content${side ? ' islune-sheet-side' : compact ? ' islune-sheet-compact' : ''}`}
+            className={`islune-sheet-content${side ? ' islune-sheet-side' : compact ? ' islune-sheet-compact' : ''}${className ? ` ${className}` : ''}`}
           >
             <HeroSheet.Dialog className="islune-sheet-dialog">
               {!side && <HeroSheet.Handle />}

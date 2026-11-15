@@ -76,7 +76,7 @@
 
 .installed-plugins {
   container-type: inline-size;
-  margin-bottom: 32px;
+  margin-bottom: 16px;
 }
 .installed-plugins-heading,
 .plugin-market-toolbar {
@@ -242,6 +242,33 @@
   text-align: center;
   color: var(--muted);
 }
-.plugin-option-field {
-  padding-block: 10px;
+.plugin-settings-sheet .islune-sheet-header {
+  padding: 12px 18px;
+}
+.plugin-settings-sheet .islune-sheet-body {
+  padding: 12px 18px;
+  scrollbar-gutter: stable;
+}
+.plugin-settings-sheet .islune-sheet-footer {
+  padding: 10px 18px;
+}
+.plugin-settings-sheet .islune-sheet-footer .button {
+  flex-shrink: 0;
+  min-width: 80px;
+}
+.plugin-settings-save-status {
+  align-self: center;
+  margin-inline-end: auto;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.plugin-settings-save-status[data-error='true'] {
+  color: var(--danger);
+}
+.plugin-option-control {
+  width: min(166px, 46%);
+}
+.plugin-option-control > :is(.islune-input, .islune-select) {
+  width: 100%;
 }

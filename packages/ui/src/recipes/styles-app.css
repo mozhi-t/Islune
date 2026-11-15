@@ -988,7 +988,7 @@ input.task-check:checked:after {
 }
 .settings-page > .page-header {
   margin: 0;
-  padding: var(--settings-page-top) var(--settings-page-inline) 24px;
+  padding: var(--settings-page-top) var(--settings-page-inline) 16px;
 }
 .settings-layout {
   display: grid;
@@ -1043,8 +1043,8 @@ input.task-check:checked:after {
   min-height: 0;
   overflow: auto;
   scrollbar-width: thin;
-  scroll-padding-block: 12px 24px;
-  padding-block-end: 24px;
+  scroll-padding-block: 12px;
+  padding-block-end: 12px;
   padding-inline: var(--settings-column-gap) var(--settings-page-inline);
 }
 .settings-search-bar {
@@ -1267,23 +1267,26 @@ input.task-check:checked:after {
 .settings-panel h2 {
   font-size: 22px;
   line-height: 1.4;
-  margin-bottom: 24px;
+  margin-bottom: 14px;
 }
 .settings-panel > p {
   font-size: 13px;
   color: var(--muted);
-  margin-bottom: 30px;
+  margin-bottom: 16px;
 }
 .setting-group {
-  margin: 0 0 32px;
+  margin: 0 0 16px;
   min-width: 0;
+}
+.setting-group:last-child {
+  margin-block-end: 0;
 }
 .setting-group-heading {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 16px;
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 .setting-group-title {
   font-size: 13px;
@@ -1310,12 +1313,11 @@ input.task-check:checked:after {
   min-width: 0;
 }
 .setting-group-panel-padded {
-  padding: 20px;
+  padding: 10px var(--setting-panel-padding);
 }
-.setting-group-panel > .setting-row {
+.setting-group-panel > .setting-row,
+.setting-children-content > .setting-row {
   gap: 24px;
-  padding: 15px 0;
-  min-height: 72px;
 }
 .setting-children {
   position: relative;
@@ -1353,11 +1355,6 @@ input.task-check:checked:after {
 }
 .setting-children-content {
   min-width: 0;
-}
-.setting-children-content > .setting-row {
-  gap: 24px;
-  padding: 14px 0;
-  min-height: 72px;
 }
 .setting-children:dir(rtl) .setting-children-inner {
   transform-origin: calc(100% - 28px) 0;
@@ -1398,7 +1395,7 @@ input.task-check:checked:after {
   font-variant-numeric: tabular-nums;
 }
 .setting-group-panel > .form-grid + .setting-row {
-  margin-top: 20px;
+  margin-top: 10px;
   border-top: 1px solid var(--border);
 }
 .setting-group-panel > .error-panel {
@@ -1427,7 +1424,7 @@ input.task-check:checked:after {
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 10px;
-  margin: -12px 0 32px;
+  margin: 0 0 16px;
 }
 .settings-about-brand {
   display: flex;
@@ -1465,9 +1462,6 @@ input.task-check:checked:after {
   border-bottom: 0;
 }
 @media (max-width: 600px) {
-  .setting-group {
-    margin-bottom: 26px;
-  }
   .setting-group-panel {
     --setting-panel-padding: 14px;
     padding-inline: var(--setting-panel-padding);
@@ -1484,9 +1478,6 @@ input.task-check:checked:after {
     flex: 1 1 100%;
     width: 100%;
   }
-  .setting-group-panel-padded {
-    padding-block: 16px;
-  }
   .setting-group-panel .form-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1500,13 +1491,15 @@ input.task-check:checked:after {
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  padding: 20px 0;
+  min-block-size: 60px;
+  padding: 7px 0;
   border-bottom: 1px solid var(--border);
 }
 .setting-row:last-child {
   border: 0;
 }
 .setting-row strong {
+  display: block;
   font-size: 13px;
   font-weight: 550;
 }

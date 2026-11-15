@@ -892,17 +892,12 @@
       "note": "在设置中管理笔记快照与排版。"
     },
     "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx#PluginSettingsPanel": {
-      "presentation": [
-        "SettingGroup",
-        "Loading",
-        "QueryError"
-      ],
+      "presentation": ["Sheet", "Button", "SettingGroup", "SettingRow", "Loading", "QueryError"],
       "styles": "./ui/recipes.css",
       "note": "为清单设置项及已有贡献提供设置面板。"
     },
     "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx#PluginSettingField": {
       "presentation": [
-        "Field",
         "Input",
         "Select",
         "SettingRow",
@@ -1160,7 +1155,7 @@
     }
   },
   "presentations": {
-    "apps/desktop/src/pages/notes/NoteSettings.tsx": "16b0dbf05bf104963cd94c947ab0f21a72836afc470e456b06d1234be977c8fc",
+    "apps/desktop/src/pages/notes/NoteSettings.tsx": "a92eb79bfa73378cbfc4d68dad927f27454b5011de575d05dc117e75e5e699f3",
     "apps/desktop/src/app/App.tsx": "036ca7144935941b5654f82d0349f6a32a19d9263b48e50c5719ad6303b0289a",
     "apps/desktop/src/app/VaultLocked.tsx": "b80bb92b8a3bdf997ce9347f355997568e1b036323c803ea0cc7e3c0c2506273",
     "apps/desktop/src/components/Bookmarks.tsx": "66ea21d5557bf3114ee3620edc62fa28b63cc71c5f2fc963ddc4983a511ac27f",
@@ -1180,11 +1175,11 @@
     "apps/desktop/src/pages/notes/Notes.tsx": "172696fdf369a57ffa75ef28f5132d2ef4bb0f34248b4b3b0de9ec6cd9a8c8d9",
     "apps/desktop/src/pages/notes/NotesSidebar.tsx": "678bb3c3a9c0d85a61aaeae4eeda82f0915107b097fa799f215ef47a3b6317b6",
     "apps/desktop/src/pages/notes/NotesWorkspace.tsx": "e885ad47923b44f1d5bcc04c503c74ab3ca8a2833d14219b1339f7663ae8bed6",
-    "apps/desktop/src/pages/plugins/Plugins.tsx": "5428fd60554bb3700fab13877398e7db08abebc0719e0e4b1158a36b6012d517",
+    "apps/desktop/src/pages/plugins/Plugins.tsx": "f161cb764170712644525e0ec9d6fd2edd819f2ad5365864dfaed81059c55a11",
     "apps/desktop/src/pages/plugins/PluginControls.tsx": "7f87242daabb3c927c71a0ca61912b7d74ea677f69174dc1f812d3a1f8ec2151",
     "apps/desktop/src/pages/plugins/PluginInstall.tsx": "5b9f8b7fc6fead69871c08a19a77a186c88159402a40e2249f5ecbb816026b08",
     "apps/desktop/src/pages/plugins/PluginMarketplace.tsx": "7cb764cb2ebc59d825eafde1f3fe2b0ee1f140840fc916ee913654de5118bde6",
-    "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx": "9096f410ee1341bf09a12b642506428ccaf506cb8eca361922976badeb922f5b",
+    "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx": "57792aa4e718b644f2869f4071dd65c4cc81993635474bf6a468b55e9afbc8db",
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "8d4e2642b9e9de72d96fa0769f25a23d9855fbdab7c1071d89acfa03f1748d6c",
     "apps/desktop/src/pages/settings/Settings.tsx": "5096574c18dbae4d803e0fe664cb1ad1ad101d4047dd1eca0b2cacb9ad129620",
     "apps/desktop/src/pages/settings/SettingsSearch.tsx": "37f28ef998e339f6ec6e8119db4c0cd06e2ffe686a8e6cd474276fd677f29fb0",

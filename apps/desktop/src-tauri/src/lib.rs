@@ -175,6 +175,7 @@ pub fn run() {
                 commands::plugins::plugin_updates,
                 commands::plugins::plugin_settings_get,
                 commands::plugins::plugin_setting_set,
+                commands::plugins::plugin_settings_save,
                 commands::plugins::plugin_inspect,
                 commands::plugins::plugin_install,
                 commands::plugins::plugin_enable,

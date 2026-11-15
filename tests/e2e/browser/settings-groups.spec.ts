@@ -150,7 +150,30 @@ test('groups keep the settings controls labeled and fit a compact desktop window
   const accessibility = page.getByRole('region', { name: '辅助功能', exact: true });
   for (const label of ['减少动态效果', '减少透明效果', '高对比度'])
     await expect(accessibility.getByRole('switch', { name: label, exact: true })).toBeEnabled();
-  await expect(page.getByRole('region', { name: '导航入口' }).getByRole('switch')).toHaveCount(5);
+  const navigation = page.getByRole('region', { name: '导航入口' });
+  await expect(navigation.getByRole('switch')).toHaveCount(5);
+  const describedHeight = (await accessibility.locator('.setting-row').first().boundingBox())!
+    .height;
+  const titleOnlyRows = await navigation.locator('.setting-row').evaluateAll((rows) =>
+    rows.map((row) => {
+      const bounds = row.getBoundingClientRect();
+      const center = bounds.top + bounds.height / 2;
+      const offset = (element: Element) => {
+        const box = element.getBoundingClientRect();
+        return Math.abs(box.top + box.height / 2 - center);
+      };
+      return {
+        height: bounds.height,
+        titleOffset: offset(row.querySelector('strong')!),
+        switchOffset: offset(row.querySelector('[data-slot="switch-control"]')!),
+      };
+    }),
+  );
+  for (const row of titleOnlyRows) {
+    expect(row.height).toBeCloseTo(describedHeight, 0);
+    expect(row.titleOffset).toBeLessThanOrEqual(1);
+    expect(row.switchOffset).toBeLessThanOrEqual(1);
+  }
   await expect(page.getByRole('region', { name: '排列顺序' }).getByRole('button')).toHaveCount(10);
   await page.getByRole('button', { name: '快捷键', exact: true }).click();
   await page.getByRole('region', { name: '应用内操作' }).getByRole('button').first().click();
@@ -250,7 +273,7 @@ test('sync configuration, recovery, backup history and conflicts use the same gr
   await page.screenshot({ path: 'test-results/settings-groups/sync.png', fullPage: true });
 });
 
-test('the reference-style spacing distinguishes groups from rows', async ({ page }) => {
+test('settings rows and groups use compact vertical spacing', async ({ page }) => {
   await page.goto('/settings?section=general');
   const groups = page.locator('.setting-group');
   await expect(groups).toHaveCount(2);
@@ -258,11 +281,21 @@ test('the reference-style spacing distinguishes groups from rows', async ({ page
     elements.map((element) => {
       const title = element.querySelector('.setting-group-heading')!.getBoundingClientRect();
       const panel = element.querySelector('.setting-group-panel')!.getBoundingClientRect();
-      return { headingTop: title.top, panelTop: panel.top, panelBottom: panel.bottom };
+      return {
+        headingTop: title.top,
+        headingBottom: title.bottom,
+        panelTop: panel.top,
+        panelBottom: panel.bottom,
+      };
     }),
   );
-  expect(boxes[0]!.panelTop - boxes[0]!.headingTop).toBeGreaterThan(24);
-  expect(boxes[1]!.headingTop - boxes[0]!.panelBottom).toBeGreaterThanOrEqual(28);
+  const headingGap = boxes[0]!.panelTop - boxes[0]!.headingBottom;
+  const groupGap = boxes[1]!.headingTop - boxes[0]!.panelBottom;
+  expect(headingGap).toBeGreaterThanOrEqual(6);
+  expect(headingGap).toBeLessThanOrEqual(10);
+  expect(groupGap).toBeGreaterThan(headingGap);
+  expect(groupGap).toBeLessThanOrEqual(20);
+  expect((await groups.first().locator('.setting-row').boundingBox())!.height).toBeLessThan(65);
   await mkdir('test-results/settings-groups', { recursive: true });
   await page.screenshot({ path: 'test-results/settings-groups/general.png' });
 });

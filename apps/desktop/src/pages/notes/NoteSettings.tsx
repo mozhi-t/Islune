@@ -5,8 +5,7 @@ import { Button, Checkbox, confirmDialog, Loading, QueryError, Sheet, Table } fr
 import { call } from '../../services/core';
 import { useAppStore } from '../../stores/app';
 import { PluginSearch } from '../plugins/PluginControls';
-import { PluginSettingsPanel } from '../plugins/PluginSettingsPanel';
-import { pluginOptionsKey, type InstalledPlugin } from '../plugins/plugin-management';
+import { PluginSettingsPanel, type PluginSettingsSheetProps } from '../plugins/PluginSettingsPanel';
 
 interface SnapshotInventory {
   items: { id: string; title: string; count: number; lastSnapshot: string }[];
@@ -17,31 +16,15 @@ function request<T>(operation: string, payload: object = {}) {
   return call<T>('database_request', { pluginId: 'official.notes', operation, payload });
 }
 
-export function NoteSettings({ plugin }: { plugin: InstalledPlugin }) {
-  const client = useQueryClient();
-  const notify = useAppStore((state) => state.notify);
+export function NoteSettings(props: PluginSettingsSheetProps) {
   const [managing, setManaging] = useState(false);
-  const [resetting, setResetting] = useState(false);
   const native = isTauri();
-
-  async function resetTypography() {
-    setResetting(true);
-    try {
-      const values = await request('notes.resetTypography');
-      client.setQueryData(pluginOptionsKey(plugin.id), values);
-      notify('已恢复默认排版');
-    } catch (error) {
-      notify((error as Error).message, 'error');
-    } finally {
-      setResetting(false);
-    }
-  }
 
   return (
     <>
       <PluginSettingsPanel
-        plugin={plugin}
-        renderAction={(option) => {
+        {...props}
+        renderAction={(option, resetOptions) => {
           if (option.action === 'manageSnapshots')
             return (
               <Button disabled={!native} onClick={() => setManaging(true)}>
@@ -50,14 +33,14 @@ export function NoteSettings({ plugin }: { plugin: InstalledPlugin }) {
             );
           if (option.action === 'resetTypography')
             return (
-              <Button disabled={!native} busy={resetting} onClick={() => void resetTypography()}>
+              <Button disabled={!native} onClick={() => resetOptions('typography.')}>
                 恢复
               </Button>
             );
           return null;
         }}
       />
-      {managing && <NoteSnapshotManager onClose={() => setManaging(false)} />}
+      {props.open && managing && <NoteSnapshotManager onClose={() => setManaging(false)} />}
     </>
   );
 }

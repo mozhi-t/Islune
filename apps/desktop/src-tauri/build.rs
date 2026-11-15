@@ -33,6 +33,7 @@ fn main() {
             "plugin_updates",
             "plugin_settings_get",
             "plugin_setting_set",
+            "plugin_settings_save",
             "plugin_inspect",
             "plugin_install",
             "plugin_enable",

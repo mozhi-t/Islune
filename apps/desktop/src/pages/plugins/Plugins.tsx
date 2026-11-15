@@ -71,6 +71,7 @@ export default function Plugins() {
   } = usePluginInstall(list, allowThirdParty && plugins.isSuccess);
   const [search, setSearch] = useState('');
   const [panel, setPanel] = useState<{ action: ManagementAction; id: string } | null>(null);
+  const [settingsId, setSettingsId] = useState<string>();
   const [grants, setGrants] = useState<string[]>([]);
   const [purge, setPurge] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -78,11 +79,13 @@ export default function Plugins() {
   const disabled = busy || installing !== null;
   useEffect(() => {
     if (typeof location.state?.pluginSettingsId === 'string') {
+      setSettingsId(location.state.pluginSettingsId);
       setPanel({ action: 'settings', id: location.state.pluginSettingsId });
     }
   }, [location.key, location.state]);
 
   function manage(plugin: InstalledPlugin, action: ManagementAction) {
+    if (action === 'settings') setSettingsId(plugin.id);
     setGrants(plugin.grantedPermissions ?? plugin.permissions ?? []);
     setPurge(false);
     setPanel({ action, id: plugin.id });
@@ -124,6 +127,13 @@ export default function Plugins() {
     if (allowThirdParty) await updates.refetch();
   };
   const title = current && `${current.name}${current.name.endsWith('插件') ? '' : '插件'}`;
+  const settingsPlugin = list.find((plugin) => plugin.id === settingsId);
+  const SettingsPanel =
+    settingsId === 'official.notes'
+      ? NoteSettings
+      : settingsId === 'official.task-list'
+        ? TaskSettings
+        : PluginSettingsPanel;
 
   return (
     <>
@@ -240,22 +250,15 @@ export default function Plugins() {
           )}
         </div>
       </section>
-      <Sheet
-        placement="right"
-        open={Boolean(current && panel?.action === 'settings')}
-        onOpenChange={(open) => {
-          if (!open) setPanel(null);
-        }}
-        title={`${title ?? '插件'}-设置项`}
-      >
-        {current?.id === 'official.notes' ? (
-          <NoteSettings key={current.id} plugin={current} />
-        ) : current?.id === 'official.task-list' ? (
-          <TaskSettings key={current.id} plugin={current} />
-        ) : (
-          current && <PluginSettingsPanel key={current.id} plugin={current} />
-        )}
-      </Sheet>
+      {settingsPlugin && (
+        <SettingsPanel
+          key={settingsPlugin.id}
+          plugin={settingsPlugin}
+          title={`${settingsPlugin.name}${settingsPlugin.name.endsWith('插件') ? '' : '插件'}-设置项`}
+          open={panel?.action === 'settings' && panel.id === settingsPlugin.id}
+          onClose={() => setPanel(null)}
+        />
+      )}
       <Sheet
         placement="right"
         open={Boolean(current && panel?.action === 'permissions')}
