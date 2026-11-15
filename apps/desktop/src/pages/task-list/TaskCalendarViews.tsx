@@ -1,7 +1,7 @@
 import { Button } from '@islune/ui';
 import { number, text, type Row } from '../../services/core';
 import { CalendarTask } from './TaskCalendarEntry';
-import { weekdays } from './task-model';
+import { weekdayLabel } from './task-model';
 
 type CalendarTasksProps = {
   days: Map<string, Row[]>;
@@ -37,7 +37,7 @@ export function TaskYear({
             <caption>{index + 1}月</caption>
             <thead>
               <tr>
-                {weekdays.map((day) => (
+                {(weeks[0] ?? []).map(weekdayLabel).map((day) => (
                   <th key={day} scope="col">
                     {day.slice(1)}
                   </th>
@@ -120,7 +120,7 @@ export function TaskWeek({
             <th scope="col" className="task-week-time">
               时间
             </th>
-            {week.map((date, index) => (
+            {week.map((date) => (
               <th key={date} scope="col">
                 <Button
                   variant="ghost"
@@ -128,7 +128,7 @@ export function TaskWeek({
                   aria-current={date === today ? 'date' : undefined}
                   onClick={() => create(date)}
                 >
-                  {weekdays[index]} {Number(date.slice(8))}
+                  {weekdayLabel(date)} {Number(date.slice(8))}
                 </Button>
               </th>
             ))}

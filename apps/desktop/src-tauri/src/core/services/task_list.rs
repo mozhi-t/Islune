@@ -152,11 +152,15 @@ impl CoreServices {
         }
         let mut c = self.db.connection.lock().map_err(|_| unavailable())?;
         let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        if op == "taskList.completedCount" {
+            database::settings::definition(&tx, caller)?;
+            return Ok(json!({"count": completed_count(&tx)?}));
+        }
         database::ensure_active(&tx, caller)?;
         database::require_permission(&tx, caller, "storage.own")?;
         let result = match op {
             "taskList.list" => {
-                json!({"tasks":task_list::rows(&tx,"tasks",true)?.into_iter().filter(|r|r["purged_at"].is_null()).collect::<Vec<_>>(),"categories":task_list::rows(&tx,"categories",false)?,"series":task_list::rows(&tx,"series",false)?,"subtasks":task_list::rows(&tx,"subtasks",false)?,"trashRetentionDays":30})
+                json!({"tasks":task_list::rows(&tx,"tasks",true)?.into_iter().filter(|r|r["purged_at"].is_null()).collect::<Vec<_>>(),"categories":task_list::rows(&tx,"categories",false)?,"series":task_list::rows(&tx,"series",false)?,"subtasks":task_list::rows(&tx,"subtasks",false)?,"trashRetentionDays":database::trash::days(&tx, PLUGIN)?})
             }
             "taskList.deleteCategory" => {
                 let id = required(&p, "id")?;
@@ -277,8 +281,8 @@ impl CoreServices {
                 if matches!(op, "taskList.restore" | "taskList.undo")
                     && row["deleted_at"]
                         .as_str()
-                        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
-                        .is_some_and(|d| d.with_timezone(&Utc) + Duration::days(30) <= Utc::now())
+                        .and_then(|deleted| database::trash::expiry(deleted, row["trash_expires_at"].as_str()))
+                        .is_some_and(|at| at <= Utc::now())
                 {
                     return Err(CoreError::new(
                         "RESOURCE_NOT_FOUND",
@@ -517,6 +521,54 @@ impl CoreServices {
         Ok(count)
     }
 
+    pub fn cleanup_completed_tasks(&self, at: chrono::DateTime<Utc>) -> CoreResult<usize> {
+        let mut connection = self.db.connection.lock().map_err(|_| unavailable())?;
+        let tx = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let enabled: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM core_plugins WHERE id=?1 AND installed=1 AND enabled=1)",
+            [PLUGIN], |row| row.get(0),
+        )?;
+        if !enabled || database::settings::plugin_value(&tx, PLUGIN, "completedCleanup")? != true {
+            return Ok(0);
+        }
+        let limit = database::settings::plugin_value(&tx, PLUGIN, "completedLimit")?
+            .as_f64().map(|value| value as i64).filter(|limit| (1..=100000).contains(limit)).unwrap_or(1000);
+        let excess = (completed_count(&tx)? - limit).clamp(0, 100);
+        if excess == 0 {
+            return Ok(0);
+        }
+        let permanent = database::settings::plugin_value(&tx, PLUGIN, "completedOverflow")? == "purge";
+        let ids = {
+            let mut select = tx.prepare(
+                "WITH completed AS (
+                    SELECT id, max(COALESCE(julianday(completed_cleanup_at),0),
+                                   COALESCE(julianday(completed_at),julianday(created_at),0)) AS rank
+                    FROM task_list_tasks WHERE completed=1 AND deleted_at IS NULL AND purged_at IS NULL
+                 )
+                 SELECT id FROM completed WHERE rank <= julianday(?1) ORDER BY rank,id LIMIT ?2",
+            )?;
+            select.query_map(params![(at - Duration::minutes(1)).to_rfc3339(), excess], |row| row.get::<_,String>(0))?
+                .collect::<Result<Vec<_>,_>>()?
+        };
+        for id in &ids {
+            query::mutate(&tx, PLUGIN, "delete", json!({"table":"tasks","where":{"id":id}}), false)?;
+            if permanent {
+                let time = at.to_rfc3339();
+                let table = query::access(&tx, PLUGIN, "subtasks")?;
+                loop {
+                    let rows = query::read_rows(&tx, &table, &json!({"where":{"task_id":id},"limit":100}), true, 100)?;
+                    if rows.is_empty() { break; }
+                    for row in rows {
+                        database::records::purge_row(&tx, PLUGIN, &table, &row, &time)?;
+                    }
+                }
+                database::records::purge_in_transaction(&tx, PLUGIN, "tasks", id, &time)?;
+            }
+        }
+        tx.commit()?;
+        Ok(ids.len())
+    }
+
     pub fn purge_expired_tasks(&self, at: chrono::DateTime<Utc>) -> CoreResult<usize> {
         let mut c = self.db.connection.lock().map_err(|_| unavailable())?;
         let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
@@ -527,8 +579,8 @@ impl CoreServices {
             }
             if row["deleted_at"]
                 .as_str()
-                .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
-                .is_some_and(|d| d.with_timezone(&Utc) + Duration::days(30) <= at)
+                .and_then(|deleted| database::trash::expiry(deleted, row["trash_expires_at"].as_str()))
+                .is_some_and(|expiry| expiry <= at)
             {
                 database::records::purge_in_transaction(
                     &tx,
@@ -546,4 +598,11 @@ impl CoreServices {
         tx.commit()?;
         Ok(count)
     }
+}
+
+fn completed_count(connection: &Connection) -> CoreResult<i64> {
+    Ok(connection.query_row(
+        "SELECT count(*) FROM task_list_tasks WHERE completed=1 AND deleted_at IS NULL AND purged_at IS NULL",
+        [], |row| row.get(0),
+    )?)
 }

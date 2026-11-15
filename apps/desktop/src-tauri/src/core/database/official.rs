@@ -50,9 +50,9 @@ pub fn official_schemas() -> Vec<(String, Value)> {
         ),
         (
             "official.task-list".into(),
-            json!({"schemaVersion":2,"tables":[
+            json!({"schemaVersion":3,"tables":[
                 table("events",&[text("title"),text("description"),text("start_at"),text("end_at"),integer("all_day",0),("timezone","TEXT",json!("Asia/Shanghai")),text("location"),object("recurrence"),text("color"),integer("reminder_minutes",15),("status","TEXT",json!("confirmed")),optional("category_id")]),
-                table("tasks",&[text("title"),text("description"),optional("due_at"),integer("completed",0),integer("priority",0),optional("event_id"),optional("parent_id"),optional("project_id"),integer("reminder_minutes",15),array("tags"),object("recurrence"),optional("completed_at"),optional("due_date"),optional("due_time"),("timezone","TEXT",json!("Asia/Shanghai")),integer("pinned",0),integer("notify_enabled",0),array("reminder_offsets"),optional("series_id"),optional("occurrence_at"),integer("overridden",0),optional("purged_at"),object("legacy_event")]),
+                table("tasks",&[text("title"),text("description"),optional("due_at"),integer("completed",0),integer("priority",0),optional("event_id"),optional("parent_id"),optional("project_id"),integer("reminder_minutes",15),array("tags"),object("recurrence"),optional("completed_at"),optional("due_date"),optional("due_time"),("timezone","TEXT",json!("Asia/Shanghai")),integer("pinned",0),integer("notify_enabled",0),array("reminder_offsets"),optional("series_id"),optional("occurrence_at"),integer("overridden",0),optional("purged_at"),optional("trash_expires_at"),optional("completed_cleanup_at"),object("legacy_event")]),
                 table("series",&[object("template"),object("recurrence"),text("anchor"),("timezone","TEXT",json!("Asia/Shanghai")),integer("enabled",1),optional("generated_until")]),
                 table("subtasks",&[text("task_id"),text("title"),integer("completed",0),integer("sort_order",0)]),
                 table("categories",&[text("name"),text("color"),text("description")]),

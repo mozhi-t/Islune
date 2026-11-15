@@ -91,11 +91,16 @@ export function PluginSettingsPanel({
                   value={query.data?.[option.key] ?? option.default}
                   disabled={!native || save.isPending || query.isError}
                   save={async (value) => {
-                    if (
-                      confirmChange &&
-                      !(await confirmChange(option.key, value, query.data ?? {}))
-                    )
+                    try {
+                      if (
+                        confirmChange &&
+                        !(await confirmChange(option.key, value, query.data ?? {}))
+                      )
+                        return false;
+                    } catch (error) {
+                      notify((error as Error).message, 'error');
                       return false;
+                    }
                     return save.mutateAsync({ key: option.key, value }).then(
                       () => true,
                       () => false,

@@ -87,6 +87,9 @@ import {
 } from './task-model';
 import './task-list.css';
 
+import { usePluginOptions } from '../plugins/plugin-management';
+import { trashCountdown } from '../../services/trash-retention';
+
 const easeOut = [0.23, 1, 0.32, 1] as const;
 const easeInOut = [0.77, 0, 0.175, 1] as const;
 const exitDuration = 0.18;
@@ -121,8 +124,13 @@ export default function TaskList() {
   const client = useQueryClient(),
     notify = useAppStore((s) => s.notify);
   const [params, setParams] = useSearchParams();
-  const [view, setView] = useState<View>('all'),
-    [sidebar, setSidebar] = useState(false);
+  const options = usePluginOptions('official.task-list');
+  const defaultView = options.defaultView;
+  const [chosenView, setView] = useState<View>();
+  const view: View =
+    chosenView ?? (defaultView === 'today' || defaultView === 'week' ? defaultView : 'all');
+  const weekStart = options.weekStart === 'monday' ? 1 : 0;
+  const [sidebar, setSidebar] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const calendarFocusDate = useRef<string | null>(null);
   const content = useRef<HTMLElement>(null);
@@ -169,16 +177,16 @@ export default function TaskList() {
     () =>
       view === 'year'
         ? Array.from({ length: 12 }, (_, index) =>
-            monthWeeks(`${year}-${String(index + 1).padStart(2, '0')}`),
+            monthWeeks(`${year}-${String(index + 1).padStart(2, '0')}`, weekStart),
           )
         : [],
-    [view, year],
+    [view, year, weekStart],
   );
   const weeks = useMemo(() => {
     if (view === 'year') return yearMonths.flat();
-    if (view === 'calendar-week') return [calendarWeek(date)];
-    return calendar ? monthWeeks(month) : [];
-  }, [view, calendar, date, month, yearMonths]);
+    if (view === 'calendar-week') return [calendarWeek(date, weekStart)];
+    return calendar ? monthWeeks(month, weekStart) : [];
+  }, [view, calendar, date, month, yearMonths, weekStart]);
   const days = useMemo(() => calendarTasks(calendar ? tasks : [], weeks), [calendar, tasks, weeks]);
   const groups = calendar || view === 'quadrants' ? [] : groupsOf(tasks, view, today, clock);
   const taskCount =
@@ -342,7 +350,12 @@ export default function TaskList() {
       const base =
         draft && !draft.id
           ? draft
-          : newDraft(zone, view.startsWith('category:') ? view.slice(9) : '');
+          : {
+              ...newDraft(zone, view.startsWith('category:') ? view.slice(9) : ''),
+              priority: Number(options.defaultPriority ?? 0) as Draft['priority'],
+              notify: options.defaultNotify === true,
+              offsets: [Number(options.defaultLead ?? 0)],
+            };
       setDraft({ ...base, ...context });
     }
     setFailure('');
@@ -642,24 +655,27 @@ export default function TaskList() {
                       {text(row, 'due_time') && ` ${text(row, 'due_time')}`}
                     </time>
                   )}
-                  {view === 'trash' && (
-                    <span
-                      className="task-trash-countdown"
-                      title={`将于 ${new Date(+new Date(text(row, 'deleted_at')) + 30 * 86400000).toLocaleString('zh-CN')} 永久删除`}
-                    >
-                      剩余{' '}
-                      {Math.min(
-                        30,
-                        Math.max(
-                          0,
-                          Math.ceil(
-                            (+new Date(text(row, 'deleted_at')) + 30 * 86400000 - clock) / 86400000,
-                          ),
-                        ),
-                      )}{' '}
-                      天
-                    </span>
-                  )}
+                  {view === 'trash' &&
+                    (() => {
+                      const expiry = trashCountdown(
+                        text(row, 'deleted_at'),
+                        clock,
+                        undefined,
+                        text(row, 'trash_expires_at'),
+                      );
+                      return (
+                        <span
+                          className="task-trash-countdown"
+                          title={
+                            expiry.expiresAt
+                              ? new Date(expiry.expiresAt).toLocaleString('zh-CN')
+                              : undefined
+                          }
+                        >
+                          {expiry.label}
+                        </span>
+                      );
+                    })()}
                 </div>
               </div>
               {view !== 'trash' && (
@@ -709,6 +725,7 @@ export default function TaskList() {
       <div
         className={`task-list-page ${sidebar ? 'sidebar-open' : ''}`}
         data-spatial-view={calendar || view === 'quadrants' || undefined}
+        data-density={options.density}
       >
         {sidebar && (
           <button
@@ -831,7 +848,9 @@ export default function TaskList() {
             )}
           </header>
           {view === 'trash' && (
-            <p className="task-trash-policy">任务移入回收站30天后自动永久删除，可在到期前还原。</p>
+            <p className="task-trash-policy">
+              新移入的任务保留 {String(options.trashRetentionDays ?? 30)} 天，可在到期前还原。
+            </p>
           )}
           {feed.isPending ? (
             <Loading />
@@ -930,7 +949,7 @@ export default function TaskList() {
                         : '这里没有待办任务'
                   }
                   description={
-                    view === 'trash' ? '删除的任务将在这里保留30天' : '点击左下角加号，记下下一件事'
+                    view === 'trash' ? '已删除的任务会在这里显示' : '点击左下角加号，记下下一件事'
                   }
                 />
               )}

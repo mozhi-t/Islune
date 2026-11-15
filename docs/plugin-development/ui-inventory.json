@@ -1,6 +1,11 @@
 {
   "schemaVersion": 1,
   "compositions": {
+    "apps/desktop/src/pages/task-list/TaskSettings.tsx#TaskSettings": {
+      "presentation": ["PluginSettingsPanel"],
+      "styles": "./ui/recipes.css",
+      "note": "在永久清理前确认影响范围。"
+    },
     "apps/desktop/src/app/App.tsx#App": {
       "presentation": [
         "Button",
@@ -1175,11 +1180,11 @@
     "apps/desktop/src/pages/notes/Notes.tsx": "172696fdf369a57ffa75ef28f5132d2ef4bb0f34248b4b3b0de9ec6cd9a8c8d9",
     "apps/desktop/src/pages/notes/NotesSidebar.tsx": "678bb3c3a9c0d85a61aaeae4eeda82f0915107b097fa799f215ef47a3b6317b6",
     "apps/desktop/src/pages/notes/NotesWorkspace.tsx": "e885ad47923b44f1d5bcc04c503c74ab3ca8a2833d14219b1339f7663ae8bed6",
-    "apps/desktop/src/pages/plugins/Plugins.tsx": "be02d1ff154061f76e3d13a1123340af36249a5c03edcbabcabf8d0b8b2896c2",
+    "apps/desktop/src/pages/plugins/Plugins.tsx": "f94064c6c613721159ad5b811f0e9f3ccbb07d42d339f3b1cc236d65abe8004e",
     "apps/desktop/src/pages/plugins/PluginControls.tsx": "7f87242daabb3c927c71a0ca61912b7d74ea677f69174dc1f812d3a1f8ec2151",
     "apps/desktop/src/pages/plugins/PluginInstall.tsx": "5b9f8b7fc6fead69871c08a19a77a186c88159402a40e2249f5ecbb816026b08",
     "apps/desktop/src/pages/plugins/PluginMarketplace.tsx": "7cb764cb2ebc59d825eafde1f3fe2b0ee1f140840fc916ee913654de5118bde6",
-    "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx": "e3e06c48f20348d51182a0e998c1ae9b06c4a5a4ea89e0aec3cbf395e20473bb",
+    "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx": "9096f410ee1341bf09a12b642506428ccaf506cb8eca361922976badeb922f5b",
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "8d4e2642b9e9de72d96fa0769f25a23d9855fbdab7c1071d89acfa03f1748d6c",
     "apps/desktop/src/pages/settings/Settings.tsx": "5096574c18dbae4d803e0fe664cb1ad1ad101d4047dd1eca0b2cacb9ad129620",
     "apps/desktop/src/pages/settings/SettingsSearch.tsx": "37f28ef998e339f6ec6e8119db4c0cd06e2ffe686a8e6cd474276fd677f29fb0",
@@ -1191,7 +1196,7 @@
     "apps/desktop/src/pages/fragments/FragmentEditor.tsx": "e565b16990f3fb5b20e21ed596c22e7f8d5464f722a58fe445d5b85ea3bc4f8b",
     "apps/desktop/src/pages/notes/NotesTreeViewport.tsx": "39cae32abd65fc6a88223b07162d89bacef8a04c75ccf656093e8bc9e86c15c8",
     "apps/desktop/src/pages/task-list/TaskForm.tsx": "df2eeeaf6c99fe825b08bf694f4363e3870aae86b6846f3f6ba81176d5859441",
-    "apps/desktop/src/pages/task-list/TaskList.tsx": "43bd70a838d2845e150038637da042d028025777c0e980f561cfc106d4cea955",
+    "apps/desktop/src/pages/task-list/TaskList.tsx": "069821daced8c9d101e1e86cde3bd013c825cbd8a180bbb508b49dfe55fcfc31",
     "apps/desktop/src/pages/task-list/TaskDateFields.tsx": "b7b11d22fe25a858d8602830dccefa64ad44102f8ff6598c80bd8fb28b343e4d",
     "apps/desktop/src/pages/task-list/TaskMenus.tsx": "dc7c316fa43b65ed447614e8d9bdb1e78775fc877c74913addd3877906e59ecb"
   },

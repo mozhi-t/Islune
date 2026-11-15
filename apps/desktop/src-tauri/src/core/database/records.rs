@@ -47,7 +47,7 @@ pub(crate) fn purge_in_transaction(
     purge_row(connection, plugin_id, &table, &before, time)
 }
 
-pub(super) fn purge_row(
+pub(crate) fn purge_row(
     connection: &rusqlite::Connection,
     plugin_id: &str,
     table: &TableAccess,

@@ -209,7 +209,7 @@ pub async fn service_request(
     let services = state.services.clone();
     let writing = !matches!(
         operation.as_str(),
-        "attachments.read" | "resources.query" | "taskList.list"
+        "attachments.read" | "resources.query" | "taskList.list" | "taskList.completedCount"
     );
     let result = super::blocking(move || services.request(&plugin_id, &operation, payload)).await;
     if writing && result.is_ok() {

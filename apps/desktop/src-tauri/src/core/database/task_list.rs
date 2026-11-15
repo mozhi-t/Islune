@@ -503,7 +503,7 @@ fn remove_empty_placeholder(connection: &Connection) -> CoreResult<()> {
         [PLUGIN],
         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
     )?;
-    if namespace != "task_list" || !matches!(version, 1..=2) || !official {
+    if namespace != "task_list" || !matches!(version, 1..=3) || !official {
         return Err(conflict());
     }
     let mut statement = connection

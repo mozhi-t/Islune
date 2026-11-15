@@ -244,3 +244,38 @@ fn category_deletion_is_atomic_and_updates_series_templates() {
             .is_null()
     );
 }
+
+#[test]
+fn completed_limit_can_trash_or_purge_oldest_without_touching_active_tasks() {
+    let (_directory, db, services) = setup();
+    let old = save(&services, json!({"title":"先完成"}));
+    let new = save(&services, json!({"title":"后完成"}));
+    let active = save(&services, json!({"title":"待办"}));
+    for (task, timestamp) in [(&old, "2026-01-01T00:00:00Z"), (&new, "2026-01-02T00:00:00Z")] {
+        db.dispatch(PLUGIN, "update", json!({
+            "table":"tasks","where":{"id":task["id"]},"values":{"completed":1,"completed_at":timestamp}
+        })).unwrap();
+    }
+    let at = chrono::Utc::now();
+    let set = |key: &str, value| db.plugin_setting_options(PLUGIN, Some((key.into(),value))).unwrap();
+    set("completedLimit", json!(1));
+    assert_eq!(services.cleanup_completed_tasks(at).unwrap(),0);
+    set("completedCleanup", json!(true));
+    set("completedLimit", json!(2));
+    assert_eq!(services.cleanup_completed_tasks(at).unwrap(),0);
+    set("completedLimit", json!(1));
+    assert_eq!(services.cleanup_completed_tasks(at).unwrap(),1);
+    let list = || services.request(PLUGIN,"taskList.list",json!({})).unwrap();
+    let feed = list();
+    let tasks = feed["tasks"].as_array().unwrap();
+    assert!(tasks.iter().any(|row| row["id"] == old["id"] && row["deleted_at"].is_string()));
+    assert!(tasks.iter().any(|row| row["id"] == active["id"] && row["deleted_at"].is_null()));
+
+    services.request(PLUGIN,"taskList.restore",json!({"id":old["id"]})).unwrap();
+    set("completedOverflow",json!("purge"));
+    assert_eq!(services.cleanup_completed_tasks(at).unwrap(),1);
+    let feed = list();
+    let tasks = feed["tasks"].as_array().unwrap();
+    assert!(tasks.iter().any(|row| row["id"] == old["id"] && row["deleted_at"].is_null()));
+    assert!(!tasks.iter().any(|row| row["id"] == new["id"]));
+}

@@ -230,8 +230,8 @@ impl Database {
             && !compatible_notes
             && !compatible_fragments
             && !(change.plugin_id == super::task_list::PLUGIN
-                && change.schema_version == 1
-                && schema_version == 2)
+                && (1..schema_version).contains(&change.schema_version)
+                && matches!(schema_version, 2 | 3))
         {
             defer(&transaction, original, "schema_version_mismatch")?;
             transaction.commit()?;

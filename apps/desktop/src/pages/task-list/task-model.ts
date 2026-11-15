@@ -25,6 +25,9 @@ export function isCalendarView(view: View): view is CalendarView {
   return view === 'year' || view === 'month' || view === 'calendar-week' || view === 'agenda';
 }
 export const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+export function weekdayLabel(date: string) {
+  return weekdays[new Date(`${date}T12:00:00Z`).getUTCDay()];
+}
 export const quadrantPriorities = [1, 2, 3, 0] as const;
 export type Priority = (typeof quadrantPriorities)[number];
 export const priorities = ['无', '高', '中', '低'];
@@ -61,14 +64,16 @@ export function shiftMonth(month: string, amount: number) {
   date.setUTCMonth(date.getUTCMonth() + amount);
   return date.toISOString().slice(0, 7);
 }
-export function calendarWeek(date: string) {
+export function calendarWeek(date: string, weekStart = 0) {
   const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
-  return Array.from({ length: 7 }, (_, index) => shiftDay(date, index - weekday));
+  return Array.from({ length: 7 }, (_, index) =>
+    shiftDay(date, index - ((weekday - weekStart + 7) % 7)),
+  );
 }
-export function monthWeeks(month: string) {
+export function monthWeeks(month: string, weekStart = 0) {
   const first = `${month}-01`;
   const last = shiftDay(`${shiftMonth(month, 1)}-01`, -1);
-  const start = calendarWeek(first)[0];
+  const start = calendarWeek(first, weekStart)[0];
   const weeks: string[][] = [];
   for (let sunday = start; sunday <= last; sunday = shiftDay(sunday, 7)) {
     weeks.push(Array.from({ length: 7 }, (_, weekday) => shiftDay(sunday, weekday)));

@@ -591,6 +591,11 @@ fn mutate_with_history(
             if has_expiry {
                 after.insert("trash_expires_at".into(), Value::Null);
             }
+            if plugin_id == super::task_list::PLUGIN && logical == "tasks"
+                && table.schema_version >= 3 && after.get("completed").and_then(Value::as_i64) == Some(1)
+            {
+                after.insert("completed_cleanup_at".into(), json!(time));
+            }
         }
         insert_row(connection, &table, &after, true)?;
         let row = Value::Object(after);

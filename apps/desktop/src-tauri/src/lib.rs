@@ -373,6 +373,13 @@ fn start_workers(app: &tauri::AppHandle) {
                 }
                 Err(error) => log::warn!("Fragment trash cleanup worker failed: {error}"),
             }
+            let task_services = handle.state::<AppState>().services.clone();
+            match tauri::async_runtime::spawn_blocking(move || task_services.cleanup_completed_tasks(chrono::Utc::now())).await {
+                Ok(Ok(count)) if count > 0 => { let _ = handle.emit("data-changed", ()); }
+                Ok(Err(error)) => log::warn!("Completed task cleanup failed: {}", error.code),
+                Err(error) => log::warn!("Completed task cleanup worker failed: {error}"),
+                _ => {}
+            }
             match services.purge_expired_tasks(chrono::Utc::now()) {
                 Ok(count) if count > 0 => {
                     let _ = handle.emit("data-changed", ());

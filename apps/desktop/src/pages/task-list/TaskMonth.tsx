@@ -3,7 +3,7 @@ import { Button } from '@islune/ui';
 import { text, type Row } from '../../services/core';
 import { TaskDropZone } from './TaskPlacement';
 import { CalendarTask } from './TaskCalendarEntry';
-import { weekdays } from './task-model';
+import { weekdayLabel } from './task-model';
 import { calendarLabelsOn } from './task-festivals';
 import { useTaskHolidays } from './task-holidays';
 
@@ -38,7 +38,7 @@ export function TaskMonth({
     <table className="task-month" aria-label="任务月历">
       <thead>
         <tr>
-          {weekdays.map((day) => (
+          {(weeks[0] ?? []).map(weekdayLabel).map((day) => (
             <th key={day} scope="col">
               {day}
             </th>
