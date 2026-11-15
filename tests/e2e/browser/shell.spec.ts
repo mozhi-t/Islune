@@ -86,7 +86,7 @@ test('installed plugins use the inline controls, right sheets and a compact acti
   await expect(installed.getByRole('button', { name: '笔记 · 卸载', exact: true })).toBeDisabled();
   await settings.click();
   const options = page.getByRole('dialog', { name: '笔记插件-设置项' });
-  await expect(options.getByText('此插件暂未提供设置项。')).toBeVisible();
+  await expect(options.getByRole('switch', { name: '记录笔记历史' })).toBeVisible();
   await expect
     .poll(async () => {
       const pane = (await options.boundingBox())!;

@@ -540,6 +540,19 @@ fn mutate_with_history(
             "数据已在另一处更新，请另存/重开比较",
         ));
     }
+    let has_expiry = matches!((plugin_id, logical), ("official.notes", "documents") | ("official.fragments", "items") | ("official.task-list", "tasks"))
+        && table.spec.columns.iter().any(|column| column.name == "trash_expires_at");
+    if operation == "restore" && has_expiry
+        && records.iter().any(|row| row["deleted_at"].as_str().is_some_and(|deleted|
+            super::trash::expiry(deleted, row["trash_expires_at"].as_str()).is_some_and(|at| at <= chrono::Utc::now())))
+    {
+        return Err(CoreError::new("RECORD_NOT_FOUND", "记录已超过回收站保留期限"));
+    }
+    let expiry = if operation == "delete" && has_expiry {
+        super::trash::stamp(connection, plugin_id, &time)?
+    } else {
+        None
+    };
     let mut result = Vec::new();
     for before in records {
         if operation == "delete" && plugin_id == "official.notes" && logical == "folders" {
@@ -569,9 +582,15 @@ fn mutate_with_history(
         after.insert("version".into(), json!(super::next_version(base)?));
         if operation == "delete" {
             after.insert("deleted_at".into(), json!(time));
+            if has_expiry {
+                after.insert("trash_expires_at".into(), json!(expiry));
+            }
         }
         if operation == "restore" {
             after.insert("deleted_at".into(), Value::Null);
+            if has_expiry {
+                after.insert("trash_expires_at".into(), Value::Null);
+            }
         }
         insert_row(connection, &table, &after, true)?;
         let row = Value::Object(after);
@@ -990,6 +1009,9 @@ mod search_index_tests {
     fn fts_rowid_and_business_changes_roll_back_together_on_commit_failure() {
         let directory = tempfile::tempdir().unwrap();
         let database = seeded(&directory.path().join("rollback.db"));
+        database
+            .plugin_setting_options("official.notes", Some(("historyEnabled".into(), json!(true))))
+            .unwrap();
         let before = insert_note(&database, "rollback-note", "应当保留的标题");
         let index_before = document_index_rows(&database, "rollback-note");
         let pending_before = database.pending_sync_changes().unwrap().len();

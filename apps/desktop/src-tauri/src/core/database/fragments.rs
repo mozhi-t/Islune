@@ -8,12 +8,7 @@ use std::collections::BTreeSet;
 
 pub const PLUGIN: &str = "official.fragments";
 pub const TRASH_RETENTION_DAYS: i64 = 30;
-pub fn trash_expiry(deleted_at: &str) -> Option<chrono::DateTime<chrono::Utc>> {
-    chrono::DateTime::parse_from_rfc3339(deleted_at)
-        .ok()?
-        .with_timezone(&chrono::Utc)
-        .checked_add_signed(chrono::Duration::days(TRASH_RETENTION_DAYS))
-}
+
 fn invalid(message: &str) -> CoreError {
     CoreError::new("INVALID_FRAGMENT", message)
 }

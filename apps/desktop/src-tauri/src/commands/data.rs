@@ -50,7 +50,7 @@ pub async fn database_request(
     let database = state.database.clone();
     let writing = !matches!(
         operation.as_str(),
-        "select" | "count" | "fragments.list" | "fragments.tagTree"
+        "select" | "count" | "fragments.list" | "fragments.tagTree" | "notes.historyInventory"
     );
     let result = tauri::async_runtime::spawn_blocking(move || {
         if operation == "purge" {

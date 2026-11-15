@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { Select } from '@islune/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
@@ -97,12 +98,14 @@ const time = (value: string, day = false) =>
 
 export function NoteHistory({
   documentId,
+  typography,
   title,
   locked,
   onClose,
   onRestore,
 }: {
   documentId: string;
+  typography: CSSProperties;
   title: string;
   locked: boolean;
   onClose: () => void;
@@ -296,6 +299,7 @@ export function NoteHistory({
     <motion.section
       ref={panel}
       className="notes-history"
+      style={typography}
       aria-label="笔记历史记录"
       initial={{ opacity: 0, transform: reduced ? 'none' : 'translateX(16px) scale(.985)' }}
       animate={{ opacity: 1, transform: 'translateX(0) scale(1)' }}

@@ -5,6 +5,7 @@ fn setup() -> (tempfile::TempDir, Database, Value) {
     let dir = tempfile::TempDir::new().unwrap();
     let db = Database::open(&dir.path().join("workspace.db")).unwrap();
     db.seed_official_plugins().unwrap();
+    db.plugin_setting_options("official.notes", Some(("historyEnabled".into(), json!(true)))).unwrap();
     let row = db.dispatch("official.notes","insert",json!({"table":"documents","values":{"id":"n","title":"当前标题","tags":["保留"],"favorite":1,"content":{"format":"islune.note","blocks":[block("a","原文"),block("b","不变")]}}})).unwrap();
     (dir, db, row)
 }
@@ -285,6 +286,7 @@ fn history_schema_three_upgrade_keeps_old_snapshots_and_backup_keeps_restore_eve
         connection.execute("INSERT INTO notes_revisions(id,document_id,content,created_at,updated_at) VALUES('old','n',?1,'2020-01-01T01:00:00.000Z','2020-01-01T01:00:00.000Z')",[content.to_string()]).unwrap();
     }
     db.seed_official_plugins().unwrap();
+    db.plugin_setting_options("official.notes", Some(("historyEnabled".into(), json!(true)))).unwrap();
     let old = list(&db)[0].clone();
     assert_eq!(old["operation"], "");
     let detail = db
@@ -313,4 +315,35 @@ fn history_schema_three_upgrade_keeps_old_snapshots_and_backup_keeps_restore_eve
     // The current body predating this legacy restore is independently selectable.
     let back = restore(&target, &baseline, &restored["version"]).unwrap();
     assert_eq!(back["plain_text"], "");
+}
+
+#[test]
+fn disabled_history_writes_no_snapshots_and_batch_clear_preserves_document() {
+    let directory = tempfile::tempdir().unwrap();
+    let db = Database::open(&directory.path().join("notes.db")).unwrap();
+    db.seed_official_plugins().unwrap();
+    let request = |op, payload| db.dispatch("official.notes", op, payload).unwrap();
+    let save = |text| json!({"table":"documents","values":{"id":"n","title":"原笔记","content":{"format":"islune.note","blocks":[block("a",text)]}}});
+    let mut row = request("insert", save("原文"));
+    assert!(list(&db).is_empty());
+    assert_eq!(request("select",json!({"table":"block_revisions"})), json!([]));
+
+    db.plugin_setting_options("official.notes",Some(("historyEnabled".into(),json!(true)))).unwrap();
+    let mut content = row["content"].clone();
+    content["blocks"][0]["inlines"][0]["text"] = json!("编辑");
+    row = edit(&db,&row,json!({"content":content}));
+    assert!(!list(&db).is_empty());
+    assert_eq!(request("notes.historyInventory",json!({"search":"原笔记"}))["items"][0]["id"],"n");
+
+    let deleted = request("notes.historyClear",json!({"documentIds":["n"]}));
+    assert!(deleted["deleted"].as_u64().unwrap() > 0);
+    assert!(list(&db).is_empty());
+    assert_eq!(request("select",json!({"table":"documents","where":{"id":"n"}}))[0],row);
+    assert_eq!(request("select",json!({"table":"block_revisions"})), json!([]));
+
+    let mut content = row["content"].clone();
+    content["blocks"][0]["inlines"][0]["text"] = json!("再次编辑");
+    let later = edit(&db,&row,json!({"content":content}));
+    assert_eq!(later["content"]["blocks"][0]["revision"], 3);
+    assert!(!list(&db).is_empty());
 }

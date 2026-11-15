@@ -11,6 +11,7 @@ pub(crate) mod records;
 mod schema;
 pub(crate) mod settings;
 mod sync;
+pub(crate) mod trash;
 pub(crate) mod task_list;
 #[cfg(test)]
 mod task_list_tests;
@@ -536,6 +537,26 @@ impl Database {
             plugin_id
         };
         let mut connection = self.lock()?;
+        if plugin_id == "official.notes" {
+            match operation {
+                "notes.historyInventory" => {
+                    settings::definition(&connection, plugin_id)?;
+                    return note_history::inventory(&connection, &payload);
+                }
+                "notes.historyClear" | "notes.resetTypography" => {
+                    let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+                    settings::definition(&tx, plugin_id)?;
+                    let result = if operation == "notes.historyClear" {
+                        note_history::clear_snapshots(&tx, &payload)?
+                    } else {
+                        settings::reset_prefix(&tx, plugin_id, "typography.")?
+                    };
+                    tx.commit()?;
+                    return Ok(result);
+                }
+                _ => {}
+            }
+        }
         ensure_active(&connection, plugin_id)?;
         if operation == "resources.query" || operation == "resource.query" {
             return query::resource_query(&connection, plugin_id, &payload);

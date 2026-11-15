@@ -13,6 +13,8 @@ import UniqueID from '@tiptap/extension-unique-id';
 import { NoteBlocks, noteNodeTypes } from './NoteBlocks';
 import { NoteMenus } from './NoteMenus';
 import { NoteHistory } from './NoteHistory';
+import { usePluginOptions } from '../plugins/plugin-management';
+import { noteTypography } from './note-typography';
 import { NoteBodySkeleton } from './NoteBodySkeleton';
 import { NoteTrashMenuItems } from './NoteTrashMenuItems';
 import { changeNoteTrash, type NoteTrashOperation } from './note-trash';
@@ -91,6 +93,7 @@ export const NoteEditor = memo(function NoteEditor({
   navigation: ReactNode;
 }) {
   const client = useQueryClient();
+  const typography = noteTypography(usePluginOptions('official.notes'));
   const notify = useAppStore((s) => s.notify);
   const navigate = useNavigate();
   const [title, setTitle] = useState(text(note, 'title'));
@@ -599,12 +602,15 @@ export const NoteEditor = memo(function NoteEditor({
     });
     if (typeof path === 'string') {
       if (!editor.isEditable) return;
-      const attachment = await call<{ id: string }>('attachment_import', { path, noteId: note.id });
+      const attachment = await call<{ id: string; name: string }>('attachment_import', {
+        path,
+        noteId: note.id,
+      });
       if (!editor.isEditable) return;
       editor
         ?.chain()
         .focus()
-        .insertContent(attachmentImageNode({ attachmentId: attachment.id }))
+        .insertContent(attachmentImageNode({ attachmentId: attachment.id, alt: attachment.name }))
         .run();
     }
   }
@@ -664,6 +670,7 @@ export const NoteEditor = memo(function NoteEditor({
       <section
         ref={historyHost}
         className="editor-pane notes-editor"
+        style={typography}
         data-locked={locked || trash}
         aria-busy={busy}
         inert={historyOpen}
@@ -906,6 +913,7 @@ export const NoteEditor = memo(function NoteEditor({
         {historyOpen && (
           <NoteHistory
             documentId={note.id}
+            typography={typography}
             title={title}
             locked={locked || trash}
             onClose={() => setHistoryOpen(false)}

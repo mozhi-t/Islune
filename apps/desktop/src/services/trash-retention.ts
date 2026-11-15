@@ -1,6 +1,13 @@
 export const trashRetentionDays = 30;
-export function trashCountdown(deletedAt: string, now: number, retentionDays = trashRetentionDays) {
-  const expires = Date.parse(deletedAt) + retentionDays * 86_400_000;
+export function trashCountdown(
+  deletedAt: string,
+  now: number,
+  retentionDays = trashRetentionDays,
+  storedExpiry?: string,
+) {
+  const expires = storedExpiry
+    ? Date.parse(storedExpiry)
+    : Date.parse(deletedAt) + retentionDays * 86_400_000;
   if (!Number.isFinite(expires)) return { label: '删除时间未知', expiresAt: null, urgent: false };
   const remaining = expires - now;
   const label =

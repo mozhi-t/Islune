@@ -9,6 +9,7 @@ use crate::core::sync::types::RemoteApplyOutcome;
 fn seeded(path: &Path) -> Database {
     let database = Database::open(path).unwrap();
     database.seed_official_plugins().unwrap();
+    database.plugin_setting_options("official.notes", Some(("historyEnabled".into(), json!(true)))).unwrap();
     database
 }
 fn note(database: &Database, id: &str, title: &str) -> Value {

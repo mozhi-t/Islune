@@ -168,6 +168,15 @@ fn archive(
     Ok(())
 }
 
+fn remember_revision(connection: &Connection, document: &str, block: &str, revision: i64) -> CoreResult<()> {
+    connection.execute(
+        "INSERT INTO core_note_block_versions(document_id,block_id,revision) VALUES(?1,?2,?3)
+         ON CONFLICT(document_id,block_id) DO UPDATE SET revision=max(revision,excluded.revision)",
+        rusqlite::params![document, block, revision],
+    )?;
+    Ok(())
+}
+
 fn plain(blocks: &Value, lines: &mut Vec<String>) {
     for block in blocks.as_array().into_iter().flatten() {
         let text = block["inlines"]
@@ -219,8 +228,9 @@ pub(super) fn prepare(
             &mut previous,
         );
     }
+    let history = super::note_history::history_enabled(connection)?;
     let mut latest = HashMap::<String, i64>::new();
-    let mut statement = connection.prepare("SELECT block_id,MAX(revision) FROM notes_block_revisions WHERE document_id=?1 GROUP BY block_id")?;
+    let mut statement = connection.prepare("SELECT block_id,MAX(revision) FROM (SELECT block_id,revision FROM notes_block_revisions WHERE document_id=?1 AND deleted_at IS NULL UNION ALL SELECT block_id,revision FROM core_note_block_versions WHERE document_id=?1) GROUP BY block_id")?;
     for row in statement.query_map([document], |row| {
         Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
     })? {
@@ -229,12 +239,13 @@ pub(super) fn prepare(
     }
     // A legacy document establishes a real, recoverable baseline before edits.
     for (id, old) in &previous {
-        if !latest.contains_key(id) {
+        let revision = old["revision"].as_i64().unwrap_or(1).max(1);
+        if history && !latest.contains_key(id) {
             let mut baseline = old.clone();
-            baseline["revision"] = json!(1);
+            baseline["revision"] = json!(revision);
             archive(connection, document, &baseline, "create")?;
-            latest.insert(id.clone(), 1);
         }
+        latest.entry(id.clone()).and_modify(|current| *current = (*current).max(revision)).or_insert(revision);
     }
     let mut present = HashSet::new();
     fn assign(
@@ -244,6 +255,7 @@ pub(super) fn prepare(
         previous: &HashMap<String, Value>,
         latest: &HashMap<String, i64>,
         present: &mut HashSet<String>,
+        history: bool,
     ) -> CoreResult<()> {
         for block in blocks.as_array_mut().unwrap() {
             let id = block["id"].as_str().unwrap().to_owned();
@@ -265,14 +277,13 @@ pub(super) fn prepare(
                 previous,
                 latest,
                 present,
+                history,
             )?;
             if changed {
-                archive(
-                    connection,
-                    document,
-                    block,
-                    if base == 0 { "create" } else { "update" },
-                )?;
+                remember_revision(connection, document, &id, revision)?;
+                if history {
+                    archive(connection, document, block, if base == 0 { "create" } else { "update" })?;
+                }
             }
         }
         Ok(())
@@ -284,12 +295,17 @@ pub(super) fn prepare(
         &previous,
         &latest,
         &mut present,
+        history,
     )?;
     for (id, old) in &previous {
         if !present.contains(id) {
             let mut deleted = old.clone();
-            deleted["revision"] = json!(super::next_version(latest[id])?);
-            archive(connection, document, &deleted, "delete")?;
+            let revision = super::next_version(latest[id])?;
+            deleted["revision"] = json!(revision);
+            remember_revision(connection, document, id, revision)?;
+            if history {
+                archive(connection, document, &deleted, "delete")?;
+            }
         }
     }
     let mut lines = Vec::new();

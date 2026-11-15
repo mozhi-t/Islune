@@ -108,7 +108,7 @@
   flex-basis: 100%;
 }
 .notes-history-paper {
-  max-width: 820px;
+  max-width: var(--note-content-width, 820px);
   margin: 0 auto;
 }
 .notes-history-paper > h1 {
@@ -1270,10 +1270,10 @@
 }
 .notes-editor .editor-title,
 .notes-history-paper > h1 {
-  font-size: 36px;
+  font-size: var(--note-font-title, 36px);
   font-weight: 600;
   letter-spacing: -0.025em;
-  line-height: 40px;
+  line-height: 1.12;
 }
 .notes-editor .editor-title {
   padding: 4px 0 12px;
@@ -1354,16 +1354,38 @@
   caret-color: var(--accent);
 }
 .notes-prose .tiptap {
-  font-size: 16px;
-  line-height: 1.75;
+  font-size: var(--note-font-body, 16px);
+  line-height: var(--note-line-height, 1.75);
   font-synthesis: style;
   overflow-wrap: anywhere;
 }
 .notes-prose .tiptap :is(p, li) {
-  line-height: 1.75;
+  line-height: var(--note-line-height, 1.75);
 }
 .notes-prose .tiptap > p {
-  margin-block: 0.75em;
+  margin-block: var(--note-paragraph-gap, 0.75em);
+}
+.notes-editor :is(.notes-title-field, .notes-editor-content) {
+  max-inline-size: var(--note-content-width, 100%);
+  margin-inline: auto;
+}
+.notes-prose .tiptap li {
+  font-size: var(--note-font-list, inherit);
+}
+.notes-prose .tiptap blockquote {
+  font-size: var(--note-font-quote, inherit);
+}
+.notes-prose .tiptap :is(td, th) {
+  font-size: var(--note-font-table, inherit);
+}
+.notes-prose .tiptap h4 {
+  font-size: var(--note-font-h4, 18px);
+}
+.notes-prose .tiptap h5 {
+  font-size: var(--note-font-h5, 16px);
+}
+.notes-prose .tiptap h6 {
+  font-size: var(--note-font-h6, 16px);
 }
 .notes-prose .tiptap :is(h1, h2, h3, h4, h5, h6) {
   margin-block: 0.85em 0.35em;
@@ -1374,13 +1396,13 @@
   letter-spacing: var(--tracking-tight);
 }
 .notes-prose .tiptap h1 {
-  font-size: var(--text-4xl);
+  font-size: var(--note-font-h1, var(--text-4xl));
 }
 .notes-prose .tiptap h2 {
-  font-size: var(--text-3xl);
+  font-size: var(--note-font-h2, var(--text-3xl));
 }
 .notes-prose .tiptap h3 {
-  font-size: var(--text-2xl);
+  font-size: var(--note-font-h3, var(--text-2xl));
 }
 .notes-prose .tiptap :is(ul, ol) :is(ul, ol) {
   margin-block: 0.4em;
@@ -1430,10 +1452,10 @@
   color: inherit;
 }
 .notes-prose .tiptap :not(pre) > code {
-  font-size: 0.875em;
+  font-size: var(--note-font-inlineCode, 0.875em);
 }
 .notes-prose .tiptap pre {
-  font-size: 14px;
+  font-size: var(--note-font-codeBlock, 14px);
   line-height: 1.6;
 }
 .notes-prose .tiptap pre > code {

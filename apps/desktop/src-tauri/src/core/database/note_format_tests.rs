@@ -4,6 +4,7 @@ use tempfile::TempDir;
 fn seeded(path: &std::path::Path) -> Database {
     let db = Database::open(path).unwrap();
     db.seed_official_plugins().unwrap();
+    db.plugin_setting_options("official.notes", Some(("historyEnabled".into(), json!(true)))).unwrap();
     db
 }
 

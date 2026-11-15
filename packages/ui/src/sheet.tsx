@@ -31,7 +31,7 @@ export function Sheet({
               {!side && <HeroSheet.Handle />}
               <HeroSheet.Header className="islune-sheet-header">
                 <HeroSheet.Heading>{title}</HeroSheet.Heading>
-                <HeroSheet.CloseTrigger aria-label="关闭面板" />
+                <HeroSheet.CloseTrigger aria-label="关闭面板" autoFocus />
               </HeroSheet.Header>
               <HeroSheet.Body className="islune-sheet-body">{children}</HeroSheet.Body>
               {footer && (

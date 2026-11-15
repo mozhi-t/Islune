@@ -162,6 +162,9 @@ pub(super) fn purge_plugin_data(connection: &rusqlite::Connection, id: &str) -> 
         [id],
     )?;
     connection.execute("DELETE FROM core_attachments WHERE plugin_id=?1", [id])?;
+    if id == "official.notes" {
+        connection.execute("DELETE FROM core_note_block_versions", [])?;
+    }
     let pattern = match id {
         "official.notes" => "draft.notes.*",
         "official.fragments" => "draft.fragments.*",
@@ -259,20 +262,26 @@ impl Database {
         let mut connection = self.lock()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let candidates = {
+            let table = query::access(&transaction, plugin, logical)?;
+            let expiry = if table.spec.columns.iter().any(|column| column.name == "trash_expires_at") {
+                "trash_expires_at"
+            } else {
+                "NULL"
+            };
             let mut statement = transaction.prepare(&format!(
-                "SELECT id,deleted_at FROM {} WHERE deleted_at IS NOT NULL AND purged_at IS NULL ORDER BY deleted_at,id",
+                "SELECT id,deleted_at,{expiry} FROM {} WHERE deleted_at IS NOT NULL AND purged_at IS NULL ORDER BY deleted_at,id",
                 quote(physical)
             ))?;
             statement
                 .query_map([], |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, Option<String>>(2)?))
                 })?
                 .collect::<Result<Vec<_>, _>>()?
         };
         let ids: Vec<String> = candidates
             .into_iter()
-            .filter_map(|(id, deleted)| {
-                super::fragments::trash_expiry(&deleted)
+            .filter_map(|(id, deleted, stored)| {
+                super::trash::expiry(&deleted, stored.as_deref())
                     .filter(|expiry| *expiry <= at)
                     .map(|_| id)
             })

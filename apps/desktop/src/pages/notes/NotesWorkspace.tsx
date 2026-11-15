@@ -8,6 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { usePluginOptions } from '../plugins/plugin-management';
 import { Link, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -79,7 +80,11 @@ function searchNotes(rows: Row[], search: string) {
 
 export default function NotesWorkspace() {
   const [params, setParams] = useSearchParams();
-  const [filter, setFilter] = useState<NoteView>('all');
+  const options = usePluginOptions('official.notes');
+  const [chosenFilter, setFilter] = useState<NoteView>();
+  const preferred = options.defaultView;
+  const filter: NoteView =
+    chosenFilter ?? (preferred === 'recent' || preferred === 'favorites' ? preferred : 'all');
   const [trashNow, setTrashNow] = useState(Date.now);
   const [search, setSearch] = useState('');
   const [rowMenu, setRowMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null);
@@ -641,7 +646,14 @@ export default function NotesWorkspace() {
                   const folder = folderRecord && text(folderRecord, 'name');
                   const title = text(row, 'title') || '未命名笔记';
                   const countdown =
-                    filter === 'trash' ? trashCountdown(text(row, 'deleted_at'), trashNow) : null;
+                    filter === 'trash'
+                      ? trashCountdown(
+                          text(row, 'deleted_at'),
+                          trashNow,
+                          undefined,
+                          text(row, 'trash_expires_at'),
+                        )
+                      : null;
                   return (
                     <li key={row.id} className="notes-library-entry" data-motion-row={row.id}>
                       <Link

@@ -221,7 +221,7 @@ impl Database {
         // Notes v2-v5 only add fields/tables. Keep pending pre-upgrade changes
         // replayable; missing fields receive defaults without changing lineage.
         let compatible_notes = change.plugin_id == "official.notes"
-            && matches!(schema_version, 2..=5)
+            && matches!(schema_version, 2..=6)
             && (1..=schema_version).contains(&change.schema_version);
         let compatible_fragments = change.plugin_id == super::fragments::PLUGIN
             && matches!(schema_version, 2 | 3)

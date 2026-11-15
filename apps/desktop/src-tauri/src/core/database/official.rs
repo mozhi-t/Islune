@@ -38,8 +38,8 @@ pub fn official_schemas() -> Vec<(String, Value)> {
     vec![
         (
             "official.notes".into(),
-            json!({"schemaVersion":5,"tables":[
-                table("documents",&[text("title"),object("content"),text("plain_text"),optional("import_markdown"),optional("folder_id"),array("tags"),integer("favorite",0),integer("archived",0),optional("last_opened_at"),integer("locked",0),integer("sort_order",0),optional("purged_at")]),
+            json!({"schemaVersion":6,"tables":[
+                table("documents",&[text("title"),object("content"),text("plain_text"),optional("import_markdown"),optional("folder_id"),array("tags"),integer("favorite",0),integer("archived",0),optional("last_opened_at"),integer("locked",0),integer("sort_order",0),optional("purged_at"),optional("trash_expires_at")]),
                 table("folders",&[text("name"),optional("parent_id"),integer("sort_order",0)]),
                 table("block_revisions",&[text("document_id"),text("block_id"),integer("revision",1),object("snapshot"),text("operation")]),
                 table("tags",&[text("name"),text("color")]),

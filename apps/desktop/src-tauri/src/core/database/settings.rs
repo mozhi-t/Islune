@@ -349,6 +349,16 @@ pub fn plugin_settings(
     Ok(Value::Object(result))
 }
 
+pub fn reset_prefix(connection: &Connection, id: &str, prefix: &str) -> CoreResult<Value> {
+    let (document, _) = definition(connection, id)?;
+    for option in options(&document) {
+        if let Some(key) = option["key"].as_str().filter(|key| key.starts_with(prefix)) {
+            set_plugin_value(connection, id, key, &option["default"])?;
+        }
+    }
+    plugin_settings(connection, id, None)
+}
+
 pub fn sdk(
     connection: &Connection,
     id: &str,

@@ -227,10 +227,23 @@ impl CoreServices {
         database::require_permission(&tx, plugin_id, "storage.own")?;
         let id = uuid::Uuid::new_v4().to_string();
         let time = chrono::Utc::now().to_rfc3339();
-        tx.execute("INSERT INTO core_attachments(id,plugin_id,name,path,mime_type,size,sha256,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",params![id,plugin_id,name,relative,mime,size as i64,digest,time])?;
+        let filename = if plugin_id == NOTES_PLUGIN {
+            let policy = database::settings::plugin_value(&tx, NOTES_PLUGIN, "attachmentName")?;
+            let prefix = match policy.as_str() {
+                Some("date") => Some(chrono::Local::now().format("%Y-%m-%d").to_string()),
+                Some("title") => note_id.map(|document| {
+                    tx.query_row("SELECT title FROM notes_documents WHERE id=?1 AND deleted_at IS NULL", [document], |row| row.get::<_, String>(0)).optional()
+                }).transpose()?.flatten(),
+                _ => None,
+            };
+            attachment_display_name(name, prefix.as_deref())
+        } else {
+            name.to_owned()
+        };
+        tx.execute("INSERT INTO core_attachments(id,plugin_id,name,path,mime_type,size,sha256,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",params![id,plugin_id,filename,relative,mime,size as i64,digest,time])?;
         tx.commit()?;
         Ok(
-            json!({"id":id,"name":name,"mimeType":mime,"size":size,"sha256":digest,"createdAt":time}),
+            json!({"id":id,"name":filename,"mimeType":mime,"size":size,"sha256":digest,"createdAt":time}),
         )
     }
 
@@ -358,5 +371,22 @@ mod cleanup_race_tests {
             )
             .unwrap();
         assert_eq!(stored, format!("{}/{}", &hash[..2], hash));
+    }
+}
+
+fn attachment_display_name(original: &str, prefix: Option<&str>) -> String {
+    let Some(prefix) = prefix else { return original.to_owned() };
+    let prefix = prefix.chars().map(|ch| if ch.is_control() || "<>:\"/\\|?*".contains(ch) { '_' } else { ch }).take(80).collect::<String>();
+    let prefix = prefix.trim().trim_matches('.');
+    if prefix.is_empty() {
+        return original.to_owned();
+    }
+    let extension = original.rsplit_once('.').map(|(_, ext)| ext).filter(|ext| !ext.is_empty() && ext.len() <= 20);
+    let stem = extension.and_then(|_| original.rsplit_once('.')).map_or(original, |(stem, _)| stem);
+    let max_stem = 255usize.saturating_sub(prefix.chars().count() + 1 + extension.map_or(0, |ext| ext.len() + 1));
+    let stem = stem.chars().take(max_stem).collect::<String>();
+    match extension {
+        Some(ext) => format!("{prefix}-{stem}.{ext}"),
+        None => format!("{prefix}-{stem}"),
     }
 }

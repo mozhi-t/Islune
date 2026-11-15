@@ -24,6 +24,7 @@ import { call, settings } from '../../services/core';
 import { useAppStore } from '../../stores/app';
 import { PermissionChoices, PluginIdentity, PluginSearch } from './PluginControls';
 import { usePluginInstall } from './PluginInstall';
+import { NoteSettings } from '../notes/NoteSettings';
 import { PluginSettingsPanel } from './PluginSettingsPanel';
 import {
   bundledPlugins,
@@ -246,7 +247,11 @@ export default function Plugins() {
         }}
         title={`${title ?? '插件'}-设置项`}
       >
-        {current && <PluginSettingsPanel key={current.id} plugin={current} />}
+        {current?.id === 'official.notes' ? (
+          <NoteSettings key={current.id} plugin={current} />
+        ) : (
+          current && <PluginSettingsPanel key={current.id} plugin={current} />
+        )}
       </Sheet>
       <Sheet
         placement="right"
