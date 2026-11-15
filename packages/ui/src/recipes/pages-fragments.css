@@ -187,15 +187,15 @@
   overflow-y: auto;
   padding: 0;
   outline: none;
-  font-size: 14px;
-  line-height: 1.8;
+  font-size: var(--fragment-font-size, 14px);
+  line-height: var(--fragment-line-height, 1.8);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 .fragment-editor-content p:first-child:last-child:empty::before,
 .fragment-editor-content
   p:first-child:last-child:has(> br.ProseMirror-trailingBreak:only-child)::before {
-  content: '现在的想法是…';
+  content: var(--fragment-placeholder, '现在的想法是…');
   color: var(--muted);
   pointer-events: none;
   float: left;
@@ -284,6 +284,12 @@
   background: #fff;
   scroll-margin-top: 20px;
 }
+.fragments-workspace[data-density='compact'] .fragment-card-list {
+  gap: 8px;
+}
+.fragments-workspace[data-density='compact'] .fragment-card:not(:has(.is-editing)) {
+  padding: 10px 14px;
+}
 .fragment-card:has(.is-editing) {
   border: 0;
   padding: 0;
@@ -334,8 +340,8 @@
   color: var(--muted);
 }
 .fragment-body {
-  font-size: 14px;
-  line-height: 1.85;
+  font-size: var(--fragment-font-size, 14px);
+  line-height: var(--fragment-line-height, 1.85);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }

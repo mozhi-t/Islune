@@ -475,7 +475,7 @@ fn trash_retention_uses_exact_30_day_boundary_and_keeps_restored_or_invalid_date
             .lock()
             .unwrap()
             .execute(
-                "UPDATE fragments_items SET deleted_at=?1 WHERE id=?2",
+                "UPDATE fragments_items SET deleted_at=?1,trash_expires_at=NULL WHERE id=?2",
                 rusqlite::params![deleted, id],
             )
             .unwrap();
@@ -601,11 +601,11 @@ fn retention_failure_rolls_back_all_business_rows_and_sync_operations() {
         let connection = db.connection.lock().unwrap();
         connection
             .execute(
-                "UPDATE fragments_items SET deleted_at='2026-01-01T00:00:00Z' WHERE id='first'",
+                "UPDATE fragments_items SET deleted_at='2026-01-01T00:00:00Z',trash_expires_at=NULL WHERE id='first'",
                 [],
             )
             .unwrap();
-        connection.execute("UPDATE fragments_items SET deleted_at='2026-01-02T00:00:00Z',version=?1 WHERE id='second'",[i64::MAX]).unwrap();
+        connection.execute("UPDATE fragments_items SET deleted_at='2026-01-02T00:00:00Z',trash_expires_at=NULL,version=?1 WHERE id='second'",[i64::MAX]).unwrap();
     }
     let baseline = db.pending_sync_changes().unwrap().len();
     assert!(db.purge_expired_fragments(chrono::Utc::now()).is_err());
@@ -650,4 +650,27 @@ fn upgrading_schema_two_adds_retention_marker_without_rewriting_a_note() {
     assert_eq!(after[0]["version"], before["version"]);
     assert_eq!(after[0]["updated_at"], before["updated_at"]);
     assert!(after[0]["purged_at"].is_null());
+}
+
+#[test]
+fn fragment_expiry_is_stamped_at_trash_time_and_oldest_cursor_is_stable() {
+    let db = database();
+    let call = |op, payload| db.dispatch(fragments::PLUGIN, op, payload).unwrap();
+    for id in ["a","b","c"] {
+        call("insert",json!({"table":"items","values":{"id":id,"content":id}}));
+    }
+    let first = call("fragments.list",json!({"sort":"oldest","limit":1}));
+    assert_eq!(first["items"][0]["id"],"a");
+    let second = call("fragments.list",json!({"sort":"oldest","limit":1,"cursor":first["nextCursor"]}));
+    assert_eq!(second["items"][0]["id"],"b");
+    let older = call("delete",json!({"table":"items","where":{"id":"a"}}));
+    db.plugin_setting_options(fragments::PLUGIN,Some(("trashRetentionDays".into(),json!(1)))).unwrap();
+    let later = call("delete",json!({"table":"items","where":{"id":"b"}}));
+    let difference = |row: Value| {
+        let parse = |key: &str| chrono::DateTime::parse_from_rfc3339(row[key].as_str().unwrap()).unwrap();
+        (parse("trash_expires_at") - parse("deleted_at")).num_days()
+    };
+    assert_eq!(difference(older),30);
+    assert_eq!(difference(later),1);
+    assert_eq!(db.purge_expired_fragments(chrono::Utc::now()+chrono::Duration::days(2)).unwrap(),1);
 }

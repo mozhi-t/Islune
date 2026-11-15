@@ -76,6 +76,8 @@ export function FragmentEditor({
   tags,
   editing = false,
   focus = false,
+  placeholder = '现在的想法是…',
+  submitShortcut = true,
   onSave,
   onCancel,
   onReload,
@@ -85,11 +87,15 @@ export function FragmentEditor({
   tags: FragmentTag[];
   editing?: boolean;
   focus?: boolean;
+  placeholder?: string;
+  submitShortcut?: boolean;
   onSave: (draft: FragmentDraft, separate: boolean) => Promise<void>;
   onCancel?: () => void;
   onReload?: () => void;
 }) {
   const notify = useAppStore((s) => s.notify);
+  const shortcut = useRef(submitShortcut);
+  shortcut.current = submitShortcut;
   const [ready, setReady] = useState(false);
   const [attachments, setAttachments] = useState(initial?.attachmentIds ?? []);
   const [busy, setBusy] = useState(false);
@@ -159,7 +165,7 @@ export function FragmentEditor({
       },
       handleKeyDown: (_view, event) => {
         if (event.isComposing) return false;
-        if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+        if (shortcut.current && (event.ctrlKey || event.metaKey) && event.key === 'Enter') {
           event.preventDefault();
           void submitRef.current();
           return true;
@@ -361,6 +367,7 @@ export function FragmentEditor({
   return (
     <section
       className={`fragment-composer ${editing ? 'is-editing' : ''}`}
+      style={{ '--fragment-placeholder': JSON.stringify(placeholder) } as React.CSSProperties}
       aria-label={editing ? '编辑笔记' : '记录笔记'}
     >
       <EditorContent editor={editor} />

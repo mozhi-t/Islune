@@ -224,7 +224,7 @@ impl Database {
             && matches!(schema_version, 2..=6)
             && (1..=schema_version).contains(&change.schema_version);
         let compatible_fragments = change.plugin_id == super::fragments::PLUGIN
-            && matches!(schema_version, 2 | 3)
+            && matches!(schema_version, 2..=4)
             && (1..=schema_version).contains(&change.schema_version);
         if schema_version != change.schema_version
             && !compatible_notes

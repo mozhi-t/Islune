@@ -62,8 +62,8 @@ pub fn official_schemas() -> Vec<(String, Value)> {
         ),
         (
             "official.fragments".into(),
-            json!({"schemaVersion":3,"tables":[
-                table("items",&[text("title"),("document","JSON",Value::Null),optional("purged_at"),text("content"),text("url"),text("category"),("status","TEXT",json!("inbox")),integer("favorite",0),array("tags"),array("attachment_ids"),object("converted_to")]),
+            json!({"schemaVersion":4,"tables":[
+                table("items",&[text("title"),("document","JSON",Value::Null),optional("purged_at"),optional("trash_expires_at"),text("content"),text("url"),text("category"),("status","TEXT",json!("inbox")),integer("favorite",0),array("tags"),array("attachment_ids"),object("converted_to")]),
                 table("tags",&[text("name"),text("color"),text("path"),optional("parent_id")]),
                 table("item_tags",&[text("item_id"),text("tag_id")])
             ]}),

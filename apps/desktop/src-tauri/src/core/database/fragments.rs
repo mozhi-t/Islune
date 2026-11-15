@@ -7,7 +7,6 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
 pub const PLUGIN: &str = "official.fragments";
-pub const TRASH_RETENTION_DAYS: i64 = 30;
 
 fn invalid(message: &str) -> CoreError {
     CoreError::new("INVALID_FRAGMENT", message)
@@ -303,8 +302,9 @@ pub fn list(connection: &Connection, payload: &Value) -> CoreResult<Value> {
     } else {
         ("", "")
     };
+    let (comparison, direction) = if !trash && payload["sort"] == "oldest" { (">", "ASC") } else { ("<", "DESC") };
     let sql = format!(
-        "SELECT i.id FROM fragments_items i WHERE i.purged_at IS NULL AND i.deleted_at IS {} NULL AND (?1='' OR EXISTS(SELECT 1 FROM fragments_item_tags it JOIN fragments_tags t ON t.id=it.tag_id WHERE it.item_id=i.id AND (t.path=?1 OR substr(t.path,1,length(?1)+1)=?1||'/'))) AND (?2='' OR (i.created_at,i.id)<(?2,?3)) ORDER BY i.created_at DESC,i.id DESC LIMIT ?4",
+        "SELECT i.id FROM fragments_items i WHERE i.purged_at IS NULL AND i.deleted_at IS {} NULL AND (?1='' OR EXISTS(SELECT 1 FROM fragments_item_tags it JOIN fragments_tags t ON t.id=it.tag_id WHERE it.item_id=i.id AND (t.path=?1 OR substr(t.path,1,length(?1)+1)=?1||'/'))) AND (?2='' OR (i.created_at,i.id){comparison}(?2,?3)) ORDER BY i.created_at {direction},i.id {direction} LIMIT ?4",
         if trash { "NOT" } else { "" }
     );
     let mut statement = connection.prepare(&sql)?;
@@ -329,7 +329,7 @@ pub fn list(connection: &Connection, payload: &Value) -> CoreResult<Value> {
     } else {
         None
     };
-    Ok(json!({"items":items,"nextCursor":next,"trashRetentionDays":TRASH_RETENTION_DAYS}))
+    Ok(json!({"items":items,"nextCursor":next,"trashRetentionDays":super::trash::days(connection, PLUGIN)?}))
 }
 pub fn tree(connection: &Connection) -> CoreResult<Value> {
     let mut statement = connection.prepare("SELECT t.id,t.name,t.path,t.parent_id,count(DISTINCT i.id) FROM fragments_tags t JOIN fragments_tags child ON child.path=t.path OR substr(child.path,1,length(t.path)+1)=t.path||'/' JOIN fragments_item_tags it ON it.tag_id=child.id JOIN fragments_items i ON i.id=it.item_id AND i.deleted_at IS NULL GROUP BY t.id ORDER BY t.path COLLATE NOCASE,t.path")?;
@@ -548,7 +548,7 @@ fn remove_empty_placeholder(connection: &Connection) -> CoreResult<()> {
         [PLUGIN],
         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
     )?;
-    if namespace != "fragments" || !matches!(version, 1..=3) || !official {
+    if namespace != "fragments" || !matches!(version, 1..=4) || !official {
         return Err(conflict());
     }
     let mut statement = connection

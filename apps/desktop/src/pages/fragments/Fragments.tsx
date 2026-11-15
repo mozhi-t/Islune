@@ -26,6 +26,7 @@ import { PageHeader } from '../../components/PageHeader';
 import { QueryError } from '../../components/QueryState';
 import { call, db, jsonArray, number, text, type Row } from '../../services/core';
 import { useAppStore } from '../../stores/app';
+import { usePluginOptions } from '../plugins/plugin-management';
 import { FragmentEditor, FragmentImages } from './FragmentEditor';
 import {
   fragmentPlugin,
@@ -67,14 +68,17 @@ export default function Fragments() {
       document.removeEventListener('visibilitychange', update);
     };
   }, [trash]);
+  const options = usePluginOptions(fragmentPlugin);
+  const sort = trash ? 'newest' : options.sort;
+  const limit = Number(options.pageSize ?? 50);
   const feed = useInfiniteQuery({
-    queryKey: ['records', fragmentPlugin, 'feed', { tag, trash }],
+    queryKey: ['records', fragmentPlugin, 'feed', { tag, trash, sort, limit }],
     initialPageParam: null as FeedPage['nextCursor'],
     queryFn: ({ pageParam }) =>
       call<FeedPage>('database_request', {
         pluginId: fragmentPlugin,
         operation: 'fragments.list',
-        payload: { tagPath: tag ?? undefined, deletedOnly: trash, cursor: pageParam, limit: 50 },
+        payload: { tagPath: tag ?? undefined, deletedOnly: trash, cursor: pageParam, limit, sort },
       }),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
   });
@@ -87,7 +91,7 @@ export default function Fragments() {
         payload: {},
       }),
   });
-  const retentionDays = feed.data?.pages[0]?.trashRetentionDays ?? fragmentTrashRetentionDays;
+  const retentionDays = Number(options.trashRetentionDays ?? fragmentTrashRetentionDays);
   const targetId = params.get('id');
   const target = useQuery({
     queryKey: ['records', fragmentPlugin, 'target', targetId],
@@ -238,7 +242,16 @@ export default function Fragments() {
   return (
     <>
       <PageHeader title="碎片笔记" />
-      <div className="fragments-workspace">
+      <div
+        className="fragments-workspace"
+        data-density={options.density}
+        style={
+          {
+            '--fragment-font-size': String(options.fontSize ?? 14) + 'px',
+            '--fragment-line-height': options.lineHeight ?? 1.8,
+          } as React.CSSProperties
+        }
+      >
         <Button
           className="fragments-mobile-toggle"
           variant="ghost"
@@ -289,12 +302,14 @@ export default function Fragments() {
             <div>
               <div className="fragments-view-title">回收站</div>
               <p className="fragment-trash-policy">
-                笔记将在移入回收站 {retentionDays} 天后自动永久删除。
+                新移入的笔记将在回收站保留 {retentionDays} 天。
               </p>
             </div>
           ) : (
             <FragmentEditor
               draftKey="draft.fragments.new"
+              placeholder={String(options.placeholder ?? '现在的想法是…')}
+              submitShortcut={options.submitShortcut !== false}
               tags={tree.data ?? []}
               onSave={(draft, separate) => save(draft, separate)}
             />
@@ -329,6 +344,7 @@ export default function Fragments() {
                     draftKey={`draft.fragments.${row.id}`}
                     tags={tree.data ?? []}
                     editing
+                    submitShortcut={options.submitShortcut !== false}
                     focus
                     onSave={(draft, separate) => save(draft, separate, editing)}
                     onCancel={() => setEditing(null)}
@@ -352,7 +368,8 @@ export default function Fragments() {
                             const countdown = fragmentTrashCountdown(
                               text(row, 'deleted_at'),
                               trashNow,
-                              retentionDays,
+                              undefined,
+                              text(row, 'trash_expires_at'),
                             );
                             return (
                               <time
