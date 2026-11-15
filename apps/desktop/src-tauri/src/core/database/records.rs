@@ -157,6 +157,20 @@ pub(super) fn purge_plugin_data(connection: &rusqlite::Connection, id: &str) -> 
     ] {
         connection.execute(&format!("DELETE FROM {table} WHERE plugin_id=?1"), [id])?;
     }
+    for table in [
+        "core_plugin_jobs",
+        "core_event_subscriptions",
+        "core_events",
+    ] {
+        let exists: bool = connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
+            [table],
+            |row| row.get(0),
+        )?;
+        if exists {
+            connection.execute(&format!("DELETE FROM {table} WHERE plugin_id=?1"), [id])?;
+        }
+    }
     connection.execute(
         "DELETE FROM core_resource_links WHERE source_plugin_id=?1 OR target_plugin_id=?1",
         [id],
@@ -164,6 +178,11 @@ pub(super) fn purge_plugin_data(connection: &rusqlite::Connection, id: &str) -> 
     connection.execute("DELETE FROM core_attachments WHERE plugin_id=?1", [id])?;
     if id == "official.notes" {
         connection.execute("DELETE FROM core_note_block_versions", [])?;
+        connection.execute(
+            "DELETE FROM core_settings WHERE scope='app' AND section='' AND
+                (key GLOB 'ui.notes.*' OR key='ui.recentNotes')",
+            [],
+        )?;
     }
     let pattern = match id {
         "official.notes" => "draft.notes.*",
@@ -263,7 +282,12 @@ impl Database {
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let candidates = {
             let table = query::access(&transaction, plugin, logical)?;
-            let expiry = if table.spec.columns.iter().any(|column| column.name == "trash_expires_at") {
+            let expiry = if table
+                .spec
+                .columns
+                .iter()
+                .any(|column| column.name == "trash_expires_at")
+            {
                 "trash_expires_at"
             } else {
                 "NULL"
@@ -274,7 +298,11 @@ impl Database {
             ))?;
             statement
                 .query_map([], |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, Option<String>>(2)?))
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, Option<String>>(2)?,
+                    ))
                 })?
                 .collect::<Result<Vec<_>, _>>()?
         };

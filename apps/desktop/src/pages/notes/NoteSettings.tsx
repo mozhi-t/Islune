@@ -88,17 +88,18 @@ function NoteSnapshotManager({ onClose }: { onClose: () => void }) {
 
   async function removeSnapshots() {
     const ids = [...selected];
-    if (
-      !(await confirmDialog({
-        title: '删除历史快照',
-        description: `将永久删除所选 ${ids.length} 篇笔记的历史快照。笔记正文会保留。`,
-        confirmLabel: '删除快照',
-        variant: 'danger',
-      }))
-    )
-      return;
+    if (busy || !ids.length) return;
     setBusy(true);
     try {
+      if (
+        !(await confirmDialog({
+          title: '删除历史快照',
+          description: `将永久删除所选 ${ids.length} 篇笔记的历史快照。笔记正文会保留。`,
+          confirmLabel: '删除快照',
+          variant: 'danger',
+        }))
+      )
+        return;
       const result = await request<{ deleted: number }>('notes.historyClear', { documentIds: ids });
       setSelected(new Set());
       setPage(0);
@@ -161,19 +162,18 @@ function NoteSnapshotManager({ onClose }: { onClose: () => void }) {
                 {rows.map((row) => (
                   <Table.Row key={row.id} id={row.id}>
                     <Table.Cell>
-                      <label>
-                        <Checkbox
-                          checked={selected.has(row.id)}
-                          disabled={
-                            busy ||
-                            inventory.isPlaceholderData ||
-                            (selected.size >= 2500 && !selected.has(row.id))
-                          }
-                          aria-label={`选择${row.title}`}
-                          onChange={(event) => toggle(row.id, event.target.checked)}
-                        />{' '}
+                      <Checkbox
+                        checked={selected.has(row.id)}
+                        disabled={
+                          busy ||
+                          inventory.isPlaceholderData ||
+                          (selected.size >= 2500 && !selected.has(row.id))
+                        }
+                        aria-label={`选择${row.title}`}
+                        onChange={(event) => toggle(row.id, event.target.checked)}
+                      >
                         {row.title}
-                      </label>
+                      </Checkbox>
                     </Table.Cell>
                     <Table.Cell>{row.count}</Table.Cell>
                     <Table.Cell>{new Date(row.lastSnapshot).toLocaleString()}</Table.Cell>

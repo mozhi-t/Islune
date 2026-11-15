@@ -300,15 +300,15 @@ export default function Plugins() {
             : '保留数据和设置，重新安装后可继续使用。'
         }
       >
-        <label className="plugin-permission">
-          <Checkbox
-            aria-label="保留插件数据和设置"
-            checked={!purge}
-            disabled={busy}
-            onChange={(event) => setPurge(!event.target.checked)}
-          />
-          <span>保留插件数据和设置</span>
-        </label>
+        <Checkbox
+          className="plugin-permission"
+          aria-label="保留插件数据和设置"
+          checked={!purge}
+          disabled={busy}
+          onChange={(event) => setPurge(!event.target.checked)}
+        >
+          保留插件数据和设置
+        </Checkbox>
         <DialogFooter>
           <Button disabled={busy} onClick={() => setPanel(null)}>
             取消
