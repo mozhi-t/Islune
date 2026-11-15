@@ -646,6 +646,9 @@ pub(super) fn archive_revision(
             json!({"document_id":before["id"],"title":before["title"],"content":before["content"],"plain_text":before["plain_text"],"document_version":before["version"]})
         }
         ("official.whiteboard", "boards") => {
+            if super::settings::plugin_value(connection, plugin_id, "historyEnabled")? == false {
+                return Ok(());
+            }
             json!({"board_id":before["id"],"elements":before["elements"],"app_state":before["app_state"],"files":before["files"],"board_version":before["version"]})
         }
         _ => return Ok(()),

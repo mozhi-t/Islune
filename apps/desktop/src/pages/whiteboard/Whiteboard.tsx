@@ -34,6 +34,7 @@ import {
 import { Button, confirmDialog, Dialog, DialogFooter, Empty, Input } from '@islune/ui';
 import { PageHeader } from '../../components/PageHeader';
 import { Loading, QueryError } from '../../components/QueryState';
+import { usePluginOptions } from '../plugins/plugin-management';
 import { useRecords } from '../../hooks/useRecords';
 import { call, db, number, settings, text, type Row } from '../../services/core';
 import { registerSave } from '../../services/autosave';
@@ -97,10 +98,14 @@ const service = <T,>(operation: string, payload: Record<string, unknown>) =>
   call<T>('service_request', { pluginId: plugin, operation, payload });
 
 export default function Whiteboard() {
-  const records = useRecords(plugin, 'boards', { orderBy: 'updated_at', descending: true });
+  const options = usePluginOptions(plugin);
+  const orderBy =
+    options.sort === 'title' ? 'title' : options.sort === 'created' ? 'created_at' : 'updated_at';
+  const records = useRecords(plugin, 'boards', { orderBy, descending: orderBy !== 'title' });
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState('');
-  const [favoriteOnly, setFavoriteOnly] = useState(false);
+  const [chosenFavoriteOnly, setFavoriteOnly] = useState<boolean>();
+  const favoriteOnly = chosenFavoriteOnly ?? options.defaultFilter === 'favorites';
   const [generation, setGeneration] = useState(0);
   const notify = useAppStore((s) => s.notify);
   const selected = records.rows.find((row) => row.id === params.get('id'));
@@ -109,7 +114,7 @@ export default function Whiteboard() {
       const row = await records.insert.mutateAsync({
         title: '未命名白板',
         elements: [],
-        app_state: {},
+        app_state: { gridModeEnabled: options.newGrid === true },
         files: {},
       });
       setParams({ id: row.id });
@@ -127,6 +132,8 @@ export default function Whiteboard() {
       <BoardEditor
         key={`${selected.id}:${generation}`}
         board={selected}
+        exportBackground={options.exportBackground !== false}
+        pngScale={Number(options.pngScale ?? 1)}
         onBack={() => setParams({})}
         onReload={async () => {
           await records.refetch();
@@ -227,10 +234,14 @@ export default function Whiteboard() {
 
 function BoardEditor({
   board,
+  exportBackground,
+  pngScale,
   onBack,
   onReload,
 }: {
   board: Row;
+  exportBackground: boolean;
+  pngScale: number;
   onBack: () => void;
   onReload: () => Promise<void>;
 }) {
@@ -680,10 +691,24 @@ function BoardEditor({
           content: serializeAsJSON(elements, appState, files, 'local'),
         });
       else if (kind === 'svg') {
-        const svg = await exportToSvg({ elements, appState, files });
+        const svg = await exportToSvg({
+          elements,
+          appState: { ...appState, exportBackground },
+          files,
+        });
         await call('file_export', { path, content: new XMLSerializer().serializeToString(svg) });
       } else {
-        const blob = await exportToBlob({ elements, appState, files, mimeType: 'image/png' });
+        const blob = await exportToBlob({
+          elements,
+          appState: { ...appState, exportBackground },
+          files,
+          mimeType: 'image/png',
+          getDimensions: (width: number, height: number) => ({
+            width: Math.ceil(width * pngScale),
+            height: Math.ceil(height * pngScale),
+            scale: pngScale,
+          }),
+        });
         const dataUrl = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(String(reader.result));

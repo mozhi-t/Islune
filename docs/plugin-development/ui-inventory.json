@@ -1190,7 +1190,7 @@
     "apps/desktop/src/pages/settings/SettingsSearch.tsx": "37f28ef998e339f6ec6e8119db4c0cd06e2ffe686a8e6cd474276fd677f29fb0",
     "apps/desktop/src/pages/settings/SyncSettings.tsx": "80682d333edef9e19761433390a71e58abb82b2738d5bf8cf6c07ed4d08ddc5f",
     "apps/desktop/src/pages/subscriptions/Subscriptions.tsx": "88c5793bd54e6435a65ebe64d0796abd34486247499b34f098cd45a7c79d786b",
-    "apps/desktop/src/pages/whiteboard/Whiteboard.tsx": "6981443c69b018aeeb76c446980539312c050cf1e2c76fb54b067dbc988cdf89",
+    "apps/desktop/src/pages/whiteboard/Whiteboard.tsx": "bfa6fd8f9d40fc90be014725d82583252cef0f91ae97a7c8ebb0db6c4e1c1e5c",
     "apps/desktop/src/shell/CommandPalette.tsx": "f719e9cbca53d7d2b52fbed1bd2c8e4b4c1b10be3fa5e07f78130ff47a621458",
     "apps/desktop/src/shell/WindowChrome.tsx": "404d7b244a23ff457a50760ed28146ce87161d0d7d2e510e82c0476084031638",
     "apps/desktop/src/pages/fragments/FragmentEditor.tsx": "22c96ce5f576d85d3403c6fa8288779e9a83d5998f0e02e8cb4d42b4c88750cc",

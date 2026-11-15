@@ -959,3 +959,31 @@ fn a_late_resolved_branch_does_not_reopen_the_conflict() {
         "first"
     );
 }
+
+#[test]
+fn whiteboard_history_preference_and_uninstall_modes_preserve_the_expected_data() {
+    let directory = tempfile::tempdir().unwrap();
+    let database = seeded(&directory.path().join("whiteboard.db"));
+    let plugin = "official.whiteboard";
+    let request = |operation, payload| database.dispatch(plugin, operation, payload).unwrap();
+    let revision_count = || request("count", json!({"table":"revisions"}))["count"].as_u64().unwrap();
+    let set_history = |enabled| database.plugin_setting_options(plugin, Some(("historyEnabled".into(),json!(enabled)))).unwrap();
+
+    request("insert",json!({"table":"boards","values":{"id":"board","title":"原白板"}}));
+    request("update",json!({"table":"boards","where":{"id":"board"},"values":{"title":"更新"}}));
+    assert_eq!(revision_count(),1);
+    set_history(false);
+    request("update",json!({"table":"boards","where":{"id":"board"},"values":{"title":"停用后更新"}}));
+    assert_eq!(revision_count(),1);
+
+    database.remove_plugin(plugin,false).unwrap();
+    database.install_official_plugin(plugin).unwrap();
+    assert_eq!(database.plugin_setting_options(plugin,None).unwrap()["historyEnabled"],false);
+    assert_eq!(request("select",json!({"table":"boards"}))[0]["title"],"停用后更新");
+
+    database.remove_plugin(plugin,true).unwrap();
+    database.install_official_plugin(plugin).unwrap();
+    assert_eq!(database.plugin_setting_options(plugin,None).unwrap()["historyEnabled"],true);
+    assert_eq!(request("select",json!({"table":"boards"})),json!([]));
+    assert_eq!(revision_count(),0);
+}

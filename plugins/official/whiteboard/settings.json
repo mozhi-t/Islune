@@ -1,4 +1,97 @@
 {
   "schemaVersion": 1,
-  "groups": []
+  "groups": [
+    {
+      "id": "canvas",
+      "title": "画布",
+      "options": [
+        {
+          "key": "newGrid",
+          "label": "新白板显示网格",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "key": "historyEnabled",
+          "label": "记录白板版本",
+          "type": "boolean",
+          "default": true
+        }
+      ]
+    },
+    {
+      "id": "browse",
+      "title": "浏览",
+      "options": [
+        {
+          "key": "defaultFilter",
+          "label": "默认筛选",
+          "type": "select",
+          "default": "all",
+          "choices": [
+            {
+              "value": "all",
+              "label": "全部白板"
+            },
+            {
+              "value": "favorites",
+              "label": "仅收藏"
+            }
+          ]
+        },
+        {
+          "key": "sort",
+          "label": "列表排序",
+          "type": "select",
+          "default": "updated",
+          "choices": [
+            {
+              "value": "updated",
+              "label": "最近更新"
+            },
+            {
+              "value": "created",
+              "label": "最近创建"
+            },
+            {
+              "value": "title",
+              "label": "标题"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "export",
+      "title": "导出",
+      "options": [
+        {
+          "key": "pngScale",
+          "label": "PNG 导出倍率",
+          "type": "select",
+          "default": "1",
+          "choices": [
+            {
+              "value": "1",
+              "label": "1×"
+            },
+            {
+              "value": "2",
+              "label": "2×"
+            },
+            {
+              "value": "3",
+              "label": "3×"
+            }
+          ]
+        },
+        {
+          "key": "exportBackground",
+          "label": "PNG、SVG 包含背景",
+          "type": "boolean",
+          "default": true
+        }
+      ]
+    }
+  ]
 }
