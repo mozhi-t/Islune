@@ -12,7 +12,7 @@ import {
   SlidersHorizontal,
   Timer,
 } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { PluginPage } from './api';
 import { motionCurve } from './motion';
 
@@ -114,9 +114,11 @@ function AnimatedIdentity({ identity, reduced }: { identity: Identity; reduced: 
 }
 
 export function Navigation({
+  dock,
   section,
   page,
   pages,
+  hidden,
   menu,
   setMenu,
   visit,
@@ -124,9 +126,11 @@ export function Navigation({
   choose,
   reduced,
 }: {
+  dock: RefObject<HTMLElement | null>;
   section: 'home' | 'apps' | 'settings';
   page: PluginPage | undefined;
   pages: PluginPage[];
+  hidden: boolean;
   menu: boolean;
   setMenu: (open: boolean) => void;
   visit: (section: 'home' | 'settings') => void;
@@ -137,7 +141,13 @@ export function Navigation({
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   return (
     <>
-      <nav className="mobile-dock" data-section={section} aria-label="主导航">
+      <nav
+        ref={dock}
+        className="mobile-dock"
+        data-section={section}
+        aria-label="主导航"
+        hidden={hidden}
+      >
         <span className="mobile-dock-indicator" aria-hidden="true" />
         <Button
           className="mobile-nav-button"
@@ -171,7 +181,7 @@ export function Navigation({
         </Button>
       </nav>
       <FloatingMenu
-        open={menu}
+        open={menu && !hidden}
         onOpenChange={setMenu}
         anchor={anchor}
         placement="top"

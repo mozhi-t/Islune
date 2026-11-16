@@ -166,6 +166,7 @@ function Shell() {
   const [section, setSection] = useState<Section>('home');
   const [panel, setPanel] = useState<SettingsSection | null>(null);
   const [menu, setMenu] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [picked, setPicked] = useState<string>();
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState<{ text: string; kind: string }>();
@@ -221,6 +222,7 @@ function Shell() {
   const writes = useRef(Promise.resolve());
   const back = useRef(() => {});
   const nativeAnchor = useRef<HTMLDivElement>(null);
+  const dock = useRef<HTMLElement>(null);
 
   const persist = useCallback(
     (value: string) => {
@@ -261,6 +263,11 @@ function Shell() {
   }, [inventory.isSuccess, saved.isSuccess, key, page?.key, persist]);
 
   useEffect(() => {
+    const backEvents = listen('mobile-back', () => back.current());
+    const keyboardEvents = listen<boolean>('mobile-keyboard', ({ payload }) => {
+      setKeyboardVisible(payload);
+      if (payload) setMenu(false);
+    });
     const events = [
       listen('plugins-changed', () => {
         void client.invalidateQueries({ queryKey: pluginsKey });
@@ -274,9 +281,10 @@ function Shell() {
         setPicked(undefined);
         void client.invalidateQueries();
       }),
-      listen('mobile-back', () => back.current()),
+      backEvents,
+      keyboardEvents,
     ];
-    void events[3]
+    void Promise.all([backEvents, keyboardEvents])
       .then(() => call('mobile_back_listener'))
       .catch((error: Error) => notify(error.message, 'error'));
     return () => {
@@ -339,7 +347,7 @@ function Shell() {
           };
 
   return (
-    <div className="mobile-shell">
+    <div className="mobile-shell" data-keyboard-visible={keyboardVisible}>
       <div className="mobile-native-anchor" ref={nativeAnchor} aria-hidden="true" />
       <PageStage screen={screen} keep={homeScreen} reduced={reduced}>
         {(item, { active, moving, direction, outgoing }) => {
@@ -370,6 +378,7 @@ function Shell() {
                   key={item.revision}
                   page={item.page}
                   anchor={nativeAnchor}
+                  dock={dock}
                   active={active}
                   moving={moving}
                   suspended={menu}
@@ -396,9 +405,11 @@ function Shell() {
         }}
       </PageStage>
       <Navigation
+        dock={dock}
         section={section}
         page={page}
         pages={pages}
+        hidden={keyboardVisible}
         menu={menu && section === 'apps' && pages.length > 0}
         setMenu={setMenu}
         visit={visit}

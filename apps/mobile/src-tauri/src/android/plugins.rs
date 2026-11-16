@@ -32,11 +32,23 @@ pub(super) struct Bounds {
     scale: f64,
     shown: bool,
     #[serde(default)]
+    dock: Option<DockBounds>,
+    #[serde(default)]
     visible: bool,
     #[serde(default)]
     direction: i8,
     #[serde(default)]
     reduced: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DockBounds {
+    left: f64,
+    top: f64,
+    width: f64,
+    height: f64,
+    bottom_inset: f64,
 }
 
 #[tauri::command]
@@ -360,8 +372,15 @@ pub(super) async fn mobile_back_listener(
     app: tauri::AppHandle,
     host: State<'_, AndroidHost>,
 ) -> CoreResult<()> {
-    let channel: Channel<Value> = Channel::new(move |_| {
-        let _ = app.emit("mobile-back", ());
+    let channel: Channel<Value> = Channel::new(move |body| {
+        let Ok(event) = body.deserialize::<Value>() else {
+            return Ok(());
+        };
+        if let Some(visible) = event["keyboardVisible"].as_bool() {
+            let _ = app.emit("mobile-keyboard", visible);
+        } else {
+            let _ = app.emit("mobile-back", ());
+        }
         Ok(())
     });
     native(&host, "listenBack", json!({ "channel": channel })).await?;

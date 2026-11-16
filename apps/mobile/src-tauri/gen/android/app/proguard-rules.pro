@@ -23,4 +23,5 @@
 -keep class io.github.mozhit.islune.mobile.PluginPage { *; }
 -keep class io.github.mozhit.islune.mobile.PluginPosition { *; }
 -keep class io.github.mozhit.islune.mobile.PluginBounds { *; }
+-keep class io.github.mozhit.islune.mobile.PluginDockBounds { *; }
 -keep class io.github.mozhit.islune.mobile.BackListener { *; }

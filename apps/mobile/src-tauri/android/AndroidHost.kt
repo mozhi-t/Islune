@@ -3,6 +3,7 @@ package io.github.mozhit.islune.mobile
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.RectF
 import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -49,9 +50,19 @@ internal class PluginBounds {
     var height = 0.0
     var scale = 1.0
     var shown = false
+    var dock: PluginDockBounds? = null
     var visible = false
     var direction = 0
     var reduced = false
+}
+
+@InvokeArg
+internal class PluginDockBounds {
+    var left = 0.0
+    var top = 0.0
+    var width = 0.0
+    var height = 0.0
+    var bottomInset = 0.0
 }
 
 @InvokeArg
@@ -84,8 +95,11 @@ class AndroidHost(private val activity: Activity) : Plugin(activity) {
     private var paneVisible = false
     private var paneWantsInput = false
     private var paneAnimating = false
+    private val paneDock = RectF()
+    private var paneDockInset = 0.0
     private var forwarding = false
     private var back: OnBackPressedCallback? = null
+    private var activityEvents: Channel? = null
     private val io = Executors.newSingleThreadExecutor()
     private val preferences = activity.getSharedPreferences("islune-keystore", Activity.MODE_PRIVATE)
 
@@ -237,11 +251,18 @@ class AndroidHost(private val activity: Activity) : Plugin(activity) {
     @Command
     fun listenBack(invoke: Invoke) = ui(invoke) {
         val channel = invoke.parseArgs(BackListener::class.java).channel
+        val main = activity as MainActivity
+        activityEvents = channel
         back?.remove()
         back = object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { channel.send(JSObject()) }
-        }.also { (activity as AppCompatActivity).onBackPressedDispatcher.addCallback(activity, it) }
+        }.also { main.onBackPressedDispatcher.addCallback(main, it) }
+        keyboardVisibilityChanged(main.keyboardVisible)
         invoke.resolve()
+    }
+
+    internal fun keyboardVisibilityChanged(visible: Boolean) {
+        activityEvents?.send(JSObject().put("keyboardVisible", visible))
     }
 
     @Command
@@ -272,7 +293,30 @@ class AndroidHost(private val activity: Activity) : Plugin(activity) {
         plugin?.importantForAccessibility = if (shown) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }
 
+    private fun dockInsetScript() = "globalThis.__isluneSetDockInset?.($paneDockInset)"
+
+    private fun updateDock(view: WebView, bounds: PluginBounds) {
+        val dock = bounds.dock
+        if (dock == null) {
+            paneDock.setEmpty()
+        } else {
+            val scale = bounds.scale.coerceIn(0.5, 10.0)
+            paneDock.set(
+                (dock.left * scale).toFloat(),
+                (dock.top * scale).toFloat(),
+                ((dock.left + dock.width) * scale).toFloat(),
+                ((dock.top + dock.height) * scale).toFloat()
+            )
+        }
+        val inset = dock?.bottomInset ?: 0.0
+        if (paneDockInset != inset) {
+            paneDockInset = inset
+            view.evaluateJavascript(dockInsetScript(), null)
+        }
+    }
+
     private fun presentPane(view: WebView, bounds: PluginBounds) {
+        updateDock(view, bounds)
         paneWantsInput = bounds.shown
         if (paneVisible == bounds.visible) {
             setInput(paneVisible && !paneAnimating && paneWantsInput)
@@ -303,8 +347,10 @@ class AndroidHost(private val activity: Activity) : Plugin(activity) {
         val view = plugin ?: return false
         val location = IntArray(2).also(view::getLocationOnScreen)
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            forwarding = pluginInput && event.rawX >= location[0] && event.rawX < location[0] + view.width &&
-                event.rawY >= location[1] && event.rawY < location[1] + view.height
+            val x = event.rawX - location[0]
+            val y = event.rawY - location[1]
+            forwarding = pluginInput && x >= 0 && x < view.width && y >= 0 && y < view.height &&
+                !paneDock.contains(x, y)
         }
         if (!forwarding) return false
         val copy = MotionEvent.obtain(event)
@@ -324,6 +370,8 @@ class AndroidHost(private val activity: Activity) : Plugin(activity) {
         paneVisible = false
         paneWantsInput = false
         paneAnimating = false
+        paneDock.setEmpty()
+        paneDockInset = 0.0
         if (webView != null) {
             webView.animate().cancel()
             (webView.parent as? FrameLayout)?.removeView(webView)
@@ -363,9 +411,12 @@ class AndroidHost(private val activity: Activity) : Plugin(activity) {
 
                 override fun onPageFinished(webView: WebView, url: String) {
                     if (reported || !sameOrigin(Uri.parse(url), origin)) return
-                    webView.postVisualStateCallback(0L, object : WebView.VisualStateCallback() {
-                        override fun onComplete(requestId: Long) = report("ready")
-                    })
+                    webView.evaluateJavascript(dockInsetScript()) {
+                        if (reported || plugin !== webView || session != args.id) return@evaluateJavascript
+                        webView.postVisualStateCallback(0L, object : WebView.VisualStateCallback() {
+                            override fun onComplete(requestId: Long) = report("ready")
+                        })
+                    }
                 }
 
                 override fun onReceivedError(webView: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -441,6 +492,7 @@ class AndroidHost(private val activity: Activity) : Plugin(activity) {
     override fun onDestroy(activity: AppCompatActivity) {
         destroyPane()
         back?.remove()
+        activityEvents = null
         io.shutdown()
     }
 
@@ -472,6 +524,15 @@ class AndroidHost(private val activity: Activity) : Plugin(activity) {
         private val BRIDGE_SCRIPT = """
             (() => {
               if (top !== self) return;
+              Object.defineProperty(globalThis, '__isluneSetDockInset', {value: (inset) => {
+                document.documentElement.style.setProperty('--islune-dock-inset', inset + 'px');
+              }});
+              document.addEventListener('DOMContentLoaded', () => {
+                const spacer = document.createElement('islune-dock-spacer');
+                spacer.setAttribute('aria-hidden', 'true');
+                spacer.style.cssText = 'display:block;block-size:var(--islune-dock-inset,0px);flex:none;grid-column:1/-1;pointer-events:none';
+                document.body.append(spacer);
+              }, {once: true});
               const send = isluneNative.postMessage.bind(isluneNative);
               const pending = new Map();
               let next = 0;

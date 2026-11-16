@@ -8,6 +8,7 @@ import type { Direction } from './motion';
 type PageProps = {
   page: Page;
   anchor: RefObject<HTMLDivElement | null>;
+  dock: RefObject<HTMLElement | null>;
   active: boolean;
   moving: boolean;
   suspended: boolean;
@@ -61,6 +62,7 @@ type Status = { type: 'opening' | 'ready' } | { type: 'error'; message: string }
 function NativePage({
   page,
   anchor,
+  dock,
   active,
   moving,
   suspended,
@@ -86,7 +88,8 @@ function NativePage({
 
   useLayoutEffect(() => {
     const element = anchor.current;
-    if (!element || !started) return;
+    const nav = dock.current;
+    if (!element || !nav || !started) return;
     const id = localId();
     let disposed = false;
     let open = false;
@@ -99,12 +102,23 @@ function NativePage({
     };
 
     function bounds() {
-      const { left, top, width, height } = element!.getBoundingClientRect();
+      const { left, top, width, height, bottom } = element!.getBoundingClientRect();
+      const dockRect = nav!.getBoundingClientRect();
       return {
         left,
         top,
         width,
         height,
+        dock:
+          dockRect.width > 0 && dockRect.height > 0
+            ? {
+                left: dockRect.left - left,
+                top: dockRect.top - top,
+                width: dockRect.width,
+                height: dockRect.height,
+                bottomInset: Math.max(0, bottom - dockRect.top),
+              }
+            : null,
         scale: devicePixelRatio * (visualViewport?.scale ?? 1),
         ...presentation.current,
       };
@@ -126,6 +140,7 @@ function NativePage({
     update.current = resize;
     const observer = new ResizeObserver(resize);
     observer.observe(element);
+    observer.observe(nav);
     visualViewport?.addEventListener('resize', resize);
     visualViewport?.addEventListener('scroll', resize);
     const timeout = window.setTimeout(() => fail('插件页面未能及时显示，请重试。'), 15_000);
@@ -171,7 +186,7 @@ function NativePage({
       cancelAnimationFrame(pending);
       void opening?.then(() => call('plugin_close', { session: id })).catch(() => {});
     };
-  }, [anchor, started, page.pluginId, page.id, retry]);
+  }, [anchor, dock, started, page.pluginId, page.id, retry]);
 
   return (
     <div className="mobile-plugin-frame" aria-busy={status.type === 'opening'}>

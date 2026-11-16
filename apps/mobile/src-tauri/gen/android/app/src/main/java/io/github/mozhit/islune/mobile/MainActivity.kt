@@ -9,6 +9,8 @@ import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : TauriActivity() {
   internal var pluginHost: AndroidHost? = null
+  internal var keyboardVisible = false
+    private set
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
@@ -17,6 +19,11 @@ class MainActivity : TauriActivity() {
     ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
       val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
       val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime())
+      val visible = insets.isVisible(WindowInsetsCompat.Type.ime())
+      if (keyboardVisible != visible) {
+        keyboardVisible = visible
+        pluginHost?.keyboardVisibilityChanged(visible)
+      }
       view.setPadding(safe.left, safe.top, safe.right, maxOf(safe.bottom, keyboard.bottom))
       WindowInsetsCompat.CONSUMED
     }
