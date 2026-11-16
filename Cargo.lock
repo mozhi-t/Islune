@@ -3534,6 +3534,44 @@ dependencies = [
 ]
 
 [[package]]
+name = "islune-mobile"
+version = "0.1.0"
+dependencies = [
+ "argon2",
+ "aws-config",
+ "aws-credential-types",
+ "aws-sdk-s3",
+ "base64 0.22.1",
+ "cap-std",
+ "chacha20poly1305",
+ "chrono",
+ "chrono-tz",
+ "ed25519-dalek",
+ "extism",
+ "hex",
+ "hkdf",
+ "jsonschema",
+ "log",
+ "percent-encoding",
+ "rand 0.8.8",
+ "rrule",
+ "rusqlite",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-log",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "uuid",
+ "zeroize",
+ "zip",
+]
+
+[[package]]
 name = "itertools"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

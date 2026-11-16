@@ -15,8 +15,12 @@ use super::{
     error::{CoreError, CoreResult},
 };
 pub(crate) use backup::{prepare_restore, restore_new_workspace};
-use credentials::{SecretStore, SystemSecretStore};
+use credentials::SecretStore;
+#[cfg(not(target_os = "android"))]
+use credentials::SystemSecretStore;
+#[cfg(not(target_os = "android"))]
 pub use maintenance::AttachmentCleanupReport;
+#[cfg(not(target_os = "android"))]
 pub(crate) use recovery::load_recovery_envelope;
 use rusqlite::{OptionalExtension, params};
 use std::{
@@ -47,11 +51,12 @@ pub struct SyncService {
 }
 
 impl SyncService {
+    #[cfg(not(target_os = "android"))]
     pub fn new(data_dir: PathBuf, db: Arc<Database>) -> CoreResult<Self> {
         Self::with_secrets(data_dir, db, Arc::new(SystemSecretStore))
     }
 
-    fn with_secrets(
+    pub(crate) fn with_secrets(
         data_dir: PathBuf,
         db: Arc<Database>,
         secrets: Arc<dyn SecretStore>,

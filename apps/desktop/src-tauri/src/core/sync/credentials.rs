@@ -1,12 +1,16 @@
-use super::super::error::{CoreError, CoreResult};
+#[cfg(not(target_os = "android"))]
+use super::super::error::CoreError;
+use super::super::error::CoreResult;
 
 pub(crate) trait SecretStore: Send + Sync {
     fn get(&self, name: &str) -> CoreResult<Option<String>>;
     fn set(&self, name: &str, value: &str) -> CoreResult<()>;
 }
 
+#[cfg(not(target_os = "android"))]
 pub(crate) struct SystemSecretStore;
 
+#[cfg(not(target_os = "android"))]
 impl SecretStore for SystemSecretStore {
     fn get(&self, name: &str) -> CoreResult<Option<String>> {
         let entry = keyring::Entry::new("Islune", name).map_err(|_| credential_error())?;
@@ -25,6 +29,7 @@ impl SecretStore for SystemSecretStore {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 fn credential_error() -> CoreError {
     CoreError::new(
         "CREDENTIAL_STORE_UNAVAILABLE",

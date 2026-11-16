@@ -1,0 +1,391 @@
+import {
+  Button,
+  DialogHost,
+  Field,
+  Input,
+  Loading,
+  QueryError,
+  Textarea,
+  Toast,
+  ToastProvider,
+  ToastViewport,
+} from '@islune/ui';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { isTauri } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import { AppWindow, ArrowRight, ShieldCheck } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  call,
+  getSetting,
+  HostError,
+  navigationKey,
+  preferenceKey,
+  setSetting,
+  type Contributions,
+  type InstalledPlugin,
+  type Notify,
+  type PluginPage as Page,
+  type Preferences,
+} from './api';
+import { Dashboard } from './Dashboard';
+import { Navigation } from './Navigation';
+import { PluginPage } from './PluginPage';
+import { Settings, type SettingsSection } from './Settings';
+
+export function App() {
+  const [ready, setReady] = useState(false);
+  return (
+    <>
+      <ToastProvider />
+      <DialogHost />
+      {ready ? <Shell /> : <Vault onReady={() => setReady(true)} />}
+    </>
+  );
+}
+
+function Vault({ onReady }: { onReady: () => void }) {
+  const mounted = useRef(false);
+  const [status, setStatus] = useState<'checking' | 'choose' | 'error'>('checking');
+  const [error, setError] = useState('');
+  const [recover, setRecover] = useState(false);
+  const [key, setKey] = useState('');
+  const [passphrase, setPassphrase] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function unlock(action: 'retry' | 'initialize' | 'restore') {
+    setBusy(true);
+    setError('');
+    try {
+      if (
+        await call<boolean>('mobile_vault_open', {
+          action,
+          recoveryKey: action === 'restore' ? key : null,
+          passphrase: action === 'restore' && passphrase ? passphrase : null,
+        })
+      )
+        onReady();
+      else setStatus('choose');
+    } catch (error) {
+      if (error instanceof HostError && error.code === 'VAULT_NEW') setStatus('choose');
+      else {
+        setStatus('error');
+        setError((error as Error).message);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!isTauri() || mounted.current) return;
+    mounted.current = true;
+    void unlock('retry');
+  }, []);
+
+  return (
+    <main className="mobile-vault mobile-page">
+      <span className="vault-icon">
+        <ShieldCheck size={26} />
+      </span>
+      <h1>星序</h1>
+      {!isTauri() ? (
+        <p>请在 Android 宿主内打开星序，以使用数据库和插件。</p>
+      ) : (
+        <>
+          <p>{status === 'checking' ? '正在打开数据库…' : '创建本地加密数据库，或从备份恢复。'}</p>
+          {error && (
+            <p role="alert" className="mobile-error">
+              {error}
+            </p>
+          )}
+          {status === 'checking' ? (
+            <Loading />
+          ) : recover ? (
+            <form
+              className="vault-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void unlock('restore');
+              }}
+            >
+              <Field label="恢复密钥">
+                <Textarea value={key} onChange={(event) => setKey(event.target.value)} required />
+              </Field>
+              <Field label="恢复口令（如有）">
+                <Input
+                  type="password"
+                  value={passphrase}
+                  onChange={(event) => setPassphrase(event.target.value)}
+                />
+              </Field>
+              <div className="mobile-inline-actions">
+                <Button
+                  disabled={busy}
+                  onClick={() => {
+                    setRecover(false);
+                    setKey('');
+                    setPassphrase('');
+                  }}
+                >
+                  取消
+                </Button>
+                <Button variant="primary" type="submit" busy={busy} disabled={!key.trim()}>
+                  选择备份
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <div className="mobile-inline-actions">
+              <Button
+                variant="primary"
+                busy={busy}
+                onClick={() => void unlock(status === 'choose' ? 'initialize' : 'retry')}
+              >
+                {status === 'choose' ? '创建数据库' : '重试'}
+              </Button>
+              <Button disabled={busy} onClick={() => setRecover(true)}>
+                恢复备份
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </main>
+  );
+}
+
+const pluginsKey = ['mobile-plugins'];
+
+function Shell() {
+  const client = useQueryClient();
+  const [section, setSection] = useState<'home' | 'apps' | 'settings'>('home');
+  const [panel, setPanel] = useState<SettingsSection | null>(null);
+  const [menu, setMenu] = useState(false);
+  const [picked, setPicked] = useState<string>();
+  const [revision, setRevision] = useState(0);
+  const [notice, setNotice] = useState<{ text: string; kind: string }>();
+  const notify: Notify = useCallback((text, kind = 'success') => setNotice({ text, kind }), []);
+  const preferences = useQuery({
+    queryKey: [preferenceKey],
+    queryFn: () => getSetting<Preferences>(preferenceKey),
+  });
+  const saved = useQuery({
+    queryKey: [navigationKey],
+    queryFn: () => getSetting<string>(navigationKey),
+  });
+  const inventory = useQuery({
+    queryKey: pluginsKey,
+    queryFn: async () => {
+      const [plugins, contributions] = await Promise.all([
+        call<InstalledPlugin[]>('plugin_list'),
+        call<Contributions>('plugin_contributions'),
+      ]);
+      return { plugins: plugins.filter((plugin) => !plugin.official), contributions };
+    },
+  });
+  const installed = inventory.data?.plugins ?? [];
+  const enabled = new Map(
+    installed.filter((plugin) => plugin.enabled).map((plugin) => [plugin.id, plugin]),
+  );
+  const pages: Page[] = installed.flatMap((plugin) =>
+    (inventory.data?.contributions.pages ?? [])
+      .filter(
+        (page) =>
+          enabled.has(page.pluginId) &&
+          page.pluginId === plugin.id &&
+          (plugin.entrypoints.ui || page.entrypoint),
+      )
+      .map((page) => ({
+        ...page,
+        key: `${page.pluginId}/${page.id}`,
+        title: page.name || page.title || plugin.name,
+        isolated: !page.entrypoint && !!plugin.entrypoints.ui,
+      })),
+  );
+  const widgetDefinitions = (inventory.data?.contributions.widgets ?? []).filter((widget) =>
+    enabled.has(widget.pluginId),
+  );
+  const key = picked ?? saved.data;
+  const page =
+    pages.find((item) => item.key === key) ?? (key || section === 'apps' ? pages[0] : undefined);
+  const prefs = preferences.data ?? {};
+  const [systemReduce, setSystemReduce] = useState(
+    () => matchMedia('(prefers-reduced-motion: reduce)').matches,
+  );
+  const reduced = !!prefs.reduceMotion || systemReduce;
+  const writes = useRef(Promise.resolve());
+  const back = useRef(() => {});
+
+  const persist = useCallback(
+    (value: string) => {
+      setPicked(value);
+      writes.current = writes.current
+        .then(async () => {
+          await setSetting(navigationKey, value);
+          client.setQueryData([navigationKey], value);
+        })
+        .catch((error: Error) => notify(error.message, 'error'));
+    },
+    [client, notify],
+  );
+
+  useEffect(() => {
+    const media = matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = () => setSystemReduce(media.matches);
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('mobile-isolated-visible', section === 'apps' && !!page?.isolated);
+    root.classList.toggle('mobile-reduce-motion', reduced);
+    root.classList.toggle('mobile-solid', !!prefs.reduceTransparency);
+    root.classList.toggle('mobile-contrast', !!prefs.highContrast);
+  }, [section, page?.isolated, reduced, prefs.reduceTransparency, prefs.highContrast]);
+
+  useEffect(() => {
+    if (!inventory.isSuccess || !saved.isSuccess) return;
+    if (key && page?.key !== key) {
+      if (page) persist(page.key);
+      else {
+        persist('');
+        setMenu(false);
+      }
+    }
+  }, [inventory.isSuccess, saved.isSuccess, key, page?.key, persist]);
+
+  useEffect(() => {
+    const events = [
+      listen('plugins-changed', () => {
+        void client.invalidateQueries({ queryKey: pluginsKey });
+        setRevision((value) => value + 1);
+      }),
+      listen('data-changed', () => {
+        void client.invalidateQueries({ queryKey: ['plugin-widget'] });
+        void client.invalidateQueries({ queryKey: ['mobile-data'] });
+      }),
+      listen('backup-restored', () => {
+        setPicked(undefined);
+        void client.invalidateQueries();
+      }),
+      listen('mobile-back', () => back.current()),
+    ];
+    void events[3]
+      .then(() => call('mobile_back_listener'))
+      .catch((error: Error) => notify(error.message, 'error'));
+    return () => {
+      events.forEach((event) => {
+        void event.then((remove) => remove()).catch(() => {});
+      });
+    };
+  }, [client, notify]);
+
+  function visit(to: 'home' | 'settings', target: SettingsSection | null = null) {
+    setMenu(false);
+    setSection(to);
+    if (to === 'settings') setPanel(target);
+  }
+
+  function choose(item: Page) {
+    setMenu(false);
+    if (item.key !== key) persist(item.key);
+    setSection('apps');
+  }
+
+  back.current = () => {
+    if (menu) {
+      setMenu(false);
+      return;
+    }
+    const dialog = document.querySelector('.islune-dialog-backdrop:not([data-exiting="true"])');
+    if (dialog) {
+      (document.activeElement ?? dialog).dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      );
+      return;
+    }
+    if (section === 'settings' && panel) {
+      setPanel(null);
+      return;
+    }
+    if (section !== 'home') {
+      visit('home');
+      return;
+    }
+    void call('mobile_finish').catch((error: Error) => notify(error.message, 'error'));
+  };
+
+  return (
+    <div className="mobile-shell">
+      <div className="mobile-content">
+        <section className="mobile-route" hidden={section !== 'home'}>
+          <Dashboard
+            definitions={widgetDefinitions}
+            ready={inventory.isSuccess}
+            notify={notify}
+            manage={() => visit('settings', 'plugins')}
+          />
+        </section>
+        {section === 'apps' && (
+          <section className="mobile-route mobile-app-route">
+            {page ? (
+              <PluginPage key={`${page.key}:${revision}`} page={page} suspended={menu} />
+            ) : (
+              <div className="mobile-page mobile-empty">
+                <AppWindow size={28} />
+                <h1>应用</h1>
+                <QueryError error={inventory.error} retry={inventory.refetch} />
+                {inventory.isPending ? (
+                  <Loading />
+                ) : (
+                  <>
+                    <p>从插件管理安装或启用一个带页面的插件。</p>
+                    <Button variant="primary" onClick={() => visit('settings', 'plugins')}>
+                      插件管理
+                      <ArrowRight size={17} />
+                    </Button>
+                  </>
+                )}
+              </div>
+            )}
+          </section>
+        )}
+        {section === 'settings' && (
+          <section className="mobile-route" key={panel ?? 'settings'}>
+            <Settings
+              panel={panel}
+              select={setPanel}
+              prefs={prefs}
+              plugins={installed}
+              notify={notify}
+            />
+          </section>
+        )}
+      </div>
+      <Navigation
+        section={section}
+        page={page}
+        pages={pages}
+        menu={menu && section === 'apps' && pages.length > 0}
+        setMenu={setMenu}
+        visit={visit}
+        choose={choose}
+        reduced={reduced}
+        open={() => {
+          if (section === 'apps' && pages.length) setMenu((open) => !open);
+          else if (page ?? pages[0]) choose((page ?? pages[0])!);
+          else setSection('apps');
+        }}
+      />
+      <ToastViewport aria-live="polite">
+        {notice && (
+          <Toast kind={notice.kind} onClose={() => setNotice(undefined)}>
+            {notice.text}
+          </Toast>
+        )}
+      </ToastViewport>
+    </div>
+  );
+}

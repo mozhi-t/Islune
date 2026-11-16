@@ -425,6 +425,38 @@ fn compiled_shared_ui_plugin_saves_through_the_bound_window() {
 }
 
 #[test]
+#[ignore = "Build and pack plugins/examples/mobile-ui first"]
+fn compiled_mobile_ui_plugin_shares_page_and_dashboard_values() {
+    let (temp, db, manager) = setup();
+    let package = Path::new(env!("CARGO_MANIFEST_DIR")).join(
+        "../../../plugins/examples/mobile-ui/dist/com.example.mobileui-1.0.0.workspace-plugin",
+    );
+    let id = "com.example.mobileui";
+    manager
+        .install(&package, &["storage.own".into()], true)
+        .unwrap();
+    assert!(manager.ui_asset(id, "ui/plugin-ui.js").unwrap().is_file());
+    let token = manager.bind_window("plugin-mobile-sample", id).unwrap();
+    let saved = json!({"name":"手机组件","enabled":false,"level":73,"accent":"green"});
+    assert_eq!(
+        manager
+            .invoke_bound("plugin-mobile-sample", &token, "save", saved.clone())
+            .unwrap(),
+        saved
+    );
+    drop(manager);
+    let manager = PluginManager::new(temp.path().join("plugins"), db).unwrap();
+    assert_eq!(manager.invoke(id, "load", Value::Null).unwrap(), saved);
+    let widget = manager
+        .invoke(id, "render", json!({"settings":{"title":"主页组件"}}))
+        .unwrap();
+    assert_eq!(widget["children"][0]["props"]["text"], "主页组件");
+    assert_eq!(widget["children"][2]["props"]["value"], 73);
+    manager.set_permissions(id, &[]).unwrap();
+    assert!(manager.invoke(id, "load", Value::Null).is_err());
+}
+
+#[test]
 #[ignore = "Build Focus Timer with pnpm plugin build plugins/examples/focus-timer first"]
 fn compiled_focus_timer_scheduler_survives_restart_and_respects_revocation() {
     use crate::core::services::CoreServices;

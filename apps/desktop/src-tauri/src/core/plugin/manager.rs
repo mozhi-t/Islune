@@ -550,6 +550,15 @@ impl PluginManager {
         PluginManifest::parse(&fs::read(self.root.join(id).join("manifest.json"))?)
     }
 
+    #[cfg(target_os = "android")]
+    pub(crate) fn reload_after_restore(&self) -> CoreResult<()> {
+        let _guard = self.lifecycle.lock().map_err(lock_error)?;
+        self.bindings.lock().map_err(lock_error)?.clear();
+        self.instances.lock().map_err(lock_error)?.clear();
+        self.errors.lock().map_err(lock_error)?.clear();
+        self.refresh_registry()
+    }
+
     fn refresh_registry(&self) -> CoreResult<()> {
         let mut registry = self.bridge.registry.lock().map_err(lock_error)?;
         *registry = ContributionRegistry::default();

@@ -155,13 +155,14 @@ impl ExtismHost {
             },
         )
         .with_namespace("extism:host/user");
-        let instance = PluginBuilder::new(manifest)
+        let builder = PluginBuilder::new(manifest)
             .with_wasi(true)
             .with_fuel_limit(100_000_000)
             .with_initialization_fuel_limit(300_000_000)
-            .with_functions([host])
-            .build()
-            .map_err(runtime_error)?;
+            .with_functions([host]);
+        #[cfg(target_os = "android")]
+        let builder = builder.with_cache_disabled();
+        let instance = builder.build().map_err(runtime_error)?;
         Ok(Self {
             instance,
             host_calls,
@@ -218,7 +219,7 @@ impl ExtismHost {
 }
 
 fn runtime_error(error: extism::Error) -> CoreError {
-    log::warn!("Plugin runtime failed: {error}");
+    log::warn!("Plugin runtime failed: {error:#}");
     let text = error.to_string();
     let code = if text.contains("timeout") || text.contains("fuel") || text.contains("epoch") {
         "PLUGIN_TIMEOUT"
