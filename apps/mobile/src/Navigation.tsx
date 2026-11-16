@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { PluginPage } from './api';
+import { motionCurve } from './motion';
 
 const icons = {
   component: Component,
@@ -47,13 +48,14 @@ function AnimatedIdentity({ identity, reduced }: { identity: Identity; reduced: 
   useLayoutEffect(() => {
     if (!outgoing || !layer.current) return;
     const elements = Array.from(layer.current.querySelectorAll<HTMLElement>('[data-part]'));
-    const curve = getComputedStyle(layer.current).getPropertyValue('--ease-out').trim();
+    const curve = motionCurve(layer.current);
     const effects = elements.map((element) => {
       const leaves = element.parentElement?.dataset.exit === 'true';
       const start = getComputedStyle(element);
       const shift = element.dataset.part === 'icon' ? -9 : 9;
       const from = {
         opacity: leaves ? start.opacity : 0,
+        filter: reduced ? 'none' : leaves ? start.filter : 'blur(1px)',
         transform: reduced
           ? 'none'
           : leaves
@@ -66,6 +68,7 @@ function AnimatedIdentity({ identity, reduced }: { identity: Identity; reduced: 
           from,
           {
             opacity: leaves ? 0 : 1,
+            filter: !reduced && leaves ? 'blur(1.5px)' : 'none',
             transform: reduced
               ? 'none'
               : leaves
@@ -134,7 +137,8 @@ export function Navigation({
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   return (
     <>
-      <nav className="mobile-dock" aria-label="主导航">
+      <nav className="mobile-dock" data-section={section} aria-label="主导航">
+        <span className="mobile-dock-indicator" aria-hidden="true" />
         <Button
           className="mobile-nav-button"
           variant="ghost"

@@ -227,10 +227,12 @@ export function PluginWidget({
   pluginId,
   entrypoint = 'render',
   payload = null,
+  loading,
 }: {
   pluginId: string;
   entrypoint?: string;
   payload?: Json;
+  loading?: ReactNode;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(document.visibilityState === 'visible');
@@ -313,7 +315,7 @@ export function PluginWidget({
           </WidgetContext.Provider>
         </PluginBoundary>
       ) : (
-        <p className="muted plugin-ui-loading">正在加载组件…</p>
+        loading ?? <p className="muted plugin-ui-loading">正在加载组件…</p>
       )}
       {actionError && (
         <div className="plugin-ui-action-error" role="alert">

@@ -22,7 +22,7 @@ import {
   Upload,
   type LucideIcon,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { PluginManifest } from '@workspace/plugin-protocol';
 import {
   call,
@@ -34,6 +34,7 @@ import {
   type Notify,
   type Preferences,
 } from './api';
+import { animateTo, motionCurve } from './motion';
 
 const sections = {
   appearance: ['外观与辅助功能', '动效、浮岛材质和对比度', Paintbrush],
@@ -52,66 +53,188 @@ export function Settings({
   prefs,
   plugins,
   notify,
+  reduced,
 }: {
   panel: SettingsSection | null;
   select: (panel: SettingsSection | null) => void;
   prefs: Preferences;
   plugins: InstalledPlugin[];
   notify: Notify;
+  reduced: boolean;
 }) {
-  const title = panel ? sections[panel][0] : '设置';
+  const [transition, setTransition] = useState({ panel, retained: panel, moving: false });
+  const { retained, moving } = transition;
+  const stage = useRef<HTMLDivElement>(null);
+  const index = useRef<HTMLDivElement>(null);
+  const detail = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const animations = useRef(new Map<HTMLElement, Animation>());
+  const returnFocus = useRef<HTMLButtonElement | null>(null);
+  if (transition.panel !== panel) {
+    setTransition({ panel, retained: panel ?? retained, moving: true });
+  }
+
+  useLayoutEffect(() => {
+    const effects = animations.current;
+    if (!moving) {
+      // The outgoing layer is now hidden or unmounted, so dropping its fill cannot expose it.
+      effects.forEach((animation) => animation.cancel());
+      effects.clear();
+      if (!panel && document.activeElement === document.body) {
+        returnFocus.current?.focus({ preventScroll: true });
+      }
+      returnFocus.current = null;
+      return;
+    }
+    const viewport = stage.current;
+    const list = index.current;
+    const contents = detail.current;
+    const title = heading.current;
+    if (!retained || !viewport || !list || !contents || !title) return;
+    const rows = [...list.querySelectorAll<HTMLButtonElement>('[data-settings-row]')];
+    const selected = rows.findIndex((row) => row.dataset.settingsRow === retained);
+    const origin = rows[selected]?.querySelector<HTMLElement>('strong');
+    if (!origin) return;
+
+    const easing = motionCurve(viewport);
+    const edge = list.getBoundingClientRect();
+    const offsetY = (element: HTMLElement) => {
+      if (!effects.has(element)) return 0;
+      const transform = getComputedStyle(element).transform;
+      return transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m42;
+    };
+    const source = origin.getBoundingClientRect();
+    const destination = title.parentElement!.getBoundingClientRect();
+    const scale =
+      parseFloat(getComputedStyle(origin).fontSize) / parseFloat(getComputedStyle(title).fontSize);
+    const titleAtRow = `translate(${source.left - destination.left}px, ${source.top - offsetY(rows[selected]) - destination.top}px) scale(${scale})`;
+    const rest = { transform: 'none', opacity: 1 };
+    const fade = (y: number, opacity = 0) => ({
+      transform: reduced ? 'none' : `translateY(${y}px)`,
+      opacity,
+    });
+    const options = (duration: number) => ({ duration: reduced ? 90 : duration, easing });
+
+    const exits = rows.map((row, i) => {
+      const rect = row.getBoundingClientRect();
+      const currentOffset = offsetY(row);
+      const distance =
+        i < selected
+          ? edge.top - rect.bottom + currentOffset - 12
+          : i > selected
+            ? edge.bottom - rect.top + currentOffset + 12
+            : 0;
+      return fade(distance);
+    });
+    const flyIn = { transform: reduced ? 'none' : titleAtRow, opacity: reduced ? 0 : 1 };
+    const running = [
+      animateTo(title, effects, panel ? flyIn : rest, panel ? rest : flyIn, options(265)),
+    ];
+    rows.forEach((row, i) => {
+      const closed = exits[i];
+      running.push(
+        animateTo(row, effects, panel ? rest : closed, panel ? closed : rest, options(235)),
+      );
+    });
+    const listTitle = list.querySelector<HTMLElement>('.mobile-page-heading');
+    if (listTitle) {
+      const closed = fade(-18);
+      running.push(
+        animateTo(listTitle, effects, panel ? rest : closed, panel ? closed : rest, options(190)),
+      );
+    }
+    contents.querySelectorAll<HTMLElement>('[data-settings-detail-part]').forEach((part) => {
+      const closed = fade(10);
+      running.push(
+        animateTo(part, effects, panel ? closed : rest, panel ? rest : closed, options(200)),
+      );
+    });
+
+    let active = true;
+    void Promise.allSettled(running.map((animation) => animation.finished)).then(() => {
+      if (!active) return;
+      returnFocus.current = panel ? null : rows[selected];
+      setTransition((value) =>
+        value === transition ? { panel, retained: panel, moving: false } : value,
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, [panel, retained, moving, reduced, transition]);
+
   return (
-    <div className="mobile-page settings-page">
-      <header className="mobile-page-heading">
-        <div className="settings-heading">
-          {panel && (
-            <IconButton aria-label="返回设置" onClick={() => select(null)}>
-              <ArrowLeft size={20} />
-            </IconButton>
-          )}
-          <h1>{title}</h1>
+    <div className="settings-stage" ref={stage} data-moving={moving}>
+      <div className="settings-layer" ref={index} hidden={!!panel && !moving} inert={!!panel}>
+        <div className="mobile-page settings-page">
+          <header className="mobile-page-heading">
+            <h1>设置</h1>
+          </header>
+          <div className="settings-index">
+            {Object.entries(sections).map(([key, [heading, description, Icon]]) => (
+              <Button
+                key={key}
+                className="settings-link"
+                variant="ghost"
+                data-settings-row={key}
+                onClick={() => select(key as SettingsSection)}
+              >
+                <span className="settings-icon">
+                  <Icon size={20} />
+                </span>
+                <span className="settings-link-copy">
+                  <strong data-shared={moving && key === retained}>{heading}</strong>
+                  <small>{description}</small>
+                </span>
+                <ChevronRight aria-hidden="true" size={18} />
+              </Button>
+            ))}
+          </div>
         </div>
-      </header>
-      {!panel && (
-        <div className="settings-index">
-          {Object.entries(sections).map(([key, [heading, description, Icon]]) => (
-            <Button
-              key={key}
-              className="settings-link"
-              variant="ghost"
-              onClick={() => select(key as SettingsSection)}
-            >
-              <span className="settings-icon">
-                <Icon size={20} />
-              </span>
-              <span className="settings-link-copy">
-                <strong>{heading}</strong>
-                <small>{description}</small>
-              </span>
-              <ChevronRight aria-hidden="true" size={18} />
-            </Button>
-          ))}
+      </div>
+      {retained && (
+        <div className="settings-layer settings-detail" ref={detail} inert={!panel}>
+          <div className="mobile-page settings-page">
+            <header className="mobile-page-heading">
+              <div className="settings-heading">
+                <IconButton
+                  data-settings-detail-part
+                  aria-label="返回设置"
+                  onClick={() => select(null)}
+                >
+                  <ArrowLeft size={20} />
+                </IconButton>
+                <div className="settings-title-anchor">
+                  <h1 ref={heading}>{sections[retained][0]}</h1>
+                </div>
+              </div>
+            </header>
+            <div data-settings-detail-part key={retained}>
+              {retained === 'appearance' && <Appearance prefs={prefs} notify={notify} />}
+              {retained === 'plugins' && <Plugins plugins={plugins} notify={notify} />}
+              {retained === 'data' && <Data notify={notify} />}
+              {retained === 'notifications' && (
+                <Group title="通知与提醒">
+                  <p className="mobile-secondary">Android 通知服务将在后续版本接入。</p>
+                </Group>
+              )}
+              {retained === 'sync' && (
+                <Group title="同步连接">
+                  <p className="mobile-secondary">
+                    云同步将在后续版本接入。本地备份可在数据管理中使用。
+                  </p>
+                </Group>
+              )}
+              {retained === 'about' && (
+                <Group title="星序">
+                  <Row title="版本" description="0.1.0" />
+                  <Row title="平台" description="Android · Tauri 2" />
+                  <Row title="本地存储" description="SQLCipher" />
+                </Group>
+              )}
+            </div>
+          </div>
         </div>
-      )}
-      {panel === 'appearance' && <Appearance prefs={prefs} notify={notify} />}
-      {panel === 'plugins' && <Plugins plugins={plugins} notify={notify} />}
-      {panel === 'data' && <Data notify={notify} />}
-      {panel === 'notifications' && (
-        <Group title="通知与提醒">
-          <p className="mobile-secondary">Android 通知服务将在后续版本接入。</p>
-        </Group>
-      )}
-      {panel === 'sync' && (
-        <Group title="同步连接">
-          <p className="mobile-secondary">云同步将在后续版本接入。本地备份可在数据管理中使用。</p>
-        </Group>
-      )}
-      {panel === 'about' && (
-        <Group title="星序">
-          <Row title="版本" description="0.1.0" />
-          <Row title="平台" description="Android · Tauri 2" />
-          <Row title="本地存储" description="SQLCipher" />
-        </Group>
       )}
     </div>
   );

@@ -30,7 +30,8 @@ import {
 } from './api';
 import { Dashboard } from './Dashboard';
 import { Navigation } from './Navigation';
-import { PluginPage } from './PluginPage';
+import { PageStage } from './PageStage';
+import { PluginPage, PluginSkeleton } from './PluginPage';
 import { Settings, type SettingsSection } from './Settings';
 
 export function App() {
@@ -156,10 +157,13 @@ function Vault({ onReady }: { onReady: () => void }) {
 }
 
 const pluginsKey = ['mobile-plugins'];
+type Section = 'home' | 'apps' | 'settings';
+type Screen = { id: string; section: Section; order: number; page?: Page; revision?: number };
+const homeScreen: Screen = { id: 'home', section: 'home', order: 0 };
 
 function Shell() {
   const client = useQueryClient();
-  const [section, setSection] = useState<'home' | 'apps' | 'settings'>('home');
+  const [section, setSection] = useState<Section>('home');
   const [panel, setPanel] = useState<SettingsSection | null>(null);
   const [menu, setMenu] = useState(false);
   const [picked, setPicked] = useState<string>();
@@ -216,6 +220,7 @@ function Shell() {
   const reduced = !!prefs.reduceMotion || systemReduce;
   const writes = useRef(Promise.resolve());
   const back = useRef(() => {});
+  const nativeAnchor = useRef<HTMLDivElement>(null);
 
   const persist = useCallback(
     (value: string) => {
@@ -239,11 +244,10 @@ function Shell() {
 
   useEffect(() => {
     const root = document.documentElement;
-    root.classList.toggle('mobile-isolated-visible', section === 'apps' && !!page?.isolated);
     root.classList.toggle('mobile-reduce-motion', reduced);
     root.classList.toggle('mobile-solid', !!prefs.reduceTransparency);
     root.classList.toggle('mobile-contrast', !!prefs.highContrast);
-  }, [section, page?.isolated, reduced, prefs.reduceTransparency, prefs.highContrast]);
+  }, [reduced, prefs.reduceTransparency, prefs.highContrast]);
 
   useEffect(() => {
     if (!inventory.isSuccess || !saved.isSuccess) return;
@@ -317,53 +321,80 @@ function Shell() {
     void call('mobile_finish').catch((error: Error) => notify(error.message, 'error'));
   };
 
+  const screen: Screen =
+    section === 'home'
+      ? homeScreen
+      : section === 'settings'
+        ? { id: 'settings', section, order: 2 }
+        : {
+            id: `apps:${page?.key ?? ''}`,
+            section,
+            order:
+              1 +
+              (page
+                ? (pages.findIndex((item) => item.key === page.key) + 1) / (pages.length + 1)
+                : 0),
+            page,
+            revision,
+          };
+
   return (
     <div className="mobile-shell">
-      <div className="mobile-content">
-        <section className="mobile-route" hidden={section !== 'home'}>
-          <Dashboard
-            definitions={widgetDefinitions}
-            ready={inventory.isSuccess}
-            notify={notify}
-            manage={() => visit('settings', 'plugins')}
-          />
-        </section>
-        {section === 'apps' && (
-          <section className="mobile-route mobile-app-route">
-            {page ? (
-              <PluginPage key={`${page.key}:${revision}`} page={page} suspended={menu} />
-            ) : (
-              <div className="mobile-page mobile-empty">
-                <AppWindow size={28} />
-                <h1>应用</h1>
-                <QueryError error={inventory.error} retry={inventory.refetch} />
-                {inventory.isPending ? (
-                  <Loading />
-                ) : (
-                  <>
-                    <p>从插件管理安装或启用一个带页面的插件。</p>
-                    <Button variant="primary" onClick={() => visit('settings', 'plugins')}>
-                      插件管理
-                      <ArrowRight size={17} />
-                    </Button>
-                  </>
-                )}
-              </div>
-            )}
-          </section>
-        )}
-        {section === 'settings' && (
-          <section className="mobile-route" key={panel ?? 'settings'}>
-            <Settings
-              panel={panel}
-              select={setPanel}
-              prefs={prefs}
-              plugins={installed}
-              notify={notify}
-            />
-          </section>
-        )}
-      </div>
+      <div className="mobile-native-anchor" ref={nativeAnchor} aria-hidden="true" />
+      <PageStage screen={screen} keep={homeScreen} reduced={reduced}>
+        {(item, { active, moving, direction, outgoing }) => {
+          if (item.section === 'home')
+            return (
+              <Dashboard
+                definitions={widgetDefinitions}
+                ready={inventory.isSuccess}
+                notify={notify}
+                manage={() => visit('settings', 'plugins')}
+              />
+            );
+          if (item.section === 'settings')
+            return (
+              <Settings
+                panel={panel}
+                select={setPanel}
+                prefs={prefs}
+                plugins={installed}
+                notify={notify}
+                reduced={reduced}
+              />
+            );
+          return (
+            <div className="mobile-app-route">
+              {item.page ? (
+                <PluginPage
+                  key={item.revision}
+                  page={item.page}
+                  anchor={nativeAnchor}
+                  active={active}
+                  moving={moving}
+                  suspended={menu}
+                  blocked={active && !!outgoing?.page?.isolated}
+                  direction={direction}
+                  reduced={reduced}
+                />
+              ) : inventory.isPending ? (
+                <PluginSkeleton />
+              ) : (
+                <div className="mobile-page mobile-empty">
+                  <AppWindow size={28} />
+                  <h1>应用</h1>
+                  <QueryError error={inventory.error} retry={inventory.refetch} />
+                  <p>从插件管理安装或启用一个带页面的插件。</p>
+                  <Button variant="primary" onClick={() => visit('settings', 'plugins')}>
+                    插件管理
+                    <ArrowRight size={17} />
+                  </Button>
+                </div>
+              )}
+            </div>
+          );
+        }}
+      </PageStage>
       <Navigation
         section={section}
         page={page}

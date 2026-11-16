@@ -31,6 +31,12 @@ pub(super) struct Bounds {
     height: f64,
     scale: f64,
     shown: bool,
+    #[serde(default)]
+    visible: bool,
+    #[serde(default)]
+    direction: i8,
+    #[serde(default)]
+    reduced: bool,
 }
 
 #[tauri::command]
@@ -206,7 +212,19 @@ struct Message {
 pub(super) fn bridge(app: tauri::AppHandle) -> Channel<Value> {
     let slots = Arc::new(tokio::sync::Semaphore::new(4));
     Channel::new(move |body| {
-        let Ok(Message { session, request }) = body.deserialize::<Message>() else {
+        let Ok(payload) = body.deserialize::<Value>() else {
+            return Ok(());
+        };
+        if let (Some(session), Some(status @ ("ready" | "error"))) =
+            (payload["session"].as_str(), payload["load"].as_str())
+        {
+            let _ = app.emit(
+                "mobile-plugin-load",
+                json!({ "session": session, "status": status }),
+            );
+            return Ok(());
+        }
+        let Ok(Message { session, request }) = serde_json::from_value(payload) else {
             return Ok(());
         };
         let app = app.clone();

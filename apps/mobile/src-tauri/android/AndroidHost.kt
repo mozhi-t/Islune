@@ -9,6 +9,8 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.view.MotionEvent
 import android.view.View
+import android.view.animation.PathInterpolator
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -47,6 +49,9 @@ internal class PluginBounds {
     var height = 0.0
     var scale = 1.0
     var shown = false
+    var visible = false
+    var direction = 0
+    var reduced = false
 }
 
 @InvokeArg
@@ -76,6 +81,9 @@ class AndroidHost(private val activity: Activity) : Plugin(activity) {
     private var plugin: WebView? = null
     private var session: String? = null
     private var pluginInput = false
+    private var paneVisible = false
+    private var paneWantsInput = false
+    private var paneAnimating = false
     private var forwarding = false
     private var back: OnBackPressedCallback? = null
     private val io = Executors.newSingleThreadExecutor()
@@ -264,6 +272,33 @@ class AndroidHost(private val activity: Activity) : Plugin(activity) {
         plugin?.importantForAccessibility = if (shown) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }
 
+    private fun presentPane(view: WebView, bounds: PluginBounds) {
+        paneWantsInput = bounds.shown
+        if (paneVisible == bounds.visible) {
+            setInput(paneVisible && !paneAnimating && paneWantsInput)
+            return
+        }
+        paneVisible = bounds.visible
+        paneAnimating = true
+        setInput(false)
+        view.animate().cancel()
+        val offset = if (bounds.reduced) 0f else
+            14f * activity.resources.displayMetrics.density * bounds.direction.coerceIn(-1, 1)
+        if (bounds.visible && view.alpha <= 0.01f) view.translationX = offset
+        view.animate()
+            .alpha(if (bounds.visible) 1f else 0f)
+            .translationX(if (bounds.visible) 0f else -offset)
+            .setDuration(if (bounds.reduced) 90L else 190L)
+            .setInterpolator(PathInterpolator(0.23f, 1f, 0.32f, 1f))
+            .withEndAction {
+                if (plugin === view && paneVisible == bounds.visible) {
+                    paneAnimating = false
+                    setInput(paneVisible && paneWantsInput)
+                }
+            }
+            .start()
+    }
+
     fun dispatchPluginTouch(event: MotionEvent): Boolean {
         val view = plugin ?: return false
         val location = IntArray(2).also(view::getLocationOnScreen)
@@ -286,7 +321,11 @@ class AndroidHost(private val activity: Activity) : Plugin(activity) {
         session = null
         forwarding = false
         pluginInput = false
+        paneVisible = false
+        paneWantsInput = false
+        paneAnimating = false
         if (webView != null) {
+            webView.animate().cancel()
             (webView.parent as? FrameLayout)?.removeView(webView)
             webView.stopLoading()
             webView.destroy()
@@ -305,6 +344,8 @@ class AndroidHost(private val activity: Activity) : Plugin(activity) {
         val view = WebView(activity)
         try {
             view.setBackgroundColor(Color.WHITE)
+            // Keep it attached and drawable behind the host's opaque skeleton.
+            view.alpha = 0.01f
             view.settings.javaScriptEnabled = true
             view.settings.allowContentAccess = false
             view.settings.allowFileAccess = false
@@ -312,6 +353,29 @@ class AndroidHost(private val activity: Activity) : Plugin(activity) {
             view.settings.setSupportMultipleWindows(false)
             view.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             view.webViewClient = object : WebViewClient() {
+                private var reported = false
+
+                private fun report(status: String) {
+                    if (reported || plugin !== view || session != args.id) return
+                    reported = true
+                    args.channel.send(JSObject().put("session", args.id).put("load", status))
+                }
+
+                override fun onPageFinished(webView: WebView, url: String) {
+                    if (reported || !sameOrigin(Uri.parse(url), origin)) return
+                    webView.postVisualStateCallback(0L, object : WebView.VisualStateCallback() {
+                        override fun onComplete(requestId: Long) = report("ready")
+                    })
+                }
+
+                override fun onReceivedError(webView: WebView, request: WebResourceRequest, error: WebResourceError) {
+                    if (request.isForMainFrame) report("error")
+                }
+
+                override fun onReceivedHttpError(webView: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                    if (request.isForMainFrame) report("error")
+                }
+
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                     !request.isForMainFrame || !sameOrigin(request.url, origin)
 
@@ -332,7 +396,7 @@ class AndroidHost(private val activity: Activity) : Plugin(activity) {
             parent.addView(view, parent.indexOfChild(trusted), layout(args.bounds))
             plugin = view
             session = args.id
-            setInput(args.bounds.shown)
+            presentPane(view, args.bounds)
             val url = args.entry.split('/').fold(origin.buildUpon()) { builder, part -> builder.appendPath(part) }.build()
             view.loadUrl(url.toString())
             invoke.resolve()
@@ -346,8 +410,15 @@ class AndroidHost(private val activity: Activity) : Plugin(activity) {
     fun positionPlugin(invoke: Invoke) = ui(invoke) {
         val args = invoke.parseArgs(PluginPosition::class.java)
         if (session == args.id) {
-            plugin?.layoutParams = layout(args.bounds)
-            setInput(args.bounds.shown)
+            plugin?.let { view ->
+                val next = layout(args.bounds)
+                val current = view.layoutParams as FrameLayout.LayoutParams
+                if (current.width != next.width || current.height != next.height ||
+                    current.leftMargin != next.leftMargin || current.topMargin != next.topMargin) {
+                    view.layoutParams = next
+                }
+                presentPane(view, args.bounds)
+            }
         }
         invoke.resolve()
     }
