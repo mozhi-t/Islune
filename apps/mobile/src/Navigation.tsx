@@ -51,18 +51,17 @@ function AnimatedIdentity({ identity, reduced }: { identity: Identity; reduced: 
     const curve = motionCurve(layer.current);
     const effects = elements.map((element) => {
       const leaves = element.parentElement?.dataset.exit === 'true';
-      const start = getComputedStyle(element);
+      const interrupted = element.getAnimations();
+      const start = interrupted.length ? getComputedStyle(element) : undefined;
       const shift = element.dataset.part === 'icon' ? -9 : 9;
       const from = {
-        opacity: leaves ? start.opacity : 0,
-        filter: reduced ? 'none' : leaves ? start.filter : 'blur(1px)',
+        opacity: start?.opacity ?? (leaves ? 1 : 0),
+        filter: reduced ? 'none' : (start?.filter ?? (leaves ? 'none' : 'blur(1px)')),
         transform: reduced
           ? 'none'
-          : leaves
-            ? start.transform
-            : `translateY(${-shift}px) scale(.9)`,
+          : (start?.transform ?? (leaves ? 'none' : `translateY(${-shift}px) scale(.9)`)),
       };
-      element.getAnimations().forEach((animation) => animation.cancel());
+      interrupted.forEach((animation) => animation.cancel());
       return element.animate(
         [
           from,
@@ -88,7 +87,7 @@ function AnimatedIdentity({ identity, reduced }: { identity: Identity; reduced: 
     void Promise.allSettled(effects.map((effect) => effect.finished)).then(() => {
       if (!active) return;
       effects.forEach((effect) => effect.cancel());
-      setOutgoing(undefined);
+      setOutgoing((value) => (value === outgoing ? undefined : value));
     });
     return () => {
       active = false;

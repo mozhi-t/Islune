@@ -312,6 +312,10 @@ body {
   grid-template-rows: 22px 15px;
   justify-items: center;
 }
+/* Keep outgoing parts hidden after their animations are cleared and before React removes them. */
+.mobile-nav-identity[data-exit='true'] > [data-part] {
+  opacity: 0;
+}
 .mobile-nav-icon {
   display: grid;
   place-items: center;
