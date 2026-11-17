@@ -6,6 +6,29 @@ Android 应用使用本目录的 Tauri 宿主和 React 外壳。主页读取插�
 
 使用 JDK 21、项目根目录指定的 Node、pnpm 和 Rust。Android Studio SDK Manager 需要安装 Android SDK Platform 36 和 37、Build-Tools、Platform-Tools、Android Emulator、Intel x86_64 模拟器镜像和 NDK (Side by side) `30.0.16248370`。Windows 交叉编译 OpenSSL 需要 POSIX Perl。可以在 [MSYS2](https://www.msys2.org/) 的 MSYS 终端运行 `pacman -S perl`，再使用下方的 PowerShell 命令。以下路径以 `D:\Android\Sdk` 和现有设备 `Medium_Phone_API_37.0` 为例。
 
+### 从 Android Studio 直接运行
+
+首次使用时，在仓库根目录安装前端依赖和 Rust 目标。确认 Android Studio 能从 Windows 的 `Path` 找到 Node、pnpm、Cargo 和 Git。刚更新环境变量时，重启 Android Studio。
+
+```powershell
+pnpm install --frozen-lockfile
+rustup target add x86_64-linux-android aarch64-linux-android
+```
+
+1. 从开始菜单打开 Android Studio，选择 **Open**，打开 `apps/mobile/src-tauri/gen/android`。已有项目时可以直接从 **Recent Projects** 进入。
+2. 等待 Gradle Sync 完成。在 **Build Variants** 中把 `:app` 设为 `x86_64Debug`，连接 ARM64 真机时选 `arm64Debug`。
+3. 在顶部选择 `app` 和 `Medium_Phone_API_37.0`，点击 **Run ▶**。Gradle 会构建前端和 Rust，并安装调试版本。
+
+Run 会把前端资源打包进应用。修改 React 或 CSS 后再次点击 Run 即可看到更新。需要保存即刷新的 Vite 热更新时，使用下面的命令行方式。
+
+如果 Windows 保留了模拟器默认使用的端口，Device Manager 可能报 `too many emulator instances`。可先用下面的命令为模拟器指定一个可用端口，再回到 Android Studio 点击 Run。
+
+```powershell
+& 'D:\Android\Sdk\emulator\emulator.exe' -avd 'Medium_Phone_API_37.0' -gpu swiftshader -feature -Vulkan -port 5650
+```
+
+### 通过 Tauri 命令行使用热更新
+
 在第一个 PowerShell 窗口启动模拟器。也可以在 Android Studio 的 Device Manager 中启动同一设备。
 
 ```powershell
@@ -45,8 +68,6 @@ pnpm --filter @islune/mobile exec tauri android dev --host 127.0.0.1
 ```
 
 `adb devices` 中的设备状态应为 `device`。连接了多个设备时，使用 `adb -s <序列号> reverse tcp:43122 tcp:43122`，并在 Tauri 命令末尾加设备名称。保持开发命令所在的 PowerShell 窗口运行。应用首次打开时选择「创建数据库」。首次编译会构建 SQLCipher 和 Wasmtime，耗时较长。
-
-在 Android Studio 中调试时，在最后的 Tauri 命令中加上 `--open`。在 **Build Variants** 面板中将 `:app` 的 **Active Build Variant** 切到 `x86_64Debug`，选中 `Medium_Phone_API_37.0` 后点击 **Run**。连接 ARM64 真机时使用 `arm64Debug`。
 
 ## 安装并验证组件测试插件
 

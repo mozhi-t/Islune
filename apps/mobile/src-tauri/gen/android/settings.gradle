@@ -1,3 +1,17 @@
 include ':app'
 
-apply from: 'tauri.settings.gradle'
+if (file('tauri.settings.gradle').isFile()) {
+    apply from: 'tauri.settings.gradle'
+} else {
+    // A fresh checkout can sync before Tauri's Rust build generates its Gradle files.
+    def cargo = providers.exec {
+        workingDir file('../..')
+        commandLine 'cargo', 'metadata', '--locked', '--format-version', '1', '--filter-platform', 'x86_64-linux-android'
+    }
+    def metadata = new groovy.json.JsonSlurper().parseText(cargo.standardOutput.asText.get())
+    def mobile = metadata.packages.find { it.name == 'islune-mobile' }
+    def tauriId = metadata.resolve.nodes.find { it.id == mobile.id }.deps.find { it.name == 'tauri' }.pkg
+    def tauri = metadata.packages.find { it.id == tauriId }
+    include ':tauri-android'
+    project(':tauri-android').projectDir = new File(new File(tauri.manifest_path).parentFile, 'mobile/android')
+}

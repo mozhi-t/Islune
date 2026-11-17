@@ -1,8 +1,11 @@
 import com.android.build.api.dsl.ApplicationExtension
 import com.android.build.api.variant.ApplicationAndroidComponentsExtension
+import org.apache.tools.ant.taskdefs.condition.Os
 import org.gradle.api.DefaultTask
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.tasks.Copy
+import org.gradle.api.tasks.Exec
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.get
 import org.gradle.kotlin.dsl.getByType
@@ -26,8 +29,18 @@ open class RustPlugin : Plugin<Project> {
         val archList = (findProperty("archList") as? String)?.split(',') ?: defaultArchList
 
         val targetsList = (findProperty("targetList") as? String)?.split(',') ?: listOf("aarch64", "armv7", "i686", "x86_64")
+        // Tauri CLI builds supply their own frontend and compile options to Gradle.
+        val standalone = !providers.environmentVariable("TAURI_ANDROID_PROJECT_PATH").isPresent
+        val standaloneJni = layout.buildDirectory.dir("islune/jniLibs")
 
         extensions.configure<ApplicationExtension> {
+            if (standalone) {
+                // CLI-generated symlinks can still point at a different build of the Rust library.
+                sourceSets.getByName("main").jniLibs.directories.clear()
+                for (profile in listOf("debug", "release")) {
+                    sourceSets.getByName(profile).jniLibs.directories.add(standaloneJni.get().dir(profile).asFile.path)
+                }
+            }
             @Suppress("UnstableApiUsage")
             flavorDimensions.add("abi")
             productFlavors {
@@ -51,7 +64,29 @@ open class RustPlugin : Plugin<Project> {
         afterEvaluate {
             val sdkComponents = extensions.getByType<ApplicationAndroidComponentsExtension>().sdkComponents
             val configuredNdk = sdkComponents.ndkDirectory.map { it.asFile.invariantSeparatorsPath }
-            val minSdk = extensions.getByType<ApplicationExtension>().defaultConfig.minSdk
+            val android = extensions.getByType<ApplicationExtension>()
+            val minSdk = android.defaultConfig.minSdk
+            val namespace = android.namespace
+            val tauriDir = file(config.rootDirRel).canonicalFile
+            val frontend = if (standalone) tasks.register("buildMobileFrontend", Exec::class.java) {
+                group = TASK_GROUP
+                description = "Build the Android frontend to embed in the app"
+                workingDir(tauriDir.parentFile)
+                commandLine(if (Os.isFamily(Os.FAMILY_WINDOWS)) {
+                    listOf("cmd.exe", "/d", "/c", "pnpm", "build")
+                } else {
+                    listOf("pnpm", "build")
+                })
+            } else null
+            if (standalone) {
+                val configAsset = tasks.register("copyTauriConfig", Copy::class.java) {
+                    from(tauriDir.resolve("tauri.conf.json"))
+                    into(file("src/main/assets"))
+                }
+                tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
+                    dependsOn(configAsset)
+                }
+            }
 
             for (profile in listOf("debug", "release")) {
                 val profileCapitalized = profile.replaceFirstChar { it.uppercase() }
@@ -64,6 +99,9 @@ open class RustPlugin : Plugin<Project> {
                 }
 
                 tasks["mergeUniversal${profileCapitalized}JniLibFolders"].dependsOn(buildTask)
+                if (standalone) {
+                    tasks.named("compileUniversal${profileCapitalized}Kotlin") { dependsOn(buildTask) }
+                }
 
                 for (targetPair in targetsList.withIndex()) {
                     val targetName = targetPair.value
@@ -81,12 +119,21 @@ open class RustPlugin : Plugin<Project> {
                         release = profile == "release"
                         ndkHome.set(configuredNdk)
                         androidMinSdk.set(minSdk)
+                        this.standalone.set(standalone)
+                        androidPackage.set(namespace)
+                        standaloneJniDir.set(standaloneJni.map { it.dir(profile) })
+                        if (frontend != null) dependsOn(frontend)
                     }
 
                     buildTask.dependsOn(targetBuildTask)
                     tasks["merge$targetArchCapitalized${profileCapitalized}JniLibFolders"].dependsOn(
                         targetBuildTask
                     )
+                    if (standalone) {
+                        tasks.named("compile$targetArchCapitalized${profileCapitalized}Kotlin") {
+                            dependsOn(targetBuildTask)
+                        }
+                    }
                 }
             }
         }

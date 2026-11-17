@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -13,6 +14,10 @@ val tauriProperties = Properties().apply {
         propFile.inputStream().use { load(it) }
     }
 }
+val tauriConfig = JsonSlurper().parse(file("../../../tauri.conf.json")) as Map<*, *>
+val appVersion = tauriConfig["version"] as String
+val versionParts = appVersion.substringBefore('-').substringBefore('+').split('.').map(String::toInt)
+val appVersionCode = (versionParts[0] * 1_000_000 + versionParts[1] * 1_000 + versionParts[2]).coerceAtLeast(1)
 
 android {
     compileSdk = 37
@@ -23,8 +28,8 @@ android {
         applicationId = "io.github.mozhit.islune.mobile"
         minSdk = 29
         targetSdk = 37
-        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
-        versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+        versionCode = tauriProperties.getProperty("tauri.android.versionCode")?.toInt() ?: appVersionCode
+        versionName = tauriProperties.getProperty("tauri.android.versionName", appVersion)
     }
     buildTypes {
         getByName("debug") {
@@ -82,4 +87,9 @@ dependencies {
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.0")
 }
 
-apply(from = file("tauri.build.gradle.kts"))
+val generatedTauriBuild = file("tauri.build.gradle.kts")
+if (generatedTauriBuild.isFile) {
+    apply(from = generatedTauriBuild)
+} else {
+    dependencies { implementation(project(":tauri-android")) }
+}

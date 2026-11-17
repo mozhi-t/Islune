@@ -1,6 +1,7 @@
 :root {
   --mobile-gutter: clamp(16px, 5vw, 32px);
-  --mobile-dock-height: 63px;
+  --mobile-action-target: 45px;
+  --mobile-dock-height: 58px;
   --mobile-dock-gap: 9px;
   --mobile-safe-bottom: env(safe-area-inset-bottom, 0px);
   --mobile-dock-bottom: calc(var(--mobile-safe-bottom) + var(--mobile-dock-gap));
@@ -148,20 +149,23 @@ body {
 .mobile-error {
   color: var(--danger);
 }
-.mobile-page .islune-button,
-.mobile-vault .islune-button,
-.islune-dialog .islune-button {
-  min-height: 48px;
-  min-width: 48px;
-  padding-inline: 16px;
+:is(.mobile-page, .islune-dialog) .islune-button {
+  min-height: var(--mobile-action-target);
+  min-width: var(--mobile-action-target);
+  padding-inline: 14px;
   border-radius: 999px;
   white-space: normal;
 }
-.mobile-page .islune-button:is([data-icon-only], .islune-icon-button),
-.mobile-vault .islune-icon-button {
-  width: 48px;
-  height: 48px;
-  padding-inline: 0;
+:is(.mobile-page, .islune-dialog) .islune-button:is(.button--icon-only, .icon-button) {
+  --mobile-action-target: 42px;
+  width: var(--mobile-action-target);
+  height: var(--mobile-action-target);
+  padding: 0;
+}
+:is(.mobile-page, .islune-dialog)
+  .islune-button.icon-button:is(:focus-visible:not([data-focused]), [data-focus-visible='true']) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .mobile-page :is(input, textarea),
 .islune-dialog :is(input, textarea) {
@@ -208,7 +212,7 @@ body {
 }
 
 .mobile-dock {
-  --dock-padding: 5px;
+  --dock-padding: 4px;
   --dock-column-gap: 4px;
   position: absolute;
   z-index: 5;
@@ -334,7 +338,7 @@ body {
   transform-origin: bottom center;
 }
 .mobile-app-menu button {
-  min-height: 46px;
+  min-height: var(--mobile-action-target);
 }
 .mobile-solid {
   --mobile-glass: #fff;
@@ -483,7 +487,11 @@ body {
 .settings-heading {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+}
+.settings-heading .icon-button {
+  flex-shrink: 0;
+  translate: 0 -2px;
 }
 .settings-index {
   display: grid;
