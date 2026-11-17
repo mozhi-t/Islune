@@ -14,24 +14,21 @@ type PageProps = {
   suspended: boolean;
   blocked: boolean;
   direction: Direction;
+  vertical: boolean;
   reduced: boolean;
 };
 
-export function PluginSkeleton({ compact = false }: { compact?: boolean }) {
+export function PluginSkeleton() {
   return (
-    <div
-      className={compact ? 'mobile-plugin-skeleton' : 'mobile-page mobile-plugin-skeleton'}
-      role="status"
-      aria-label="正在载入页面"
-    >
-      {!compact && <Skeleton animationType="none" className="mobile-skeleton-heading" />}
-      <div className="mobile-skeleton-card">
+    <div className="mobile-page mobile-plugin-skeleton" role="status" aria-label="正在载入页面">
+      <Skeleton animationType="none" className="mobile-skeleton-heading" />
+      <div className="mobile-skeleton-group">
         <Skeleton animationType="none" className="mobile-skeleton-line" />
         <Skeleton animationType="none" className="mobile-skeleton-field" />
         <Skeleton animationType="none" className="mobile-skeleton-line" />
         <Skeleton animationType="none" className="mobile-skeleton-field" />
       </div>
-      <div className="mobile-skeleton-card">
+      <div className="mobile-skeleton-group">
         <Skeleton animationType="none" className="mobile-skeleton-line" />
         <Skeleton animationType="none" className="mobile-skeleton-field" />
       </div>
@@ -39,21 +36,31 @@ export function PluginSkeleton({ compact = false }: { compact?: boolean }) {
   );
 }
 
+function PluginCover({ painted = false }: { painted?: boolean }) {
+  return (
+    <div className="mobile-plugin-cover" data-painted={painted} aria-hidden={painted || undefined}>
+      <PluginSkeleton />
+    </div>
+  );
+}
+
 export function PluginPage(props: PageProps) {
-  const { page } = props;
-  if (!page.isolated) {
-    return (
-      <div className="mobile-page">
+  const { page, active, moving, vertical } = props;
+  if (page.isolated) return <NativePage {...props} />;
+  const preview = active && moving && vertical;
+  return (
+    <div className="mobile-plugin-declarative">
+      <div className="mobile-page" inert={preview}>
         <h1>{page.title}</h1>
         <PluginWidget
           pluginId={page.pluginId}
           entrypoint={page.entrypoint}
-          loading={<PluginSkeleton compact />}
+          loading={<PluginCover />}
         />
       </div>
-    );
-  }
-  return <NativePage {...props} />;
+      {vertical && <PluginCover painted={!preview} />}
+    </div>
+  );
 }
 
 type Load = { session: string; status: 'ready' | 'error' };
@@ -68,6 +75,7 @@ function NativePage({
   suspended,
   blocked,
   direction,
+  vertical,
   reduced,
 }: PageProps) {
   const update = useRef<() => void>(() => {});
@@ -76,15 +84,16 @@ function NativePage({
   const [painted, setPainted] = useState(false);
   const [started, setStarted] = useState(active && !blocked);
   if (active && !blocked && !started) setStarted(true);
+  const preview = active && moving && vertical;
   const visible = status.type === 'ready' && active && !moving;
   const shown = visible && !suspended;
-  const presentation = useRef({ visible, shown, direction, reduced });
+  const presentation = useRef({ visible, shown, direction, vertical, reduced });
 
   useLayoutEffect(() => {
-    presentation.current = { visible, shown, direction, reduced };
+    presentation.current = { visible, shown, direction, vertical, reduced };
     if (visible) setPainted(true);
     update.current();
-  }, [visible, shown, direction, reduced]);
+  }, [visible, shown, direction, vertical, reduced]);
 
   useLayoutEffect(() => {
     const element = anchor.current;
@@ -190,7 +199,7 @@ function NativePage({
 
   return (
     <div className="mobile-plugin-frame" aria-busy={status.type === 'opening'}>
-      {status.type === 'error' ? (
+      {status.type === 'error' && !preview ? (
         <div className="mobile-page mobile-empty mobile-plugin-error">
           <h1>{page.title}</h1>
           <p role="alert">{status.message}</p>
@@ -205,13 +214,7 @@ function NativePage({
           </Button>
         </div>
       ) : (
-        <div
-          className="mobile-plugin-cover"
-          data-painted={painted}
-          aria-hidden={painted || undefined}
-        >
-          <PluginSkeleton />
-        </div>
+        <PluginCover painted={painted && !preview} />
       )}
     </div>
   );

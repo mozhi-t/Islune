@@ -11,6 +11,7 @@ export function animateTo(
   from: Keyframe,
   to: Keyframe,
   options: KeyframeAnimationOptions,
+  intermediate: Keyframe[] = [],
 ) {
   const previous = animations.get(element);
   if (previous) {
@@ -20,7 +21,8 @@ export function animateTo(
     );
     previous.cancel();
   }
-  const animation = element.animate([from, to], { ...options, fill: 'both' });
+  const keyframes = previous ? [from, to] : [from, ...intermediate, to];
+  const animation = element.animate(keyframes, { ...options, fill: 'both' });
   animations.set(element, animation);
   return animation;
 }

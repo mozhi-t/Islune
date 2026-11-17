@@ -350,7 +350,7 @@ function Shell() {
     <div className="mobile-shell" data-keyboard-visible={keyboardVisible}>
       <div className="mobile-native-anchor" ref={nativeAnchor} aria-hidden="true" />
       <PageStage screen={screen} keep={homeScreen} reduced={reduced}>
-        {(item, { active, moving, direction, outgoing }) => {
+        {(item, { active, moving, direction, vertical, outgoing }) => {
           if (item.section === 'home')
             return (
               <Dashboard
@@ -384,6 +384,7 @@ function Shell() {
                   suspended={menu}
                   blocked={active && !!outgoing?.page?.isolated}
                   direction={direction}
+                  vertical={vertical}
                   reduced={reduced}
                 />
               ) : inventory.isPending ? (

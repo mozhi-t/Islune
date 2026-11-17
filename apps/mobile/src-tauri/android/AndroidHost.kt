@@ -53,6 +53,7 @@ internal class PluginBounds {
     var dock: PluginDockBounds? = null
     var visible = false
     var direction = 0
+    var vertical = false
     var reduced = false
 }
 
@@ -326,12 +327,18 @@ class AndroidHost(private val activity: Activity) : Plugin(activity) {
         paneAnimating = true
         setInput(false)
         view.animate().cancel()
-        val offset = if (bounds.reduced) 0f else
-            14f * activity.resources.displayMetrics.density * bounds.direction.coerceIn(-1, 1)
-        if (bounds.visible && view.alpha <= 0.01f) view.translationX = offset
+        val density = activity.resources.displayMetrics.density
+        val direction = bounds.direction.coerceIn(-1, 1)
+        val horizontal = if (bounds.reduced || bounds.vertical) 0f else 14f * density * direction
+        val vertical = if (bounds.reduced || !bounds.vertical) 0f else 24f * density * direction
+        if (bounds.visible && (bounds.vertical || view.alpha <= 0.01f)) {
+            view.translationX = horizontal
+            view.translationY = 0f
+        }
         view.animate()
             .alpha(if (bounds.visible) 1f else 0f)
-            .translationX(if (bounds.visible) 0f else -offset)
+            .translationX(if (bounds.visible) 0f else -horizontal)
+            .translationY(if (bounds.visible) 0f else -vertical)
             .setDuration(if (bounds.reduced) 90L else 190L)
             .setInterpolator(PathInterpolator(0.23f, 1f, 0.32f, 1f))
             .withEndAction {

@@ -38,6 +38,8 @@ pub(super) struct Bounds {
     #[serde(default)]
     direction: i8,
     #[serde(default)]
+    vertical: bool,
+    #[serde(default)]
     reduced: bool,
 }
 

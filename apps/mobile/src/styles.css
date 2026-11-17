@@ -67,6 +67,10 @@ body {
   height: 100%;
   position: relative;
 }
+.mobile-plugin-declarative {
+  position: relative;
+  min-height: 100%;
+}
 .mobile-plugin-cover,
 .mobile-plugin-error {
   background: var(--background);
@@ -75,28 +79,26 @@ body {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  transition:
-    opacity 155ms var(--ease-out),
-    visibility 0s 155ms;
 }
 .mobile-plugin-cover[data-painted='true'] {
   opacity: 0;
   visibility: hidden;
+  transition:
+    opacity 155ms var(--ease-out),
+    visibility 0s 155ms;
 }
 .mobile-plugin-skeleton {
   display: grid;
   align-content: start;
+  width: min(82%, 408px);
   gap: 14px;
 }
-.mobile-plugin-skeleton:not(.mobile-page) {
-  padding-block: 18px;
+.mobile-page.mobile-plugin-skeleton {
+  padding-inline: 0;
 }
-.mobile-skeleton-card {
+.mobile-skeleton-group {
   display: grid;
-  gap: 11px;
-  padding: 17px;
-  border: 1px solid var(--mobile-line);
-  border-radius: 19px;
+  gap: 9px;
 }
 .mobile-plugin-skeleton
   :is(.mobile-skeleton-heading, .mobile-skeleton-line, .mobile-skeleton-field) {
@@ -105,7 +107,7 @@ body {
 }
 .mobile-skeleton-heading {
   width: min(55%, 216px);
-  height: 30px;
+  height: clamp(20px, 4dvh, 30px);
   margin-block: 4px;
 }
 .mobile-skeleton-line {
@@ -113,7 +115,7 @@ body {
   height: 13px;
 }
 .mobile-skeleton-field {
-  height: 39px;
+  height: clamp(24px, 6dvh, 38px);
 }
 .mobile-page {
   max-width: 840px;
@@ -369,7 +371,7 @@ body {
 .mobile-reduce-motion .mobile-dock .mobile-nav-button:active {
   transform: none;
 }
-.mobile-reduce-motion .mobile-plugin-cover {
+.mobile-reduce-motion .mobile-plugin-cover[data-painted='true'] {
   transition-duration: 90ms, 0s;
   transition-delay: 0s, 90ms;
 }
