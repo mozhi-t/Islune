@@ -28,7 +28,7 @@ pnpm run doctor
 pnpm dev
 ```
 
-`pnpm dev:web` 只提供 `http://127.0.0.1:1421` 界面预览；没有 Tauri 宿主的页面明确报告原生能力不可用，不提供模拟数据库。
+`pnpm dev:web` 只提供 `http://127.0.0.1:1590` 界面预览；没有 Tauri 宿主的页面明确报告原生能力不可用，不提供模拟数据库。
 
 首次打开时创建数据目录。开发版使用仓库根目录的 `data/`，安装版使用 `islune.exe` 旁边的 `data/`。Windows 全新安装默认使用 `%USERPROFILE%\Islune`，也可以选择其他当前用户可写的位置，例如 `D:\Apps\Islune`。在首次启动页面显式创建数据库后，数据会直接写入 SQLCipher 加密库。
 
