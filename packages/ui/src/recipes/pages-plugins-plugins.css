@@ -90,7 +90,7 @@
   margin-bottom: 12px;
 }
 .installed-plugins-heading h3 {
-  font-size: 14px;
+  font-size: var(--ui-font-body, 14px);
   font-weight: 600;
 }
 :is(.installed-plugins-heading, .plugin-market-toolbar) [data-slot='button-group'] > .button {
@@ -160,7 +160,7 @@
   gap: 2px 8px;
 }
 .plugin-identity-title strong {
-  font-size: 14px;
+  font-size: var(--ui-font-body, 14px);
   font-weight: 600;
 }
 .plugin-identity-title small,

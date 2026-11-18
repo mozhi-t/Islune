@@ -20,18 +20,22 @@ typography:
     fontWeight: 650
     letterSpacing: '-0.8px'
   title:
-    fontSize: '19px'
+    fontSize: '20px'
     fontWeight: 630
   body:
     fontFamily: 'HarmonyOS Sans, HarmonyOS Sans SC, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif'
-    fontSize: '14px'
+    fontSize: '15px'
     fontWeight: 400
   list-marker:
     fontFamily: 'Times New Roman, Times, serif'
   code:
     fontFamily: 'ui-monospace, Cascadia Code, Consolas, Liberation Mono, monospace'
   button:
-    fontSize: '13px'
+    fontSize: '14px'
+  subheading:
+    fontSize: '16px'
+  secondary:
+    fontSize: '12px'
 rounded:
   control: '12px'
   button: '12px'
@@ -144,7 +148,7 @@ components:
 
 ## Typography
 
-桌面界面的西文使用 HarmonyOS Sans，简体中文使用 HarmonyOS Sans SC，字体缺少的字形回退到系统字体。页面标题、章节标题、正文和控件文字保持现有层级；说明和元信息通常采用较小字号。
+桌面宿主界面的西文使用 HarmonyOS Sans，简体中文使用 HarmonyOS Sans SC，字体缺少的字形回退到系统字体。宿主正文采用 15px，常用控件文字采用 14px。应用设置分类标题采用 23px，分组标题采用 17px，设置项标题采用 15px 中等字重，副标题采用 13px 常规字重和辅助灰。各插件使用自身的字号。
 
 笔记正文保留既有富文本规则：行内代码用等宽字体、浅灰底和适量内边距；列表标记使用动作蓝，编号用 Times New Roman、Times、serif 及等高等宽数字。无序列表前三层依次使用圆点、方块和三角形。金额、统计和滑条数值使用等宽数字，避免更新时横向跳动。
 

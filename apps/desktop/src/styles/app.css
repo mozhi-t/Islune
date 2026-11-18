@@ -1,1 +1,38 @@
 @import '@islune/ui/recipes/styles-app.css';
+
+/* Route-level scope also covers dialogs and menus that render outside the app shell. */
+:root:not(:has(.app[data-plugin-page])) {
+  --ui-font-body: 0.9375rem;
+  --ui-font-control: 0.875rem;
+  --ui-font-heading: 1.25rem;
+  --ui-font-subheading: 1rem;
+}
+
+:where(.widget-body, .plugin-settings-sheet) {
+  --ui-font-body: initial;
+  --ui-font-control: initial;
+  --ui-font-heading: initial;
+  --ui-font-subheading: initial;
+  font-size: 14px;
+}
+
+.settings-page :is(.settings-panel h2, .settings-results-heading) {
+  font-size: 1.4375rem;
+}
+
+.settings-page .setting-group-title {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.settings-page .setting-row strong {
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.settings-page .setting-row p {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}

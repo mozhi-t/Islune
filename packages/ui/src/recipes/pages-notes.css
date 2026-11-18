@@ -1126,7 +1126,7 @@
   gap: 3px;
   flex: 1;
   min-width: 0;
-  font-size: 14px;
+  font-size: 15px;
 }
 .notes-library-text > strong {
   font-weight: 600;
@@ -1136,12 +1136,15 @@
 .notes-library-folder {
   overflow: hidden;
   color: var(--muted);
-  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.notes-library-preview {
+  font-size: 13px;
+}
 .notes-library-folder {
   max-width: 26%;
+  font-size: 12px;
 }
 .notes-add-slot {
   --notes-add-inset: 24px;

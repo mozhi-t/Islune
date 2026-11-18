@@ -85,11 +85,11 @@ h1 {
   font-weight: 650;
 }
 h2 {
-  font-size: 19px;
+  font-size: var(--ui-font-heading, 19px);
   font-weight: 630;
 }
 h3 {
-  font-size: 15px;
+  font-size: var(--ui-font-subheading, 15px);
   font-weight: 600;
 }
 p {
@@ -150,7 +150,7 @@ svg {
 }
 .empty h3 {
   color: var(--text);
-  font-size: 14px;
+  font-size: var(--ui-font-body, 14px);
 }
 .empty p {
   font-size: 12px;
@@ -260,10 +260,10 @@ svg {
   corner-shape: round;
 }
 body {
-  font-size: 14px;
+  font-size: var(--ui-font-body, 14px);
 }
 .islune-button {
-  font-size: 13px;
+  font-size: var(--ui-font-control, 13px);
   min-height: 36px;
   height: auto;
 }
@@ -314,7 +314,7 @@ body {
 .islune-textarea {
   width: 100%;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--ui-font-control, 13px);
 }
 .islune-textarea {
   min-height: 100px;
@@ -324,7 +324,7 @@ body {
 .islune-select {
   min-width: 0;
   width: 100%;
-  font-size: 13px;
+  font-size: var(--ui-font-control, 13px);
 }
 .islune-select > [data-slot='select-trigger'] {
   width: 100%;
@@ -355,7 +355,7 @@ body {
   max-width: 100%;
 }
 .islune-tabs [data-slot='tabs-tab'] {
-  font-size: 13px;
+  font-size: var(--ui-font-control, 13px);
 }
 .ui-surface {
   background: var(--surface);
@@ -400,7 +400,7 @@ body {
   width: 100%;
 }
 .dialog-heading h2 {
-  font-size: 19px;
+  font-size: var(--ui-font-heading, 19px);
   font-weight: 630;
 }
 .dialog-close {
@@ -413,7 +413,7 @@ body {
 .dialog-description {
   margin-top: 8px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--ui-font-control, 13px);
   line-height: 1.7;
 }
 .dialog-body {
@@ -472,7 +472,7 @@ body {
   justify-content: flex-start;
   text-align: left;
   padding: 6px 10px;
-  font-size: 13px;
+  font-size: var(--ui-font-control, 13px);
   gap: 10px;
 }
 .floating-menu-item > svg {
@@ -658,7 +658,7 @@ body {
   border-bottom: 1px solid var(--border);
 }
 .islune-sheet-header h2 {
-  font-size: 19px;
+  font-size: var(--ui-font-heading, 19px);
   font-weight: 630;
   margin: 0;
 }

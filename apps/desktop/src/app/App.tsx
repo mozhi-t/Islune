@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  matchPath,
   NavLink,
   Navigate,
   Route,
@@ -175,6 +176,9 @@ function DesktopApp() {
     queryFn: () => call<Contributions>('plugin_contributions'),
   });
   const activePage = navigation.find((p) => p.path === location.pathname) ?? navigation[0];
+  const isPluginPage =
+    navigation.some(({ path, plugin }) => plugin && matchPath(path, location.pathname)) ||
+    Boolean(matchPath('/plugin/:pluginId/:pageId', location.pathname));
   const activePlugin = installed.data?.find((p) => p.id === activePage.plugin);
   const unavailable = Boolean(activePage.plugin && installed.isSuccess && !activePlugin?.enabled);
   useEffect(() => {
@@ -271,7 +275,7 @@ function DesktopApp() {
     if (id === location.pathname) navigate(remaining[Math.max(0, index - 1)]?.path || '/');
   }
   return (
-    <div className="app">
+    <div className="app" data-plugin-page={isPluginPage ? '' : undefined}>
       <WindowChrome />
       <aside className="sidebar" aria-label="应用侧栏">
         <nav aria-label="主要导航">
