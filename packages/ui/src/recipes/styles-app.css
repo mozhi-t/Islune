@@ -977,6 +977,52 @@ input.task-check:checked:after {
   overflow: hidden;
   padding: 0;
 }
+:where(
+  .settings-menu-content,
+  body:has(.settings-page) :is(.dialog-content, .islune-sheet-dialog)
+) {
+  --settings-button-outline: color-mix(in srgb, var(--border) 87%, var(--muted));
+  --settings-button-shadow: 0 3px 10px -3px rgb(65 68 74 / 15%);
+
+  & button:is(.button, [data-slot='search-field-clear-button'], [data-slot='sheet-close-trigger']) {
+    --settings-button-ink: var(--text);
+    border: 1px solid var(--settings-button-outline);
+    background-color: var(--surface);
+    color: var(--settings-button-ink);
+    box-shadow: var(--settings-button-shadow);
+
+    &.button--primary {
+      --settings-button-ink: var(--accent);
+    }
+    &.button--danger {
+      --settings-button-ink: var(--danger);
+    }
+    &:enabled:is(:hover, [data-pressed='true']) {
+      background-color: color-mix(in srgb, var(--settings-button-ink) 6%, var(--surface));
+    }
+    &:disabled {
+      box-shadow: none;
+    }
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+  }
+  & [data-slot='button-group']:has(> .button:enabled) {
+    border-radius: var(--radius);
+    box-shadow: var(--settings-button-shadow);
+  }
+  & [data-slot='button-group'] > .button {
+    box-shadow: none;
+
+    &:not(:first-child) {
+      border-inline-start-width: 0;
+    }
+    &:not(:last-child) {
+      border-inline-end-width: 0;
+    }
+  }
+}
 .settings-page {
   --settings-page-top: 24px;
   --settings-page-inline: 40px;
@@ -1161,44 +1207,19 @@ input.task-check:checked:after {
   font-size: var(--ui-font-control, 13px);
 }
 .settings-results-list {
+  display: grid;
+  gap: 8px;
   max-width: 880px;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  corner-shape: var(--ui-corner-shape);
-  overflow: hidden;
   list-style: none;
-}
-.settings-results-list li + li {
-  border-top: 1px solid var(--border);
 }
 .settings-results-list .settings-result {
   width: 100%;
   min-height: 54px;
   padding: 8px 14px;
-  border-radius: 0;
-  color: var(--text);
+  border-radius: var(--radius);
   text-align: start;
   white-space: normal;
-}
-.settings-results-list li:first-child > .settings-result {
-  border-start-start-radius: calc(var(--radius) - 1px);
-  border-start-end-radius: calc(var(--radius) - 1px);
-}
-.settings-results-list li:last-child > .settings-result {
-  border-end-start-radius: calc(var(--radius) - 1px);
-  border-end-end-radius: calc(var(--radius) - 1px);
-}
-.settings-results-list .settings-result:focus-visible {
-  outline: none;
-  box-shadow: none;
-  background: var(--surface-hover);
-}
-@media (forced-colors: active) {
-  .settings-results-list .settings-result:focus-visible {
-    outline: 2px solid Highlight;
-    outline-offset: -2px;
-  }
 }
 .settings-result small {
   display: block;

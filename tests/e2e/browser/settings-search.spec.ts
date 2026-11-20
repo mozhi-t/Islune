@@ -113,12 +113,15 @@ test('showing all results exposes the remaining matches and supports refining th
   const results = page.getByRole('region', { name: '搜索结果内容' });
   const matches = results.getByRole('list').getByRole('button');
   expect(await matches.count()).toBeGreaterThan(5);
-  await expect(matches.first()).toHaveCSS('border-top-left-radius', '11px');
-  await expect(matches.nth(1)).toHaveCSS('border-radius', '0px');
-  await expect(matches.last()).toHaveCSS('border-bottom-left-radius', '11px');
-  await matches.nth(1).focus();
-  await expect(matches.nth(1)).toHaveCSS('outline-style', 'none');
-  await expect(matches.nth(1)).toHaveCSS('box-shadow', 'none');
+  const secondMatch = matches.nth(1);
+  await expect(secondMatch).toHaveCSS('border-radius', '12px');
+  await expect(secondMatch).toHaveCSS('border-top-width', '1px');
+  await expect(secondMatch).not.toHaveCSS('box-shadow', 'none');
+  await resultsSearch.press('Tab');
+  await page.getByRole('button', { name: '清空搜索' }).press('Tab');
+  await matches.first().press('Tab');
+  await expect(secondMatch).toBeFocused();
+  await expect(secondMatch).toHaveCSS('outline-style', 'solid');
 
   await resultsSearch.fill('SQLite 容量');
   await expect(search).toHaveValue('SQLite 容量');

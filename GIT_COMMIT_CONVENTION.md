@@ -33,7 +33,7 @@ type(scope): 中文描述
 | scope | 对应位置 |
 |-------|----------|
 | desktop | apps/desktop（Rust 后端与前端整体） |
-| desktop-模块名 | desktop 内更精确的模块，如 desktop-tray、desktop-plugin |
+| desktop/模块名 | desktop 内更精确的模块，如 desktop/settings、desktop/tray、desktop/plugin |
 | ui | packages/ui |
 | plugin-sdk | packages/plugin-sdk |
 | plugin-protocol | packages/plugin-protocol |
@@ -41,7 +41,7 @@ type(scope): 中文描述
 | repo | 根目录、工程配置、CI、依赖、skills |
 
 - 改动落在哪个包就用哪个 scope
-- 需要更精确时用「包名-模块名」
+- 需要精确到模块时，用半角斜杠连接包名和模块名，格式为 `包名/模块名`
 - 横跨多处时选影响最大的一个；全仓性事务用 repo
 - 以后新增顶层目录，直接用目录名作为新 scope
 
@@ -61,6 +61,7 @@ type(scope): 中文描述
 feat(ui): 为提示框新增撤回操作
 fix(ui): 修复展开按钮首次无法拖动的问题
 opt(desktop): 优化插件页切换的内存占用
+opt(desktop/settings): 优化设置页按钮的描边和阴影
 refactor(desktop): 拆分插件注册表模块，按职责划分为多个文件
 chore(repo): 升级 Tauri 至 2.9
 ```

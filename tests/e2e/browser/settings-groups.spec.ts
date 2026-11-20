@@ -73,6 +73,9 @@ test('settings navigation reaches the bottom and stays fixed while content scrol
   expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
   await expect(navigation).toHaveCSS('border-inline-end-width', '1px');
   await expect(navigation.getByRole('button').first()).toHaveCSS('justify-content', 'flex-start');
+  const generalButton = navigation.getByRole('button', { name: '通用', exact: true });
+  await expect(generalButton).toHaveCSS('border-top-width', '0px');
+  await expect(generalButton).toHaveCSS('box-shadow', 'none');
   for (const viewport of [
     { width: 1440, height: 720 },
     { width: 780, height: 600 },
@@ -190,9 +193,20 @@ test('groups keep the settings controls labeled and fit a compact desktop window
     expect(row.switchOffset).toBeLessThanOrEqual(1);
   }
   await expect(page.getByRole('region', { name: '排列顺序' }).getByRole('button')).toHaveCount(10);
+  const reorderButtons = page.getByRole('region', { name: '排列顺序' });
+  const moveUp = reorderButtons.getByRole('button', { name: '上移笔记', exact: true });
+  const moveDown = reorderButtons.getByRole('button', { name: '下移笔记', exact: true });
+  await expect(moveUp).toBeDisabled();
+  await expect(moveUp).toHaveCSS('box-shadow', 'none');
+  await expect(moveDown).toHaveCSS('border-top-width', '1px');
+  await expect(moveDown).not.toHaveCSS('box-shadow', 'none');
   await page.getByRole('button', { name: '快捷键', exact: true }).click();
   await page.getByRole('region', { name: '应用内操作' }).getByRole('button').first().click();
-  await expect(page.getByRole('dialog', { name: '修改搜索与命令快捷键' })).toBeVisible();
+  const shortcutDialog = page.getByRole('dialog', { name: '修改搜索与命令快捷键' });
+  await expect(shortcutDialog).toBeVisible();
+  const cancel = shortcutDialog.getByRole('button', { name: '取消', exact: true });
+  await expect(cancel).toHaveCSS('border-top-width', '1px');
+  await expect(cancel).not.toHaveCSS('box-shadow', 'none');
   await page.keyboard.press('Escape');
   for (const [, menu] of menus) {
     await page

@@ -51,6 +51,8 @@ export const uiClassNames = [
   "brand-name",
   "brand-symbol",
   "button",
+  "button--danger",
+  "button--primary",
   "calendar-day",
   "calendar-grid",
   "calendar-layout",
