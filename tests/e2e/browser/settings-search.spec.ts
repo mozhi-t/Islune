@@ -1,5 +1,21 @@
 import { expect, test } from '@playwright/test';
 
+test('navigation settings are searchable in the new category', async ({ page }) => {
+  await page.goto('/settings?section=appearance');
+  const search = page.getByRole('combobox', { name: '搜索设置' });
+  for (const [query, title, target] of [
+    ['显示笔记', '显示笔记', 'setting-show-notes'],
+    ['调整白板顺序', '调整白板顺序', 'setting-order-whiteboard'],
+  ]) {
+    await search.fill(query);
+    const result = page.getByRole('option', { name: new RegExp(title) });
+    await expect(result).toContainText('首页与导航');
+    await result.click();
+    await expect(page).toHaveURL(/section=home-navigation$/);
+    await expect(page.locator(`#${target}`)).toBeInViewport();
+  }
+});
+
 test('setting suggestions locate the selected row and clear the highlight', async ({ page }) => {
   await page.setViewportSize({ width: 780, height: 600 });
   await page.goto('/settings');

@@ -46,7 +46,7 @@ interface Preferences {
 export default function SettingsPage() {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
-  const [section, title] =
+  const [section, title, SectionIcon] =
     resolveSettingsSection(params.get('section') ?? '') ?? settingsSections[0];
   const resultsPage = params.has('q');
   const [suggestionQuery, setSuggestionQuery] = useState('');
@@ -315,6 +315,12 @@ export default function SettingsPage() {
       setBusy(false);
     }
   }
+  const heading = (
+    <h2 className="settings-menu-heading">
+      <SectionIcon size={22} aria-hidden="true" />
+      {title}
+    </h2>
+  );
   return (
     <div className="settings-page">
       <PageHeader title="设置" />
@@ -329,7 +335,7 @@ export default function SettingsPage() {
           />
         </div>
         <nav className="settings-nav" aria-label="设置分类">
-          {settingsSections.map(([id, label]) => (
+          {settingsSections.map(([id, label, Icon]) => (
             <Button
               variant="ghost"
               className={!resultsPage && section === id ? 'active' : ''}
@@ -340,6 +346,7 @@ export default function SettingsPage() {
                 setParams({ section: id });
               }}
             >
+              <Icon size={16} aria-hidden="true" />
               {label}
             </Button>
           ))}
@@ -360,10 +367,10 @@ export default function SettingsPage() {
               <SettingsSearchResults query={query} results={results} onSelect={openSearchResult} />
             </>
           ) : section === 'sync' ? (
-            <SyncSettings />
+            <SyncSettings heading={heading} />
           ) : (
             <section className="settings-panel surface">
-              <h2>{title}</h2>
+              {heading}
               {section === 'general' && (
                 <>
                   <SettingGroup title="语言与地区">
@@ -491,6 +498,10 @@ export default function SettingsPage() {
                       />
                     </SettingRow>
                   </SettingGroup>
+                </>
+              )}
+              {section === 'home-navigation' && (
+                <>
                   <SettingGroup title="导航入口" description="隐藏入口不会删除插件或数据">
                     {order.map((path) => {
                       const title = navigationTools.find(([id]) => id === path)![1];

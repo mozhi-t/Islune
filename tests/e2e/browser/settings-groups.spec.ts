@@ -3,7 +3,8 @@ import { mkdir } from 'node:fs/promises';
 
 const menus = [
   ['general', '通用', ['语言与地区', '启动与窗口']],
-  ['appearance', '外观', ['界面与材质', '辅助功能', '导航入口', '排列顺序']],
+  ['appearance', '外观', ['界面与材质', '辅助功能']],
+  ['home-navigation', '首页与导航', ['导航入口', '排列顺序']],
   ['shortcuts', '快捷键', ['应用内操作', '全局收集', '编辑操作']],
   ['notifications', '通知', ['提醒设置']],
   ['data', '数据管理', ['本地存储', '维护与清理', '导出与恢复', '隐私与安全']],
@@ -73,13 +74,16 @@ test('settings navigation reaches the bottom and stays fixed while content scrol
   await expect(navigation).toHaveCSS('border-inline-end-width', '1px');
   await expect(navigation.getByRole('button').first()).toHaveCSS('justify-content', 'flex-start');
   for (const viewport of [
-    { width: 1440, height: 1000 },
+    { width: 1440, height: 720 },
     { width: 780, height: 600 },
   ]) {
     await page.setViewportSize(viewport);
-    await navigation.getByRole('button', { name: '外观', exact: true }).click();
+    await expect(navigation.getByRole('button', { name: '关于', exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+    await navigation.getByRole('button', { name: '首页与导航', exact: true }).click();
     const shell = page.locator('main.content');
-    const content = page.getByRole('region', { name: '外观内容', exact: true });
+    const content = page.getByRole('region', { name: '首页与导航内容', exact: true });
     const firstButton = navigation.getByRole('button').first();
     const before = (await navigation.boundingBox())!;
     const buttonBefore = await firstButton.boundingBox();
@@ -109,10 +113,17 @@ test('every settings menu groups its existing functions into labeled white panel
   const navigation = page.getByRole('navigation', { name: '设置分类' });
   await expect(navigation.getByRole('button')).toHaveText(menus.map(([, menu]) => menu));
   for (const [, menu, groups] of menus) {
-    await navigation.getByRole('button', { name: menu, exact: true }).click();
-    await expect(navigation.getByRole('button', { name: menu, exact: true })).toHaveAttribute(
-      'aria-current',
-      'page',
+    const button = navigation.getByRole('button', { name: menu, exact: true });
+    await button.click();
+    await expect(button).toHaveAttribute('aria-current', 'page');
+    const icon = button.locator('svg[aria-hidden="true"]');
+    await expect(icon).toBeVisible();
+    const heading = page
+      .getByRole('region', { name: `${menu}内容`, exact: true })
+      .getByRole('heading', { name: menu, exact: true });
+    await expect(heading.locator('svg[aria-hidden="true"]')).toHaveAttribute(
+      'class',
+      (await icon.getAttribute('class'))!,
     );
     for (const title of groups) {
       const group = page.getByRole('region', { name: title, exact: true });
@@ -150,10 +161,14 @@ test('groups keep the settings controls labeled and fit a compact desktop window
   const accessibility = page.getByRole('region', { name: '辅助功能', exact: true });
   for (const label of ['减少动态效果', '减少透明效果', '高对比度'])
     await expect(accessibility.getByRole('switch', { name: label, exact: true })).toBeEnabled();
-  const navigation = page.getByRole('region', { name: '导航入口' });
-  await expect(navigation.getByRole('switch')).toHaveCount(5);
   const describedHeight = (await accessibility.locator('.setting-row').first().boundingBox())!
     .height;
+  await expect(page.getByRole('region', { name: '导航入口', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: '排列顺序', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: '首页与导航', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\?section=home-navigation$/);
+  const navigation = page.getByRole('region', { name: '导航入口' });
+  await expect(navigation.getByRole('switch')).toHaveCount(5);
   const titleOnlyRows = await navigation.locator('.setting-row').evaluateAll((rows) =>
     rows.map((row) => {
       const bounds = row.getBoundingClientRect();
@@ -215,7 +230,7 @@ test('groups keep the settings controls labeled and fit a compact desktop window
 
 test('legacy settings links still open their groups in the merged pages', async ({ page }) => {
   for (const [section, menu, group] of [
-    ['sidebar', '外观', '导航入口'],
+    ['sidebar', '首页与导航', '导航入口'],
     ['privacy', '数据管理', '隐私与安全'],
     ['permissions', '插件管理', '插件市场与更新'],
   ]) {

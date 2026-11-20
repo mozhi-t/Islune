@@ -980,7 +980,7 @@ input.task-check:checked:after {
 .settings-page {
   --settings-page-top: 24px;
   --settings-page-inline: 40px;
-  --settings-nav-width: 187px;
+  --settings-nav-width: 211px;
   --settings-column-gap: 24px;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -1016,6 +1016,7 @@ input.task-check:checked:after {
   width: 100%;
   flex-shrink: 0;
   justify-content: flex-start;
+  gap: 8px;
   white-space: normal;
   border: 0;
   background: none;
@@ -1025,6 +1026,10 @@ input.task-check:checked:after {
   corner-shape: var(--ui-corner-shape);
   font-size: var(--ui-font-control, 13px);
   color: var(--muted);
+}
+.settings-nav button > svg,
+.settings-menu-heading > svg {
+  flex-shrink: 0;
 }
 .settings-nav button.active {
   background: #f1f2f3;
@@ -1780,7 +1785,7 @@ input.task-check:checked:after {
   .settings-page {
     --settings-page-top: 16px;
     --settings-page-inline: 22px;
-    --settings-nav-width: 132px;
+    --settings-nav-width: 156px;
     --settings-column-gap: 16px;
   }
   .calendar-day {
@@ -1790,6 +1795,15 @@ input.task-check:checked:after {
   .data-table th,
   .data-table td {
     padding: 12px 9px;
+  }
+}
+
+@media (max-height: 700px) {
+  .settings-nav {
+    padding-block-end: 12px;
+  }
+  .settings-nav button {
+    padding-block: 7px;
   }
 }
 

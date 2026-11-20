@@ -927,7 +927,7 @@
         "Toggle"
       ],
       "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
+      "note": "分类入口沿用 HeroUI Button，搭配宿主现有的 Lucide 图标。分类标题保留原生二级标题语义。"
     },
     "apps/desktop/src/pages/settings/SettingsSearch.tsx#SettingsSearch": {
       "presentation": [
@@ -1181,9 +1181,9 @@
     "apps/desktop/src/pages/plugins/PluginMarketplace.tsx": "7cb764cb2ebc59d825eafde1f3fe2b0ee1f140840fc916ee913654de5118bde6",
     "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx": "57792aa4e718b644f2869f4071dd65c4cc81993635474bf6a468b55e9afbc8db",
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "8d4e2642b9e9de72d96fa0769f25a23d9855fbdab7c1071d89acfa03f1748d6c",
-    "apps/desktop/src/pages/settings/Settings.tsx": "5096574c18dbae4d803e0fe664cb1ad1ad101d4047dd1eca0b2cacb9ad129620",
+    "apps/desktop/src/pages/settings/Settings.tsx": "45a6706265796e2e2fe005705505e87567f1acb000cbd5ed31d65f31655f2f89",
     "apps/desktop/src/pages/settings/SettingsSearch.tsx": "37f28ef998e339f6ec6e8119db4c0cd06e2ffe686a8e6cd474276fd677f29fb0",
-    "apps/desktop/src/pages/settings/SyncSettings.tsx": "80682d333edef9e19761433390a71e58abb82b2738d5bf8cf6c07ed4d08ddc5f",
+    "apps/desktop/src/pages/settings/SyncSettings.tsx": "94f84669f564fb3a917d8104e5c6bae9ab0707f0e07e2e9ebc8ade396e72ef20",
     "apps/desktop/src/pages/subscriptions/Subscriptions.tsx": "88c5793bd54e6435a65ebe64d0796abd34486247499b34f098cd45a7c79d786b",
     "apps/desktop/src/pages/whiteboard/Whiteboard.tsx": "bfa6fd8f9d40fc90be014725d82583252cef0f91ae97a7c8ebb0db6c4e1c1e5c",
     "apps/desktop/src/shell/CommandPalette.tsx": "f719e9cbca53d7d2b52fbed1bd2c8e4b4c1b10be3fa5e07f78130ff47a621458",

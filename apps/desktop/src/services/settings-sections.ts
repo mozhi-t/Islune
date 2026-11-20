@@ -1,18 +1,31 @@
+import {
+  Bell,
+  Cloud,
+  Database,
+  Info,
+  Keyboard,
+  Palette,
+  PanelLeft,
+  Puzzle,
+  Settings2,
+} from 'lucide-react';
+
 export const settingsSections = [
-  ['general', '通用'],
-  ['appearance', '外观'],
-  ['shortcuts', '快捷键'],
-  ['notifications', '通知'],
-  ['data', '数据管理'],
-  ['sync', '备份与同步'],
-  ['plugins', '插件管理'],
-  ['about', '关于'],
+  ['general', '通用', Settings2],
+  ['appearance', '外观', Palette],
+  ['home-navigation', '首页与导航', PanelLeft],
+  ['shortcuts', '快捷键', Keyboard],
+  ['notifications', '通知', Bell],
+  ['data', '数据管理', Database],
+  ['sync', '备份与同步', Cloud],
+  ['plugins', '插件管理', Puzzle],
+  ['about', '关于', Info],
 ] as const;
 
 export type SettingsSection = (typeof settingsSections)[number][0];
 
 const sectionAliases = new Map<string, SettingsSection>([
-  ['sidebar', 'appearance'],
+  ['sidebar', 'home-navigation'],
   ['privacy', 'data'],
   ['permissions', 'plugins'],
 ]);

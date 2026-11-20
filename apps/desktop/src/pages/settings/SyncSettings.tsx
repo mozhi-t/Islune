@@ -1,8 +1,8 @@
 import { Textarea } from '@islune/ui';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { open, save } from '@tauri-apps/plugin-dialog';
-import { Cloud, Download, KeyRound, RefreshCw, ShieldCheck, Upload } from 'lucide-react';
+import { Download, KeyRound, RefreshCw, ShieldCheck, Upload } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -56,7 +56,7 @@ interface Conflict {
   remote_payload?: unknown;
   [key: string]: unknown;
 }
-export function SyncSettings() {
+export function SyncSettings({ heading }: { heading: ReactNode }) {
   const store = useAppStore();
   const client = useQueryClient();
   const [config, setConfig] = useState<Config | null>(null);
@@ -104,8 +104,7 @@ export function SyncSettings() {
     <>
       <section className="settings-panel surface">
         <div className="settings-menu-heading">
-          <Cloud size={19} />
-          <h2 style={{ margin: 0 }}>备份与同步</h2>
+          {heading}
           <Badge color={status.data?.phase === 'idle' ? 'green' : 'gray'}>
             {status.data?.phase === 'idle' ? '就绪' : status.data?.phase || '未连接'}
           </Badge>

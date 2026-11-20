@@ -24,11 +24,11 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
     ['reduce-motion', '减少动态效果', '动效 动画 辅助功能'],
     ['reduce-transparency', '减少透明效果', '实色 辅助功能'],
     ['high-contrast', '高对比度', '对比 辅助功能'],
-    ...navigationTools.flatMap(([path, title]): SearchEntry[] => [
-      [`show-${path.slice(1)}`, `显示${title}`, '隐藏 侧边栏 导航入口'],
-      [`order-${path.slice(1)}`, `调整${title}顺序`, '排列 上移 下移 侧边栏 导航入口'],
-    ]),
   ],
+  'home-navigation': navigationTools.flatMap(([path, title]): SearchEntry[] => [
+    [`show-${path.slice(1)}`, `显示${title}`, '隐藏 侧边栏 左侧导航栏 导航入口'],
+    [`order-${path.slice(1)}`, `调整${title}顺序`, '排列 上移 下移 侧边栏 左侧导航栏 导航入口'],
+  ]),
   shortcuts: [
     ...Object.entries(shortcutLabels).map(([id, label]): SearchEntry => [
       `shortcut-${id}`,
