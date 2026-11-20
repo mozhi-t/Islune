@@ -1,8 +1,8 @@
-import { Input, Select, Textarea } from '@islune/ui';
+import { SearchField, Select, Textarea } from '@islune/ui';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import { Command, FileText, LayoutGrid, Plus, Search, Settings2 } from 'lucide-react';
+import { Command, FileText, LayoutGrid, Plus, Settings2 } from 'lucide-react';
 import { Button, Dialog, DialogFooter } from '@islune/ui';
 import type {
   PluginContribution,
@@ -143,6 +143,7 @@ export function CommandPalette() {
     if (target) go(`${target.path}?id=${encodeURIComponent(result.id)}`);
   }
   function keyboard(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.nativeEvent.isComposing) return;
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter'].includes(event.key)) return;
     const items = [
       ...(root.current?.querySelectorAll<HTMLButtonElement>(
@@ -184,17 +185,23 @@ export function CommandPalette() {
       description="搜索你的内容，执行插件命令，或跳转到常用工具。"
     >
       <div ref={root} onKeyDown={keyboard}>
-        <div className="search-input">
-          <Search size={18} />
-          <Input
-            autoFocus
-            maxLength={170}
-            placeholder="搜索笔记、任务、想法……"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <kbd className="muted">Esc</kbd>
-        </div>
+        <SearchField aria-label="搜索内容与命令" autoFocus value={search} onChange={setSearch}>
+          <SearchField.Group>
+            <SearchField.SearchIcon />
+            <SearchField.Input
+              maxLength={170}
+              placeholder="搜索笔记、任务、想法……"
+              onKeyDownCapture={(event) => {
+                if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                event.stopPropagation();
+                store.setCommand(false);
+              }}
+            />
+            <SearchField.ClearButton aria-label="清空搜索" />
+            <kbd className="muted">Esc</kbd>
+          </SearchField.Group>
+        </SearchField>
         <div className="command-results" aria-busy={!!busy}>
           {!search && (
             <Button

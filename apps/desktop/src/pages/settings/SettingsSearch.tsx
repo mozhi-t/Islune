@@ -102,9 +102,9 @@ export function SettingsResultsSearch({
       onChange={onQueryChange}
       autoFocus
     >
-      <SearchField.Group className="inset-search-group">
-        <SearchField.SearchIcon className="inset-search-icon" />
-        <SearchField.Input className="inset-search-input" placeholder="搜索设置" />
+      <SearchField.Group>
+        <SearchField.SearchIcon />
+        <SearchField.Input placeholder="搜索设置" />
         <SearchField.ClearButton aria-label="清空搜索" />
       </SearchField.Group>
     </SearchField>

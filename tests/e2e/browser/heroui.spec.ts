@@ -13,11 +13,19 @@ test.beforeEach(async ({ page }) => {
 test('shared radii and surface input variants remain consistent without changing circular actions', async ({
   page,
 }) => {
-  await expect(page.getByRole('textbox', { name: '独立搜索' })).toHaveClass(/input--primary/);
-  await expect(page.getByRole('textbox', { name: '独立搜索' })).toHaveCSS(
-    'border-top-left-radius',
-    '12px',
+  const search = page.getByRole('searchbox', { name: '独立搜索' });
+  const searchGroup = page.locator('[data-slot="search-field-group"]').filter({ has: search });
+  await expect(searchGroup).toHaveCSS('border-top-left-radius', '12px');
+  await expect(searchGroup).toHaveCSS('box-shadow', /inset/);
+  const idleBackground = await searchGroup.evaluate(
+    (group) => getComputedStyle(group).backgroundColor,
   );
+  await search.click();
+  await expect(searchGroup).toHaveCSS('outline-style', 'none');
+  await expect(searchGroup).not.toHaveCSS('background-color', idleBackground);
+  await search.fill('笔记');
+  await page.getByRole('button', { name: '清空搜索' }).click();
+  await expect(search).toBeEmpty();
   await expect(page.getByRole('button', { name: '圆形操作' })).toHaveCSS(
     'border-top-left-radius',
     '50%',

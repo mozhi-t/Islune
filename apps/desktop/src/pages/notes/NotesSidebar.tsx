@@ -713,7 +713,6 @@ export function NotesSidebar({
                 setSearchCollapsed([]);
                 onSearch(value);
               }}
-              variant="secondary"
               fullWidth
             >
               <SearchField.Group>

@@ -724,22 +724,12 @@
   }
 }
 .notes-tree-filters {
+  --search-field-height: 32px;
+  --search-field-font-size: 12px;
   padding: 4px 10px 8px;
   display: flex;
   flex-direction: column;
   gap: 6px;
-}
-.notes-tree-filters .search-field__group {
-  height: 32px;
-  min-height: 30px;
-  box-shadow: none;
-}
-.notes-tree-filters .search-field__group:focus-within {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-.notes-tree-filters .search-field__input {
-  font-size: 12px;
 }
 .notes-tree-filters select {
   min-height: 27px;

@@ -749,9 +749,9 @@
         "Button",
         "Dialog",
         "Empty",
-        "Input",
         "ResourceRow",
-        "ResourceSection"
+        "ResourceSection",
+        "SearchField"
       ],
       "styles": "./ui/recipes.css",
       "note": "资源行、分区和表单呈现已开放；跨插件查询和授权仍通过插件服务执行。"
@@ -775,6 +775,7 @@
         "FloatingMenu",
         "FloatingMenuItem",
         "Input",
+        "SearchField",
         "SegmentedControl"
       ],
       "styles": "./ui/recipes.css",
@@ -1026,7 +1027,8 @@
         "Dialog",
         "DialogFooter",
         "Empty",
-        "Input"
+        "Input",
+        "SearchField"
       ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
@@ -1035,7 +1037,8 @@
       "presentation": [
         "Button",
         "Dialog",
-        "DialogFooter"
+        "DialogFooter",
+        "SearchField"
       ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
@@ -1171,22 +1174,22 @@
     "apps/desktop/src/pages/notes/NoteHistory.tsx": "74af1b2aa382a7439a09db57071a73106262a2657cc8a59faf1359124ba769ca",
     "apps/desktop/src/pages/notes/NoteMenus.tsx": "58f5b7620df5873e7f840e9168cba8ea65348fc3e7772c00c3cb258fb0ab3086",
     "apps/desktop/src/pages/notes/NoteOutline.tsx": "09e90d8c03607ddca4b8c8b02187aa2f115f3a6d9a8ce08a7604edb415d96d41",
-    "apps/desktop/src/pages/notes/NoteResources.tsx": "2e8feb2f886ae3f1c7ddf0000ad1eae6f0529baf3827a939e1387b8d7268cdeb",
+    "apps/desktop/src/pages/notes/NoteResources.tsx": "fc4dc752ae9c8c7291c95afc56a32570f1431bb69602ec8a8de18e3658ee28e7",
     "apps/desktop/src/pages/notes/Notes.tsx": "172696fdf369a57ffa75ef28f5132d2ef4bb0f34248b4b3b0de9ec6cd9a8c8d9",
-    "apps/desktop/src/pages/notes/NotesSidebar.tsx": "678bb3c3a9c0d85a61aaeae4eeda82f0915107b097fa799f215ef47a3b6317b6",
+    "apps/desktop/src/pages/notes/NotesSidebar.tsx": "ade4776adfceb821fbd8ac75ea03c4171e12e0d19c0a152ecfa2f0f225e29b08",
     "apps/desktop/src/pages/notes/NotesWorkspace.tsx": "e885ad47923b44f1d5bcc04c503c74ab3ca8a2833d14219b1339f7663ae8bed6",
     "apps/desktop/src/pages/plugins/Plugins.tsx": "f161cb764170712644525e0ec9d6fd2edd819f2ad5365864dfaed81059c55a11",
-    "apps/desktop/src/pages/plugins/PluginControls.tsx": "7f87242daabb3c927c71a0ca61912b7d74ea677f69174dc1f812d3a1f8ec2151",
+    "apps/desktop/src/pages/plugins/PluginControls.tsx": "398d95df8008947369d268fcb71c677da7f6354ca289ea84f12ad293371b8e1f",
     "apps/desktop/src/pages/plugins/PluginInstall.tsx": "5b9f8b7fc6fead69871c08a19a77a186c88159402a40e2249f5ecbb816026b08",
     "apps/desktop/src/pages/plugins/PluginMarketplace.tsx": "7cb764cb2ebc59d825eafde1f3fe2b0ee1f140840fc916ee913654de5118bde6",
     "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx": "57792aa4e718b644f2869f4071dd65c4cc81993635474bf6a468b55e9afbc8db",
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "8d4e2642b9e9de72d96fa0769f25a23d9855fbdab7c1071d89acfa03f1748d6c",
     "apps/desktop/src/pages/settings/Settings.tsx": "45a6706265796e2e2fe005705505e87567f1acb000cbd5ed31d65f31655f2f89",
-    "apps/desktop/src/pages/settings/SettingsSearch.tsx": "37f28ef998e339f6ec6e8119db4c0cd06e2ffe686a8e6cd474276fd677f29fb0",
+    "apps/desktop/src/pages/settings/SettingsSearch.tsx": "fa1747efe1b33e6ba8617dd5180eb6f4b6ef18968ae163ddeebed622dddd145d",
     "apps/desktop/src/pages/settings/SyncSettings.tsx": "94f84669f564fb3a917d8104e5c6bae9ab0707f0e07e2e9ebc8ade396e72ef20",
     "apps/desktop/src/pages/subscriptions/Subscriptions.tsx": "88c5793bd54e6435a65ebe64d0796abd34486247499b34f098cd45a7c79d786b",
-    "apps/desktop/src/pages/whiteboard/Whiteboard.tsx": "bfa6fd8f9d40fc90be014725d82583252cef0f91ae97a7c8ebb0db6c4e1c1e5c",
-    "apps/desktop/src/shell/CommandPalette.tsx": "f719e9cbca53d7d2b52fbed1bd2c8e4b4c1b10be3fa5e07f78130ff47a621458",
+    "apps/desktop/src/pages/whiteboard/Whiteboard.tsx": "4a033fa332c27a0d0de7aafcfcaa83952c7727a6dd5f62706fc9d768f25860a5",
+    "apps/desktop/src/shell/CommandPalette.tsx": "a1dee4f20143dc0fcfc0bc8e8fd2ae0667a04a25d292bd416744427772e7caa2",
     "apps/desktop/src/shell/WindowChrome.tsx": "404d7b244a23ff457a50760ed28146ce87161d0d7d2e510e82c0476084031638",
     "apps/desktop/src/pages/fragments/FragmentEditor.tsx": "22c96ce5f576d85d3403c6fa8288779e9a83d5998f0e02e8cb4d42b4c88750cc",
     "apps/desktop/src/pages/notes/NotesTreeViewport.tsx": "39cae32abd65fc6a88223b07162d89bacef8a04c75ccf656093e8bc9e86c15c8",

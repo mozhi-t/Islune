@@ -15,7 +15,39 @@
 .excalidraw :is(button, input, select, textarea, .Island, .Dialog) {
   corner-shape: var(--ui-corner-shape);
 }
-.whiteboard-list-tools .input {
+.excalidraw .layer-ui__search-inputWrapper {
+  --ExcTextField--placeholder: var(--muted);
+
+  & > svg {
+    color: var(--muted);
+  }
+  & .ExcTextField__input {
+    background: var(--search-field-background);
+    border-color: var(--border);
+    border-radius: var(--radius);
+    corner-shape: var(--ui-corner-shape);
+    box-shadow: var(--search-field-shadow);
+
+    &:focus-within {
+      background: var(--search-field-focus-background);
+      border-color: var(--border);
+      outline: none;
+    }
+    & input:focus-visible {
+      outline: none;
+    }
+  }
+}
+.excalidraw.theme--dark .layer-ui__search-inputWrapper {
+  --search-field-background: color-mix(in srgb, var(--island-bg-color), white 6%);
+  --search-field-focus-background: color-mix(in srgb, var(--island-bg-color), white 12%);
+  --search-field-shadow: inset 0 1px 2px rgb(0 0 0 / 20%);
+  --muted: color-mix(in srgb, var(--text-color), var(--island-bg-color) 22%);
+  --border: var(--ExcTextField--border);
+}
+.whiteboard-list-tools [data-slot='search-field'] {
+  width: 100%;
+  min-width: 0;
   max-width: 340px;
 }
 .whiteboard-gallery {
@@ -273,6 +305,7 @@
 .whiteboard-resource-tools {
   display: grid;
   grid-template-columns: 110px minmax(0, 1fr);
+  align-items: center;
   gap: 10px;
   margin-bottom: 16px;
 }

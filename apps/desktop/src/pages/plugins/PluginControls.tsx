@@ -99,9 +99,9 @@ export function PluginSearch({
       value={value}
       onChange={onChange}
     >
-      <SearchField.Group className="inset-search-group">
-        <SearchField.SearchIcon className="inset-search-icon" />
-        <SearchField.Input ref={input} className="inset-search-input" placeholder={label + '…'} />
+      <SearchField.Group>
+        <SearchField.SearchIcon />
+        <SearchField.Input ref={input} placeholder={label + '…'} />
         <SearchField.ClearButton aria-label="清空搜索" />
       </SearchField.Group>
     </SearchField>

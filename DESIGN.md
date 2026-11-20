@@ -190,7 +190,7 @@ components:
 
 ### Inputs / Fields
 
-Input、Textarea、Select 和 Checkbox 使用 HeroUI。独立搜索等输入入口使用白底primary；Field、设置组、卡片、Surface、Dialog、Sheet和菜单中的表单使用灰底secondary，显式variant可覆盖容器默认值。Field 提供标签关联；明确的可访问名称优先于上下文回退。输入保留校验、表单关联、禁用、只读和原生值回调。Select 以选项列表呈现，调用方仍可传入 option 子项。
+Input、Textarea、Select 和 Checkbox 使用 HeroUI。搜索统一采用浅灰底和内阴影，聚焦时加深底色。普通搜索使用 SearchField，带候选项的搜索使用 ComboBox。Field、设置组、卡片、Surface、Dialog、Sheet 和菜单中的普通表单使用灰底 secondary，显式 variant 可覆盖容器默认值。Field 提供标签关联，明确的可访问名称优先于上下文回退。输入保留校验、表单关联、禁用、只读和原生值回调。Select 以选项列表呈现，调用方仍可传入 option 子项。
 
 ### Switch / Slider / Tabs
 

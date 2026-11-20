@@ -10,6 +10,7 @@ import {
   Field,
   FloatingMenu,
   FloatingMenuItem,
+  SearchField,
   Slider,
   Switch,
   SegmentedControl,
@@ -39,7 +40,13 @@ function Fixture() {
   return (
     <main style={{ padding: 24, display: 'grid', gap: 20, maxWidth: 600 }}>
       <h1>HeroUI 兼容验证</h1>
-      <Input aria-label="独立搜索" placeholder="搜索记录" />
+      <SearchField aria-label="独立搜索">
+        <SearchField.Group>
+          <SearchField.SearchIcon />
+          <SearchField.Input placeholder="搜索记录" />
+          <SearchField.ClearButton aria-label="清空搜索" />
+        </SearchField.Group>
+      </SearchField>
       <IconButton aria-label="圆形操作">+</IconButton>
       <Button onClick={() => setOpen(true)}>打开表单</Button>
       <Field label="提醒开关">

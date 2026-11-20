@@ -54,10 +54,17 @@ test('HeroUI dialog inputs retain keyboard capture, labels and visible focus', a
   await expect(dialog).toHaveCSS('border-top-width', '1px');
 });
 
-test('the command palette keeps the full focus ring in a compact window', async ({ page }) => {
+test('the command palette shows an inset focus state in a compact window', async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 480 });
   await page.goto('/settings');
   await page.getByRole('button', { name: '搜索与命令', exact: true }).click();
   const palette = page.getByRole('dialog', { name: '搜索与命令' });
-  await expectFocusRingFitsDialog(palette.getByPlaceholder('搜索笔记、任务、想法……'));
+  const search = palette.getByRole('searchbox', { name: '搜索内容与命令' });
+  await expect(search).toBeFocused();
+  const searchGroup = palette.locator('[data-slot="search-field-group"]');
+  await expect(searchGroup).toHaveCSS('box-shadow', /inset/);
+  await expect(searchGroup).toHaveCSS('outline-style', 'none');
+  await search.fill('数据管理');
+  await search.press('Escape');
+  await expect(palette).toBeHidden();
 });

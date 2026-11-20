@@ -12,7 +12,7 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
-import { Button, Dialog, Empty, Input, ResourceRow, ResourceSection } from '@islune/ui';
+import { Button, Dialog, Empty, ResourceRow, ResourceSection, SearchField } from '@islune/ui';
 import { useRecords } from '../../hooks/useRecords';
 import { QueryError } from '../../components/QueryState';
 import { call, text, type Row } from '../../services/core';
@@ -326,6 +326,7 @@ export function NoteResources({
           style={{
             display: 'grid',
             gridTemplateColumns: '110px minmax(0,1fr)',
+            alignItems: 'center',
             gap: 10,
             marginBottom: 15,
           }}
@@ -345,12 +346,13 @@ export function NoteResources({
               </option>
             ))}
           </Select>
-          <Input
-            aria-label="搜索可引用资源"
-            placeholder="按标题搜索…"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
+          <SearchField aria-label="搜索可引用资源" value={search} onChange={setSearch}>
+            <SearchField.Group>
+              <SearchField.SearchIcon />
+              <SearchField.Input placeholder="按标题搜索…" />
+              <SearchField.ClearButton aria-label="清空搜索" />
+            </SearchField.Group>
+          </SearchField>
         </div>
         <QueryError error={picker.error} retry={picker.refetch} />
         <div style={{ maxHeight: '45vh', overflow: 'auto' }}>

@@ -31,7 +31,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { Button, confirmDialog, Dialog, DialogFooter, Empty, Input } from '@islune/ui';
+import { Button, confirmDialog, Dialog, DialogFooter, Empty, Input, SearchField } from '@islune/ui';
 import { PageHeader } from '../../components/PageHeader';
 import { Loading, QueryError } from '../../components/QueryState';
 import { usePluginOptions } from '../plugins/plugin-management';
@@ -153,7 +153,13 @@ export default function Whiteboard() {
       />
       <QueryError error={records.error} retry={records.refetch} />
       <div className="whiteboard-list-tools">
-        <Input placeholder="搜索白板…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <SearchField aria-label="搜索白板" value={search} onChange={setSearch}>
+          <SearchField.Group>
+            <SearchField.SearchIcon />
+            <SearchField.Input placeholder="搜索白板…" />
+            <SearchField.ClearButton aria-label="清空搜索" />
+          </SearchField.Group>
+        </SearchField>
         <Button
           variant={favoriteOnly ? 'primary' : 'default'}
           onClick={() => setFavoriteOnly(!favoriteOnly)}
@@ -1114,11 +1120,13 @@ function BoardEditor({
               </option>
             ))}
           </Select>
-          <Input
-            placeholder="搜索资源…"
-            value={resourceSearch}
-            onChange={(e) => setResourceSearch(e.target.value)}
-          />
+          <SearchField aria-label="搜索资源" value={resourceSearch} onChange={setResourceSearch}>
+            <SearchField.Group>
+              <SearchField.SearchIcon />
+              <SearchField.Input placeholder="搜索资源…" />
+              <SearchField.ClearButton aria-label="清空搜索" />
+            </SearchField.Group>
+          </SearchField>
         </div>
         {resourceBusy ? (
           <Loading />

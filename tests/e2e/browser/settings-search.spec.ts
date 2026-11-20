@@ -26,6 +26,8 @@ test('setting suggestions locate the selected row and clear the highlight', asyn
   const before = (await navigation.boundingBox())!;
   expect(searchBox.y + searchBox.height).toBeLessThan(before.y);
   expect(searchBox.x + searchBox.width).toBeLessThan(before.x + before.width);
+  await search.click();
+  await expect(page.locator('.inset-search-group')).toHaveCSS('outline-style', 'none');
   await page.evaluate(() => {
     const phases: string[] = [];
     let shownAt: number | undefined;
