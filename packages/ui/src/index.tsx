@@ -70,6 +70,7 @@ export {
   I18nProvider,
   Select as SelectControl,
   ListBox,
+  toast,
 } from '@heroui/react';
 export { parseDate, parseTime } from '@internationalized/date';
 export { Switch, Slider, type SliderProps } from './controls';

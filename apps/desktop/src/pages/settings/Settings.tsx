@@ -12,6 +12,7 @@ import {
   SettingRow,
   SettingGroup,
   SettingChildren,
+  toast,
   Toggle,
 } from '@islune/ui';
 import { call, settings } from '../../services/core';
@@ -69,7 +70,9 @@ export default function SettingsPage() {
       }
     >(),
   );
-  const [busy, setBusy] = useState(false);
+  const [dataAction, setDataAction] = useState<
+    'choose-export' | 'export' | 'restore' | 'integrity' | null
+  >(null);
   const [micaTint, setMicaTint] = useState(56);
   const [integrity, setIntegrity] = useState<{ ok: boolean; checkedAt?: string } | null>(null);
   const preferences = useQuery({
@@ -268,20 +271,27 @@ export default function SettingsPage() {
     await setPreference({ navigationOrder: next });
   }
   async function backupExport() {
-    const path = await save({
-      defaultPath: `Islune-${new Date().toLocaleDateString('en-CA')}.islune-backup`,
-      filters: [{ name: 'Islune 加密备份', extensions: ['islune-backup'] }],
-    });
-    if (!path) return;
-    setBusy(true);
+    setDataAction('choose-export');
     try {
-      await call('backup_export', { path });
-      void client.invalidateQueries({ queryKey: storageAnalysisKey });
-      store.notify('加密备份已导出，请同时保管恢复密钥');
+      const path = await save({
+        defaultPath: `Islune-${new Date().toLocaleDateString('en-CA')}.islune-backup`,
+        filters: [{ name: 'Islune 加密备份', extensions: ['islune-backup'] }],
+      });
+      if (!path) return;
+      setDataAction('export');
+      const exporting = call('backup_export', { path }).then(() => {
+        void client.invalidateQueries({ queryKey: storageAnalysisKey });
+      });
+      toast.promise(exporting, {
+        loading: '正在导出备份…',
+        success: '加密备份已导出，请同时保管恢复密钥',
+        error: (error) => (error as Error).message,
+      });
+      await exporting.catch(() => undefined);
     } catch (e) {
-      store.notify((e as Error).message, 'error');
+      toast.danger((e as Error).message);
     } finally {
-      setBusy(false);
+      setDataAction(null);
     }
   }
   async function restore() {
@@ -298,7 +308,7 @@ export default function SettingsPage() {
       }))
     )
       return;
-    setBusy(true);
+    setDataAction('restore');
     try {
       await call('backup_restore', { path });
       await client.invalidateQueries();
@@ -306,7 +316,7 @@ export default function SettingsPage() {
     } catch (e) {
       store.notify((e as Error).message, 'error');
     } finally {
-      setBusy(false);
+      setDataAction(null);
     }
   }
   const heading = (
@@ -621,15 +631,16 @@ export default function SettingsPage() {
                       }
                     >
                       <Button
-                        busy={busy}
+                        busy={dataAction === 'integrity'}
+                        disabled={dataAction !== null}
                         onClick={async () => {
-                          setBusy(true);
+                          setDataAction('integrity');
                           try {
                             setIntegrity(await call('data_integrity'));
                           } catch (e) {
                             store.notify((e as Error).message, 'error');
                           } finally {
-                            setBusy(false);
+                            setDataAction(null);
                           }
                         }}
                       >
@@ -663,8 +674,12 @@ export default function SettingsPage() {
                       title="导出完整加密备份"
                       description="包含数据库、附件、主页布局与插件 Schema"
                     >
-                      <Button busy={busy} onClick={backupExport}>
-                        <Download size={14} />
+                      <Button
+                        busy={dataAction === 'export'}
+                        disabled={dataAction !== null}
+                        onClick={backupExport}
+                      >
+                        {dataAction !== 'export' && <Download size={15} aria-hidden="true" />}
                         导出
                       </Button>
                     </SettingRow>
@@ -673,8 +688,12 @@ export default function SettingsPage() {
                       title="恢复备份"
                       description="先保存当前数据的安全快照，再恢复；需要对应恢复密钥"
                     >
-                      <Button busy={busy} onClick={restore}>
-                        <Upload size={14} />
+                      <Button
+                        busy={dataAction === 'restore'}
+                        disabled={dataAction !== null}
+                        onClick={restore}
+                      >
+                        {dataAction !== 'restore' && <Upload size={15} aria-hidden="true" />}
                         选择备份
                       </Button>
                     </SettingRow>

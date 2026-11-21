@@ -157,6 +157,9 @@ impl SyncService {
         if persisted_vault.as_deref() != Some(&config.vault_id) {
             service.set_meta("sync_vault_id", &config.vault_id)?;
         }
+        if let Err(error) = service.reconcile_last_backup_at() {
+            log::warn!("Could not reconcile the previous backup timestamp: {error}");
+        }
         Ok(service)
     }
 
@@ -345,13 +348,18 @@ impl SyncService {
 
     pub fn export_backup(&self, destination: String) -> CoreResult<BackupRecord> {
         let _guard = self.operation_gate.try_lock().map_err(|_| busy())?;
-        let record = backup::create(&self.db, &self.data_dir, Path::new(&destination))?;
-        self.record_backup(&record)?;
-        self.set_meta("last_backup_at", &record.created_at)?;
-        Ok(record)
+        backup::create(&self.db, &self.data_dir, Path::new(&destination))
     }
 
     pub fn list_backups(&self) -> CoreResult<Vec<BackupRecord>> {
+        let directory = self.data_dir.join("backups");
+        let mut records = self.read_backup_records()?;
+        records.retain(|record| is_managed_backup(record, &directory));
+        records.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        Ok(records)
+    }
+
+    fn read_backup_records(&self) -> CoreResult<Vec<BackupRecord>> {
         let mut records = Vec::new();
         for entry in fs::read_dir(self.data_dir.join("backups/records"))? {
             let path = entry?.path();
@@ -362,8 +370,43 @@ impl SyncService {
                 records.push(record);
             }
         }
-        records.sort_by(|a, b| b.created_at.cmp(&a.created_at));
         Ok(records)
+    }
+
+    fn reconcile_last_backup_at(&self) -> CoreResult<()> {
+        let connection = self.db.lock()?;
+        let last_backup_at: Option<String> = connection
+            .query_row(
+                "SELECT value FROM core_meta WHERE key='last_backup_at'",
+                [],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let Some(last_backup_at) = last_backup_at else {
+            return Ok(());
+        };
+        let directory = self.data_dir.join("backups");
+        let records = self.read_backup_records()?;
+        if records.iter().any(|record| {
+            record.created_at == last_backup_at && !is_managed_backup(record, &directory)
+        }) {
+            let previous = records
+                .iter()
+                .filter(|record| {
+                    record.created_at <= last_backup_at && is_managed_backup(record, &directory)
+                })
+                .map(|record| &record.created_at)
+                .max();
+            if let Some(previous) = previous {
+                connection.execute(
+                    "UPDATE core_meta SET value=?1 WHERE key='last_backup_at'",
+                    [previous],
+                )?;
+            } else {
+                connection.execute("DELETE FROM core_meta WHERE key='last_backup_at'", [])?;
+            }
+        }
+        Ok(())
     }
 
     pub async fn list_remote_backups(&self) -> CoreResult<Vec<BackupRecord>> {
@@ -585,6 +628,24 @@ impl SyncService {
             record,
         )
     }
+}
+
+fn is_managed_backup(record: &BackupRecord, directory: &Path) -> bool {
+    // Legacy export records share the same schema. Managed archives use UUID filenames
+    // directly in the application's backup directory, and cloud keys are assigned internally.
+    let path = Path::new(&record.path);
+    record.remote_key.is_some()
+        || (path.parent() == Some(directory)
+            && path
+                .extension()
+                .is_some_and(|extension| extension == "islune-backup")
+            && path
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .is_some_and(|stem| {
+                    uuid::Uuid::parse_str(stem)
+                        .is_ok_and(|id| id.get_version_num() == 4 && id.to_string() == stem)
+                }))
 }
 
 #[derive(serde::Serialize, serde::Deserialize, zeroize::Zeroize, zeroize::ZeroizeOnDrop)]

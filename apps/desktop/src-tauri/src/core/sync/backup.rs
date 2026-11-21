@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
-    io::{Read, Seek, SeekFrom, Write},
+    io::{self, Read, Seek, SeekFrom, Write},
     path::{Component, Path, PathBuf},
     sync::Arc,
 };
@@ -117,6 +117,14 @@ fn collect_files(directory: &Path, root: &Path, files: &mut Vec<PathBuf>) -> Cor
     Ok(())
 }
 
+fn destination_error(error: io::Error) -> CoreError {
+    if error.kind() == io::ErrorKind::PermissionDenied {
+        log::error!("Opening the backup destination for writing failed: {error}");
+        return CoreError::new("BACKUP_PERMISSION_DENIED", "应用无法写入所选备份目录");
+    }
+    error.into()
+}
+
 pub(crate) fn create(
     db: &Database,
     data_dir: &Path,
@@ -175,10 +183,11 @@ pub(crate) fn create(
     }
     let encrypted_manifest = encryption::seal(key, &manifest_bytes, b"islune-backup-manifest-v1")?;
     if let Some(parent) = destination.parent() {
-        fs::create_dir_all(parent)?;
+        fs::create_dir_all(parent).map_err(destination_error)?;
     }
     let mut temporary =
-        tempfile::NamedTempFile::new_in(destination.parent().unwrap_or_else(|| Path::new(".")))?;
+        tempfile::NamedTempFile::new_in(destination.parent().unwrap_or_else(|| Path::new(".")))
+            .map_err(destination_error)?;
     temporary.write_all(MAGIC)?;
     temporary.write_all(&(encrypted_manifest.len() as u32).to_le_bytes())?;
     temporary.write_all(&encrypted_manifest)?;

@@ -63,6 +63,9 @@ fn local_backup_restores_database_and_attachment_and_rotates_device() {
                 .into(),
         )
         .unwrap();
+    assert!(Path::new(&backup.path).is_file());
+    assert!(service.list_backups().unwrap().is_empty());
+    assert_eq!(service.status().unwrap().last_backup_at, None);
     db.dispatch(
         "official.notes",
         "update",
@@ -127,7 +130,62 @@ fn local_backup_restores_database_and_attachment_and_rotates_device() {
         fs::read(directory.path().join("attachments/example.txt")).unwrap(),
         b"attachment content"
     );
-    assert!(service.list_backups().unwrap().len() >= 2);
+    let history = service.list_backups().unwrap();
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0].id, safety.id);
+}
+
+#[test]
+fn legacy_exports_are_hidden_and_do_not_count_as_the_last_managed_backup() {
+    let key = crate::core::vault::VaultKey::new(
+        uuid::Uuid::new_v4().to_string(),
+        encryption::random_key(),
+    )
+    .unwrap();
+    let (directory, db, service) = keyed_workspace(Arc::new(key));
+    let reopen = || {
+        SyncService::with_secrets(
+            directory.path().to_path_buf(),
+            db.clone(),
+            Arc::new(MemorySecretStore::new()),
+        )
+        .unwrap()
+    };
+    let mut exported = service
+        .export_backup(
+            directory
+                .path()
+                .join("backups/hand-picked.islune-backup")
+                .to_string_lossy()
+                .into_owned(),
+        )
+        .unwrap();
+    service.record_backup(&exported).unwrap();
+    service
+        .set_meta("last_backup_at", &exported.created_at)
+        .unwrap();
+    let service = reopen();
+    assert!(service.list_backups().unwrap().is_empty());
+    assert_eq!(service.status().unwrap().last_backup_at, None);
+
+    let managed = runtime(service.backup_now()).unwrap();
+    exported.created_at = (chrono::DateTime::parse_from_rfc3339(&managed.created_at).unwrap()
+        + chrono::Duration::seconds(1))
+    .to_rfc3339();
+    service.record_backup(&exported).unwrap();
+    service
+        .set_meta("last_backup_at", &exported.created_at)
+        .unwrap();
+    let reopened = reopen();
+
+    let history = reopened.list_backups().unwrap();
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0].id, managed.id);
+    assert_eq!(
+        reopened.status().unwrap().last_backup_at,
+        Some(managed.created_at)
+    );
+    assert!(Path::new(&exported.path).is_file());
 }
 
 #[test]
