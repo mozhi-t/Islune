@@ -1,0 +1,512 @@
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { File, Folder, RefreshCw } from 'lucide-react';
+import {
+  Button,
+  Disclosure,
+  Label,
+  Meter,
+  QueryError,
+  SettingGroup,
+  useReducedUiMotion,
+} from '@islune/ui';
+import { call } from '../../services/core';
+import '@islune/ui/recipes/pages-settings-storage.css';
+
+export const storageAnalysisKey = ['data.storage-analysis'] as const;
+
+const categoryLabels = {
+  database: '当前数据库',
+  backups: '备份与快照',
+  attachments: '附件文件',
+  plugins: '插件文件',
+  sync: '同步文件',
+  cache: '应用缓存',
+  webview: '界面运行数据',
+  logs: '应用日志',
+  settings: '应用设置',
+  other: '其他',
+};
+
+type Category = keyof typeof categoryLabels;
+interface Usage {
+  bytes: number;
+  fileCount: number;
+}
+interface Entry extends Usage {
+  path: string;
+  directory: boolean;
+}
+interface FolderCategory extends Usage {
+  id: Category;
+  entries: Entry[];
+}
+interface DatabaseUsage {
+  pageSize: number;
+  pageCount: number;
+  tableBytes: number;
+  indexBytes: number;
+  freeBytes: number;
+  internalBytes: number;
+  plugins: { id: string; name: string; bytes: number }[];
+}
+interface StorageReport {
+  totalBytes: number;
+  skippedEntries: number;
+  scannedAt: string;
+  categories: FolderCategory[];
+  database: { Ok: DatabaseUsage } | { Err: { message: string } };
+}
+
+const integer = new Intl.NumberFormat('zh-CN');
+const megabytes = new Intl.NumberFormat('zh-CN', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+const percent = new Intl.NumberFormat('zh-CN', { style: 'percent', maximumFractionDigits: 1 });
+const dateTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short' });
+function sizeNumber(value: number) {
+  return value > 0 && value < 10_000 ? '<0.01' : megabytes.format(value / 1_000_000);
+}
+export function formatStorageSize(value: number) {
+  return `${sizeNumber(value)} MB`;
+}
+function fraction(value: number, total: number) {
+  return total > 0 ? value / total : 0;
+}
+function formatShare(value: number, total: number) {
+  const share = fraction(value, total);
+  return share && share < 0.001 ? '< 0.1%' : percent.format(share);
+}
+
+function useRevealInView<T extends Element>() {
+  const ref = useRef<T>(null);
+  const [inView, setInView] = useState(false);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.intersectionRatio < 0.6) return;
+        setInView(true);
+        observer.disconnect();
+      },
+      { threshold: 0.6 },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return { ref, 'data-in-view': inView || undefined };
+}
+
+function RollingSize({ value }: { value: number }) {
+  const reveal = useRevealInView<HTMLSpanElement>();
+  const number = sizeNumber(value);
+  let position = number.split('.')[0].replace(/\D/g, '').length - 1;
+  return (
+    <span className="storage-rolling-size" {...reveal}>
+      <span className="sr-only">{formatStorageSize(value)}</span>
+      <span className="storage-rolling-value" aria-hidden="true">
+        {[...number].map((character, index) => {
+          if (!/\d/.test(character)) return <span key={index}>{character}</span>;
+          const upwards = position-- % 2 === 0;
+          const digit = Number(character);
+          const steps = 4;
+          return (
+            <span className="storage-digit" data-up={upwards || undefined} key={index}>
+              {Array.from({ length: steps + 1 }, (_, step) => (
+                <span
+                  className="storage-digit-glyph"
+                  key={step}
+                  style={{ '--storage-digit-index': step } as CSSProperties}
+                >
+                  {(10 + digit - steps + step) % 10}
+                </span>
+              ))}
+            </span>
+          );
+        })}
+      </span>
+      <span className="storage-rolling-unit" aria-hidden="true">
+        MB
+      </span>
+    </span>
+  );
+}
+
+function Donut({
+  categories,
+  total,
+  active,
+  onHover,
+}: {
+  categories: FolderCategory[];
+  total: number;
+  active: Category | null;
+  onHover: (id: Category | null) => void;
+}) {
+  const reveal = useRevealInView<SVGSVGElement>();
+  const mask = useId();
+  let offset = 0;
+  return (
+    <svg
+      className="storage-donut"
+      viewBox="0 0 112 112"
+      aria-hidden="true"
+      onPointerLeave={() => onHover(null)}
+      {...reveal}
+    >
+      <defs>
+        <mask id={mask}>
+          <circle
+            className="storage-donut-sweep"
+            cx="56"
+            cy="56"
+            r="44"
+            pathLength="1"
+            fill="none"
+            stroke="white"
+            strokeWidth="22"
+            strokeDasharray="1 1"
+            transform="rotate(-90 56 56)"
+          />
+        </mask>
+      </defs>
+      <circle className="storage-donut-track" cx="56" cy="56" r="44" fill="none" strokeWidth="17" />
+      <g mask={`url(#${mask})`}>
+        {categories
+          .filter(({ bytes }) => bytes > 0)
+          .map((category) => {
+            const share = fraction(category.bytes, total);
+            const start = offset;
+            offset += share;
+            return (
+              <circle
+                key={category.id}
+                className="storage-donut-slice"
+                data-category={category.id}
+                data-dimmed={active !== null && active !== category.id ? '' : undefined}
+                cx="56"
+                cy="56"
+                r="44"
+                pathLength="1"
+                fill="none"
+                strokeWidth="17"
+                transform="rotate(-90 56 56)"
+                strokeDasharray={`${share} ${1 - share}`}
+                strokeDashoffset={-start}
+                onPointerEnter={(event) => {
+                  if (event.pointerType !== 'touch') onHover(category.id);
+                }}
+                onPointerLeave={() => onHover(null)}
+              />
+            );
+          })}
+      </g>
+    </svg>
+  );
+}
+
+function FolderBreakdown({ report }: { report?: StorageReport }) {
+  const totalBytes = report?.totalBytes ?? 0;
+  const categories = report?.categories ?? [];
+  const skippedEntries = report?.skippedEntries ?? 0;
+  const [hovered, setHovered] = useState<Category | null>(null);
+  const [focused, setFocused] = useState<Category | null>(null);
+  const active = hovered ?? focused;
+  return (
+    <>
+      <div className="storage-overview">
+        <div className="storage-overview-total">
+          <span>数据目录总大小</span>
+          {report ? (
+            <>
+              <RollingSize value={totalBytes} />
+              <time dateTime={report.scannedAt}>
+                更新于 {dateTime.format(new Date(report.scannedAt))}
+              </time>
+            </>
+          ) : (
+            <strong className="storage-pending-value" role="status">
+              正在计算…
+            </strong>
+          )}
+        </div>
+        <Donut
+          key={report ? 'calculated' : 'pending'}
+          categories={categories}
+          total={totalBytes}
+          active={active}
+          onHover={setHovered}
+        />
+        {!report ? (
+          <p className="storage-legend storage-pending">目录空间占比计算中…</p>
+        ) : categories.length ? (
+          <ul className="storage-legend" aria-label="目录空间占比">
+            {categories.map(({ id, bytes }) => (
+              <li
+                key={id}
+                data-category={id}
+                data-active={active === id ? '' : undefined}
+                onPointerEnter={(event) => {
+                  if (bytes > 0 && event.pointerType !== 'touch') setHovered(id);
+                }}
+                onPointerLeave={() => setHovered(null)}
+              >
+                <span className="storage-dot" aria-hidden="true" />
+                <span>
+                  <strong>{categoryLabels[id]}</strong>
+                  <span className="storage-legend-usage">
+                    {formatStorageSize(bytes)} · {formatShare(bytes, totalBytes)}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="storage-note">数据目录为空。</p>
+        )}
+      </div>
+      {(!report || categories.length > 0) && (
+        <section className="storage-file-details" aria-label="目录占用明细">
+          <div className="storage-files-header">
+            <h4>目录占用明细</h4>
+            <span>文件大小</span>
+          </div>
+          {!report && <p className="storage-pending storage-details-pending">计算中…</p>}
+          {categories.map(({ id, bytes, fileCount, entries }) => {
+            const summary = (
+              <>
+                <span className="storage-file-label">
+                  <span className="storage-dot" aria-hidden="true" />
+                  <span>{categoryLabels[id]}</span>
+                  <small>{integer.format(fileCount)} 个文件</small>
+                </span>
+                <span className="storage-file-size">{formatStorageSize(bytes)}</span>
+              </>
+            );
+            return (
+              <Disclosure
+                key={id}
+                className="storage-files-row"
+                data-category={id}
+                isDisabled={!entries.length}
+              >
+                <Disclosure.Heading>
+                  <Disclosure.Trigger
+                    className="storage-files-trigger"
+                    onFocus={() => setFocused(bytes > 0 ? id : null)}
+                    onBlur={() => setFocused(null)}
+                  >
+                    {summary}
+                    <Disclosure.Indicator className="storage-chevron" />
+                  </Disclosure.Trigger>
+                </Disclosure.Heading>
+                <Disclosure.Content>
+                  <Disclosure.Body>
+                    <ul className="storage-file-entries">
+                      {entries.map((entry) => {
+                        const Icon = entry.directory ? Folder : File;
+                        return (
+                          <li key={entry.path}>
+                            <Icon size={14} aria-hidden="true" />
+                            <span className="storage-file-path">{entry.path}</span>
+                            {entry.directory && (
+                              <small>{integer.format(entry.fileCount)} 个文件</small>
+                            )}
+                            <span className="storage-file-size">
+                              {formatStorageSize(entry.bytes)}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </Disclosure.Body>
+                </Disclosure.Content>
+              </Disclosure>
+            );
+          })}
+        </section>
+      )}
+      {skippedEntries > 0 && (
+        <p className="storage-note">
+          有 {integer.format(skippedEntries)} 项因权限、链接或文件类型未计入。
+        </p>
+      )}
+    </>
+  );
+}
+
+function StorageMeter({ label, bytes, total }: { label: string; bytes: number; total: number }) {
+  const reveal = useRevealInView<HTMLDivElement>();
+  const share = formatShare(bytes, total);
+  return (
+    <Meter
+      className="storage-meter"
+      size="sm"
+      color="accent"
+      maxValue={Math.max(total, 1)}
+      value={bytes}
+      valueLabel={`${formatStorageSize(bytes)}，占 ${share}`}
+      {...reveal}
+    >
+      <Label>{label}</Label>
+      <span className="storage-meter-value">
+        {formatStorageSize(bytes)} <small>{share}</small>
+      </span>
+      <Meter.Track>
+        <Meter.Fill />
+      </Meter.Track>
+    </Meter>
+  );
+}
+
+function DatabaseBreakdown({ usage }: { usage?: DatabaseUsage }) {
+  const total = usage ? usage.pageSize * usage.pageCount : 0;
+  const plugins = usage?.plugins ?? [];
+  const meters = [
+    ['表数据', 'tableBytes'],
+    ['索引', 'indexBytes'],
+    ['可复用空闲页', 'freeBytes'],
+    ['SQLite 管理页', 'internalBytes'],
+  ] as const;
+  return (
+    <>
+      <div className="storage-db-overview">
+        {usage ? (
+          <>
+            <RollingSize value={total} />
+            <span>
+              {integer.format(usage.pageCount)} 页 · 每页 {formatStorageSize(usage.pageSize)}
+            </span>
+          </>
+        ) : (
+          <strong className="storage-pending-value">正在计算…</strong>
+        )}
+      </div>
+      <div className="storage-meters">
+        {meters.map(([label, key]) =>
+          usage ? (
+            <StorageMeter key={key} label={label} bytes={usage[key]} total={total} />
+          ) : (
+            <div key={key} className="storage-meter-pending">
+              <span>{label}</span>
+              <span className="storage-pending">计算中…</span>
+            </div>
+          ),
+        )}
+      </div>
+      <Disclosure className="storage-plugin-details" isDisabled={!plugins.length}>
+        <Disclosure.Heading>
+          <Disclosure.Trigger className="storage-files-trigger">
+            <span className="storage-file-label">
+              插件占用{' '}
+              <small>{usage ? `${integer.format(plugins.length)} 个插件` : '计算中…'}</small>
+            </span>
+            <Disclosure.Indicator className="storage-chevron" />
+          </Disclosure.Trigger>
+        </Disclosure.Heading>
+        <Disclosure.Content>
+          <Disclosure.Body>
+            <table className="storage-plugin-table" aria-label="插件数据库占用">
+              <thead>
+                <tr>
+                  <th scope="col">插件</th>
+                  <th scope="col">占用</th>
+                </tr>
+              </thead>
+              <tbody>
+                {plugins.map((plugin) => (
+                  <tr key={plugin.id}>
+                    <th scope="row">{plugin.name}</th>
+                    <td>{formatStorageSize(plugin.bytes)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Disclosure.Body>
+        </Disclosure.Content>
+      </Disclosure>
+    </>
+  );
+}
+
+export function StorageAnalysis() {
+  const reducedMotion = useReducedUiMotion();
+  const [spinning, setSpinning] = useState(false);
+  const report = useQuery({
+    queryKey: storageAnalysisKey,
+    queryFn: () => call<StorageReport>('data_storage_analysis'),
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+  const database = report.data?.database;
+  const refreshDisabled = report.isFetching || spinning;
+  useEffect(() => {
+    if (reducedMotion) setSpinning(false);
+  }, [reducedMotion]);
+  function refresh() {
+    if (refreshDisabled) return;
+    setSpinning(!reducedMotion);
+    void report.refetch({ cancelRefetch: false });
+  }
+  return (
+    <SettingGroup
+      id="setting-storage-analysis"
+      title="存储分析"
+      panel={false}
+      action={
+        <Button
+          disabled={refreshDisabled}
+          aria-label={report.isRefetching || spinning ? '正在刷新' : '刷新'}
+          onClick={refresh}
+        >
+          <RefreshCw
+            size={14}
+            aria-hidden="true"
+            className={spinning && !reducedMotion ? 'spin' : undefined}
+            onAnimationIteration={() => {
+              if (!report.isFetching) setSpinning(false);
+            }}
+          />
+          刷新
+        </Button>
+      }
+    >
+      <section
+        className="setting-group-panel setting-group-panel-padded"
+        aria-labelledby="storage-overall-heading"
+      >
+        <h4 className="storage-card-title" id="storage-overall-heading">
+          总体存储
+        </h4>
+        {(report.data || report.isPending) && <FolderBreakdown report={report.data} />}
+        {report.error && (
+          <p className="storage-error" role="status">
+            {report.error.message}
+          </p>
+        )}
+      </section>
+      <section
+        id={report.isPending ? undefined : 'setting-database-usage'}
+        className="setting-group-panel setting-group-panel-padded"
+        aria-labelledby="storage-database-heading"
+      >
+        <h4 className="storage-card-title" id="storage-database-heading">
+          数据库存储
+        </h4>
+        {report.isPending ? (
+          <DatabaseBreakdown />
+        ) : database ? (
+          'Ok' in database ? (
+            <DatabaseBreakdown usage={database.Ok} />
+          ) : (
+            <QueryError error={new Error(database.Err.message)} retry={refresh} />
+          )
+        ) : (
+          <p className="storage-error">暂时无法读取数据库占用。</p>
+        )}
+      </section>
+    </SettingGroup>
+  );
+}

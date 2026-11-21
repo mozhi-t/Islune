@@ -1,5 +1,8 @@
 use crate::{
-    core::error::{CoreError, CoreResult},
+    core::{
+        error::{CoreError, CoreResult},
+        services::storage_analysis::StorageAnalysis,
+    },
     state::AppState,
 };
 use base64::Engine;
@@ -418,6 +421,11 @@ pub async fn notification_delete(state: State<'_, AppState>, id: String) -> Core
 pub async fn data_info(state: State<'_, AppState>) -> CoreResult<Value> {
     let services = state.services.clone();
     super::blocking(move || services.request("core", "data.info", json!({}))).await
+}
+#[tauri::command]
+pub async fn data_storage_analysis(state: State<'_, AppState>) -> CoreResult<StorageAnalysis> {
+    let services = state.services.clone();
+    super::blocking(move || services.storage_analysis()).await
 }
 #[tauri::command]
 pub async fn data_integrity(state: State<'_, AppState>) -> CoreResult<Value> {

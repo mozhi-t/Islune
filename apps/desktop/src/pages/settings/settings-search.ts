@@ -42,9 +42,9 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
     ['do-not-disturb', '勿扰模式', '静音 暂缓 提醒 通知'],
   ],
   data: [
-    ['database-path', '数据库位置', '本地存储 文件 打开目录 SQLite'],
-    ['database-size', '数据库大小', '本地存储 容量 SQLite'],
-    ['attachments', '附件', '本地存储 文件 空间'],
+    ['storage-analysis', '存储分析', '总体存储 空间 文件大小 缓存 目录 附件 图表'],
+    ['database-usage', '数据库存储', '数据库大小 容量 SQLite 表 索引 插件占用'],
+    ['data-directory', '数据目录', '本地存储 文件 打开目录 数据库位置'],
     ['integrity', '数据完整性检查', '数据库 SQLite 维护'],
     ['clear-cache', '清理缓存', '维护 删除 空间'],
     ['clean-attachments', '清理遗留附件', '扫描 文件 清理 空间'],

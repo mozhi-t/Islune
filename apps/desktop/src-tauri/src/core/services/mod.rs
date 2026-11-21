@@ -3,6 +3,7 @@ mod calendar; // Legacy calendar.schedule adapter.
 mod notifications;
 mod plugin_jobs;
 mod resources;
+pub(crate) mod storage_analysis;
 pub(crate) mod task_list;
 #[cfg(test)]
 mod task_list_tests;

@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Button, Dialog, DialogFooter } from '@islune/ui';
 import { call } from '../../services/core';
 import { useAppStore } from '../../stores/app';
+import { formatStorageSize, storageAnalysisKey } from './StorageAnalysis';
 
 interface CleanupReport {
   dryRun: boolean;
@@ -41,7 +42,7 @@ export function AttachmentCleanup() {
       const next = await call<CleanupReport>('attachment_cleanup', { dryRun: false });
       setResult(next);
       setPreview(null);
-      await client.invalidateQueries({ queryKey: ['data.info'] });
+      void client.invalidateQueries({ queryKey: storageAnalysisKey });
       notify(`已清理 ${next.deletedFiles} 个遗留文件`);
     } catch (error) {
       notify((error as Error).message, 'error');
@@ -57,8 +58,7 @@ export function AttachmentCleanup() {
           <p>仅清理超过 7 天且没有附件记录的遗留文件。已有附件、回收站和历史备份所需内容会保留。</p>
           {result && (
             <p role="status">
-              上次清理 {result.deletedFiles} 个文件，释放{' '}
-              {(result.deletedBytes / 1024 / 1024).toFixed(2)} MB。
+              上次清理 {result.deletedFiles} 个文件，释放 {formatStorageSize(result.deletedBytes)}。
             </p>
           )}
         </div>
@@ -77,8 +77,8 @@ export function AttachmentCleanup() {
         {preview && (
           <>
             <p>
-              可清理 {preview.candidateFiles} 个文件，共{' '}
-              {(preview.candidateBytes / 1024 / 1024).toFixed(2)} MB。
+              可清理 {preview.candidateFiles} 个文件，共 {formatStorageSize(preview.candidateBytes)}
+              。
             </p>
             <p className="muted">
               已保留 {preview.protectedFiles} 个有记录或历史保护的文件、{preview.recentFiles}{' '}

@@ -14,7 +14,6 @@ import {
   SettingChildren,
   Toggle,
 } from '@islune/ui';
-import { QueryError } from '../../components/QueryState';
 import { call, settings } from '../../services/core';
 import { resolveSettingsSection, settingsSections } from '../../services/settings-sections';
 import { useAppStore } from '../../stores/app';
@@ -22,6 +21,7 @@ import { SyncSettings } from './SyncSettings';
 import { SettingsSearch, SettingsResultsSearch, SettingsSearchResults } from './SettingsSearch';
 import { findSettings, navigationTools, type SettingsSearchResult } from './settings-search';
 import { AttachmentCleanup } from './AttachmentCleanup';
+import { StorageAnalysis, storageAnalysisKey } from './StorageAnalysis';
 import { ShortcutSettings } from '../../components/ShortcutSettings';
 import Plugins from '../plugins/Plugins';
 import {
@@ -201,16 +201,9 @@ export default function SettingsPage() {
   });
   const info = useQuery({
     queryKey: ['data.info'],
-    queryFn: () =>
-      call<{
-        databasePath: string;
-        databaseSize: number;
-        attachmentCount: number;
-        attachmentBytes: number;
-        dataDirectory: string;
-        pluginCount: number;
-      }>('data_info'),
+    queryFn: () => call<{ dataDirectory: string }>('data_info'),
     enabled: !resultsPage && section === 'data',
+    retry: false,
   });
   async function writeSetting(key: string, queryKey: string, values: Record<string, unknown>) {
     // Reflect the gesture immediately. Serialize full-setting snapshots so rapid
@@ -283,6 +276,7 @@ export default function SettingsPage() {
     setBusy(true);
     try {
       await call('backup_export', { path });
+      void client.invalidateQueries({ queryKey: storageAnalysisKey });
       store.notify('加密备份已导出，请同时保管恢复密钥');
     } catch (e) {
       store.notify((e as Error).message, 'error');
@@ -594,12 +588,15 @@ export default function SettingsPage() {
               )}
               {section === 'data' && (
                 <>
-                  <QueryError error={info.error} retry={info.refetch} />
+                  <StorageAnalysis />
                   <SettingGroup title="本地存储">
                     <SettingRow
-                      id="setting-database-path"
-                      title="数据库位置"
-                      description={info.data?.databasePath || '正在读取…'}
+                      id="setting-data-directory"
+                      title="数据目录"
+                      description={
+                        info.data?.dataDirectory ??
+                        (info.isError ? '数据目录暂不可用' : '正在读取…')
+                      }
                     >
                       <Button
                         onClick={() =>
@@ -610,16 +607,6 @@ export default function SettingsPage() {
                         打开目录
                       </Button>
                     </SettingRow>
-                    <SettingRow
-                      id="setting-database-size"
-                      title="数据库大小"
-                      description={`${((info.data?.databaseSize || 0) / 1024 / 1024).toFixed(2)} MB`}
-                    />
-                    <SettingRow
-                      id="setting-attachments"
-                      title="附件"
-                      description={`${info.data?.attachmentCount || 0} 个 · ${((info.data?.attachmentBytes || 0) / 1024 / 1024).toFixed(2)} MB`}
-                    />
                   </SettingGroup>
                   <SettingGroup title="维护与清理">
                     <SettingRow
@@ -656,8 +643,13 @@ export default function SettingsPage() {
                     >
                       <Button
                         onClick={async () => {
-                          await call('cache_clear');
-                          store.notify('缓存已清理');
+                          try {
+                            await call('cache_clear');
+                            void client.invalidateQueries({ queryKey: storageAnalysisKey });
+                            store.notify('缓存已清理');
+                          } catch (error) {
+                            store.notify((error as Error).message, 'error');
+                          }
                         }}
                       >
                         清理缓存

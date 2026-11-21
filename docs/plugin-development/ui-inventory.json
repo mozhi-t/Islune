@@ -953,6 +953,52 @@
       "styles": "./ui/recipes.css",
       "note": "完整结果通过共享按钮定位设置项。"
     },
+    "apps/desktop/src/pages/settings/StorageAnalysis.tsx#DatabaseBreakdown": {
+      "presentation": [
+        "Disclosure",
+        "StorageMeter"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "展示数据库总体占比，展开明细后按插件列出各自的表和索引占用。"
+    },
+    "apps/desktop/src/pages/settings/StorageAnalysis.tsx#Donut": {
+      "presentation": [
+        "svg"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "以 SVG 圆弧绘制真实目录占比，支持扇区高亮及扫入动画。"
+    },
+    "apps/desktop/src/pages/settings/StorageAnalysis.tsx#FolderBreakdown": {
+      "presentation": [
+        "Disclosure"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "图例和可折叠明细使用同一份目录扫描结果。"
+    },
+    "apps/desktop/src/pages/settings/StorageAnalysis.tsx#RollingSize": {
+      "presentation": [
+        "span"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "保留可访问的最终读数，并用 CSS 数字列实现逐位滚动。"
+    },
+    "apps/desktop/src/pages/settings/StorageAnalysis.tsx#StorageAnalysis": {
+      "presentation": [
+        "Button",
+        "QueryError",
+        "SettingGroup"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "组合共享设置分组、刷新动作和加载反馈，数据读取由桌面 IPC 提供。"
+    },
+    "apps/desktop/src/pages/settings/StorageAnalysis.tsx#StorageMeter": {
+      "presentation": [
+        "Label",
+        "Meter"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "用 HeroUI 计量条表示占用比例，进入滚动容器可见区时播放填充。"
+    },
     "apps/desktop/src/pages/settings/SyncSettings.tsx#SyncSettings": {
       "presentation": [
         "Badge",
@@ -1159,7 +1205,7 @@
   },
   "presentations": {
     "apps/desktop/src/pages/notes/NoteSettings.tsx": "a92eb79bfa73378cbfc4d68dad927f27454b5011de575d05dc117e75e5e699f3",
-    "apps/desktop/src/app/App.tsx": "036ca7144935941b5654f82d0349f6a32a19d9263b48e50c5719ad6303b0289a",
+    "apps/desktop/src/app/App.tsx": "bd593200781afd31570be38bacf31631daaf0a22c3235b80720e08d325fed102",
     "apps/desktop/src/app/VaultLocked.tsx": "b80bb92b8a3bdf997ce9347f355997568e1b036323c803ea0cc7e3c0c2506273",
     "apps/desktop/src/components/Bookmarks.tsx": "66ea21d5557bf3114ee3620edc62fa28b63cc71c5f2fc963ddc4983a511ac27f",
     "apps/desktop/src/components/DeclarativePlugin.tsx": "6f16a4620f5cee567a742a897276d34931398980160c51ebf99a2b18f684bba9",
@@ -1183,9 +1229,10 @@
     "apps/desktop/src/pages/plugins/PluginInstall.tsx": "5b9f8b7fc6fead69871c08a19a77a186c88159402a40e2249f5ecbb816026b08",
     "apps/desktop/src/pages/plugins/PluginMarketplace.tsx": "7cb764cb2ebc59d825eafde1f3fe2b0ee1f140840fc916ee913654de5118bde6",
     "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx": "57792aa4e718b644f2869f4071dd65c4cc81993635474bf6a468b55e9afbc8db",
-    "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "8d4e2642b9e9de72d96fa0769f25a23d9855fbdab7c1071d89acfa03f1748d6c",
-    "apps/desktop/src/pages/settings/Settings.tsx": "45a6706265796e2e2fe005705505e87567f1acb000cbd5ed31d65f31655f2f89",
+    "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "843575f1819db2c29fa7b81e5677f19870a72390be9679b3037d3bfa351150ad",
+    "apps/desktop/src/pages/settings/Settings.tsx": "22ced8a189192fd9bb5527d6463860c646e9f6e28b6b7d7ce5c32fcaf0840a21",
     "apps/desktop/src/pages/settings/SettingsSearch.tsx": "fa1747efe1b33e6ba8617dd5180eb6f4b6ef18968ae163ddeebed622dddd145d",
+    "apps/desktop/src/pages/settings/StorageAnalysis.tsx": "06f5bb1c5b4011f26885575eacd5a645f29f284fa65cb862127041b0c0fb4d44",
     "apps/desktop/src/pages/settings/SyncSettings.tsx": "94f84669f564fb3a917d8104e5c6bae9ab0707f0e07e2e9ebc8ade396e72ef20",
     "apps/desktop/src/pages/subscriptions/Subscriptions.tsx": "88c5793bd54e6435a65ebe64d0796abd34486247499b34f098cd45a7c79d786b",
     "apps/desktop/src/pages/whiteboard/Whiteboard.tsx": "4a033fa332c27a0d0de7aafcfcaa83952c7727a6dd5f62706fc9d768f25860a5",

@@ -7,7 +7,7 @@ const menus = [
   ['home-navigation', '首页与导航', ['导航入口', '排列顺序']],
   ['shortcuts', '快捷键', ['应用内操作', '全局收集', '编辑操作']],
   ['notifications', '通知', ['提醒设置']],
-  ['data', '数据管理', ['本地存储', '维护与清理', '导出与恢复', '隐私与安全']],
+  ['data', '数据管理', ['存储分析', '本地存储', '维护与清理', '导出与恢复', '隐私与安全']],
   ['sync', '备份与同步', ['恢复口令', '恢复密钥', '历史备份']],
   ['plugins', '插件管理', ['插件市场与更新']],
   ['about', '关于', ['应用信息', '技术与生态']],
@@ -131,12 +131,10 @@ test('every settings menu groups its existing functions into labeled white panel
     for (const title of groups) {
       const group = page.getByRole('region', { name: title, exact: true });
       await expect(group).toBeVisible();
-      await expect(group.locator('.setting-group-panel')).toHaveCSS('border-radius', '12px');
-      await expect(group.locator('.setting-group-panel')).toHaveCSS(
-        'background-color',
-        'rgb(255, 255, 255)',
-      );
-      await expect(group.locator('.setting-group-panel')).toHaveCSS('box-shadow', 'none');
+      const panel = group.locator(':scope > .setting-group-panel').first();
+      await expect(panel).toHaveCSS('border-radius', '12px');
+      await expect(panel).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+      await expect(panel).toHaveCSS('box-shadow', 'none');
     }
     expect(
       await page

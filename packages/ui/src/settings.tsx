@@ -12,6 +12,7 @@ export interface SettingGroupProps {
   action?: ReactNode;
   footer?: ReactNode;
   padded?: boolean;
+  panel?: boolean;
 }
 
 export function SettingGroup({
@@ -22,6 +23,7 @@ export function SettingGroup({
   action,
   footer,
   padded = false,
+  panel = true,
 }: SettingGroupProps) {
   const titleId = useId();
   return (
@@ -35,9 +37,15 @@ export function SettingGroup({
         </div>
         {action}
       </header>
-      <div className={`setting-group-panel ${padded ? 'setting-group-panel-padded' : ''}`}>
-        <FieldVariantContext.Provider value="secondary">{children}</FieldVariantContext.Provider>
-      </div>
+      <FieldVariantContext.Provider value="secondary">
+        {panel ? (
+          <div className={`setting-group-panel ${padded ? 'setting-group-panel-padded' : ''}`}>
+            {children}
+          </div>
+        ) : (
+          children
+        )}
+      </FieldVariantContext.Provider>
       {footer && <div className="setting-group-footer">{footer}</div>}
     </section>
   );

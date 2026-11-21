@@ -80,10 +80,13 @@ pub async fn plugin_settings_save(
     super::blocking(move || database.save_plugin_settings(&id, changes)).await
 }
 #[tauri::command]
-pub fn plugin_open_market_directory(state: State<'_, AppState>) -> CoreResult<()> {
+pub async fn plugin_open_market_directory(state: State<'_, AppState>) -> CoreResult<()> {
     let directory = state.data_dir.join("plugins").join("market");
-    std::fs::create_dir_all(&directory)?;
-    crate::commands::application::open_directory(&directory)
+    super::blocking(move || {
+        std::fs::create_dir_all(&directory)?;
+        crate::commands::application::open_directory(&directory)
+    })
+    .await
 }
 #[tauri::command]
 pub async fn plugin_inspect(state: State<'_, AppState>, path: String) -> CoreResult<Value> {

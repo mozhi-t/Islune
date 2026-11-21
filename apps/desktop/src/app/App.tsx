@@ -83,12 +83,26 @@ class PageBoundary extends Component<{ children: ReactNode }, { error: string | 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('Page render failed', error, info.componentStack);
   }
+  async retry() {
+    const moduleLoadError =
+      /dynamically imported module|importing a module script|unable to preload css/i;
+    if (!moduleLoadError.test(this.state.error ?? '')) {
+      this.setState({ error: null });
+      return;
+    }
+    try {
+      await flushAll();
+      window.location.reload();
+    } catch (error) {
+      useAppStore.getState().notify((error as Error).message, 'error');
+    }
+  }
   render() {
     return this.state.error ? (
       <Empty
         title="页面暂时无法显示"
         description={this.state.error}
-        action={<Button onClick={() => this.setState({ error: null })}>重新加载</Button>}
+        action={<Button onClick={() => void this.retry()}>重新加载</Button>}
       />
     ) : (
       this.props.children

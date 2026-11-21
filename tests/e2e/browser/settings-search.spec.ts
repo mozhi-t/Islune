@@ -128,8 +128,8 @@ test('showing all results exposes the remaining matches and supports refining th
   await resultsSearch.fill('SQLite 容量');
   await expect(search).toHaveValue('SQLite 容量');
   await expect(matches).toHaveCount(1);
-  await results.getByRole('button', { name: /数据库大小/ }).click();
-  await expect(page.locator('#setting-database-size')).toHaveAttribute(
+  await results.getByRole('button', { name: /数据库存储/ }).click();
+  await expect(page.locator('#setting-database-usage')).toHaveAttribute(
     'data-settings-highlight',
     '',
   );

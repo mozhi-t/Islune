@@ -3,7 +3,11 @@ use crate::{
     state::AppState,
 };
 use serde_json::{Value, json};
-use std::sync::{Arc, Mutex};
+use std::{
+    io,
+    path::Path,
+    sync::{Arc, Mutex},
+};
 use tauri::State;
 use tauri_plugin_global_shortcut::GlobalShortcutExt;
 
@@ -95,13 +99,57 @@ fn update_shortcut(
     Ok(())
 }
 #[tauri::command]
-pub fn open_data_directory(state: State<AppState>) -> CoreResult<()> {
-    open_directory(&state.data_dir)
+pub async fn open_data_directory(state: State<'_, AppState>) -> CoreResult<()> {
+    let directory = state.data_dir.clone();
+    super::blocking(move || open_directory(&directory)).await
 }
 
-pub(super) fn open_directory(directory: &std::path::Path) -> CoreResult<()> {
-    #[cfg(target_os = "windows")]
-    let mut command = std::process::Command::new("explorer.exe");
+pub(super) fn open_directory(directory: &Path) -> CoreResult<()> {
+    if !directory.is_dir() {
+        return Err(CoreError::new(
+            "DIRECTORY_UNAVAILABLE",
+            "目录不存在或无法访问",
+        ));
+    }
+    open_directory_in_shell(directory).map_err(|error| {
+        log::error!("Opening a folder in the system shell failed: {error}");
+        CoreError::new("DIRECTORY_OPEN_FAILED", "无法在文件管理器中打开目录")
+    })
+}
+
+#[cfg(target_os = "windows")]
+fn open_directory_in_shell(directory: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::{
+        System::Launcher,
+        Win32::System::Com::{
+            COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
+        },
+        core::HSTRING,
+    };
+
+    let path: Vec<u16> = dunce::simplified(directory)
+        .as_os_str()
+        .encode_wide()
+        .collect();
+    // The Windows folder launcher needs an initialized apartment on this worker.
+    unsafe {
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)
+            .ok()
+            .map_err(io::Error::other)?;
+    }
+    let launched = Launcher::LaunchFolderPathAsync(&HSTRING::from_wide(&path))
+        .and_then(|operation| operation.join());
+    unsafe { CoUninitialize() };
+    if launched.map_err(io::Error::other)? {
+        Ok(())
+    } else {
+        Err(io::Error::other("Windows did not open the folder"))
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn open_directory_in_shell(directory: &Path) -> io::Result<()> {
     #[cfg(target_os = "macos")]
     let mut command = std::process::Command::new("open");
     #[cfg(target_os = "linux")]

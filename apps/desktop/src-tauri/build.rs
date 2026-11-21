@@ -54,6 +54,7 @@ fn main() {
             "notification_read",
             "notification_delete",
             "data_info",
+            "data_storage_analysis",
             "data_integrity",
             "sync_status",
             "sync_configure",

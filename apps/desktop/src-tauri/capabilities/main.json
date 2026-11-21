@@ -45,6 +45,7 @@
     "allow-notification-read",
     "allow-notification-delete",
     "allow-data-info",
+    "allow-data-storage-analysis",
     "allow-data-integrity",
     "allow-sync-status",
     "allow-sync-configure",

@@ -164,6 +164,7 @@ pub fn run() {
                 commands::data::notification_read,
                 commands::data::notification_delete,
                 commands::data::data_info,
+                commands::data::data_storage_analysis,
                 commands::data::data_integrity,
                 commands::data::sync_conflicts,
                 commands::data::sync_resolve_conflict,

@@ -46,6 +46,7 @@ export {
   Label,
   Description,
   Skeleton,
+  Meter,
   Typography,
   SearchField,
   ButtonGroup,
