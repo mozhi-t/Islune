@@ -1,10 +1,9 @@
 import { Textarea } from '@islune/ui';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { Download, KeyRound, RefreshCw, ShieldCheck, Upload } from 'lucide-react';
 import {
-  Badge,
   Button,
   confirmDialog,
   Dialog,
@@ -56,7 +55,16 @@ interface Conflict {
   remote_payload?: unknown;
   [key: string]: unknown;
 }
-export function SyncSettings({ heading }: { heading: ReactNode }) {
+export function useSyncStatus(enabled: boolean) {
+  return useQuery({
+    queryKey: ['sync.status'],
+    queryFn: () => call<Status>('sync_status'),
+    refetchInterval: 10000,
+    enabled,
+  });
+}
+
+export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStatus> }) {
   const store = useAppStore();
   const client = useQueryClient();
   const [config, setConfig] = useState<Config | null>(null);
@@ -67,11 +75,6 @@ export function SyncSettings({ heading }: { heading: ReactNode }) {
   const [keyText, setKeyText] = useState('');
   const [passphrase, setPassphrase] = useState('');
   const [remote, setRemote] = useState(false);
-  const status = useQuery({
-    queryKey: ['sync.status'],
-    queryFn: () => call<Status>('sync_status'),
-    refetchInterval: 10000,
-  });
   const backups = useQuery({
     queryKey: ['backups', remote],
     queryFn: () => call<Backup[]>('backup_list', { remote }),
@@ -103,12 +106,6 @@ export function SyncSettings({ heading }: { heading: ReactNode }) {
   return (
     <>
       <section className="settings-panel surface">
-        <div className="settings-menu-heading">
-          {heading}
-          <Badge color={status.data?.phase === 'idle' ? 'green' : 'gray'}>
-            {status.data?.phase === 'idle' ? '就绪' : status.data?.phase || '未连接'}
-          </Badge>
-        </div>
         <p>本地数据始终可用。配置对象存储后，可启用加密备份与多设备同步。</p>
         <QueryError error={status.error} retry={status.refetch} />
         {config && (

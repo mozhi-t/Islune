@@ -964,7 +964,7 @@ input.task-check:checked:after {
   padding: 0;
 }
 :where(
-  .settings-menu-content,
+  :is(.settings-menu-content, [data-settings-outgoing]),
   body:has(.settings-page) :is(.dialog-content, .islune-sheet-dialog)
 ) {
   --settings-button-outline: color-mix(in srgb, var(--border) 87%, var(--muted));
@@ -1073,9 +1073,43 @@ input.task-check:checked:after {
   border-radius: 0;
   max-width: 880px;
 }
-.settings-menu-content {
+[data-settings-section] {
   grid-column: 2;
   grid-row: 1 / -1;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-block-size: 0;
+}
+[data-settings-heading] {
+  padding: 4px var(--settings-page-inline) 0 var(--settings-column-gap);
+  margin-block-end: 14px;
+}
+[data-settings-heading] > h2 {
+  min-inline-size: 0;
+  line-height: 1.4;
+}
+[data-settings-stage] {
+  position: relative;
+  overflow: clip;
+}
+[data-settings-stage] > .settings-menu-content {
+  block-size: 100%;
+}
+[data-settings-outgoing] {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  scrollbar-color: transparent transparent;
+  contain: strict;
+  filter: blur(1.25px);
+}
+[data-settings-stage] .settings-panel {
+  padding-block-start: 0;
+}
+[data-settings-stage] .settings-results-header {
+  margin-block-start: 0;
+}
+:is(.settings-menu-content, [data-settings-outgoing]) {
   min-width: 0;
   min-height: 0;
   overflow: auto;

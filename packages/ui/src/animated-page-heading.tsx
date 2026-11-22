@@ -55,7 +55,7 @@ function titleParts(previous: string, current: string) {
   return parts;
 }
 
-function sharedPositions(heading: HTMLHeadingElement, parts: TitlePart[], side: keyof TitlePart) {
+function sharedPositions(heading: HTMLElement, parts: TitlePart[], side: keyof TitlePart) {
   const text = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT, (node) =>
     node.parentElement?.closest('.animated-title-outgoing')
       ? NodeFilter.FILTER_REJECT
@@ -82,12 +82,12 @@ function sharedPositions(heading: HTMLHeadingElement, parts: TitlePart[], side: 
   });
 }
 
-type HeadingProps = { id?: string; title: string; reduce?: boolean };
-type TitleProps = HeadingProps & { reduce: boolean };
+type HeadingTextProps = { title: string; reduce?: boolean };
+type TitleProps = HeadingTextProps & { reduce: boolean };
 type TitleState = { current: string; parts: TitlePart[] | null };
 
 class RollingHeading extends Component<TitleProps, TitleState, (DOMRect | null)[] | null> {
-  private heading = createRef<HTMLHeadingElement>();
+  private heading = createRef<HTMLSpanElement>();
   state: TitleState = { current: this.props.title, parts: null };
 
   static getDerivedStateFromProps(
@@ -135,12 +135,7 @@ class RollingHeading extends Component<TitleProps, TitleState, (DOMRect | null)[
   render() {
     const { current: title, parts } = this.state;
     return (
-      <h1
-        id={this.props.id}
-        className="animated-page-heading"
-        ref={this.heading}
-        aria-label={title}
-      >
+      <span ref={this.heading}>
         {parts ? (
           <span
             key={title}
@@ -170,12 +165,20 @@ class RollingHeading extends Component<TitleProps, TitleState, (DOMRect | null)[
         ) : (
           title
         )}
-      </h1>
+      </span>
     );
   }
 }
 
-export function AnimatedPageHeading({ reduce, ...props }: HeadingProps) {
+export function AnimatedHeadingText({ reduce, title }: HeadingTextProps) {
   const reduced = useReducedUiMotion();
-  return <RollingHeading {...props} reduce={reduced || !!reduce} />;
+  return <RollingHeading title={title} reduce={reduced || !!reduce} />;
+}
+
+export function AnimatedPageHeading({ id, ...props }: HeadingTextProps & { id?: string }) {
+  return (
+    <h1 id={id} className="animated-page-heading" aria-label={props.title}>
+      <AnimatedHeadingText {...props} />
+    </h1>
+  );
 }

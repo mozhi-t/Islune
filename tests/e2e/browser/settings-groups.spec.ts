@@ -87,7 +87,9 @@ test('settings navigation reaches the bottom and stays fixed while content scrol
     });
     await navigation.getByRole('button', { name: '首页与导航', exact: true }).click();
     const shell = page.locator('main.content');
-    const content = page.getByRole('region', { name: '首页与导航内容', exact: true });
+    const content = page
+      .getByRole('region', { name: '首页与导航内容', exact: true })
+      .locator('.settings-menu-content');
     const firstButton = navigation.getByRole('button').first();
     const before = (await navigation.boundingBox())!;
     const buttonBefore = await firstButton.boundingBox();
@@ -103,9 +105,106 @@ test('settings navigation reaches the bottom and stays fixed while content scrol
     expect(await firstButton.boundingBox()).toEqual(buttonBefore);
     await navigation.getByRole('button', { name: '数据管理', exact: true }).click();
     const data = page.getByRole('region', { name: '数据管理内容', exact: true });
-    await expect.poll(() => data.evaluate((element) => element.scrollTop)).toBe(0);
+    await expect
+      .poll(() => data.locator('.settings-menu-content').evaluate((element) => element.scrollTop))
+      .toBe(0);
     await expect(data.getByRole('heading', { name: '数据管理', exact: true })).toBeInViewport();
   }
+});
+
+test('settings content tapers toward the exit edge in both navigation directions', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 780, height: 600 });
+  await page.goto('/settings');
+  await page.addStyleTag({
+    content: '.animated-title-incoming, .animated-title-outgoing { animation-play-state: paused; }',
+  });
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (frames, options) {
+      const animation = animate.call(this, frames, options);
+      if (this.matches('.settings-menu-content, [data-settings-outgoing]')) {
+        animation.pause();
+        animation.currentTime = (animation.effect!.getTiming().duration as number) / 2;
+      }
+      return animation;
+    };
+  });
+
+  const stage = page.locator('[data-settings-stage]');
+  const outgoing = stage.locator('[data-settings-outgoing]');
+  const live = stage.locator('.settings-menu-content');
+  const shape = () =>
+    outgoing.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const matrix = new DOMMatrixReadOnly(style.transform);
+      const originY = parseFloat(style.transformOrigin.split(' ')[1]);
+      const top = matrix.transformPoint({ y: -originY });
+      const bottom = matrix.transformPoint({ y: element.clientHeight - originY });
+      return {
+        top: element.clientWidth / top.w,
+        bottom: element.clientWidth / bottom.w,
+        heightRatio: (bottom.y / bottom.w - top.y / top.w) / element.clientHeight,
+      };
+    });
+
+  await page.getByRole('button', { name: '首页与导航', exact: true }).click();
+  const heading = page.getByRole('heading', { name: '首页与导航', exact: true });
+  await expect(heading.locator('.animated-title-outgoing')).toHaveText('通用');
+  await expect(heading.locator('.animated-title-incoming')).toHaveText('首页与导航');
+  await expect(stage).toHaveCSS('overflow', 'clip');
+  await expect(outgoing).toHaveAttribute('inert', '');
+  await expect(outgoing).toHaveCSS('filter', 'blur(1.25px)');
+  await expect(live).toHaveCSS('filter', 'none');
+  const upward = await shape();
+  expect(upward.top / upward.bottom).toBeCloseTo(0.92, 1);
+  expect(upward.heightRatio).toBeCloseTo(1, 1);
+
+  const travel = await outgoing.evaluate((element) => {
+    const [animation] = element.getAnimations();
+    const duration = animation.effect!.getTiming().duration as number;
+    const bounds = element.parentElement!.getBoundingClientRect();
+    return [0.25, 0.75].map((time) => {
+      animation.currentTime = duration * time;
+      return (bounds.bottom - element.getBoundingClientRect().bottom) / bounds.height;
+    });
+  });
+  expect(travel[0]).toBeGreaterThan(0.08);
+  expect(travel[0]).toBeLessThan(0.2);
+  expect(travel[1]).toBeGreaterThan(0.8);
+  expect(travel[1]).toBeLessThan(0.92);
+  await live.evaluate((element) => element.getAnimations()[0].finish());
+  await expect(outgoing).toHaveCount(0);
+  const scrollTop = await live.evaluate((element) => {
+    element.scrollTop = 160;
+    return element.scrollTop;
+  });
+  expect(scrollTop).toBeGreaterThan(0);
+
+  await page.goBack();
+  const downward = await shape();
+  expect(await outgoing.evaluate((element) => element.scrollTop)).toBe(scrollTop);
+  expect(await live.evaluate((element) => element.scrollTop)).toBe(0);
+  expect(downward.bottom / downward.top).toBeCloseTo(0.92, 1);
+  expect(downward.heightRatio).toBeCloseTo(1, 1);
+  await stage.evaluate((element) => {
+    for (const layer of element.children) layer.getAnimations()[0].currentTime = 65;
+  });
+  await page.getByRole('button', { name: '关于', exact: true }).click();
+  await expect(page.getByRole('region', { name: '关于内容' })).toBeVisible();
+  await expect(outgoing.getByText('导航入口', { exact: true })).toHaveCount(1);
+  expect(await live.evaluate((element) => element.getAnimations()[0].currentTime)).toBe(65);
+  await live.evaluate((element) => element.getAnimations()[0].finish());
+  await expect(outgoing).toHaveCount(0);
+  await expect(live).toHaveCSS('transform', 'none');
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('.animated-title-incoming')).toHaveCount(0);
+  await page.getByRole('button', { name: '通用', exact: true }).click();
+  await expect(outgoing).toHaveCount(0);
+  await expect(live).toHaveCSS('transform', 'none');
+  await expect(page.getByRole('heading', { name: '通用', exact: true })).toBeVisible();
 });
 
 test('every settings menu groups its existing functions into labeled white panels', async ({
@@ -152,6 +251,7 @@ test('every settings menu groups its existing functions into labeled white panel
 test('groups keep the settings controls labeled and fit a compact desktop window', async ({
   page,
 }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 780, height: 600 });
   await page.goto('/settings?section=appearance');
   await expect(page.getByRole('slider', { name: '背景柔和度' })).toHaveCount(0);

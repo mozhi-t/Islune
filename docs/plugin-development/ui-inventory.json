@@ -984,6 +984,7 @@
     "apps/desktop/src/pages/settings/Settings.tsx#SettingsPage": {
       "presentation": [
         "AlertDialog",
+        "AnimatedHeadingText",
         "BackupRestoreDialog",
         "PrivacySettings",
         "Badge",
@@ -991,6 +992,7 @@
         "DeveloperSettings",
         "Link",
         "PageHeader",
+        "SettingsContent",
         "Slider",
         "SettingChildren",
         "SettingGroup",
@@ -998,7 +1000,12 @@
         "Toggle"
       ],
       "styles": "./ui/recipes.css",
-      "note": "分类使用共享按钮，二级页面标题包含返回父级的链接。"
+      "note": "分类使用共享按钮，分类标题使用共享文字过渡，二级页面保留返回链接。"
+    },
+    "apps/desktop/src/pages/settings/SettingsContent.tsx#SettingsContent": {
+      "presentation": [],
+      "styles": "./ui/recipes.css",
+      "note": "宿主通过 Web Animations API 在独立滚动区域内实现按路由方向滑动、横向渐缩和模糊。"
     },
     "apps/desktop/src/pages/settings/SettingsSearch.tsx#SettingsSearch": {
       "presentation": [
@@ -1077,7 +1084,6 @@
     },
     "apps/desktop/src/pages/settings/SyncSettings.tsx#SyncSettings": {
       "presentation": [
-        "Badge",
         "Button",
         "Dialog",
         "DialogFooter",
@@ -1314,11 +1320,12 @@
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "843575f1819db2c29fa7b81e5677f19870a72390be9679b3037d3bfa351150ad",
     "apps/desktop/src/pages/settings/BackupRestore.tsx": "ae4e578d5451d0fc65cf64d6a2955fdb9002cab556ed9dbf115ef971411c96f0",
     "apps/desktop/src/pages/settings/DeveloperSettings.tsx": "2f3425c9b5fa8509e8d81e01a56f5427beeb2860c260c27c1ec2fb77572ffee6",
-    "apps/desktop/src/pages/settings/Settings.tsx": "900c187822e36c362df49ed17a3f59cb2b8495b0e762028981e5ea14d8ffb064",
+    "apps/desktop/src/pages/settings/Settings.tsx": "a116e49bb3e939f35086046fd67181da2afb7cd43388261bc5e7c953e0e0a161",
+    "apps/desktop/src/pages/settings/SettingsContent.tsx": "9bd8b82ebfab025276ccacb8efef94157bff9f43992c6e7812c8cb6d2eade916",
     "apps/desktop/src/pages/settings/SettingsSearch.tsx": "fa1747efe1b33e6ba8617dd5180eb6f4b6ef18968ae163ddeebed622dddd145d",
     "apps/desktop/src/pages/settings/StorageActions.tsx": "30493e0f92608542c5419db493fae8ca5c75ca20764c239c011e9f4af9948ba8",
     "apps/desktop/src/pages/settings/StorageAnalysis.tsx": "7df20c986c566968e48c10820843eb46bdc87870596370971fcfe5d32a9c7526",
-    "apps/desktop/src/pages/settings/SyncSettings.tsx": "94f84669f564fb3a917d8104e5c6bae9ab0707f0e07e2e9ebc8ade396e72ef20",
+    "apps/desktop/src/pages/settings/SyncSettings.tsx": "239f0c769a4a75e7153199b6fb428a0038277bcb1f0aa483bf3717f2221750d3",
     "apps/desktop/src/pages/subscriptions/Subscriptions.tsx": "88c5793bd54e6435a65ebe64d0796abd34486247499b34f098cd45a7c79d786b",
     "apps/desktop/src/pages/whiteboard/Whiteboard.tsx": "4a033fa332c27a0d0de7aafcfcaa83952c7727a6dd5f62706fc9d768f25860a5",
     "apps/desktop/src/shell/CommandPalette.tsx": "a1dee4f20143dc0fcfc0bc8e8fd2ae0667a04a25d292bd416744427772e7caa2",

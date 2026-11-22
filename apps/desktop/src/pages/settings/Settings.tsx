@@ -5,6 +5,7 @@ import { open, save } from '@tauri-apps/plugin-dialog';
 import { ArrowDown, ArrowUp, ChevronRight, Download, FolderOpen, Upload } from 'lucide-react';
 import {
   AlertDialog,
+  AnimatedHeadingText,
   Badge,
   Button,
   PageHeader,
@@ -14,11 +15,13 @@ import {
   SettingChildren,
   toast,
   Toggle,
+  useReducedUiMotion,
 } from '@islune/ui';
 import { call, settings } from '../../services/core';
 import { resolveSettingsSection, settingsSections } from '../../services/settings-sections';
 import { useAppStore } from '../../stores/app';
-import { SyncSettings } from './SyncSettings';
+import { SyncSettings, useSyncStatus } from './SyncSettings';
+import { SettingsContent } from './SettingsContent';
 import { SettingsSearch, SettingsResultsSearch, SettingsSearchResults } from './SettingsSearch';
 import { findSettings, navigationTools, type SettingsSearchResult } from './settings-search';
 import { AttachmentCleanup } from './AttachmentCleanup';
@@ -55,6 +58,15 @@ export default function SettingsPage() {
     resolveSettingsSection(params.get('section') ?? '') ?? settingsSections[0];
   const resultsPage = params.has('q');
   const developerPage = section === 'about' && params.get('page') === 'developer';
+  const pageTitle = resultsPage ? '搜索结果' : developerPage ? '开发者选项' : title;
+  const pagePosition = resultsPage
+    ? -1
+    : developerPage
+      ? settingsSections.length
+      : settingsSections.findIndex(([id]) => id === section);
+  const syncPage = !resultsPage && section === 'sync';
+  const syncStatus = useSyncStatus(syncPage);
+  const reduceMotion = useReducedUiMotion();
   const [suggestionQuery, setSuggestionQuery] = useState('');
   const query = params.get('q') ?? suggestionQuery;
   const targetId = location.state?.settingsTarget as string | undefined;
@@ -96,9 +108,8 @@ export default function SettingsPage() {
   const showMicaTint = micaOpen && (!waitForMaterial || materialReady);
   const results = findSettings(query, showMicaTint);
   useLayoutEffect(() => {
-    contentRef.current?.scrollTo(0, 0);
     if (developerPage && !targetId) developerHeading.current?.focus({ preventScroll: true });
-  }, [section, resultsPage, developerPage, targetId]);
+  }, [developerPage, targetId]);
   useLayoutEffect(() => {
     const content = contentRef.current;
     if (!targetId || resultsPage || !content) return;
@@ -320,20 +331,31 @@ export default function SettingsPage() {
       toast.danger((error as Error).message);
     }
   }
-  const heading = developerPage ? (
-    <h2 className="settings-menu-heading" ref={developerHeading} tabIndex={-1}>
-      <SectionIcon size={22} aria-hidden="true" />
-      <Link className="settings-parent-link" to="/settings?section=about">
-        关于
-      </Link>
-      <ChevronRight size={16} aria-hidden="true" />
-      <span>开发者选项</span>
-    </h2>
-  ) : (
-    <h2 className="settings-menu-heading">
-      <SectionIcon size={22} aria-hidden="true" />
-      {title}
-    </h2>
+  const heading = (
+    <div data-settings-heading className="settings-menu-heading">
+      <h2
+        className={resultsPage ? 'settings-results-heading' : 'settings-menu-heading'}
+        aria-label={developerPage ? `关于 ${pageTitle}` : pageTitle}
+        ref={developerPage ? developerHeading : undefined}
+        tabIndex={developerPage ? -1 : undefined}
+      >
+        {!resultsPage && <SectionIcon size={22} aria-hidden="true" />}
+        {developerPage && (
+          <>
+            <Link className="settings-parent-link" to="/settings?section=about">
+              关于
+            </Link>
+            <ChevronRight size={16} aria-hidden="true" />
+          </>
+        )}
+        <AnimatedHeadingText title={pageTitle} />
+      </h2>
+      {syncPage && (
+        <Badge color={syncStatus.data?.phase === 'idle' ? 'green' : 'gray'}>
+          {syncStatus.data?.phase === 'idle' ? '就绪' : syncStatus.data?.phase || '未连接'}
+        </Badge>
+      )}
+    </div>
   );
   return (
     <div className="settings-page">
@@ -365,26 +387,25 @@ export default function SettingsPage() {
             </Button>
           ))}
         </nav>
-        <div
-          className="settings-menu-content"
-          ref={contentRef}
-          role="region"
-          aria-label={resultsPage ? '搜索结果内容' : `${developerPage ? '开发者选项' : title}内容`}
-          tabIndex={0}
+        <SettingsContent
+          heading={heading}
+          label={`${pageTitle}内容`}
+          viewportRef={contentRef}
+          position={pagePosition}
+          skipMotion={reduceMotion || !!targetId}
+          targetId={targetId}
         >
           {resultsPage ? (
             <>
               <div className="settings-results-header">
-                <h2 className="settings-results-heading">搜索结果</h2>
                 <SettingsResultsSearch query={query} onQueryChange={changeResultsQuery} />
               </div>
               <SettingsSearchResults query={query} results={results} onSelect={openSearchResult} />
             </>
-          ) : section === 'sync' ? (
-            <SyncSettings heading={heading} />
+          ) : syncPage ? (
+            <SyncSettings status={syncStatus} />
           ) : (
             <section className="settings-panel surface">
-              {heading}
               {section === 'general' && (
                 <>
                   <SettingGroup title="语言与地区">
@@ -762,7 +783,7 @@ export default function SettingsPage() {
               )}
             </section>
           )}
-        </div>
+        </SettingsContent>
       </div>
       <AlertDialog>
         <AlertDialog.Backdrop

@@ -16,7 +16,7 @@
   font-size: 14px;
 }
 
-.settings-page :is(.settings-panel h2, .settings-results-heading) {
+.settings-page :is([data-settings-heading] > h2, .settings-panel h2) {
   font-size: 1.4375rem;
 }
 
