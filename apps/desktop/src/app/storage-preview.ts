@@ -1,9 +1,10 @@
-import type { StorageOperation } from './StorageExitWarning';
+import { isDatabaseConversion, type StorageOperation } from './StorageExitWarning';
 
 export interface MaintenanceStatus {
   kind: StorageOperation;
   step: string;
   percent: number | null;
+  databaseStep?: number;
   phase: 'working' | 'done' | 'retry' | 'failed';
   error: string | null;
   seconds: number | null;
@@ -14,12 +15,51 @@ export interface StoragePreview {
   kind: StorageOperation;
   frame: ArrayBuffer;
   reduceMotion: boolean;
-  onClose: () => void;
+  onClose: (completed: boolean) => void;
 }
 
 type TimedStep = readonly [start: number, label: string, percent: number | null];
 
+export function databaseSteps(kind?: StorageOperation) {
+  return [
+    '正在准备数据库',
+    kind === 'encryptDatabase' ? '正在加密数据库' : '正在解密数据库',
+    '正在校验数据库',
+    '正在应用更改',
+  ] as const;
+}
+
+export function databaseStepIndex(status: MaintenanceStatus) {
+  const steps = databaseSteps(status.kind);
+  return Math.min(
+    steps.length - 1,
+    Math.max(0, status.databaseStep ?? steps.findIndex((step) => step === status.step)),
+  );
+}
+
+export function databaseTotalProgress(status: MaintenanceStatus) {
+  if (status.phase === 'done') return 100;
+  return Math.min(
+    99,
+    Math.floor(
+      (databaseStepIndex(status) * 100 + (status.percent ?? 0)) / databaseSteps(status.kind).length,
+    ),
+  );
+}
+
+const databasePreviewStepDuration = 3_000;
+
+function databaseTimeline(kind: StorageOperation): TimedStep[] {
+  const labels = databaseSteps(kind);
+  return [
+    ...labels.map((label, index): TimedStep => [index * databasePreviewStepDuration, label, 0]),
+    [labels.length * databasePreviewStepDuration, '已完成', 100],
+  ];
+}
+
 const steps: Record<StorageOperation, readonly TimedStep[]> = {
+  encryptDatabase: databaseTimeline('encryptDatabase'),
+  decryptDatabase: databaseTimeline('decryptDatabase'),
   move: [
     [0, '数据准备中', null],
     [600, '正在复制数据文件', 18],
@@ -50,13 +90,24 @@ export function createStoragePreview({ kind, reduceMotion }: StoragePreview) {
       const elapsed = now - (started ?? now);
       const timeline = steps[kind];
       const next = timeline.findIndex(([at]) => at > elapsed);
-      const [, step, percent] = timeline[next === -1 ? timeline.length - 1 : next - 1];
-      if (completionVisible && percent === 100) restartAt ??= now + 15_000;
+      const index = next === -1 ? timeline.length - 1 : next - 1;
+      const [stepStartedAt, step, milestone] = timeline[index];
+      const database = isDatabaseConversion(kind);
+      const done = milestone === 100;
+      const percent =
+        database && !done
+          ? Math.min(
+              99,
+              Math.floor(((elapsed - stepStartedAt) / databasePreviewStepDuration) * 100),
+            )
+          : milestone;
+      if (completionVisible && done) restartAt ??= now + 15_000;
       return {
         kind,
         step,
         percent,
-        phase: percent === 100 ? 'done' : 'working',
+        databaseStep: database ? Math.min(index, timeline.length - 2) : undefined,
+        phase: done ? 'done' : 'working',
         error: null,
         seconds: restartAt === undefined ? null : Math.max(0, Math.ceil((restartAt - now) / 1_000)),
         reduceMotion,

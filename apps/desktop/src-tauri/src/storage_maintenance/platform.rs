@@ -5,7 +5,11 @@ use tauri::WebviewWindow;
 
 use super::Handoff;
 
-pub(super) async fn window_state(window: &WebviewWindow, reduce_motion: bool) -> Handoff {
+pub(super) async fn window_state(
+    window: &WebviewWindow,
+    reduce_motion: bool,
+    capture: bool,
+) -> Handoff {
     let mut input = Handoff {
         reduce_motion,
         ..Default::default()
@@ -17,9 +21,11 @@ pub(super) async fn window_state(window: &WebviewWindow, reduce_motion: bool) ->
         input.y = position.y;
         input.positioned = true;
     }
+    #[cfg(not(windows))]
+    let _ = capture;
     #[cfg(windows)]
     {
-        let (pid, frame) = windows_capture(window, reduce_motion).await;
+        let (pid, frame) = windows_capture(window, reduce_motion || !capture).await;
         input.browser_pid = pid;
         input.frame = frame;
     }

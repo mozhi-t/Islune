@@ -50,6 +50,7 @@ export {
   Modal,
   Meter,
   ProgressBar,
+  ProgressCircle,
   Typography,
   SearchField,
   ButtonGroup,

@@ -35,6 +35,32 @@ struct Binding {
     vault_id: String,
     #[serde(default)]
     pending: Option<Pending>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    plaintext_proof: Option<String>,
+}
+
+impl Binding {
+    fn encrypted(&self) -> bool {
+        self.plaintext_proof.is_none()
+    }
+
+    fn plaintext_aad(&self) -> String {
+        format!("islune/local-plaintext/v1/{}", self.vault_id)
+    }
+
+    fn authenticate(&self, key: &VaultKey) -> CoreResult<()> {
+        if self.vault_id != key.id {
+            return Err(encryption::authentication_error());
+        }
+        if let Some(proof) = &self.plaintext_proof {
+            let bytes = hex::decode(proof).map_err(|_| encryption::authentication_error())?;
+            let data = encryption::open(&key.root, &bytes, self.plaintext_aad().as_bytes())?;
+            if !data.is_empty() {
+                return Err(encryption::authentication_error());
+            }
+        }
+        Ok(())
+    }
 }
 
 pub(crate) struct Workspace {
@@ -78,43 +104,68 @@ impl Workspace {
                 version: 1,
                 vault_id: id.into(),
                 pending,
+                plaintext_proof: None,
             },
         )
     }
 
     #[cfg(not(target_os = "android"))]
-    pub(crate) fn existing_key(&self, store: &dyn SecretStore) -> CoreResult<VaultKey> {
-        let binding = self
-            .binding()?
+    fn existing_binding(&self) -> CoreResult<Binding> {
+        self.binding()?
             .filter(|binding| binding.pending.is_none())
             .ok_or_else(|| {
                 CoreError::new(
                     "VAULT_BINDING_INVALID",
                     "无法确认当前数据库标识，请先完成数据库恢复",
                 )
-            })?;
-        VaultKey::load(store, &binding.vault_id)
+            })
+    }
+
+    #[cfg(not(target_os = "android"))]
+    pub(crate) fn local_key_and_format(
+        &self,
+        store: &dyn SecretStore,
+    ) -> CoreResult<(VaultKey, bool)> {
+        let binding = self.existing_binding()?;
+        let key = VaultKey::load(store, &binding.vault_id)?;
+        binding.authenticate(&key)?;
+        Ok((key, binding.encrypted()))
+    }
+
+    #[cfg(not(target_os = "android"))]
+    pub(crate) fn save_local_format(&self, key: &VaultKey, encrypted: bool) -> CoreResult<()> {
+        let mut binding = self.existing_binding()?;
+        binding.authenticate(key)?;
+        if binding.encrypted() != encrypted {
+            binding.plaintext_proof = if encrypted {
+                None
+            } else {
+                Some(hex::encode(encryption::seal(
+                    &key.root,
+                    &[],
+                    binding.plaintext_aad().as_bytes(),
+                )?))
+            };
+            write_json_atomic(&self.binding_path(), &binding)?;
+        }
+        Ok(())
     }
 
     #[cfg(not(target_os = "android"))]
     pub(crate) fn prepare_reset(&self, stage: &Path, store: &dyn SecretStore) -> CoreResult<()> {
-        let key = Arc::new(self.existing_key(store)?);
+        let (key, _) = self.local_key_and_format(store)?;
+        let key = Arc::new(key);
         let staged = Workspace {
             root: stage.to_path_buf(),
         };
-        let db = Database::initialize_keyed(&workspace_database_path(stage), key)?;
+        let db = Database::initialize_keyed(&workspace_database_path(stage), key.clone())?;
         db.lock()?
             .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
         drop(db);
-        fs::copy(self.binding_path(), staged.binding_path())?;
-        File::options()
-            .write(true)
-            .open(staged.binding_path())?
-            .sync_all()?;
-        Ok(())
+        staged.save_binding(&key.id, None)
     }
 
-    pub fn unlock(&self, store: &dyn SecretStore, action: Unlock<'_>) -> CoreResult<Database> {
+    pub(crate) fn lock(&self) -> CoreResult<File> {
         if !metadata(&self.root)?.is_some_and(|kind| kind.is_dir()) {
             return Err(CoreError::new("STORAGE_ERROR", "数据库数据目录不可用"));
         }
@@ -128,7 +179,11 @@ impl Workspace {
             .open(&lock_path)?;
         lock.try_lock()
             .map_err(|_| CoreError::new("VAULT_BUSY", "数据库正在被另一个进程使用"))?;
+        Ok(lock)
+    }
 
+    pub fn unlock(&self, store: &dyn SecretStore, action: Unlock<'_>) -> CoreResult<Database> {
+        let _lock = self.lock()?;
         let active = workspace_database_path(&self.root);
         let binding = self.binding()?;
         metadata(&self.root.join(DATABASE_DIRECTORY))?;
@@ -160,6 +215,7 @@ impl Workspace {
         binding: Option<&Binding>,
         action: Unlock<'_>,
     ) -> CoreResult<Database> {
+        let encrypted = binding.is_none_or(Binding::encrypted);
         let key = match action {
             Unlock::Retry => {
                 let binding = binding.ok_or_else(|| {
@@ -173,8 +229,10 @@ impl Workspace {
                 let _previous = store
                     .get(&format!("vault-key:{}", key.id))?
                     .map(Zeroizing::new);
-                let connection = cipher::open_keyed(path, OpenFlags::SQLITE_OPEN_READ_ONLY, &key)?;
-                cipher::check_vault(&connection, &key)?;
+                if let Some(binding) = binding {
+                    binding.authenticate(&key)?;
+                }
+                cipher::open_local(path, OpenFlags::SQLITE_OPEN_READ_ONLY, &key, encrypted)?;
                 key.save(store)?;
                 key
             }
@@ -188,8 +246,11 @@ impl Workspace {
             }
             _ => return Err(encryption::authentication_error()),
         };
+        if let Some(binding) = binding {
+            binding.authenticate(&key)?;
+        }
         let key = Arc::new(key);
-        let db = Database::open_keyed(path, key.clone())?;
+        let db = Database::open_bound(path, key.clone(), encrypted)?;
         attachment_staging::resume_publications(&self.root, &key.staging)?;
         if binding.is_none_or(|binding| binding.pending.is_some()) {
             self.save_binding(&key.id, None)?;

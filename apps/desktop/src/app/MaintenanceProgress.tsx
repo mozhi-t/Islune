@@ -14,12 +14,14 @@ export function MaintenanceProgress({
   visible,
   reducedMotion,
   onSettled,
+  inline = false,
 }: {
   step: string;
   value: number | undefined;
   visible: boolean;
   reducedMotion: boolean;
   onSettled: (percent: number) => void;
+  inline?: boolean;
 }) {
   const fill = useRef<HTMLDivElement>(null);
   const animation = useRef<Animation | null>(null);
@@ -78,11 +80,13 @@ export function MaintenanceProgress({
   }, [value, visible, reducedMotion, onSettled]);
 
   return (
-    <div className="storage-maintenance__progress">
+    <div className="storage-maintenance__progress" data-inline={inline || undefined}>
       <div className="storage-maintenance__progress-label">
-        <span id="storage-maintenance-step" role="status">
-          {step}
-        </span>
+        {!inline && (
+          <span id="storage-maintenance-step" role="status">
+            {step}
+          </span>
+        )}
         <span
           aria-hidden="true"
           className="storage-maintenance__percent"
@@ -105,7 +109,8 @@ export function MaintenanceProgress({
         </span>
       </div>
       <ProgressBar
-        aria-labelledby="storage-maintenance-step"
+        aria-label={inline ? step : undefined}
+        aria-labelledby={inline ? undefined : 'storage-maintenance-step'}
         isIndeterminate={value === undefined}
         value={value}
       >

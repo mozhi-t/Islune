@@ -3,7 +3,11 @@ import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { AlertDialog, Button } from '@islune/ui';
 
-export type StorageOperation = 'move' | 'reset';
+export type StorageOperation = 'move' | 'reset' | 'encryptDatabase' | 'decryptDatabase';
+
+export function isDatabaseConversion(kind?: StorageOperation) {
+  return kind === 'encryptDatabase' || kind === 'decryptDatabase';
+}
 
 export interface ExitWarning {
   kind: StorageOperation;
@@ -29,7 +33,15 @@ export function StorageExitWarning({
   }, [simulated]);
 
   const current = preview ? preview.warning : warning;
-  const operation = current?.kind === 'reset' ? '重置' : '迁移';
+  const kind = current?.kind;
+  const operation =
+    kind === 'encryptDatabase'
+      ? '加密数据库'
+      : kind === 'decryptDatabase'
+        ? '解密数据库'
+        : kind === 'reset'
+          ? '重置数据'
+          : '迁移数据';
   return (
     <AlertDialog>
       <AlertDialog.Backdrop isOpen={!!current}>
@@ -38,7 +50,8 @@ export function StorageExitWarning({
             <AlertDialog.Header>
               <AlertDialog.Icon status="warning" />
               <AlertDialog.Heading>
-                正在{operation}数据{simulated && '（预演）'}
+                正在{operation}
+                {simulated && '（预演）'}
               </AlertDialog.Heading>
             </AlertDialog.Header>
             <AlertDialog.Body>

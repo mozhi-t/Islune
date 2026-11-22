@@ -66,7 +66,9 @@ pub async fn application_capture_open(
     _activity: crate::storage_maintenance::Activity,
     app: tauri::AppHandle,
 ) -> CoreResult<()> {
-    crate::show_capture(&app).map_err(|_| CoreError::new("WINDOW_ERROR", "无法打开快速收集窗口"))
+    crate::show_capture(&app)
+        .await
+        .map_err(|_| CoreError::new("WINDOW_ERROR", "无法打开快速收集窗口"))
 }
 
 #[cfg(test)]

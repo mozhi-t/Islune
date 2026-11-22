@@ -7,6 +7,7 @@ mod storage_maintenance;
 mod vault_boot;
 mod vault_window;
 mod window_placement;
+mod window_privacy;
 
 use core::{database::Database, plugin::PluginManager, services::CoreServices, sync::SyncService};
 use serde_json::json;
@@ -56,6 +57,7 @@ pub fn run() {
             tauri::plugin::Builder::<_, ()>::new("islune-workspace-lifetime")
                 .setup(move |app, _| {
                     app.manage(control.enter()?);
+                    app.manage(control.privacy()?);
                     Ok(())
                 })
                 .build(),
@@ -70,7 +72,7 @@ pub fn run() {
                     if event.state == ShortcutState::Pressed {
                         let app = app.clone();
                         tauri::async_runtime::spawn(async move {
-                            if let Err(error) = show_capture(&app) {
+                            if let Err(error) = show_capture(&app).await {
                                 log::warn!("Quick capture unavailable: {error}");
                             }
                         });
@@ -177,6 +179,11 @@ pub fn run() {
                 storage_maintenance::storage_prepare,
                 storage_maintenance::storage_choose_destination,
                 storage_maintenance::storage_begin,
+                storage_maintenance::database_encryption_prepare,
+                storage_maintenance::database_encryption_acknowledge,
+                storage_maintenance::database_encryption_cancel,
+                window_privacy::privacy_status,
+                window_privacy::privacy_set_capture_protection,
                 commands::application::shortcut_set,
                 commands::application::attachment_cleanup,
                 commands::application::open_data_directory,
@@ -243,7 +250,10 @@ pub fn run() {
                     invoke.resolver.reject(vault_window::locked_error());
                     return true;
                 }
-                if invoke.message.command().starts_with("storage_")
+                let command = invoke.message.command();
+                if (command.starts_with("storage_")
+                    || command.starts_with("privacy_")
+                    || command.starts_with("database_encryption_"))
                     && invoke.message.webview_ref().label() != "main"
                 {
                     invoke.resolver.reject(vault_window::locked_error());
@@ -285,7 +295,7 @@ fn setup_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
             "capture" => {
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move {
-                    if let Err(error) = show_capture(&app) {
+                    if let Err(error) = show_capture(&app).await {
                         log::warn!("Quick capture unavailable: {error}");
                     }
                 });
@@ -311,7 +321,12 @@ fn setup_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
     Ok(())
 }
 
-fn show_capture(app: &tauri::AppHandle) -> Result<(), tauri::Error> {
+async fn show_capture(app: &tauri::AppHandle) -> Result<(), tauri::Error> {
+    let handle = app.clone();
+    window_privacy::on_main(app, move || open_capture_window(&handle)).await?
+}
+
+fn open_capture_window(app: &tauri::AppHandle) -> Result<(), tauri::Error> {
     if !vault_window::ready(app) {
         return Ok(());
     }
@@ -324,14 +339,18 @@ fn show_capture(app: &tauri::AppHandle) -> Result<(), tauri::Error> {
         window.emit("quick-capture", ())?;
         return Ok(());
     }
-    tauri::WebviewWindowBuilder::new(app, "capture", tauri::WebviewUrl::App("index.html".into()))
-        .title("快速收集 · 星序")
-        .inner_size(600., 430.)
-        .min_inner_size(480., 350.)
-        .always_on_top(true)
-        .center()
-        .initialization_script("window.__ISLUNE_CAPTURE__=true;")
-        .build()?;
+    let builder = tauri::WebviewWindowBuilder::new(
+        app,
+        "capture",
+        tauri::WebviewUrl::App("index.html".into()),
+    )
+    .title("快速收集 · 星序")
+    .inner_size(600., 430.)
+    .min_inner_size(480., 350.)
+    .always_on_top(true)
+    .center()
+    .initialization_script("window.__ISLUNE_CAPTURE__=true;");
+    window_privacy::build(builder, true)?;
     Ok(())
 }
 

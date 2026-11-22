@@ -54,6 +54,7 @@ pub(crate) fn workspace_database_path(root: &Path) -> PathBuf {
 pub struct Database {
     pub(crate) connection: Mutex<Connection>,
     pub(crate) vault: Option<Arc<VaultKey>>,
+    pub(crate) encrypted: bool,
     attachment_publication: Mutex<()>,
 }
 
@@ -87,18 +88,28 @@ impl Database {
         Ok(Self {
             connection: Mutex::new(connection),
             vault: None,
+            encrypted: false,
             attachment_publication: Mutex::new(()),
         })
     }
 
     pub(crate) fn open_keyed(path: &Path, vault: Arc<VaultKey>) -> CoreResult<Self> {
-        let connection = cipher::open_keyed(path, OpenFlags::SQLITE_OPEN_READ_WRITE, &vault)?;
-        cipher::check_vault(&connection, &vault)?;
-        Self::configure(&connection, true)?;
+        Self::open_bound(path, vault, true)
+    }
+
+    pub(crate) fn open_bound(
+        path: &Path,
+        vault: Arc<VaultKey>,
+        encrypted: bool,
+    ) -> CoreResult<Self> {
+        let connection =
+            cipher::open_local(path, OpenFlags::SQLITE_OPEN_READ_WRITE, &vault, encrypted)?;
+        Self::configure(&connection, encrypted)?;
         Self::initialize_schema(&connection)?;
         Ok(Self {
             connection: Mutex::new(connection),
             vault: Some(vault),
+            encrypted,
             attachment_publication: Mutex::new(()),
         })
     }

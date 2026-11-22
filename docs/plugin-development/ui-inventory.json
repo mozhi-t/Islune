@@ -111,6 +111,22 @@
       "styles": "./ui/recipes.css",
       "note": "应用编排、数据和路由保留在宿主；其导航、通知、空状态、弹窗和引导界面使用开放的组件与样式。"
     },
+    "apps/desktop/src/app/DatabaseMaintenanceSteps.tsx#DatabaseMaintenanceSteps": {
+      "presentation": [
+        "Button",
+        "ScrollShadow",
+        "StepContents"
+      ],
+      "note": "维护步骤折叠和当前行位置属于宿主界面。",
+      "styles": "./ui/recipes.css"
+    },
+    "apps/desktop/src/app/DatabaseMaintenanceSteps.tsx#StepContents": {
+      "presentation": [
+        "ProgressCircle"
+      ],
+      "note": "以共享进度组件和 Lucide 图标呈现各步骤的实际状态。",
+      "styles": "./ui/recipes.css"
+    },
     "apps/desktop/src/app/MaintenanceProgress.tsx#MaintenanceProgress": {
       "presentation": ["ProgressBar", "StorageDigits"],
       "styles": "./ui/recipes.css",
@@ -122,7 +138,13 @@
       "note": "退出警告使用共享弹窗，当前步骤由宿主提供。"
     },
     "apps/desktop/src/app/StorageMaintenance.tsx#StorageMaintenance": {
-      "presentation": ["Button", "MaintenanceProgress", "StorageExitWarning", "WindowTitleBar"],
+      "presentation": [
+        "Button",
+        "DatabaseMaintenanceSteps",
+        "MaintenanceProgress",
+        "StorageExitWarning",
+        "WindowTitleBar"
+      ],
       "styles": "./ui/recipes.css",
       "note": "维护过程由桌面宿主执行，Canvas 负责一次性粒子过渡。"
     },
@@ -941,8 +963,22 @@
       "styles": "./ui/recipes.css",
       "note": "开发者选项沿用共享设置行，提供动效预演与运行环境诊断。"
     },
+    "apps/desktop/src/pages/settings/PrivacySettings.tsx#PrivacySettings": {
+      "presentation": [
+        "AlertDialog",
+        "Button",
+        "Modal",
+        "SettingGroup",
+        "SettingRow",
+        "StorageMaintenance",
+        "Toggle"
+      ],
+      "note": "Windows 防截屏与数据库格式切换由桌面宿主配置并确认。",
+      "styles": "./ui/recipes.css"
+    },
     "apps/desktop/src/pages/settings/Settings.tsx#SettingsPage": {
       "presentation": [
+        "PrivacySettings",
         "Badge",
         "Button",
         "DeveloperSettings",
@@ -1239,9 +1275,11 @@
   "presentations": {
     "apps/desktop/src/pages/notes/NoteSettings.tsx": "a92eb79bfa73378cbfc4d68dad927f27454b5011de575d05dc117e75e5e699f3",
     "apps/desktop/src/app/App.tsx": "bd593200781afd31570be38bacf31631daaf0a22c3235b80720e08d325fed102",
-    "apps/desktop/src/app/MaintenanceProgress.tsx": "52aeeb6da0447666b28a14c7a43cb06a6f6fc3f7d4bcca2f338de63c2b3027c3",
-    "apps/desktop/src/app/StorageExitWarning.tsx": "8ef13e6052fe217e58790ac7ad1e1122d572cf12924a0de53bd495265e1979f5",
-    "apps/desktop/src/app/StorageMaintenance.tsx": "7d53aa0f7efc055f2a787c906d65da1289f972d4e9c2f6eb88e02c77470cc9b2",
+    "apps/desktop/src/app/DatabaseMaintenanceSteps.tsx": "2a2be3896d39bdd98c925ac5ff52df3118ae33054868f76f28fc92f88eb7d155",
+    "apps/desktop/src/pages/settings/PrivacySettings.tsx": "fed857ded3b18507f3da3776f1b85300bfcdfaa256368f7d63944d99916f3914",
+    "apps/desktop/src/app/MaintenanceProgress.tsx": "1623b17611e89e40874646490de9a569a9c284ada798840a6e8f4a49c91f5694",
+    "apps/desktop/src/app/StorageExitWarning.tsx": "a9c146bf81bfad5ce18080d46cc2af1927f82e0c108c5b5884b25764ed4cfc81",
+    "apps/desktop/src/app/StorageMaintenance.tsx": "982066163366ccfc068a6ad021b1bb374f11d3cf23f53a3a13bc751777ae6678",
     "apps/desktop/src/app/VaultLocked.tsx": "b80bb92b8a3bdf997ce9347f355997568e1b036323c803ea0cc7e3c0c2506273",
     "apps/desktop/src/components/Bookmarks.tsx": "66ea21d5557bf3114ee3620edc62fa28b63cc71c5f2fc963ddc4983a511ac27f",
     "apps/desktop/src/components/DeclarativePlugin.tsx": "6f16a4620f5cee567a742a897276d34931398980160c51ebf99a2b18f684bba9",
@@ -1268,7 +1306,7 @@
     "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx": "57792aa4e718b644f2869f4071dd65c4cc81993635474bf6a468b55e9afbc8db",
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "843575f1819db2c29fa7b81e5677f19870a72390be9679b3037d3bfa351150ad",
     "apps/desktop/src/pages/settings/DeveloperSettings.tsx": "2f3425c9b5fa8509e8d81e01a56f5427beeb2860c260c27c1ec2fb77572ffee6",
-    "apps/desktop/src/pages/settings/Settings.tsx": "946a8e9245a3cab148cea574df24fc9dd59f74ad6ee05b928fbd42d186c13bb7",
+    "apps/desktop/src/pages/settings/Settings.tsx": "efdeb5834438fbd831051a282051b83f383e673e8087e6e1f93044fce7a6b29b",
     "apps/desktop/src/pages/settings/SettingsSearch.tsx": "fa1747efe1b33e6ba8617dd5180eb6f4b6ef18968ae163ddeebed622dddd145d",
     "apps/desktop/src/pages/settings/StorageActions.tsx": "30493e0f92608542c5419db493fae8ca5c75ca20764c239c011e9f4af9948ba8",
     "apps/desktop/src/pages/settings/StorageAnalysis.tsx": "90292a5d4227c82a0d1e7e2f79f68d95387811543ec88ca0b02af9e04c2e0928",

@@ -1760,7 +1760,7 @@ input.task-check:checked:after {
   .settings-page {
     --settings-page-top: 16px;
     --settings-page-inline: 22px;
-    --settings-nav-width: 156px;
+    --settings-nav-width: 166px;
     --settings-column-gap: 16px;
   }
   .calendar-day {
@@ -1775,10 +1775,12 @@ input.task-check:checked:after {
 
 @media (max-height: 700px) {
   .settings-nav {
+    gap: 4px;
     padding-block-end: 12px;
   }
   .settings-nav button {
-    padding-block: 7px;
+    min-height: 34px;
+    padding: 6px 10px;
   }
 }
 

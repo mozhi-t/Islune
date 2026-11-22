@@ -3,6 +3,7 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useRef,
   useState,
   type ErrorInfo,
   type ReactNode,
@@ -133,6 +134,7 @@ export function App() {
 }
 function CaptureWindow() {
   const store = useAppStore();
+  const opened = useRef(false);
   useEffect(() => {
     store.setCapture(true);
     const listener = listen('quick-capture', () => store.setCapture(true));
@@ -141,10 +143,13 @@ function CaptureWindow() {
     };
   }, []);
   useEffect(() => {
-    if (!store.captureOpen)
+    if (store.captureOpen) {
+      opened.current = true;
+    } else if (opened.current) {
       void import('@tauri-apps/api/window').then(({ getCurrentWindow }) =>
         getCurrentWindow().hide(),
       );
+    }
   }, [store.captureOpen]);
   return (
     <>

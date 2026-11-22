@@ -24,6 +24,7 @@ import { findSettings, navigationTools, type SettingsSearchResult } from './sett
 import { AttachmentCleanup } from './AttachmentCleanup';
 import { StorageAnalysis, storageAnalysisKey } from './StorageAnalysis';
 import { StorageActions } from './StorageActions';
+import { PrivacySettings } from './PrivacySettings';
 import { DeveloperSettings } from './DeveloperSettings';
 import { ShortcutSettings } from '../../components/ShortcutSettings';
 import Plugins from '../plugins/Plugins';
@@ -721,25 +722,9 @@ export default function SettingsPage() {
                       </Button>
                     </SettingRow>
                   </SettingGroup>
-                  <SettingGroup title="隐私与安全" footer="请妥善保管设备和导出的恢复密钥。">
-                    <SettingRow
-                      id="setting-local-protection"
-                      title="本地数据保护"
-                      description="本机 SQLite 数据库受当前操作系统用户权限保护，离线时仍可使用本地功能。"
-                    />
-                    <SettingRow
-                      id="setting-cloud-encryption"
-                      title="云端数据加密"
-                      description="数据在本机完成认证加密后上传，S3 凭据与加密密钥分别保存。"
-                    />
-                    <SettingRow
-                      id="setting-plugin-isolation"
-                      title="插件隔离"
-                      description="第三方插件隔离运行，不能直接访问数据库文件或其他插件的数据表。"
-                    />
-                  </SettingGroup>
                 </>
               )}
+              {section === 'privacy' && <PrivacySettings />}
               {developerPage && <DeveloperSettings />}
               {section === 'about' && !developerPage && (
                 <>

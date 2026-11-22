@@ -1,10 +1,7 @@
-#[cfg(any(test, unix))]
-use std::fs;
-#[cfg(test)]
-use std::io::Read;
 use std::path::Path;
+use std::{fs, io::Read};
 
-use rusqlite::{Connection, OpenFlags, OptionalExtension, ffi};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, ffi, params};
 use zeroize::Zeroizing;
 
 use crate::core::{
@@ -15,7 +12,6 @@ use crate::core::{
 
 pub(crate) const SQLITE_HEADER: &[u8; 16] = b"SQLite format 3\0";
 
-#[cfg(test)]
 pub(crate) fn is_plaintext(path: &Path) -> CoreResult<bool> {
     let mut header = [0; 16];
     fs::File::open(path)?.read_exact(&mut header)?;
@@ -26,6 +22,83 @@ pub(crate) fn open_keyed(path: &Path, flags: OpenFlags, key: &VaultKey) -> CoreR
     let connection = Connection::open_with_flags(path, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
     apply_key(&connection, key)?;
     Ok(connection)
+}
+
+pub(crate) fn open_local(
+    path: &Path,
+    flags: OpenFlags,
+    key: &VaultKey,
+    encrypted: bool,
+) -> CoreResult<Connection> {
+    if is_plaintext(path)? == encrypted {
+        return Err(authentication_error());
+    }
+    let connection = if encrypted {
+        open_keyed(path, flags, key)?
+    } else {
+        let connection =
+            Connection::open_with_flags(path, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+        connection.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY;")?;
+        connection
+    };
+    check_vault(&connection, key)?;
+    Ok(connection)
+}
+
+// Copy across codec formats without copying SQLCipher's page layout into a plain SQLite file.
+pub(crate) fn export_to(
+    source: &Connection,
+    destination: &Path,
+    key: Option<&VaultKey>,
+    mut report: impl FnMut(u8),
+) -> CoreResult<()> {
+    let path = destination
+        .to_str()
+        .ok_or_else(|| CoreError::new("INVALID_PATH", "无法识别数据库临时路径"))?;
+    let encoded = key.map(raw_key);
+    let secret = encoded.as_deref().map_or("", String::as_str);
+    source
+        .execute(
+            "ATTACH DATABASE ?1 AS islune_export KEY ?2",
+            params![path, secret],
+        )
+        .map_err(|_| {
+            CoreError::new(
+                "DATABASE_EXPORT_FAILED",
+                "无法打开转换数据库，请检查磁盘空间和权限",
+            )
+        })?;
+    let result = (|| -> CoreResult<()> {
+        source.execute_batch(
+            "PRAGMA islune_export.journal_mode=DELETE; PRAGMA islune_export.synchronous=FULL;",
+        )?;
+        let auto_vacuum: i64 =
+            source.pragma_query_value(Some("main".into()), "auto_vacuum", |row| row.get(0))?;
+        let user_version: i64 =
+            source.pragma_query_value(Some("main".into()), "user_version", |row| row.get(0))?;
+        let application_id: i64 =
+            source.pragma_query_value(Some("main".into()), "application_id", |row| row.get(0))?;
+        let target = Some("islune_export".into());
+        source.pragma_update(target.clone(), "auto_vacuum", auto_vacuum)?;
+        report(10);
+        source.query_row("SELECT sqlcipher_export('islune_export')", [], |_| Ok(()))?;
+        report(90);
+        source.pragma_update(target.clone(), "user_version", user_version)?;
+        source.pragma_update(target, "application_id", application_id)?;
+        Ok(())
+    })();
+    let detached = source.execute_batch("DETACH DATABASE islune_export;");
+    result?;
+    detached?;
+    Ok(())
+}
+
+pub(crate) fn validate_local(connection: &Connection, encrypted: bool) -> CoreResult<()> {
+    if encrypted {
+        validate_encrypted(connection)
+    } else {
+        validate(connection)
+    }
 }
 
 pub(crate) fn apply_key(connection: &Connection, key: &VaultKey) -> CoreResult<()> {
@@ -129,23 +202,8 @@ pub(crate) fn replace(file: tempfile::NamedTempFile, path: &Path) -> CoreResult<
 pub(crate) fn publish(file: tempfile::NamedTempFile, path: &Path, replace: bool) -> CoreResult<()> {
     #[cfg(windows)]
     {
-        use std::{io, os::windows::ffi::OsStrExt};
-        use windows_sys::Win32::Storage::FileSystem::{
-            MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
-        };
         let temp = file.into_temp_path();
-        let source: Vec<u16> = temp.as_os_str().encode_wide().chain(Some(0)).collect();
-        let target: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
-        // Both paths are on the same filesystem and the staged database is closed and synced.
-        let flags = MOVEFILE_WRITE_THROUGH
-            | if replace {
-                MOVEFILE_REPLACE_EXISTING
-            } else {
-                0
-            };
-        if unsafe { MoveFileExW(source.as_ptr(), target.as_ptr(), flags) } == 0 {
-            return Err(io::Error::last_os_error().into());
-        }
+        move_file(&temp, path, replace)?;
     }
     #[cfg(not(windows))]
     if replace {
@@ -154,4 +212,34 @@ pub(crate) fn publish(file: tempfile::NamedTempFile, path: &Path, replace: bool)
         file.persist_noclobber(path).map_err(|error| error.error)?;
     }
     sync_parent(path)
+}
+
+#[cfg(not(target_os = "android"))]
+pub(crate) fn replace_path(source: &Path, destination: &Path) -> CoreResult<()> {
+    #[cfg(windows)]
+    move_file(source, destination, true)?;
+    #[cfg(not(windows))]
+    fs::rename(source, destination)?;
+    sync_parent(destination)
+}
+
+#[cfg(windows)]
+fn move_file(source: &Path, path: &Path, replace: bool) -> CoreResult<()> {
+    use std::{io, os::windows::ffi::OsStrExt};
+    use windows_sys::Win32::Storage::FileSystem::{
+        MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
+    };
+    let source: Vec<u16> = source.as_os_str().encode_wide().chain(Some(0)).collect();
+    let target: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    // Both paths are on the same filesystem and the staged database is closed and synced.
+    let flags = MOVEFILE_WRITE_THROUGH
+        | if replace {
+            MOVEFILE_REPLACE_EXISTING
+        } else {
+            0
+        };
+    if unsafe { MoveFileExW(source.as_ptr(), target.as_ptr(), flags) } == 0 {
+        return Err(io::Error::last_os_error().into());
+    }
+    Ok(())
 }

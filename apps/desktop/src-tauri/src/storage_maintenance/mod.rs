@@ -22,9 +22,10 @@ use tokio::sync::{OwnedRwLockReadGuard, RwLock};
 use uuid::Uuid;
 
 use crate::{
-    core::{error::CoreResult, sync::credentials::SystemSecretStore},
+    core::{database::Database, error::CoreResult, sync::credentials::SystemSecretStore},
     state::AppState,
     storage,
+    window_privacy::{self, Privacy},
 };
 use files::{Job, Kind, Record, problem};
 
@@ -40,6 +41,10 @@ const CONFIRM_DELAY: Duration = Duration::from_secs(5);
 const HANDOFF_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_FRAME_BYTES: usize = 24 * 1024 * 1024;
 const PREVIEW_SETTING: &str = "ui.developer.previewTransitions";
+
+pub(super) fn preview_enabled(database: &Database) -> CoreResult<bool> {
+    Ok(database.get_setting(PREVIEW_SETTING)?.as_bool() == Some(true))
+}
 
 #[derive(Clone)]
 pub(super) struct Control(PathBuf);
@@ -80,6 +85,10 @@ impl Control {
             .open(path)?;
         file.try_lock().map_err(io::Error::from)?;
         Ok(file)
+    }
+
+    pub fn privacy(&self) -> CoreResult<Privacy> {
+        Privacy::load(&self.0)
     }
 
     pub fn enter(&self) -> CoreResult<Normal> {
@@ -148,6 +157,7 @@ struct Intent {
     started: Instant,
     target: Option<PathBuf>,
     preview: bool,
+    final_warning: bool,
 }
 
 #[derive(Serialize)]
@@ -246,11 +256,38 @@ pub async fn storage_prepare(
     window: WebviewWindow,
     kind: Kind,
 ) -> CoreResult<PreparedStorageOperation> {
+    if kind.database_encrypted().is_some() {
+        return Err(problem("请从隐私与数据安全设置发起数据库转换"));
+    }
+    prepare_intent(&window, kind).await
+}
+
+#[tauri::command]
+pub async fn database_encryption_prepare(
+    window: WebviewWindow,
+    enabled: bool,
+) -> CoreResult<PreparedStorageOperation> {
+    let kind = if enabled {
+        Kind::EncryptDatabase
+    } else {
+        Kind::DecryptDatabase
+    };
+    prepare_intent(&window, kind).await
+}
+
+async fn prepare_intent(
+    window: &WebviewWindow,
+    kind: Kind,
+) -> CoreResult<PreparedStorageOperation> {
     let state = window.state::<Normal>();
     let _activity = state.activity()?;
     let database = window.state::<AppState>().database.clone();
     let preview = crate::commands::blocking(move || {
-        Ok(database.get_setting(PREVIEW_SETTING)?.as_bool() == Some(true))
+        let preview = preview_enabled(&database)?;
+        if !preview && kind.database_encrypted() == Some(database.encrypted) {
+            return Err(problem("本地数据库已经使用所选格式"));
+        }
+        Ok(preview)
     })
     .await?;
     let token = Uuid::new_v4();
@@ -260,8 +297,47 @@ pub async fn storage_prepare(
         started: Instant::now(),
         target: None,
         preview,
+        final_warning: false,
     });
     Ok(PreparedStorageOperation { token, preview })
+}
+
+#[tauri::command]
+pub fn database_encryption_acknowledge(
+    window: WebviewWindow,
+    token: Uuid,
+) -> CoreResult<PreparedStorageOperation> {
+    let state = window.state::<Normal>();
+    let _activity = state.activity()?;
+    let mut slot = state.intent.lock().unwrap();
+    let intent = slot
+        .as_mut()
+        .filter(|intent| {
+            intent.token == token && intent.kind == Kind::DecryptDatabase && !intent.final_warning
+        })
+        .ok_or_else(|| problem("请重新打开解密确认框"))?;
+    if intent.started.elapsed() < CONFIRM_DELAY {
+        return Err(problem("请等待确认倒计时结束"));
+    }
+    intent.final_warning = true;
+    intent.started = Instant::now();
+    intent.token = Uuid::new_v4();
+    Ok(PreparedStorageOperation {
+        token: intent.token,
+        preview: intent.preview,
+    })
+}
+
+#[tauri::command]
+pub fn database_encryption_cancel(window: WebviewWindow, token: Uuid) {
+    let state = window.state::<Normal>();
+    let mut slot = state.intent.lock().unwrap();
+    if slot
+        .as_ref()
+        .is_some_and(|intent| intent.token == token && intent.kind.database_encrypted().is_some())
+    {
+        *slot = None;
+    }
 }
 
 #[tauri::command]
@@ -317,8 +393,11 @@ pub async fn storage_begin(
             .as_ref()
             .filter(|intent| intent.token == token)
             .ok_or_else(|| problem("请重新打开确认框"))?;
-        if intent.started.elapsed() < CONFIRM_DELAY {
+        if intent.kind != Kind::EncryptDatabase && intent.started.elapsed() < CONFIRM_DELAY {
             return Err(problem("请阅读提示并等待确认倒计时结束"));
+        }
+        if intent.kind == Kind::DecryptDatabase && !intent.final_warning {
+            return Err(problem("请完成两次解密确认"));
         }
         if preview != intent.preview {
             return Err(problem("操作模式已变更，请重新打开确认框"));
@@ -331,15 +410,19 @@ pub async fn storage_begin(
             return Err(busy());
         }
         let operation = (intent.kind, intent.target.clone());
-        if preview {
-            *slot = None;
-        } else {
+        if !preview {
             *active = Some(intent.kind);
+        }
+        if preview || intent.kind.database_encrypted().is_some() {
+            *slot = None;
         }
         operation
     };
     if preview {
-        let frame = platform::window_state(&window, reduce_motion).await.frame;
+        let frame =
+            platform::window_state(&window, reduce_motion, !window.state::<Privacy>().enabled())
+                .await
+                .frame;
         return Ok(ipc::Response::new(frame));
     }
     let database = window.state::<AppState>().database.clone();
@@ -347,9 +430,11 @@ pub async fn storage_begin(
     let control = state.control.clone();
     let result = async {
         let _drained = state.gate.write().await;
-        let window_state = platform::window_state(&window, reduce_motion).await;
+        let window_state =
+            platform::window_state(&window, reduce_motion, !window.state::<Privacy>().enabled())
+                .await;
         crate::commands::blocking(move || {
-            if database.get_setting(PREVIEW_SETTING)?.as_bool() == Some(true) {
+            if preview_enabled(&database)? {
                 return Err(problem("已开启设置动效预演，请重新打开确认框"));
             }
             let job = Job::new(kind, &source, target.as_deref(), &control.0)?;
@@ -463,6 +548,8 @@ struct Status {
     kind: Kind,
     step: &'static str,
     percent: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    database_step: Option<usize>,
     phase: &'static str,
     error: Option<String>,
     seconds: Option<u64>,
@@ -517,13 +604,27 @@ fn run_maintenance(control: Control, job: Job, input: Option<Handoff>) {
     };
     let mut input = input.unwrap_or_default();
     let profile = control.0.join("maintenance-webview");
+    let privacy = match control.privacy() {
+        Ok(privacy) => privacy,
+        Err(error) => {
+            if !from_parent {
+                platform::startup_error(&error.message);
+            }
+            return;
+        }
+    };
     let worker = Worker {
         control,
         job: job.clone(),
         status: Mutex::new(Status {
             kind: job.kind,
-            step: WARNING_STEPS,
-            percent: None,
+            step: if job.kind.database_encrypted().is_some() {
+                files::DB_PREPARE
+            } else {
+                WARNING_STEPS
+            },
+            percent: job.kind.database_encrypted().map(|_| 0),
+            database_step: job.kind.database_encrypted().map(|_| 0),
             phase: "working",
             error: None,
             seconds: None,
@@ -539,9 +640,10 @@ fn run_maintenance(control: Control, job: Job, input: Option<Handoff>) {
     };
     let Ok(app) = tauri::Builder::default()
         .manage(worker)
+        .manage(privacy)
         .setup(move |app| {
-            let window = tauri::WebviewWindowBuilder::new(
-                app,
+            let builder = tauri::WebviewWindowBuilder::new(
+                app.handle(),
                 WINDOW,
                 tauri::WebviewUrl::App("index.html".into()),
             )
@@ -550,9 +652,8 @@ fn run_maintenance(control: Control, job: Job, input: Option<Handoff>) {
             .inner_size(920., 660.)
             .decorations(false)
             .center()
-            .visible(!from_parent)
-            .data_directory(profile)
-            .build()?;
+            .data_directory(profile);
+            let window = window_privacy::build(builder, !from_parent)?;
             if input.positioned {
                 window.set_size(tauri::PhysicalSize::new(input.width, input.height))?;
                 window.set_position(tauri::PhysicalPosition::new(input.x, input.y))?;
@@ -778,7 +879,17 @@ fn process_job(app: &AppHandle) -> CoreResult<Option<(String, bool)>> {
     let report = |step, percent| {
         let mut status = state.status.lock().unwrap();
         status.step = step;
-        if percent > status.percent {
+        if current.kind.database_encrypted().is_some() {
+            status.database_step = [
+                files::DB_PREPARE,
+                current.kind.database_conversion_step(),
+                files::DB_VERIFY,
+                files::DB_APPLY,
+            ]
+            .iter()
+            .position(|label| *label == step);
+            status.percent = percent;
+        } else if percent > status.percent {
             status.percent = percent;
         }
     };

@@ -7,7 +7,8 @@ const menus = [
   ['home-navigation', '首页与导航', ['导航入口', '排列顺序']],
   ['shortcuts', '快捷键', ['应用内操作', '全局收集', '编辑操作']],
   ['notifications', '通知', ['提醒设置']],
-  ['data', '数据管理', ['存储分析', '本地存储', '维护与清理', '导出与恢复', '隐私与安全']],
+  ['data', '数据管理', ['存储分析', '本地存储', '维护与清理', '导出与恢复']],
+  ['privacy', '隐私与数据安全', ['隐私安全', '数据安全']],
   ['sync', '备份与同步', ['恢复口令', '恢复密钥', '历史备份']],
   ['plugins', '插件管理', ['插件市场与更新']],
   ['about', '关于', ['应用信息', '技术与生态']],
@@ -243,7 +244,7 @@ test('groups keep the settings controls labeled and fit a compact desktop window
 test('legacy settings links still open their groups in the merged pages', async ({ page }) => {
   for (const [section, menu, group] of [
     ['sidebar', '首页与导航', '导航入口'],
-    ['privacy', '数据管理', '隐私与安全'],
+    ['privacy', '隐私与数据安全', '隐私安全'],
     ['permissions', '插件管理', '插件市场与更新'],
   ]) {
     await page.goto(`/settings?section=${section}`);

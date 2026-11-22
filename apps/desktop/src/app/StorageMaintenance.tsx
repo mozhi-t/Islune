@@ -3,10 +3,12 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Button, useReducedUiMotion, WindowTitleBar } from '@islune/ui';
 import { call } from '../services/core';
 import { MaintenanceProgress } from './MaintenanceProgress';
-import { StorageExitWarning, type ExitWarning } from './StorageExitWarning';
+import { DatabaseMaintenanceSteps } from './DatabaseMaintenanceSteps';
+import { isDatabaseConversion, StorageExitWarning, type ExitWarning } from './StorageExitWarning';
 import { prepareStorageParticles } from './storage-particles';
 import {
   createStoragePreview,
+  databaseTotalProgress,
   type MaintenanceStatus,
   type StoragePreview,
 } from './storage-preview';
@@ -48,7 +50,10 @@ export default function StorageMaintenance({ preview: demo }: { preview?: Storag
       const reduced =
         initial.reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
       const play =
-        !reduced && bytes.byteLength && canvas.current && preview.current
+        !reduced &&
+        (bytes.byteLength || isDatabaseConversion(initial.kind)) &&
+        canvas.current &&
+        preview.current
           ? await prepareStorageParticles(canvas.current, preview.current, bytes).catch(() => null)
           : null;
       if (!alive) return;
@@ -74,7 +79,7 @@ export default function StorageMaintenance({ preview: demo }: { preview?: Storag
           const next = simulation ? simulation.status() : await statusRequest();
           if (!alive) return;
           setStatus(next);
-          if (next.seconds === 0 && demo) demo.onClose();
+          if (next.seconds === 0 && demo) demo.onClose(next.phase === 'done');
         } finally {
           if (alive) timer = window.setTimeout(() => void update().catch(console.error), 180);
         }
@@ -94,6 +99,9 @@ export default function StorageMaintenance({ preview: demo }: { preview?: Storag
 
   const phase = status?.phase;
   const visible = appearance === 'clear' || appearance === 'fade';
+  const databaseConversion = isDatabaseConversion(status?.kind);
+  const totalProgress =
+    databaseConversion && status ? databaseTotalProgress(status) : (status?.percent ?? undefined);
   const completed = phase === 'done' && settledPercent === 100;
   const failed = phase === 'failed' || phase === 'retry';
   useEffect(() => {
@@ -110,7 +118,7 @@ export default function StorageMaintenance({ preview: demo }: { preview?: Storag
 
   async function submit(action: 'restart' | 'exit' | 'retry') {
     if (demo) {
-      demo.onClose();
+      demo.onClose(completed);
       return;
     }
     if (sending) return;
@@ -130,19 +138,27 @@ export default function StorageMaintenance({ preview: demo }: { preview?: Storag
     }
   }
 
-  const title = status?.kind === 'reset' ? '重置' : '迁移';
+  const title =
+    status?.kind === 'encryptDatabase'
+      ? '数据库加密'
+      : status?.kind === 'decryptDatabase'
+        ? '数据库解密'
+        : status?.kind === 'reset'
+          ? '重置'
+          : '迁移';
+  const windowTitle = databaseConversion ? title : '数据维护';
   const covered = appearance === 'particles' || (appearance === 'preparing' && !error);
   const native = getCurrentWindow();
 
   return (
     <div className={`storage-maintenance${reducedMotion ? ' reduce-motion' : ''}`}>
       <WindowTitleBar
-        title={demo ? '星序 · 数据维护预演' : '星序 · 数据维护'}
+        title={'星序 · ' + windowTitle + (demo ? '预演' : '')}
         draggable
         onMinimize={() => void native.minimize().catch(console.error)}
         onClose={() => {
           if (!demo) void native.close().catch(console.error);
-          else if (completed || error) demo.onClose();
+          else if (completed || error) demo.onClose(completed);
           else setDemoWarning({ kind: demo.kind, step: status?.step ?? '数据准备中' });
         }}
       />
@@ -157,9 +173,9 @@ export default function StorageMaintenance({ preview: demo }: { preview?: Storag
             {completed
               ? `${title}已完成`
               : failed
-                ? `数据${title}未完成`
+                ? (databaseConversion ? title : '数据' + title) + '未完成'
                 : status
-                  ? `数据${title}中…`
+                  ? (databaseConversion ? title : '数据' + title) + '中…'
                   : '数据准备中…'}
           </h1>
           {completed && (
@@ -167,17 +183,28 @@ export default function StorageMaintenance({ preview: demo }: { preview?: Storag
               {demo ? '预演已完成，倒计时结束后返回设置' : '请重启软件以应用更改'}
             </p>
           )}
-          {failed ? (
+          {failed && (
             <p className="storage-maintenance__description" role="alert">
               {status?.error}
             </p>
-          ) : (
+          )}
+          {databaseConversion && status && (
+            <DatabaseMaintenanceSteps status={status} reducedMotion={reducedMotion} />
+          )}
+          {(!failed || databaseConversion) && (
             <MaintenanceProgress
-              step={completed ? '已完成' : (status?.step ?? '数据准备中')}
-              value={status?.percent ?? undefined}
+              step={
+                databaseConversion
+                  ? '总进度'
+                  : completed
+                    ? '已完成'
+                    : (status?.step ?? '数据准备中')
+              }
+              value={totalProgress}
               visible={visible}
               reducedMotion={reducedMotion}
               onSettled={setSettledPercent}
+              inline={databaseConversion}
             />
           )}
           {completed && (
@@ -186,7 +213,8 @@ export default function StorageMaintenance({ preview: demo }: { preview?: Storag
                 {demo ? '模拟关闭软件' : '关闭软件'}
               </Button>
               <Button variant="primary" disabled={sending} onClick={() => void submit('restart')}>
-                {demo && '模拟'}重新启动软件（{status?.seconds ?? 15} 秒）
+                {demo && '模拟'}
+                {databaseConversion ? '立即重启' : '重新启动软件'}（{status?.seconds ?? 15} 秒）
               </Button>
             </div>
           )}

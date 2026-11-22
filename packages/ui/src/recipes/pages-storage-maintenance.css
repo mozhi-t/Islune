@@ -196,3 +196,139 @@
     transform: none;
   }
 }
+
+.database-maintenance-steps,
+.storage-maintenance__progress[data-inline] {
+  width: min(100%, 320px);
+  margin-inline: auto;
+}
+
+.database-maintenance-steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 34px;
+  column-gap: 4px;
+  text-align: start;
+}
+
+.storage-maintenance__progress[data-inline] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  margin-top: 12px;
+}
+
+.storage-maintenance__progress[data-inline] .storage-maintenance__progress-label {
+  display: contents;
+}
+
+.storage-maintenance__progress[data-inline] .storage-maintenance__percent {
+  grid-column: 2;
+  grid-row: 1;
+  min-inline-size: 4ch;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.storage-maintenance__progress[data-inline] .progress-bar {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.storage-maintenance__description + .database-maintenance-steps {
+  margin-top: 20px;
+}
+
+.database-maintenance-steps__announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.database-maintenance-steps__viewport {
+  min-width: 0;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  transition: height 220ms var(--ease-out);
+}
+
+.database-maintenance-steps__viewport::-webkit-scrollbar {
+  display: none;
+}
+
+.database-maintenance-steps[data-expanded] .database-maintenance-steps__viewport {
+  overflow-y: auto;
+}
+
+.database-maintenance-steps:not([data-expanded]) .database-maintenance-steps__viewport {
+  overflow: hidden;
+}
+
+.database-maintenance-steps__list {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.database-maintenance-steps__row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  line-height: 1.35;
+}
+
+.database-maintenance-steps__row[data-state='pending'] {
+  color: var(--muted);
+}
+
+.database-maintenance-steps__icon {
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+}
+
+.database-maintenance-steps__icon[data-state='complete'] {
+  color: var(--positive, #258146);
+}
+
+.database-maintenance-steps__icon[data-state='failed'] {
+  color: var(--danger);
+}
+
+.database-maintenance-steps__toggle {
+  grid-column: 2;
+  align-self: start;
+}
+
+.database-maintenance-steps__toggle button {
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.database-maintenance-steps__toggle svg {
+  transition: transform 180ms var(--ease-out);
+}
+
+.database-maintenance-steps__toggle [aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.storage-maintenance.reduce-motion .database-maintenance-steps__toggle svg,
+.storage-maintenance.reduce-motion .database-maintenance-steps__viewport,
+.storage-maintenance.reduce-motion .database-maintenance-steps .progress-circle * {
+  animation: none;
+  transition: none;
+}

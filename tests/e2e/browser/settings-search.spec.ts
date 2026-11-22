@@ -174,3 +174,17 @@ test('search waits for a setting that mounts after its page loads', async ({ pag
   await expect(target).toBeInViewport();
   await expect(target.getByRole('spinbutton')).toBeFocused();
 });
+
+test('privacy controls are searchable in their own category', async ({ page }) => {
+  await page.goto('/settings?section=data');
+  const search = page.getByRole('combobox', { name: '搜索设置' });
+  await search.fill('防截屏');
+  await page.getByRole('option', { name: '防截屏模式' }).click();
+  await expect(page).toHaveURL(/section=privacy/);
+  await expect(page.getByRole('heading', { name: '隐私与数据安全', exact: true })).toBeVisible();
+  await search.fill('本地数据库加密');
+  await page.getByRole('option', { name: '本地数据库加密' }).click();
+  await expect(page.getByRole('switch', { name: '本地数据库加密' })).toBeVisible();
+  await search.fill('插件隔离');
+  await expect(page.getByRole('option', { name: '插件隔离', exact: true })).toHaveCount(0);
+});

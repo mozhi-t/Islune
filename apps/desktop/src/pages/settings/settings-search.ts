@@ -58,9 +58,10 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
     ['clean-attachments', '清理遗留附件', '扫描 文件 清理 空间'],
     ['export-backup', '导出完整加密备份', '下载 数据 备份 导出'],
     ['restore-backup', '恢复备份', '导入 数据 备份 恢复'],
-    ['local-protection', '本地数据保护', '隐私与安全 离线 SQLite'],
-    ['cloud-encryption', '云端数据加密', '隐私与安全 S3 密钥 凭据'],
-    ['plugin-isolation', '插件隔离', '隐私与安全 第三方插件 权限'],
+  ],
+  privacy: [
+    ['capture-protection', '防截屏模式', '隐私 截图 截屏 录屏 Windows 窗口'],
+    ['database-encryption', '本地数据库加密', '数据安全 SQLite SQLCipher 解密 明文'],
   ],
   sync: [
     ['sync-endpoint', 'Endpoint', 'S3 对象存储 服务器 地址 AWS MinIO'],

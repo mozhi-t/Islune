@@ -26,7 +26,31 @@ const MARKER: &str = ".islune-storage-operation";
 pub(crate) enum Kind {
     Move,
     Reset,
+    EncryptDatabase,
+    DecryptDatabase,
 }
+
+impl Kind {
+    pub(super) fn database_encrypted(self) -> Option<bool> {
+        match self {
+            Self::EncryptDatabase => Some(true),
+            Self::DecryptDatabase => Some(false),
+            Self::Move | Self::Reset => None,
+        }
+    }
+
+    pub(super) fn database_conversion_step(self) -> &'static str {
+        if self == Self::EncryptDatabase {
+            "正在加密数据库"
+        } else {
+            "正在解密数据库"
+        }
+    }
+}
+
+pub(super) const DB_PREPARE: &str = "正在准备数据库";
+pub(super) const DB_VERIFY: &str = "正在校验数据库";
+pub(super) const DB_APPLY: &str = "正在应用更改";
 
 #[derive(Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
 enum Phase {
@@ -42,6 +66,8 @@ pub(super) struct Job {
     pub source: PathBuf,
     target: PathBuf,
     phase: Phase,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    database_digest: Option<String>,
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -149,7 +175,7 @@ impl Job {
                 target.ok_or_else(|| problem("请先选择目标文件夹"))?,
                 &control,
             )?,
-            Kind::Reset => source.clone(),
+            Kind::Reset | Kind::EncryptDatabase | Kind::DecryptDatabase => source.clone(),
         };
         Ok(Self {
             id: Uuid::new_v4(),
@@ -157,6 +183,7 @@ impl Job {
             source,
             target,
             phase: Phase::Preparing,
+            database_digest: None,
         })
     }
 
@@ -194,7 +221,7 @@ impl Job {
         if overlaps(&self.source, &control)
             || overlaps(&self.target, &control)
             || (self.kind == Kind::Move && overlaps(&self.source, &self.target))
-            || (self.kind == Kind::Reset && self.source != self.target)
+            || (self.kind != Kind::Move && self.source != self.target)
         {
             return Err(problem("操作记录中的目录互相冲突"));
         }
@@ -227,8 +254,20 @@ impl Job {
                 report("正在创建空白加密数据库", Some(12));
                 Workspace { root: source }.prepare_reset(stage, secrets)?;
             }
+            Kind::EncryptDatabase | Kind::DecryptDatabase => unreachable!("database-only job"),
         }
-        report("正在校验加密数据库", Some(77));
+        let (_, encrypted) = Workspace {
+            root: stage.to_owned(),
+        }
+        .local_key_and_format(secrets)?;
+        report(
+            if encrypted {
+                "正在校验加密数据库"
+            } else {
+                "正在校验数据库"
+            },
+            Some(77),
+        );
         verify_database(stage, secrets)
     }
 
@@ -250,6 +289,7 @@ impl Job {
                 rename_directory(&self.source, retired)?;
             }
             Kind::Reset => {}
+            Kind::EncryptDatabase | Kind::DecryptDatabase => unreachable!("database-only job"),
         }
         rename_directory(stage, &self.target)
     }
@@ -263,6 +303,20 @@ impl Job {
             .ok_or_else(|| problem("操作记录已不存在"))?;
         if job.id != self.id || job.phase == Phase::Committed {
             return Ok(false);
+        }
+        if self.kind.database_encrypted().is_some() {
+            if let Some(hash) = &job.database_digest {
+                let active = workspace_database_path(&self.source);
+                if metadata(&self.database_stage())?.is_none()
+                    || database_digest(&active, |_| {})? == *hash
+                {
+                    return Ok(false);
+                }
+            }
+            self.clear_database_stage()?;
+            record.job = None;
+            record.save(control)?;
+            return Ok(true);
         }
         let retired = self.retired();
         if self.matches(&self.target)? {
@@ -291,6 +345,9 @@ impl Job {
         report: impl Fn(&'static str, Option<u8>),
     ) -> CoreResult<()> {
         self.validate_layout(control)?;
+        if let Some(encrypted) = self.kind.database_encrypted() {
+            return self.convert_database(control, secrets, encrypted, &report);
+        }
         let mut record = Record::load(control)?;
         let stage = self.staging();
         let retired = self.retired();
@@ -323,6 +380,172 @@ impl Job {
         record.job = None;
         record.save(control)
     }
+
+    fn database_stage(&self) -> PathBuf {
+        workspace_database_path(&self.source)
+            .with_file_name(format!(".islune-database-conversion-{}.tmp", self.id))
+    }
+
+    fn clear_database_stage(&self) -> CoreResult<()> {
+        let stage = self.database_stage();
+        for suffix in ["-journal", "-wal", "-shm", ""] {
+            let path = database_sidecar(&stage, suffix);
+            if let Some(entry) = metadata(&path)? {
+                if !entry.is_file() {
+                    return Err(problem("数据库暂存路径被占用"));
+                }
+                fs::remove_file(path)?;
+            }
+        }
+        cipher::sync_parent(&stage)
+    }
+
+    fn convert_database(
+        mut self,
+        control: &Path,
+        secrets: &dyn SecretStore,
+        encrypted: bool,
+        report: &impl Fn(&'static str, Option<u8>),
+    ) -> CoreResult<()> {
+        report(DB_PREPARE, Some(0));
+        let workspace = Workspace {
+            root: self.source.clone(),
+        };
+        let _workspace = workspace.lock()?;
+        let active = workspace_database_path(&self.source);
+        checked_ancestors(active.parent().ok_or_else(|| problem("数据库目录无效"))?)?;
+        let (key, current) = workspace.local_key_and_format(secrets)?;
+        let stage = self.database_stage();
+        let mut record = Record::load(control)?;
+
+        if self.phase == Phase::Preparing {
+            report(DB_PREPARE, Some(30));
+            if encrypted == current {
+                return Err(problem("数据库加密状态已变更，请重新确认"));
+            }
+            self.clear_database_stage()?;
+            let staged_file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&stage)?;
+            let source =
+                open_checked_local(&active, &key, current, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+            report(DB_PREPARE, Some(60));
+            let (busy, _, _): (i64, i64, i64) =
+                source.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| {
+                    Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+                })?;
+            let journal: String =
+                source.query_row("PRAGMA journal_mode=DELETE", [], |row| row.get(0))?;
+            if busy != 0 || journal != "delete" {
+                return Err(problem("数据库仍在使用，请稍后重试"));
+            }
+            report(DB_PREPARE, Some(100));
+            let conversion = self.kind.database_conversion_step();
+            report(conversion, Some(0));
+            cipher::export_to(&source, &stage, encrypted.then_some(&key), |value| {
+                report(conversion, Some(value))
+            })?;
+            source.close().map_err(|(_, error)| error)?;
+            report(conversion, Some(100));
+            report(DB_VERIFY, Some(0));
+            verify_local(&stage, &key, encrypted)?;
+            staged_file.sync_all()?;
+            drop(staged_file);
+            report(DB_VERIFY, Some(40));
+            self.database_digest = Some(database_digest(&stage, |value| {
+                report(DB_VERIFY, Some(fraction(value.into(), 100, 40, 55)))
+            })?);
+            self.phase = Phase::Verified;
+            record.job = Some(self.clone());
+            record.save(control)?;
+            report(DB_VERIFY, Some(100));
+        }
+
+        report(DB_APPLY, Some(0));
+        let expected = self
+            .database_digest
+            .as_deref()
+            .ok_or_else(|| problem("缺少数据库转换校验记录"))?;
+        if metadata(&stage)?.is_some() {
+            if current == encrypted
+                || database_digest(&stage, |value| {
+                    report(DB_APPLY, Some(fraction(value.into(), 100, 0, 35)))
+                })? != expected
+            {
+                return Err(problem("已校验的暂存数据库发生变化"));
+            }
+            for suffix in ["-wal", "-shm", "-journal"] {
+                if metadata(&database_sidecar(&active, suffix))?.is_some() {
+                    return Err(problem("数据库仍有未释放的日志文件"));
+                }
+            }
+            cipher::replace_path(&stage, &active)?;
+        }
+        report(DB_APPLY, Some(45));
+        if database_digest(&active, |value| {
+            report(DB_APPLY, Some(fraction(value.into(), 100, 45, 30)))
+        })? != expected
+        {
+            return Err(problem("无法验证已发布的数据库"));
+        }
+        verify_local(&active, &key, encrypted)?;
+        report(DB_APPLY, Some(90));
+        workspace.save_local_format(&key, encrypted)?;
+        self.clear_database_stage()?;
+        record.job = None;
+        record.save(control)?;
+        report(DB_APPLY, Some(100));
+        Ok(())
+    }
+}
+
+fn database_sidecar(path: &Path, suffix: &str) -> PathBuf {
+    let mut output = path.as_os_str().to_owned();
+    output.push(suffix);
+    PathBuf::from(output)
+}
+
+fn database_digest(path: &Path, mut report: impl FnMut(u8)) -> CoreResult<String> {
+    let info = metadata(path)?
+        .filter(|entry| entry.is_file())
+        .ok_or_else(|| problem("未找到待校验的数据库文件"))?;
+    let mut read = 0;
+    let mut reported = 0;
+    let hash = digest(
+        &mut File::open(path)?,
+        |bytes| {
+            read += bytes;
+            let progress = fraction(read, info.len(), 0, 100);
+            if progress > reported {
+                reported = progress;
+                report(progress);
+            }
+        },
+        None,
+    )?;
+    Ok(hex::encode(hash))
+}
+
+fn open_checked_local(
+    path: &Path,
+    key: &crate::core::vault::VaultKey,
+    encrypted: bool,
+    flags: OpenFlags,
+) -> CoreResult<rusqlite::Connection> {
+    if !metadata(path)?.is_some_and(|kind| kind.is_file()) {
+        return Err(problem("未找到已发布的数据库文件"));
+    }
+    cipher::open_local(path, flags, key, encrypted)
+}
+
+fn verify_local(
+    path: &Path,
+    key: &crate::core::vault::VaultKey,
+    encrypted: bool,
+) -> CoreResult<()> {
+    let connection = open_checked_local(path, key, encrypted, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    cipher::validate_local(&connection, encrypted)
 }
 
 fn create_marker(path: &Path, id: Uuid) -> CoreResult<()> {
@@ -360,15 +583,10 @@ fn rename_directory(from: &Path, to: &Path) -> CoreResult<()> {
 fn verify_database(root: &Path, secrets: &dyn SecretStore) -> CoreResult<()> {
     let root = checked_directory(root)?;
     let workspace = Workspace { root: root.clone() };
-    let key = workspace.existing_key(secrets)?;
+    let (key, encrypted) = workspace.local_key_and_format(secrets)?;
     let path = workspace_database_path(&root);
     checked_directory(path.parent().ok_or_else(|| problem("数据库目录无效"))?)?;
-    if !metadata(&path)?.is_some_and(|kind| kind.is_file()) {
-        return Err(problem("未找到已发布的数据库文件"));
-    }
-    let connection = cipher::open_keyed(&path, OpenFlags::SQLITE_OPEN_READ_ONLY, &key)?;
-    cipher::check_vault(&connection, &key)?;
-    cipher::validate_encrypted(&connection)
+    verify_local(&path, &key, encrypted)
 }
 
 struct Entry {
@@ -582,6 +800,249 @@ mod tests {
             // The optional destination parent belongs to the test runner, not the fixture.
             let _ = fs::remove_dir_all(&self.target);
         }
+    }
+
+    #[test]
+    fn database_conversion_preserves_vault_search_and_encrypted_snapshots() {
+        let fixture = Fixture::new();
+        let workspace = Workspace {
+            root: fixture.source.clone(),
+        };
+        let path = workspace_database_path(&fixture.source);
+        let before = fixture.secrets.0.lock().unwrap().clone();
+        {
+            let db = workspace.unlock(&fixture.secrets, Unlock::Retry).unwrap();
+            db.seed_official_plugins().unwrap();
+            db.dispatch(
+                "official.notes",
+                "insert",
+                serde_json::json!({
+                    "table": "documents",
+                    "values": {
+                        "id": "converted-note",
+                        "title": "Preserved note",
+                        "content": { "type": "doc", "content": [] }
+                    }
+                }),
+            )
+            .unwrap();
+            let connection = db.lock().unwrap();
+            connection.execute_batch(
+                "PRAGMA user_version=13;
+                 INSERT INTO core_search_keys(search_rowid,plugin_id,table_name,record_id)
+                    VALUES(42,'official.notes','documents','original-note');
+                 INSERT INTO core_search(rowid,plugin_id,table_name,record_id,title,body)
+                    VALUES(42,'official.notes','documents','original-note','Sentinel Note','Index payload');",
+            ).unwrap();
+        }
+
+        let mut observed = Vec::new();
+        for kind in [Kind::DecryptDatabase, Kind::EncryptDatabase] {
+            let encrypted = kind == Kind::EncryptDatabase;
+            let reports = std::cell::RefCell::new(Vec::new());
+            fixture
+                .job(kind)
+                .execute(&fixture.control, &fixture.secrets, |label, progress| {
+                    reports.borrow_mut().push((label, progress.unwrap()));
+                })
+                .unwrap();
+            let reports = reports.into_inner();
+            let mut steps = Vec::new();
+            for group in reports.chunk_by(|(a, _), (b, _)| a == b) {
+                steps.push(group[0].0);
+                assert_eq!(group[0].1, 0);
+                assert_eq!(group.last().unwrap().1, 100);
+                assert!(group.windows(2).all(|pair| pair[0].1 <= pair[1].1));
+            }
+            observed.push(steps);
+            assert_eq!(cipher::is_plaintext(&path).unwrap(), !encrypted);
+            let db = workspace.unlock(&fixture.secrets, Unlock::Retry).unwrap();
+            assert_eq!(db.encrypted, encrypted);
+            assert_eq!(db.get_setting("example").unwrap(), "existing data");
+            assert_eq!(*fixture.secrets.0.lock().unwrap(), before);
+            {
+                let connection = db.lock().unwrap();
+                let search_row: i64 = connection
+                    .query_row(
+                        "SELECT rowid FROM core_search WHERE core_search MATCH 'sentinel'",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                assert_eq!(search_row, 42);
+                let title: String = connection
+                    .query_row(
+                        "SELECT title FROM notes_documents WHERE id='converted-note'",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                assert_eq!(title, "Preserved note");
+                let queued: i64 = connection
+                    .query_row(
+                        "SELECT count(*) FROM core_sync_changes WHERE plugin_id='official.notes'
+                     AND record_id='converted-note' AND synced_at IS NULL",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                assert_eq!(queued, 1);
+                let user_version: i64 = connection
+                    .query_row("PRAGMA user_version", [], |row| row.get(0))
+                    .unwrap();
+                assert_eq!(user_version, 13);
+            }
+            if !encrypted {
+                let (key, _) = workspace.local_key_and_format(&fixture.secrets).unwrap();
+                let wrong = crate::core::vault::VaultKey::new(
+                    key.id.clone(),
+                    zeroize::Zeroizing::new([9; 32]),
+                )
+                .unwrap();
+                assert!(
+                    workspace
+                        .unlock(
+                            &fixture.secrets,
+                            Unlock::Recovery {
+                                key: wrong,
+                                backup: None
+                            }
+                        )
+                        .is_err()
+                );
+                let snapshot = fixture.source.join("snapshot.db");
+                db.create_backup(&snapshot).unwrap();
+                assert!(!cipher::is_plaintext(&snapshot).unwrap());
+                db.set_setting("example", serde_json::json!("newer"))
+                    .unwrap();
+                db.restore_from_backup(&snapshot).unwrap();
+                assert!(cipher::is_plaintext(&path).unwrap());
+                assert_eq!(db.get_setting("example").unwrap(), "existing data");
+            }
+        }
+        assert_eq!(
+            observed[0],
+            [DB_PREPARE, "正在解密数据库", DB_VERIFY, DB_APPLY]
+        );
+        assert_eq!(
+            observed[1],
+            [DB_PREPARE, "正在加密数据库", DB_VERIFY, DB_APPLY]
+        );
+        assert!(Record::load(&fixture.control).unwrap().job.is_none());
+    }
+
+    #[test]
+    fn database_conversion_recovers_after_replacement_and_before_binding_update() {
+        let fixture = Fixture::new();
+        let workspace = Workspace {
+            root: fixture.source.clone(),
+        };
+        let path = workspace_database_path(&fixture.source);
+        let (key, _) = workspace.local_key_and_format(&fixture.secrets).unwrap();
+        let mut job = fixture.job(Kind::DecryptDatabase);
+        let source =
+            cipher::open_local(&path, OpenFlags::SQLITE_OPEN_READ_WRITE, &key, true).unwrap();
+        source.execute_batch("PRAGMA journal_mode=DELETE;").unwrap();
+        File::create(job.database_stage()).unwrap();
+        cipher::export_to(&source, &job.database_stage(), None, |_| {}).unwrap();
+        drop(source);
+        job.database_digest = Some(database_digest(&job.database_stage(), |_| {}).unwrap());
+        job.phase = Phase::Verified;
+        Record {
+            active: None,
+            job: Some(job.clone()),
+        }
+        .save(&fixture.control)
+        .unwrap();
+        cipher::replace_path(&job.database_stage(), &path).unwrap();
+        assert!(workspace.unlock(&fixture.secrets, Unlock::Retry).is_err());
+        assert!(!job.rollback(&fixture.control).unwrap());
+        job.execute(&fixture.control, &fixture.secrets, |_, _| {})
+            .unwrap();
+        let db = workspace.unlock(&fixture.secrets, Unlock::Retry).unwrap();
+        assert!(!db.encrypted);
+        assert_eq!(db.get_setting("example").unwrap(), "existing data");
+    }
+
+    #[test]
+    fn database_conversion_rolls_back_a_failed_publication() {
+        let fixture = Fixture::new();
+        let workspace = Workspace {
+            root: fixture.source.clone(),
+        };
+        let path = workspace_database_path(&fixture.source);
+        let job = fixture.job(Kind::DecryptDatabase);
+        let result = job
+            .clone()
+            .execute(&fixture.control, &fixture.secrets, |label, _| {
+                if label == DB_APPLY {
+                    fs::write(job.database_stage(), b"changed after validation").unwrap();
+                }
+            });
+        assert!(result.is_err());
+        assert!(job.rollback(&fixture.control).unwrap());
+        assert!(!job.database_stage().exists());
+        assert!(!cipher::is_plaintext(&path).unwrap());
+        let db = workspace.unlock(&fixture.secrets, Unlock::Retry).unwrap();
+        assert_eq!(db.get_setting("example").unwrap(), "existing data");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn database_conversion_preserves_the_original_when_replacement_is_locked() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let fixture = Fixture::new();
+        let path = workspace_database_path(&fixture.source);
+        let lock = std::cell::RefCell::new(None);
+        let job = fixture.job(Kind::DecryptDatabase);
+        let result = job
+            .clone()
+            .execute(&fixture.control, &fixture.secrets, |label, _| {
+                if label == DB_APPLY {
+                    let open = OpenOptions::new()
+                        .read(true)
+                        .share_mode(3)
+                        .open(&path)
+                        .unwrap();
+                    *lock.borrow_mut() = Some(open);
+                }
+            });
+        assert!(result.is_err());
+        drop(lock);
+        assert!(job.rollback(&fixture.control).unwrap());
+        assert!(!cipher::is_plaintext(&path).unwrap());
+        assert!(!job.database_stage().exists());
+    }
+
+    #[test]
+    fn moving_and_resetting_a_plaintext_database_preserve_the_vault_key() {
+        let fixture = Fixture::new();
+        let before = fixture.secrets.0.lock().unwrap().clone();
+        for kind in [Kind::DecryptDatabase, Kind::Move] {
+            fixture
+                .job(kind)
+                .execute(&fixture.control, &fixture.secrets, |_, _| {})
+                .unwrap();
+        }
+        let mut record = Record::load(&fixture.control).unwrap();
+        let active = record.active.clone().unwrap();
+        let workspace = Workspace {
+            root: active.clone(),
+        };
+        let plain = workspace.unlock(&fixture.secrets, Unlock::Retry).unwrap();
+        assert!(!plain.encrypted);
+        assert_eq!(plain.get_setting("example").unwrap(), "existing data");
+        drop(plain);
+        let reset = Job::new(Kind::Reset, &active, None, &fixture.control).unwrap();
+        record.job = Some(reset.clone());
+        record.save(&fixture.control).unwrap();
+        reset
+            .execute(&fixture.control, &fixture.secrets, |_, _| {})
+            .unwrap();
+        let blank = workspace.unlock(&fixture.secrets, Unlock::Retry).unwrap();
+        assert!(blank.encrypted);
+        assert_eq!(*fixture.secrets.0.lock().unwrap(), before);
     }
 
     #[test]

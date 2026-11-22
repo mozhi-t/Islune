@@ -15,12 +15,44 @@ interface Grain {
   color: string;
 }
 
+function particleSource() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 920;
+  canvas.height = 660;
+  const context = canvas.getContext('2d');
+  if (!context) return canvas;
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.translate(460, 316);
+  context.strokeStyle = '#086ad8';
+  context.lineWidth = 2.5;
+  for (const [x, y, radius] of [
+    [0, 0, 47],
+    [-98, -36, 3],
+    [94, -12, 5],
+    [-82, 62, 4],
+    [83, 60, 3],
+  ]) {
+    context.beginPath();
+    context.arc(x, y, radius, 0, Math.PI * 2);
+    context.stroke();
+  }
+  context.lineJoin = 'round';
+  context.stroke(
+    new Path2D('M 0,-29 L 23,-20 V -2 C 23,13 9,23 0,27 C -9,23 -23,13 -23,-2 V -20 Z'),
+  );
+  context.stroke(new Path2D('M -9,-1 L -3,5 L 10,-8'));
+  return canvas;
+}
+
 export async function prepareStorageParticles(
   canvas: HTMLCanvasElement,
   preview: HTMLCanvasElement,
   bytes: ArrayBuffer,
 ) {
-  const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+  const bitmap = await createImageBitmap(
+    bytes.byteLength ? new Blob([bytes], { type: 'image/png' }) : particleSource(),
+  );
   const context = canvas.getContext('2d', { alpha: true });
   const previewContext = preview.getContext('2d');
   const sample = document.createElement('canvas');

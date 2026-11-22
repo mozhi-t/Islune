@@ -32,7 +32,7 @@ pnpm dev
 
 首次打开时创建数据目录。开发版使用仓库根目录的 `data/`，安装版使用 `islune.exe` 旁边的 `data/`。Windows 全新安装默认使用 `%USERPROFILE%\Islune`，也可以选择其他当前用户可写的位置，例如 `D:\Apps\Islune`。在首次启动页面显式创建数据库后，数据会直接写入 SQLCipher 加密库。
 
-外层 `data/` 下的 `user_data/` 存放加密数据库和安全快照。
+外层 `data/` 下的 `user_data/` 存放本地数据库和加密安全快照。桌面端可在「隐私与数据安全」切换工作库格式。
 
 开发验证时可以指定隔离目录：
 

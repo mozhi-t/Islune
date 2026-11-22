@@ -358,7 +358,7 @@ impl Database {
                 "备份位置不能是当前数据库",
             ));
         }
-        if let Some(vault) = &self.vault {
+        if let Some(vault) = self.vault.as_ref().filter(|_| self.encrypted) {
             let source = connection
                 .path()
                 .filter(|name| !name.is_empty())
@@ -375,23 +375,36 @@ impl Database {
     }
 
     pub(super) fn write_snapshot(&self, source: &Connection, path: &Path) -> CoreResult<()> {
+        self.write_snapshot_from(source, path, self.encrypted)
+    }
+
+    fn write_snapshot_from(
+        &self,
+        source: &Connection,
+        path: &Path,
+        source_encrypted: bool,
+    ) -> CoreResult<()> {
         let parent = path
             .parent()
             .filter(|path| !path.as_os_str().is_empty())
             .unwrap_or(Path::new("."));
         let temporary = tempfile::NamedTempFile::new_in(parent)?;
-        let mut target = match &self.vault {
-            Some(vault) => {
-                cipher::open_keyed(temporary.path(), OpenFlags::SQLITE_OPEN_READ_WRITE, vault)?
+        if let Some(vault) = self.vault.as_ref().filter(|_| !source_encrypted) {
+            cipher::export_to(source, temporary.path(), Some(vault), |_| {})?;
+        } else {
+            let mut target = match &self.vault {
+                Some(vault) => {
+                    cipher::open_keyed(temporary.path(), OpenFlags::SQLITE_OPEN_READ_WRITE, vault)?
+                }
+                None => Connection::open(temporary.path())?,
+            };
+            target.execute_batch("PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;")?;
+            {
+                let backup = Backup::new(source, &mut target)?;
+                backup.run_to_completion(128, Duration::from_millis(2), None)?;
             }
-            None => Connection::open(temporary.path())?,
-        };
-        target.execute_batch("PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;")?;
-        {
-            let backup = Backup::new(source, &mut target)?;
-            backup.run_to_completion(128, Duration::from_millis(2), None)?;
+            target.close().map_err(|(_, error)| error)?;
         }
-        target.close().map_err(|(_, error)| error)?;
         if let Some(vault) = &self.vault {
             let reopened =
                 cipher::open_keyed(temporary.path(), OpenFlags::SQLITE_OPEN_READ_ONLY, vault)?;
@@ -427,7 +440,7 @@ impl Database {
             cipher::check_vault(&source, vault)?;
             let directory = tempfile::tempdir_in(path.parent().unwrap_or(Path::new(".")))?;
             let staged_path = directory.path().join("restore.db");
-            self.write_snapshot(&source, &staged_path)?;
+            self.write_snapshot_from(&source, &staged_path, true)?;
             let staged = Self::open_keyed(&staged_path, vault.clone())?;
             staged.seed_official_plugins()?;
             Self::reset_restore_state(&mut *staged.lock()?, safety_created_at)?;
@@ -464,13 +477,29 @@ impl Database {
                 super::settings::write_app(&tx, "sync.preferences", &sync_preferences, &now())?;
                 tx.commit()?;
             }
+            let temporary = if let Some(staged) =
+                staged_connection.as_deref().filter(|_| !self.encrypted)
+            {
+                let (_, directory) = stage.as_ref().expect("staged restore");
+                let path = directory.path().join("restore-plain.db");
+                std::fs::File::create(&path)?;
+                cipher::export_to(staged, &path, None, |_| {})?;
+                let plain = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+                cipher::validate(&plain)?;
+                Some(plain)
+            } else {
+                None
+            };
             let backup = Backup::new(
-                staged_connection.as_deref().unwrap_or(&source),
+                temporary
+                    .as_ref()
+                    .or(staged_connection.as_deref())
+                    .unwrap_or(&source),
                 &mut connection,
             )?;
             backup.run_to_completion(128, Duration::from_millis(2), None)?;
         }
-        Self::configure(&connection, self.vault.is_some())?;
+        Self::configure(&connection, self.encrypted)?;
         if stage.is_none() {
             schema::init_core(&connection)?;
             super::settings::write_app(&connection, "sync.preferences", &sync_preferences, &now())?;

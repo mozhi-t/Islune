@@ -114,14 +114,13 @@ fn show_locked(app: &AppHandle) {
     if ready(app) || app.get_webview_window(LOCKED).is_some() {
         return;
     }
-    if let Err(error) = WebviewWindowBuilder::new(app, LOCKED, WebviewUrl::App("index.html".into()))
+    let builder = WebviewWindowBuilder::new(app, LOCKED, WebviewUrl::App("index.html".into()))
         .title("星序 · 数据库")
         .inner_size(600., 660.)
         .min_inner_size(420., 420.)
         .center()
-        .initialization_script("window.__ISLUNE_VAULT_LOCKED__ = true;")
-        .build()
-    {
+        .initialization_script("window.__ISLUNE_VAULT_LOCKED__ = true;");
+    if let Err(error) = crate::window_privacy::build(builder, true) {
         log::error!("Unable to create vault window: {error}");
     }
 }
@@ -239,7 +238,7 @@ fn open_main(handle: &AppHandle, state: Option<AppState>) -> CoreResult<()> {
     let config = config.ok_or_else(|| CoreError::new("WINDOW_UNAVAILABLE", "找不到主窗口配置"))?;
     controller.ready.store(true, Ordering::Release);
     let window = match WebviewWindowBuilder::from_config(handle, config)
-        .and_then(|builder| builder.visible(false).focused(false).build())
+        .and_then(|builder| crate::window_privacy::build(builder.focused(false), false))
     {
         Ok(window) => window,
         Err(error) => {

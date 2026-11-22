@@ -26,13 +26,16 @@ pub async fn plugin_market_open(
         let result = if let Some(window) = handle.get_webview_window(MARKET_WINDOW) {
             window.show().and_then(|()| window.set_focus())
         } else {
-            WebviewWindowBuilder::new(&handle, MARKET_WINDOW, WebviewUrl::App("index.html".into()))
-                .title("插件市场 · Islune")
-                .inner_size(900., 680.)
-                .min_inner_size(520., 480.)
-                .center()
-                .build()
-                .map(|_| ())
+            let builder = WebviewWindowBuilder::new(
+                &handle,
+                MARKET_WINDOW,
+                WebviewUrl::App("index.html".into()),
+            )
+            .title("插件市场 · Islune")
+            .inner_size(900., 680.)
+            .min_inner_size(520., 480.)
+            .center();
+            crate::window_privacy::build(builder, true).map(|_| ())
         };
         let _ = send.send(result.map_err(native));
     })
@@ -240,20 +243,29 @@ pub async fn plugin_open_page(
         serde_json::to_string(&token)?
     );
     let plugin_host = id.clone();
-    WebviewWindowBuilder::new(&app, &label, WebviewUrl::CustomProtocol(url))
-        .title(format!("Islune · {id}"))
-        .inner_size(1050., 740.)
-        .initialization_script(&script)
-        .on_navigation(move |url| {
-            url.scheme() == "islune-plugin" && url.host_str() == Some(plugin_host.as_str())
-                || url.scheme() == "http"
-                    && url.host_str() == Some(format!("islune-plugin.{plugin_host}").as_str())
-        })
-        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
-        .on_download(|_, _| false)
-        .on_permission_request(|_, _| tauri::webview::PermissionResponse::Deny)
-        .build()
-        .map_err(native)?;
+    let handle = app.clone();
+    crate::window_privacy::on_main(&app, move || {
+        if let Some(window) = handle.get_webview_window(&label) {
+            window.show()?;
+            return window.set_focus();
+        }
+        let builder = WebviewWindowBuilder::new(&handle, &label, WebviewUrl::CustomProtocol(url))
+            .title(format!("Islune · {id}"))
+            .inner_size(1050., 740.)
+            .initialization_script(&script)
+            .on_navigation(move |url| {
+                url.scheme() == "islune-plugin" && url.host_str() == Some(plugin_host.as_str())
+                    || url.scheme() == "http"
+                        && url.host_str() == Some(format!("islune-plugin.{plugin_host}").as_str())
+            })
+            .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+            .on_download(|_, _| false)
+            .on_permission_request(|_, _| tauri::webview::PermissionResponse::Deny);
+        crate::window_privacy::build(builder, true).map(|_| ())
+    })
+    .await
+    .map_err(native)?
+    .map_err(native)?;
     Ok(())
 }
 fn native(error: tauri::Error) -> CoreError {

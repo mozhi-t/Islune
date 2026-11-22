@@ -29,7 +29,9 @@ describe('Data management storage analysis', () => {
 
     await navigate('/settings');
     await $('button=数据管理').click();
-    await $('#setting-database-usage [role="meter"]').waitForExist();
+    await browser.waitUntil(
+      async () => (await $$('#setting-database-usage [role="meter"]')).length === 4,
+    );
     await browser.waitUntil(
       async () => (await $('#setting-data-directory p').getText()) === info.dataDirectory,
     );

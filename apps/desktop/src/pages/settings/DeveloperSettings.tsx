@@ -7,14 +7,18 @@ import { settings } from '../../services/core';
 
 const previewKey = 'ui.developer.previewTransitions';
 
+export function useDeveloperPreview() {
+  return useQuery({
+    queryKey: [previewKey],
+    queryFn: () => settings.get<boolean>(previewKey),
+    enabled: isTauri(),
+  });
+}
+
 export function DeveloperSettings() {
   const desktop = isTauri();
   const client = useQueryClient();
-  const preference = useQuery({
-    queryKey: [previewKey],
-    queryFn: () => settings.get<boolean>(previewKey),
-    enabled: desktop,
-  });
+  const preference = useDeveloperPreview();
   const savePreview = useMutation({
     mutationFn: (enabled: boolean) => settings.set(previewKey, enabled),
     onSuccess: (_, enabled) => client.setQueryData([previewKey], enabled),
