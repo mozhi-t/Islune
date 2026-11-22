@@ -205,7 +205,9 @@ test('storage analysis sweeps into view, shows plugin usage, and refreshes local
   await page.screenshot({ path: '.test-runtime/ui/storage-1440.png', animations: 'disabled' });
 
   const local = page.getByRole('region', { name: '本地存储', exact: true });
-  await expect(local.locator('.setting-row')).toHaveCount(1);
+  await expect(local.locator('.setting-row')).toHaveCount(3);
+  await expect(local.getByRole('button', { name: '更改目录' })).toBeVisible();
+  await expect(local.getByRole('button', { name: '重置数据' })).toBeVisible();
   await expect(local.getByText('C:\\Islune\\data', { exact: true })).toBeVisible();
   await local.getByRole('button', { name: '打开目录' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-opened-data-directory', 'true');

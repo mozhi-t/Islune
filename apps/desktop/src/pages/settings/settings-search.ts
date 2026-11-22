@@ -45,6 +45,8 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
     ['storage-analysis', '存储分析', '总体存储 空间 文件大小 缓存 目录 附件 图表'],
     ['database-usage', '数据库存储', '数据库大小 容量 SQLite 表 索引 插件占用'],
     ['data-directory', '数据目录', '本地存储 文件 打开目录 数据库位置'],
+    ['move-data-directory', '更改数据存储目录', '本地存储 更换 移动 迁移 文件夹 数据库位置'],
+    ['reset-user-data', '重置用户数据', '本地存储 清除 删除 初始设置 数据库'],
     ['integrity', '数据完整性检查', '数据库 SQLite 维护'],
     ['clear-cache', '清理缓存', '维护 删除 空间'],
     ['clean-attachments', '清理遗留附件', '扫描 文件 清理 空间'],

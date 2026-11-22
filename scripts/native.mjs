@@ -17,6 +17,7 @@ const env = {
   ...process.env,
   PATH: [cargoBin, dirname(process.execPath), process.env.PATH].filter(Boolean).join(delimiter),
 };
+if (mode === 'dev') env.ISLUNE_SUPERVISE_DEV = '1';
 const compile = mode !== 'bundle' && !args.some((arg) => ['--help', '-h'].includes(arg));
 const child = spawn(process.execPath, [cli, mode, ...args], {
   cwd: desktop,

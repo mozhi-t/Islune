@@ -404,7 +404,13 @@ fn lock_window_permissions_match_the_rust_allowlist() {
         serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
     assert_eq!(
         config["app"]["security"]["capabilities"],
-        serde_json::json!(["main", "capture", LOCKED, "marketplace"])
+        serde_json::json!([
+            "main",
+            "capture",
+            LOCKED,
+            "marketplace",
+            "storage-maintenance"
+        ])
     );
     let windows_config: serde_json::Value =
         serde_json::from_str(include_str!("../tauri.windows.conf.json")).unwrap();
@@ -416,6 +422,10 @@ fn lock_window_permissions_match_the_rust_allowlist() {
         (
             "marketplace",
             include_str!("../capabilities/marketplace.json"),
+        ),
+        (
+            "storage-maintenance",
+            include_str!("../capabilities/storage-maintenance.json"),
         ),
     ] {
         let capability: serde_json::Value = serde_json::from_str(source).unwrap();

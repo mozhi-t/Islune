@@ -82,6 +82,38 @@ impl Workspace {
         )
     }
 
+    #[cfg(not(target_os = "android"))]
+    pub(crate) fn existing_key(&self, store: &dyn SecretStore) -> CoreResult<VaultKey> {
+        let binding = self
+            .binding()?
+            .filter(|binding| binding.pending.is_none())
+            .ok_or_else(|| {
+                CoreError::new(
+                    "VAULT_BINDING_INVALID",
+                    "无法确认当前数据库标识，请先完成数据库恢复",
+                )
+            })?;
+        VaultKey::load(store, &binding.vault_id)
+    }
+
+    #[cfg(not(target_os = "android"))]
+    pub(crate) fn prepare_reset(&self, stage: &Path, store: &dyn SecretStore) -> CoreResult<()> {
+        let key = Arc::new(self.existing_key(store)?);
+        let staged = Workspace {
+            root: stage.to_path_buf(),
+        };
+        let db = Database::initialize_keyed(&workspace_database_path(stage), key)?;
+        db.lock()?
+            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
+        drop(db);
+        fs::copy(self.binding_path(), staged.binding_path())?;
+        File::options()
+            .write(true)
+            .open(staged.binding_path())?
+            .sync_all()?;
+        Ok(())
+    }
+
     pub fn unlock(&self, store: &dyn SecretStore, action: Unlock<'_>) -> CoreResult<Database> {
         if !metadata(&self.root)?.is_some_and(|kind| kind.is_dir()) {
             return Err(CoreError::new("STORAGE_ERROR", "数据库数据目录不可用"));

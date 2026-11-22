@@ -1,0 +1,66 @@
+.storage-rolling-value {
+  display: inline-flex;
+  align-items: center;
+}
+
+.storage-digit {
+  display: inline-grid;
+  overflow: clip;
+  line-height: 1;
+  --storage-digit-offset: -0.82em;
+  --storage-digit-step: 190ms;
+}
+
+.storage-digit[data-up] {
+  --storage-digit-offset: 0.82em;
+}
+
+.storage-digit-glyph {
+  grid-area: 1 / 1;
+  opacity: 0;
+}
+
+.storage-digit-glyph:last-child {
+  opacity: 1;
+}
+
+@keyframes storage-digit-roll {
+  from {
+    transform: translateY(var(--storage-digit-offset));
+    opacity: 0;
+    filter: blur(1px);
+  }
+  50% {
+    transform: translateY(0);
+    opacity: 1;
+    filter: blur(0.35px);
+  }
+  to {
+    transform: translateY(calc(-1 * var(--storage-digit-offset)));
+    opacity: 0;
+    filter: blur(1px);
+  }
+}
+
+@keyframes storage-digit-settle {
+  from {
+    transform: translateY(var(--storage-digit-offset));
+    opacity: 0;
+    filter: blur(1px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.reduce-motion) .storage-rolling-size[data-in-view] .storage-digit-glyph,
+  .storage-maintenance__percent[data-roll] .storage-digit-glyph:not(:only-child) {
+    animation: storage-digit-roll calc(2 * var(--storage-digit-step)) linear
+      calc((var(--storage-digit-index) - 1) * var(--storage-digit-step)) backwards;
+  }
+
+  :root:not(.reduce-motion) .storage-rolling-size[data-in-view] .storage-digit-glyph:last-child,
+  .storage-maintenance__percent[data-roll] .storage-digit-glyph:last-child:not(:only-child) {
+    animation-name: storage-digit-settle;
+    animation-duration: var(--storage-digit-step);
+    animation-timing-function: var(--ease-out-quad, var(--ease-out));
+  }
+}

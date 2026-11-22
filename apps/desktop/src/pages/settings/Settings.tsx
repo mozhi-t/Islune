@@ -23,6 +23,7 @@ import { SettingsSearch, SettingsResultsSearch, SettingsSearchResults } from './
 import { findSettings, navigationTools, type SettingsSearchResult } from './settings-search';
 import { AttachmentCleanup } from './AttachmentCleanup';
 import { StorageAnalysis, storageAnalysisKey } from './StorageAnalysis';
+import { StorageActions } from './StorageActions';
 import { ShortcutSettings } from '../../components/ShortcutSettings';
 import Plugins from '../plugins/Plugins';
 import {
@@ -617,6 +618,10 @@ export default function SettingsPage() {
                         打开目录
                       </Button>
                     </SettingRow>
+                    <StorageActions
+                      currentDirectory={info.data?.dataDirectory}
+                      disabled={!!dataAction}
+                    />
                   </SettingGroup>
                   <SettingGroup title="维护与清理">
                     <SettingRow

@@ -24,7 +24,11 @@ const MAX_TOTAL_IMAGE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_IMAGE_FILES: usize = 100;
 
 #[tauri::command]
-pub async fn note_import(state: State<'_, AppState>, path: String) -> CoreResult<Value> {
+pub async fn note_import(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+    path: String,
+) -> CoreResult<Value> {
     let services = state.services.clone();
     super::blocking(move || {
         let note_id = uuid::Uuid::new_v4().to_string();
@@ -43,6 +47,7 @@ pub async fn note_import(state: State<'_, AppState>, path: String) -> CoreResult
 
 #[tauri::command]
 pub async fn note_import_clipboard_image(
+    _activity: crate::storage_maintenance::Activity,
     state: State<'_, AppState>,
     source: String,
     note_id: String,

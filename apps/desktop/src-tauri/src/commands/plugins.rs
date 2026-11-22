@@ -9,11 +9,17 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder
 pub const MARKET_WINDOW: &str = "marketplace";
 
 #[tauri::command]
-pub fn plugin_list(state: State<AppState>) -> CoreResult<Value> {
+pub fn plugin_list(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<AppState>,
+) -> CoreResult<Value> {
     state.plugins.list()
 }
 #[tauri::command]
-pub async fn plugin_market_open(app: AppHandle) -> CoreResult<()> {
+pub async fn plugin_market_open(
+    _activity: crate::storage_maintenance::Activity,
+    app: AppHandle,
+) -> CoreResult<()> {
     let handle = app.clone();
     let (send, receive) = tokio::sync::oneshot::channel();
     app.run_on_main_thread(move || {
@@ -36,12 +42,16 @@ pub async fn plugin_market_open(app: AppHandle) -> CoreResult<()> {
         .map_err(|_| CoreError::new("PLUGIN_WINDOW_ERROR", "无法打开插件市场"))?
 }
 #[tauri::command]
-pub async fn plugin_market_catalog(state: State<'_, AppState>) -> CoreResult<Value> {
+pub async fn plugin_market_catalog(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+) -> CoreResult<Value> {
     let plugins = state.plugins.clone();
     super::blocking(move || plugins.market_catalog()).await
 }
 #[tauri::command]
 pub fn plugin_install_official(
+    _activity: crate::storage_maintenance::Activity,
     app: AppHandle,
     state: State<AppState>,
     id: String,
@@ -51,17 +61,25 @@ pub fn plugin_install_official(
     Ok(())
 }
 #[tauri::command]
-pub async fn plugin_updates(state: State<'_, AppState>) -> CoreResult<Value> {
+pub async fn plugin_updates(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+) -> CoreResult<Value> {
     let plugins = state.plugins.clone();
     super::blocking(move || plugins.available_updates()).await
 }
 #[tauri::command]
-pub async fn plugin_settings_get(state: State<'_, AppState>, id: String) -> CoreResult<Value> {
+pub async fn plugin_settings_get(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+    id: String,
+) -> CoreResult<Value> {
     let database = state.database.clone();
     super::blocking(move || database.plugin_setting_options(&id, None)).await
 }
 #[tauri::command]
 pub async fn plugin_setting_set(
+    _activity: crate::storage_maintenance::Activity,
     state: State<'_, AppState>,
     id: String,
     key: String,
@@ -72,6 +90,7 @@ pub async fn plugin_setting_set(
 }
 #[tauri::command]
 pub async fn plugin_settings_save(
+    _activity: crate::storage_maintenance::Activity,
     state: State<'_, AppState>,
     id: String,
     changes: serde_json::Map<String, Value>,
@@ -80,7 +99,10 @@ pub async fn plugin_settings_save(
     super::blocking(move || database.save_plugin_settings(&id, changes)).await
 }
 #[tauri::command]
-pub async fn plugin_open_market_directory(state: State<'_, AppState>) -> CoreResult<()> {
+pub async fn plugin_open_market_directory(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+) -> CoreResult<()> {
     let directory = state.data_dir.join("plugins").join("market");
     super::blocking(move || {
         std::fs::create_dir_all(&directory)?;
@@ -89,12 +111,17 @@ pub async fn plugin_open_market_directory(state: State<'_, AppState>) -> CoreRes
     .await
 }
 #[tauri::command]
-pub async fn plugin_inspect(state: State<'_, AppState>, path: String) -> CoreResult<Value> {
+pub async fn plugin_inspect(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+    path: String,
+) -> CoreResult<Value> {
     let plugins = state.plugins.clone();
     super::blocking(move || Ok(serde_json::to_value(plugins.inspect(Path::new(&path))?)?)).await
 }
 #[tauri::command]
 pub async fn plugin_install(
+    _activity: crate::storage_maintenance::Activity,
     app: AppHandle,
     state: State<'_, AppState>,
     path: String,
@@ -119,6 +146,7 @@ pub async fn plugin_install(
 }
 #[tauri::command]
 pub fn plugin_enable(
+    _activity: crate::storage_maintenance::Activity,
     app: AppHandle,
     state: State<AppState>,
     id: String,
@@ -130,6 +158,7 @@ pub fn plugin_enable(
 }
 #[tauri::command]
 pub fn plugin_permissions(
+    _activity: crate::storage_maintenance::Activity,
     app: AppHandle,
     state: State<AppState>,
     id: String,
@@ -141,6 +170,7 @@ pub fn plugin_permissions(
 }
 #[tauri::command]
 pub fn plugin_uninstall(
+    _activity: crate::storage_maintenance::Activity,
     app: AppHandle,
     state: State<AppState>,
     id: String,
@@ -152,6 +182,7 @@ pub fn plugin_uninstall(
 }
 #[tauri::command]
 pub async fn plugin_invoke(
+    _activity: crate::storage_maintenance::Activity,
     state: State<'_, AppState>,
     id: String,
     entrypoint: String,
@@ -161,11 +192,15 @@ pub async fn plugin_invoke(
     super::blocking(move || plugins.invoke(&id, &entrypoint, payload)).await
 }
 #[tauri::command]
-pub fn plugin_contributions(state: State<AppState>) -> CoreResult<Value> {
+pub fn plugin_contributions(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<AppState>,
+) -> CoreResult<Value> {
     state.plugins.contributions()
 }
 #[tauri::command]
 pub async fn plugin_open_page(
+    _activity: crate::storage_maintenance::Activity,
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     id: String,

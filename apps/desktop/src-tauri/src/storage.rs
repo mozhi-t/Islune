@@ -23,11 +23,19 @@ fn project_root() -> &'static Path {
 
 /// Release uses the executable-relative path from tauri.conf.json.
 pub(super) fn configure<R: Runtime>(context: &mut Context<R>) {
-    if !cfg!(debug_assertions) {
-        return;
+    if let Some(data_dir) = debug_root() {
+        override_root(context, data_dir);
     }
-    let data_dir = debug_override(std::env::var_os("ISLUNE_DATA_DIR"), true)
-        .unwrap_or_else(|| project_root().join("data"));
+}
+
+pub(super) fn debug_root() -> Option<PathBuf> {
+    cfg!(debug_assertions).then(|| {
+        debug_override(std::env::var_os("ISLUNE_DATA_DIR"), true)
+            .unwrap_or_else(|| project_root().join("data"))
+    })
+}
+
+pub(super) fn override_root<R: Runtime>(context: &mut Context<R>, data_dir: PathBuf) {
     context.config_mut().app.app_directories_override =
         Some(AppDirectoriesOverride::Root(data_dir));
 }

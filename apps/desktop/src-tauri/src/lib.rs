@@ -3,6 +3,7 @@ pub mod core;
 mod plugin_webview;
 mod state;
 mod storage;
+mod storage_maintenance;
 mod vault_boot;
 mod vault_window;
 mod window_placement;
@@ -22,15 +23,28 @@ use tauri_plugin_notification::NotificationExt;
 
 #[tauri::command]
 fn application_exit(app: tauri::AppHandle) {
-    app.exit(0)
+    if !storage_maintenance::block_normal_exit(&app) {
+        app.exit(0);
+    }
 }
 
 pub fn run() {
+    storage_maintenance::supervise_if_requested();
     let mut context = tauri::generate_context!();
     for window in &mut context.config_mut().app.windows {
         window.create = false;
     }
     storage::configure(&mut context);
+    let control = match storage_maintenance::Control::resolve() {
+        Ok(control) => control,
+        Err(error) => {
+            storage_maintenance::show_startup_error(&error.message);
+            return;
+        }
+    };
+    if !storage_maintenance::configure_or_maintain(&mut context, &control) {
+        return;
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = vault_window::visible_window(app) {
@@ -38,6 +52,14 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }))
+        .plugin(
+            tauri::plugin::Builder::<_, ()>::new("islune-workspace-lifetime")
+                .setup(move |app, _| {
+                    app.manage(control.enter()?);
+                    Ok(())
+                })
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(storage::plugin())
@@ -65,6 +87,10 @@ pub fn run() {
                     responder.respond(plugin_webview::locked());
                     return;
                 }
+                let Ok(activity) = app.state::<storage_maintenance::Normal>().activity() else {
+                    responder.respond(plugin_webview::locked());
+                    return;
+                };
                 if request.body().len() > 1024 * 1024 {
                     responder.respond(plugin_webview::rejected());
                     return;
@@ -75,6 +101,7 @@ pub fn run() {
                 };
                 std::thread::spawn(move || {
                     let _permit = permit;
+                    let _activity = activity;
                     responder.respond(plugin_webview::handle(&app, &label, request))
                 });
             },
@@ -99,6 +126,12 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && storage_maintenance::block_normal_exit(window.app_handle())
+            {
+                api.prevent_close();
+                return;
+            }
             if window.label() == "capture"
                 && let tauri::WindowEvent::CloseRequested { api, .. } = event
             {
@@ -141,6 +174,9 @@ pub fn run() {
                 commands::notes::note_import,
                 commands::notes::note_import_clipboard_image,
                 application_exit,
+                storage_maintenance::storage_prepare,
+                storage_maintenance::storage_choose_destination,
+                storage_maintenance::storage_begin,
                 commands::application::shortcut_set,
                 commands::application::attachment_cleanup,
                 commands::application::open_data_directory,
@@ -207,11 +243,24 @@ pub fn run() {
                     invoke.resolver.reject(vault_window::locked_error());
                     return true;
                 }
+                if invoke.message.command().starts_with("storage_")
+                    && invoke.message.webview_ref().label() != "main"
+                {
+                    invoke.resolver.reject(vault_window::locked_error());
+                    return true;
+                }
                 handler(invoke)
             }
         })
-        .run(context)
-        .expect("Islune could not start");
+        .build(context)
+        .expect("Islune could not start")
+        .run(|app, event| {
+            if let tauri::RunEvent::ExitRequested { api, .. } = event
+                && storage_maintenance::block_normal_exit(app)
+            {
+                api.prevent_exit();
+            }
+        });
 }
 
 fn setup_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
@@ -242,6 +291,9 @@ fn setup_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
                 });
             }
             "quit" => {
+                if storage_maintenance::block_normal_exit(app) {
+                    return;
+                }
                 if !vault_window::ready(app) {
                     app.exit(0);
                 } else if let Some(window) = vault_window::visible_window(app) {
@@ -263,6 +315,9 @@ fn show_capture(app: &tauri::AppHandle) -> Result<(), tauri::Error> {
     if !vault_window::ready(app) {
         return Ok(());
     }
+    let Ok(_activity) = app.state::<storage_maintenance::Normal>().activity() else {
+        return Ok(());
+    };
     if let Some(window) = app.get_webview_window("capture") {
         window.show()?;
         window.set_focus()?;
@@ -325,6 +380,10 @@ fn start_workers(app: &tauri::AppHandle) {
     tauri::async_runtime::spawn(async move {
         let mut previous = json!({});
         loop {
+            let Ok(activity) = update_app.state::<storage_maintenance::Normal>().activity() else {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                continue;
+            };
             let database = update_database.clone();
             let plugins = update_plugins.clone();
             match commands::blocking(move || {
@@ -345,10 +404,17 @@ fn start_workers(app: &tauri::AppHandle) {
                 Ok(_) => {}
                 Err(error) => log::warn!("Plugin update check: {}", error.code),
             }
+            drop(activity);
             tokio::time::sleep(Duration::from_secs(5 * 60)).await;
         }
     });
     tauri::async_runtime::spawn_blocking(move || {
+        let Ok(_activity) = shortcut_app
+            .state::<storage_maintenance::Normal>()
+            .activity()
+        else {
+            return;
+        };
         if let Err(error) =
             commands::application::initialize_shortcut(shortcut_app, shortcut_database)
         {
@@ -359,6 +425,10 @@ fn start_workers(app: &tauri::AppHandle) {
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
         loop {
+            let Ok(activity) = handle.state::<storage_maintenance::Normal>().activity() else {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                continue;
+            };
             let state = handle.state::<AppState>();
             let trash_database = state.database.clone();
             match tauri::async_runtime::spawn_blocking(move || {
@@ -376,8 +446,14 @@ fn start_workers(app: &tauri::AppHandle) {
                 Err(error) => log::warn!("Fragment trash cleanup worker failed: {error}"),
             }
             let task_services = handle.state::<AppState>().services.clone();
-            match tauri::async_runtime::spawn_blocking(move || task_services.cleanup_completed_tasks(chrono::Utc::now())).await {
-                Ok(Ok(count)) if count > 0 => { let _ = handle.emit("data-changed", ()); }
+            match tauri::async_runtime::spawn_blocking(move || {
+                task_services.cleanup_completed_tasks(chrono::Utc::now())
+            })
+            .await
+            {
+                Ok(Ok(count)) if count > 0 => {
+                    let _ = handle.emit("data-changed", ());
+                }
                 Ok(Err(error)) => log::warn!("Completed task cleanup failed: {}", error.code),
                 Err(error) => log::warn!("Completed task cleanup worker failed: {error}"),
                 _ => {}
@@ -449,12 +525,17 @@ fn start_workers(app: &tauri::AppHandle) {
                 }
                 Err(error) => log::warn!("Notification scheduler failed: {}", error.code),
             }
+            drop(activity);
             tokio::time::sleep(Duration::from_secs(15)).await;
         }
     });
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
         loop {
+            let Ok(activity) = handle.state::<storage_maintenance::Normal>().activity() else {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                continue;
+            };
             if let Err(error) = sync.run_scheduled().await {
                 if error.code != "SYNC_BUSY" {
                     log::warn!("Background sync: {}", error.code);
@@ -462,6 +543,7 @@ fn start_workers(app: &tauri::AppHandle) {
             } else {
                 let _ = handle.emit("data-changed", ());
             }
+            drop(activity);
             tokio::time::sleep(Duration::from_secs(30)).await;
         }
     });

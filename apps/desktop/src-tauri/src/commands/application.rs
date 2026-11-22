@@ -17,6 +17,7 @@ static SHORTCUT_UPDATE: Mutex<()> = Mutex::new(());
 
 #[tauri::command]
 pub async fn attachment_cleanup(
+    _activity: crate::storage_maintenance::Activity,
     state: State<'_, AppState>,
     dry_run: Option<bool>,
 ) -> CoreResult<Value> {
@@ -50,6 +51,7 @@ pub(crate) fn initialize_shortcut(
 
 #[tauri::command]
 pub async fn shortcut_set(
+    _activity: crate::storage_maintenance::Activity,
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     accelerator: String,
@@ -99,7 +101,10 @@ fn update_shortcut(
     Ok(())
 }
 #[tauri::command]
-pub async fn open_data_directory(state: State<'_, AppState>) -> CoreResult<()> {
+pub async fn open_data_directory(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+) -> CoreResult<()> {
     let directory = state.data_dir.clone();
     super::blocking(move || open_directory(&directory)).await
 }
@@ -158,7 +163,10 @@ fn open_directory_in_shell(directory: &Path) -> io::Result<()> {
     Ok(())
 }
 #[tauri::command]
-pub fn external_open(url: String) -> CoreResult<()> {
+pub fn external_open(
+    _activity: crate::storage_maintenance::Activity,
+    url: String,
+) -> CoreResult<()> {
     let parsed =
         tauri::Url::parse(&url).map_err(|_| CoreError::new("INVALID_URL", "链接格式无效"))?;
     if url.len() > 4096
@@ -182,7 +190,10 @@ pub fn external_open(url: String) -> CoreResult<()> {
     Ok(())
 }
 #[tauri::command]
-pub async fn cache_clear(state: State<'_, AppState>) -> CoreResult<Value> {
+pub async fn cache_clear(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+) -> CoreResult<Value> {
     let data = state.data_dir.clone();
     super::blocking(move || {
         let base = data.canonicalize()?;

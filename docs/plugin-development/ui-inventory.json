@@ -111,6 +111,21 @@
       "styles": "./ui/recipes.css",
       "note": "应用编排、数据和路由保留在宿主；其导航、通知、空状态、弹窗和引导界面使用开放的组件与样式。"
     },
+    "apps/desktop/src/app/MaintenanceProgress.tsx#MaintenanceProgress": {
+      "presentation": ["ProgressBar", "StorageDigits"],
+      "styles": "./ui/recipes.css",
+      "note": "维护页使用共享进度条和数字滚动样式显示实际进度。"
+    },
+    "apps/desktop/src/app/StorageExitWarning.tsx#StorageExitWarning": {
+      "presentation": ["AlertDialog", "Button"],
+      "styles": "./ui/recipes.css",
+      "note": "退出警告使用共享弹窗，当前步骤由宿主提供。"
+    },
+    "apps/desktop/src/app/StorageMaintenance.tsx#StorageMaintenance": {
+      "presentation": ["Button", "MaintenanceProgress", "StorageExitWarning", "WindowTitleBar"],
+      "styles": "./ui/recipes.css",
+      "note": "维护过程由桌面宿主执行，Canvas 负责一次性粒子过渡。"
+    },
     "apps/desktop/src/app/VaultLocked.tsx#VaultLocked": {
       "presentation": ["Button", "Checkbox", "Field", "Input", "Select", "ShieldCheck"],
       "styles": "./ui/recipes.css",
@@ -514,6 +529,11 @@
       ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
+    },
+    "apps/desktop/src/components/StorageDigits.tsx#StorageDigits": {
+      "presentation": ["span"],
+      "styles": "./ui/recipes.css",
+      "note": "存储大小和维护百分比使用相同的逐位滚动样式。"
     },
     "apps/desktop/src/pages/dashboard/Dashboard.tsx#Dashboard": {
       "presentation": [
@@ -953,6 +973,11 @@
       "styles": "./ui/recipes.css",
       "note": "完整结果通过共享按钮定位设置项。"
     },
+    "apps/desktop/src/pages/settings/StorageActions.tsx#StorageActions": {
+      "presentation": ["AlertDialog", "Button", "SettingRow"],
+      "styles": "./ui/recipes.css",
+      "note": "迁移与重置通过共享设置行和确认框发起，目标选择使用系统目录选择器。"
+    },
     "apps/desktop/src/pages/settings/StorageAnalysis.tsx#DatabaseBreakdown": {
       "presentation": [
         "Disclosure",
@@ -977,6 +1002,7 @@
     },
     "apps/desktop/src/pages/settings/StorageAnalysis.tsx#RollingSize": {
       "presentation": [
+        "StorageDigits",
         "span"
       ],
       "styles": "./ui/recipes.css",
@@ -1206,6 +1232,9 @@
   "presentations": {
     "apps/desktop/src/pages/notes/NoteSettings.tsx": "a92eb79bfa73378cbfc4d68dad927f27454b5011de575d05dc117e75e5e699f3",
     "apps/desktop/src/app/App.tsx": "bd593200781afd31570be38bacf31631daaf0a22c3235b80720e08d325fed102",
+    "apps/desktop/src/app/MaintenanceProgress.tsx": "52aeeb6da0447666b28a14c7a43cb06a6f6fc3f7d4bcca2f338de63c2b3027c3",
+    "apps/desktop/src/app/StorageExitWarning.tsx": "3508383d76673657bb7c7f6c35fec3992d2af90baea6f4592f35666003999cf7",
+    "apps/desktop/src/app/StorageMaintenance.tsx": "5cb9660d5654dac45cc5e76d97c416f247eac32d19cd2fafddf11317f4831df1",
     "apps/desktop/src/app/VaultLocked.tsx": "b80bb92b8a3bdf997ce9347f355997568e1b036323c803ea0cc7e3c0c2506273",
     "apps/desktop/src/components/Bookmarks.tsx": "66ea21d5557bf3114ee3620edc62fa28b63cc71c5f2fc963ddc4983a511ac27f",
     "apps/desktop/src/components/DeclarativePlugin.tsx": "6f16a4620f5cee567a742a897276d34931398980160c51ebf99a2b18f684bba9",
@@ -1213,6 +1242,7 @@
     "apps/desktop/src/components/PageHeader.tsx": "092473a14fadaa129145e36353a6c3ac8a19782465a684dbbb135d3542548519",
     "apps/desktop/src/components/PluginContributions.tsx": "12caf20cf7b088d19eb4307794d3bffea7851680c2ba37c48417cd1c39d4219d",
     "apps/desktop/src/components/ShortcutSettings.tsx": "790ddf33193ef0141f94a37bb55dbfe00fe5763095552c175ae00bb005ff83a4",
+    "apps/desktop/src/components/StorageDigits.tsx": "3327684b1ffbac6ccb520e7270306a69c55d0046960886d2e7c67996220d8167",
     "apps/desktop/src/pages/dashboard/Dashboard.tsx": "1b556a98f37af2f38ee1e7f162fd95c9cc65a8872dfd1050c97374e20270321a",
     "apps/desktop/src/pages/dashboard/OfficialWidget.tsx": "e77bcfd8953d83f9b5d983b21004241d9b1e2e79cb4de0569ccc2d48385bc383",
     "apps/desktop/src/pages/fragments/Fragments.tsx": "7271577274cbfe0199810de9313aa2797aede10fba64bfedb592627875c10c1a",
@@ -1230,9 +1260,10 @@
     "apps/desktop/src/pages/plugins/PluginMarketplace.tsx": "7cb764cb2ebc59d825eafde1f3fe2b0ee1f140840fc916ee913654de5118bde6",
     "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx": "57792aa4e718b644f2869f4071dd65c4cc81993635474bf6a468b55e9afbc8db",
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "843575f1819db2c29fa7b81e5677f19870a72390be9679b3037d3bfa351150ad",
-    "apps/desktop/src/pages/settings/Settings.tsx": "22ced8a189192fd9bb5527d6463860c646e9f6e28b6b7d7ce5c32fcaf0840a21",
+    "apps/desktop/src/pages/settings/Settings.tsx": "25b166bae0e064095f60f3862721c576d630c1e7e5551971a2c53d5913159a7e",
     "apps/desktop/src/pages/settings/SettingsSearch.tsx": "fa1747efe1b33e6ba8617dd5180eb6f4b6ef18968ae163ddeebed622dddd145d",
-    "apps/desktop/src/pages/settings/StorageAnalysis.tsx": "06f5bb1c5b4011f26885575eacd5a645f29f284fa65cb862127041b0c0fb4d44",
+    "apps/desktop/src/pages/settings/StorageActions.tsx": "ba3bbe02eb614f289b1a1f24bc451916955feacaab133dec346313ed8e83f235",
+    "apps/desktop/src/pages/settings/StorageAnalysis.tsx": "90292a5d4227c82a0d1e7e2f79f68d95387811543ec88ca0b02af9e04c2e0928",
     "apps/desktop/src/pages/settings/SyncSettings.tsx": "94f84669f564fb3a917d8104e5c6bae9ab0707f0e07e2e9ebc8ade396e72ef20",
     "apps/desktop/src/pages/subscriptions/Subscriptions.tsx": "88c5793bd54e6435a65ebe64d0796abd34486247499b34f098cd45a7c79d786b",
     "apps/desktop/src/pages/whiteboard/Whiteboard.tsx": "4a033fa332c27a0d0de7aafcfcaa83952c7727a6dd5f62706fc9d768f25860a5",
@@ -1305,11 +1336,15 @@
     "canvas",
     "code",
     "datalist",
+    "dd",
     "details",
     "div",
+    "dl",
+    "dt",
     "figure",
     "footer",
     "form",
+    "h1",
     "h2",
     "h3",
     "h4",

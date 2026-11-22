@@ -5,16 +5,20 @@ import { BrowserRouter } from 'react-router';
 import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { App } from './app/App';
+import { StorageExitWarning } from './app/StorageExitWarning';
 import { DialogHost, ToastProvider } from '@islune/ui';
 import '@islune/ui/styles.css';
 import '@islune/ui/fonts.css';
 import './styles/app.css';
 import './styles/window-material.css';
+import './styles/storage-maintenance.css';
 
 const VaultLocked = lazy(() =>
   import('./app/VaultLocked').then((module) => ({ default: module.VaultLocked })),
 );
 const PluginMarketplace = lazy(() => import('./pages/plugins/PluginMarketplace'));
+const StorageMaintenance = lazy(() => import('./app/StorageMaintenance'));
+const isStorageMaintenance = isTauri() && getCurrentWindow().label === 'storage-maintenance';
 const isMarketplace = isTauri()
   ? getCurrentWindow().label === 'marketplace'
   : new URLSearchParams(location.search).get('window') === 'marketplace';
@@ -24,7 +28,11 @@ export const queryClient = new QueryClient({
 });
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    {'__ISLUNE_VAULT_LOCKED__' in window ? (
+    {isStorageMaintenance ? (
+      <Suspense>
+        <StorageMaintenance />
+      </Suspense>
+    ) : '__ISLUNE_VAULT_LOCKED__' in window ? (
       <Suspense>
         <VaultLocked />
       </Suspense>
@@ -36,7 +44,10 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               <PluginMarketplace />
             </Suspense>
           ) : (
-            <App />
+            <>
+              <App />
+              <StorageExitWarning />
+            </>
           )}
           <DialogHost />
           <ToastProvider />

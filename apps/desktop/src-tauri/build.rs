@@ -1,4 +1,5 @@
 fn main() {
+    stage_openssl_debug_symbols().expect("could not stage the OpenSSL PDB for MSVC");
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "capture_create",
@@ -6,6 +7,14 @@ fn main() {
             "note_import",
             "note_import_clipboard_image",
             "application_exit",
+            "storage_prepare",
+            "storage_choose_destination",
+            "storage_begin",
+            "storage_maintenance_ready",
+            "storage_maintenance_status",
+            "storage_maintenance_frame",
+            "storage_maintenance_retry",
+            "storage_maintenance_finish",
             "vault_status",
             "vault_retry",
             "vault_initialize",
@@ -69,4 +78,33 @@ fn main() {
         ]),
     ))
     .expect("Tauri build configuration failed");
+}
+
+fn stage_openssl_debug_symbols() -> std::io::Result<()> {
+    use std::{env, fs, io, path::PathBuf};
+
+    if !env::var_os("CARGO_CFG_TARGET_ENV").is_some_and(|value| value == "msvc")
+        || !env::var_os("DEP_OPENSSL_VENDORED").is_some_and(|value| value == "1")
+    {
+        return Ok(());
+    }
+    // openssl-sys installs the vendor PDB beside libcrypto. Rust packs libcrypto's
+    // objects into an rlib, and MSVC looks for the PDB beside that rlib in deps/.
+    let Some(include) = env::var_os("DEP_OPENSSL_INCLUDE").map(PathBuf::from) else {
+        return Ok(());
+    };
+    let source = include.with_file_name("lib").join("ossl_static.pdb");
+    let bytes = match fs::read(&source) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    println!("cargo:rerun-if-changed={}", source.display());
+    let out = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo sets OUT_DIR"));
+    let profile = out.ancestors().nth(3).expect("Cargo build output layout");
+    let destination = profile.join("deps").join("ossl_static.pdb");
+    if fs::read(&destination).ok().as_deref() != Some(bytes.as_slice()) {
+        fs::write(destination, bytes)?;
+    }
+    Ok(())
 }

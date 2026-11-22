@@ -23,9 +23,30 @@ it('gates every application IPC command through the Tauri ACL', () => {
   const locked = JSON.parse(read('capabilities/vault-locked.json'));
   expect(locked.windows).toEqual(['vault-locked']);
   expect(locked.permissions).toEqual([...lockedOnly, 'application_exit'].map(permission));
-  expect(registered.filter((name) => !main.permissions.includes(permission(name))).sort()).toEqual(
-    lockedOnly.toSorted(),
+  const marketplaceOnly = ['plugin_install_official', 'plugin_market_catalog'];
+  const marketplace = JSON.parse(read('capabilities/marketplace.json'));
+  expect(marketplaceOnly.every((name) => marketplace.permissions.includes(permission(name)))).toBe(
+    true,
   );
+  expect(registered.filter((name) => !main.permissions.includes(permission(name))).sort()).toEqual(
+    [...lockedOnly, ...marketplaceOnly].sort(),
+  );
+  const maintenance = JSON.parse(read('capabilities/storage-maintenance.json'));
+  expect(maintenance.windows).toEqual(['storage-maintenance']);
+  const worker = read('src/storage_maintenance/mod.rs').match(
+    /generate_handler!\[([\s\S]*?)\]/,
+  )?.[1];
+  expect(worker).toBeTruthy();
+  const workerCommands = worker!
+    .split(',')
+    .map((command) => command.trim())
+    .filter(Boolean);
+  expect(workerCommands.every((command) => explicit.has(command))).toBe(true);
+  expect(
+    maintenance.permissions.filter((name: string) => name.startsWith('allow-')).sort(),
+  ).toEqual(workerCommands.map(permission).sort());
+  expect(maintenance.permissions).not.toContain('core:default');
+  expect(workerCommands.some((command) => registered.includes(command))).toBe(false);
 });
 it('limits the floating capture window to its actual needs', () => {
   const capability = JSON.parse(read('capabilities/capture.json')) as {

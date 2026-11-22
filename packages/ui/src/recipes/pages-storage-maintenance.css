@@ -1,0 +1,180 @@
+.storage-operation-dialog {
+  width: min(464px, calc(100vw - 32px));
+  border-radius: 12px;
+}
+
+.storage-operation-dialog__body {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  line-height: 1.65;
+}
+
+.storage-operation-dialog__body strong,
+.storage-operation-dialog__error {
+  color: color-mix(in srgb, var(--danger) 85%, #5b1720);
+}
+
+.storage-operation-dialog__paths {
+  display: grid;
+  width: 100%;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-hover);
+}
+
+.storage-operation-dialog__paths dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.storage-operation-dialog__paths dd {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.storage-maintenance {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.storage-maintenance__surface {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  padding: 24px;
+}
+
+.storage-maintenance__content {
+  width: min(100%, 520px);
+  text-align: center;
+}
+
+.storage-maintenance__content[inert] {
+  opacity: 0;
+}
+
+.storage-maintenance__content[data-appearance='clear'] {
+  animation: storage-maintenance-clarify 220ms var(--ease-out) both;
+}
+
+.storage-maintenance__content[data-appearance='fade'] {
+  animation: storage-maintenance-fade 150ms var(--ease-out) both;
+}
+
+.storage-maintenance__content h1 {
+  margin: 0 0 28px;
+  font-size: clamp(30px, 4.6vw, 42px);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.17;
+  outline: none;
+  text-wrap: balance;
+}
+
+.storage-maintenance__description {
+  margin-top: -13px;
+  color: var(--muted);
+  line-height: 1.65;
+}
+
+.storage-maintenance__description + .storage-maintenance__progress {
+  margin-top: 20px;
+}
+
+.storage-maintenance__progress-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.storage-maintenance__percent {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.storage-maintenance__percent .storage-digit {
+  --storage-digit-step: var(--storage-progress-digit-step);
+}
+
+.storage-maintenance__progress .progress-bar,
+.storage-maintenance__progress .progress-bar__track {
+  width: 100%;
+}
+
+.storage-maintenance__progress .progress-bar__track {
+  height: 6px;
+}
+
+.storage-maintenance__progress [aria-valuenow] .progress-bar__fill {
+  width: 100% !important;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: none;
+}
+
+.storage-maintenance__actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 24px;
+  font-variant-numeric: tabular-nums;
+}
+
+.storage-maintenance__particles {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+@keyframes storage-maintenance-clarify {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+@keyframes storage-maintenance-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.storage-maintenance.reduce-motion .progress-bar[data-indeterminate] .progress-bar__fill {
+  animation: none;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .storage-maintenance__particles {
+    display: none;
+  }
+  .storage-maintenance__content[data-appearance='clear'] {
+    animation: storage-maintenance-fade 150ms var(--ease-out) both;
+  }
+  .storage-maintenance .progress-bar[data-indeterminate] .progress-bar__fill {
+    animation: none;
+    transform: none;
+  }
+}

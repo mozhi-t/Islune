@@ -76,6 +76,8 @@ FloatingMenu 的可选 backdrop 插槽供笔记工具条放置独立装饰背景
 
 HeroUI 承担弹窗焦点限制、Escape、焦点恢复和表单控件键盘操作；共享 FloatingMenu 补充上述非模态关闭、菜单键盘移动与编辑器焦点策略。Field 保留标签关联，显式 aria-label／aria-labelledby 优先。应用与系统的减少动态设置均生效；高对比保留边界，减少透明用于窗口框架。
 
+数据迁移和重置使用 HeroUI AlertDialog、Button 和 ProgressBar。交接时的粒子过渡由 Canvas 2D 绘制一次性的窗口画面，HeroUI 继续负责可交互控件与焦点。减少动态效果时改用短淡入。
+
 设置中移除已无作用的“背景柔和度”，保留云母着色、减少动态、减少透明和高对比。未使用的 glassBlur 偏好类型已移除；已有持久化记录中的未知字段按原存储机制保留，不需要数据迁移。
 
 ## 插件样式

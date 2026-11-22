@@ -11,6 +11,7 @@ import {
   useReducedUiMotion,
 } from '@islune/ui';
 import { call } from '../../services/core';
+import { StorageDigits } from '../../components/StorageDigits';
 import '@islune/ui/recipes/pages-settings-storage.css';
 
 export const storageAnalysisKey = ['data.storage-analysis'] as const;
@@ -101,32 +102,10 @@ function useRevealInView<T extends Element>() {
 
 function RollingSize({ value }: { value: number }) {
   const reveal = useRevealInView<HTMLSpanElement>();
-  const number = sizeNumber(value);
-  let position = number.split('.')[0].replace(/\D/g, '').length - 1;
   return (
     <span className="storage-rolling-size" {...reveal}>
       <span className="sr-only">{formatStorageSize(value)}</span>
-      <span className="storage-rolling-value" aria-hidden="true">
-        {[...number].map((character, index) => {
-          if (!/\d/.test(character)) return <span key={index}>{character}</span>;
-          const upwards = position-- % 2 === 0;
-          const digit = Number(character);
-          const steps = 4;
-          return (
-            <span className="storage-digit" data-up={upwards || undefined} key={index}>
-              {Array.from({ length: steps + 1 }, (_, step) => (
-                <span
-                  className="storage-digit-glyph"
-                  key={step}
-                  style={{ '--storage-digit-index': step } as CSSProperties}
-                >
-                  {(10 + digit - steps + step) % 10}
-                </span>
-              ))}
-            </span>
-          );
-        })}
-      </span>
+      <StorageDigits value={sizeNumber(value)} />
       <span className="storage-rolling-unit" aria-hidden="true">
         MB
       </span>

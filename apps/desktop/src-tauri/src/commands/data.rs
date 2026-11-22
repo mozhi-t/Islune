@@ -28,6 +28,7 @@ fn trusted_official(id: &str) -> CoreResult<()> {
 }
 #[tauri::command]
 pub async fn database_request(
+    _activity: crate::storage_maintenance::Activity,
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     state: State<'_, AppState>,
@@ -76,12 +77,17 @@ pub async fn database_request(
     result
 }
 #[tauri::command]
-pub async fn setting_get(state: State<'_, AppState>, key: String) -> CoreResult<Value> {
+pub async fn setting_get(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+    key: String,
+) -> CoreResult<Value> {
     let db = state.database.clone();
     super::blocking(move || db.get_setting(&key)).await
 }
 #[tauri::command]
 pub async fn setting_set(
+    _activity: crate::storage_maintenance::Activity,
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     key: String,
@@ -110,22 +116,37 @@ pub async fn setting_set(
     Ok(())
 }
 #[tauri::command]
-pub async fn dashboard_load(state: State<'_, AppState>) -> CoreResult<Value> {
+pub async fn dashboard_load(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+) -> CoreResult<Value> {
     let db = state.database.clone();
     super::blocking(move || db.load_dashboard("default")).await
 }
 #[tauri::command]
-pub async fn dashboard_save(state: State<'_, AppState>, layouts: Value) -> CoreResult<Value> {
+pub async fn dashboard_save(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+    layouts: Value,
+) -> CoreResult<Value> {
     let db = state.database.clone();
     super::blocking(move || db.save_dashboard("default", layouts)).await
 }
 #[tauri::command]
-pub async fn search_resources(state: State<'_, AppState>, query: String) -> CoreResult<Value> {
+pub async fn search_resources(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+    query: String,
+) -> CoreResult<Value> {
     let db = state.database.clone();
     super::blocking(move || db.search(&query)).await
 }
 #[tauri::command]
-pub async fn search_all(state: State<'_, AppState>, query: String) -> CoreResult<Value> {
+pub async fn search_all(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+    query: String,
+) -> CoreResult<Value> {
     let query = query.trim().to_owned();
     if query.len() > 512 {
         return Err(CoreError::new("INVALID_ARGUMENT", "搜索文字过长"));
@@ -162,6 +183,7 @@ pub async fn search_all(state: State<'_, AppState>, query: String) -> CoreResult
 }
 #[tauri::command]
 pub async fn resource_request(
+    _activity: crate::storage_maintenance::Activity,
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     caller: String,
@@ -182,6 +204,7 @@ pub async fn resource_request(
 }
 #[tauri::command]
 pub async fn service_request(
+    _activity: crate::storage_maintenance::Activity,
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     plugin_id: String,
@@ -222,6 +245,7 @@ pub async fn service_request(
 }
 #[tauri::command]
 pub async fn attachment_import(
+    _activity: crate::storage_maintenance::Activity,
     state: State<'_, AppState>,
     path: String,
     plugin_id: Option<String>,
@@ -239,6 +263,7 @@ pub async fn attachment_import(
 }
 #[tauri::command]
 pub async fn attachment_read(
+    _activity: crate::storage_maintenance::Activity,
     state: State<'_, AppState>,
     id: String,
     plugin_id: Option<String>,
@@ -313,11 +338,15 @@ fn file_export_impl(
     Ok(())
 }
 #[tauri::command]
-pub async fn file_import(path: String) -> CoreResult<Value> {
+pub async fn file_import(
+    _activity: crate::storage_maintenance::Activity,
+    path: String,
+) -> CoreResult<Value> {
     super::blocking(move || file_import_impl(path)).await
 }
 #[tauri::command]
 pub async fn file_export(
+    _activity: crate::storage_maintenance::Activity,
     path: String,
     content: Option<String>,
     base64: Option<String>,
@@ -326,6 +355,7 @@ pub async fn file_export(
 }
 #[tauri::command]
 pub async fn note_export(
+    _activity: crate::storage_maintenance::Activity,
     state: State<'_, AppState>,
     path: String,
     content: String,
@@ -402,43 +432,67 @@ pub async fn note_export(
     .await
 }
 #[tauri::command]
-pub async fn notification_list(state: State<'_, AppState>) -> CoreResult<Value> {
+pub async fn notification_list(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+) -> CoreResult<Value> {
     let services = state.services.clone();
     super::blocking(move || services.request("core", "notifications.list", json!({}))).await
 }
 #[tauri::command]
-pub async fn notification_read(state: State<'_, AppState>, id: String) -> CoreResult<Value> {
+pub async fn notification_read(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+    id: String,
+) -> CoreResult<Value> {
     let services = state.services.clone();
     super::blocking(move || services.request("core", "notifications.read", json!({"id":id}))).await
 }
 #[tauri::command]
-pub async fn notification_delete(state: State<'_, AppState>, id: String) -> CoreResult<Value> {
+pub async fn notification_delete(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+    id: String,
+) -> CoreResult<Value> {
     let services = state.services.clone();
     super::blocking(move || services.request("core", "notifications.delete", json!({"id":id})))
         .await
 }
 #[tauri::command]
-pub async fn data_info(state: State<'_, AppState>) -> CoreResult<Value> {
+pub async fn data_info(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+) -> CoreResult<Value> {
     let services = state.services.clone();
     super::blocking(move || services.request("core", "data.info", json!({}))).await
 }
 #[tauri::command]
-pub async fn data_storage_analysis(state: State<'_, AppState>) -> CoreResult<StorageAnalysis> {
+pub async fn data_storage_analysis(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+) -> CoreResult<StorageAnalysis> {
     let services = state.services.clone();
     super::blocking(move || services.storage_analysis()).await
 }
 #[tauri::command]
-pub async fn data_integrity(state: State<'_, AppState>) -> CoreResult<Value> {
+pub async fn data_integrity(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+) -> CoreResult<Value> {
     let services = state.services.clone();
     super::blocking(move || services.request("core", "data.integrity", json!({}))).await
 }
 #[tauri::command]
-pub async fn sync_conflicts(state: State<'_, AppState>) -> CoreResult<Value> {
+pub async fn sync_conflicts(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+) -> CoreResult<Value> {
     let db = state.database.clone();
     super::blocking(move || db.sync_conflicts()).await
 }
 #[tauri::command]
 pub async fn sync_resolve_conflict(
+    _activity: crate::storage_maintenance::Activity,
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     id: String,
