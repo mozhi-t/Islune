@@ -4,9 +4,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { ArrowDown, ArrowUp, ChevronRight, Download, FolderOpen, Upload } from 'lucide-react';
 import {
+  AlertDialog,
   Badge,
   Button,
-  confirmDialog,
   PageHeader,
   Slider,
   SettingRow,
@@ -22,6 +22,7 @@ import { SyncSettings } from './SyncSettings';
 import { SettingsSearch, SettingsResultsSearch, SettingsSearchResults } from './SettingsSearch';
 import { findSettings, navigationTools, type SettingsSearchResult } from './settings-search';
 import { AttachmentCleanup } from './AttachmentCleanup';
+import { BackupRestoreDialog, useBackupRestore } from './BackupRestore';
 import { StorageAnalysis, storageAnalysisKey } from './StorageAnalysis';
 import { StorageActions } from './StorageActions';
 import { PrivacySettings } from './PrivacySettings';
@@ -61,6 +62,9 @@ export default function SettingsPage() {
   const developerHeading = useRef<HTMLHeadingElement>(null);
   const client = useQueryClient();
   const store = useAppStore();
+  const backupRestore = useBackupRestore();
+  const [restorePath, setRestorePath] = useState<string | null>(null);
+  const restoreDescriptionId = useId();
   const windowMaterial = useWindowsMaterialSupport();
   const micaChildrenId = useId();
   const [animateMica, setAnimateMica] = useState(false);
@@ -75,9 +79,9 @@ export default function SettingsPage() {
       }
     >(),
   );
-  const [dataAction, setDataAction] = useState<
-    'choose-export' | 'export' | 'restore' | 'integrity' | null
-  >(null);
+  const [dataAction, setDataAction] = useState<'choose-export' | 'export' | 'integrity' | null>(
+    null,
+  );
   const [micaTint, setMicaTint] = useState(56);
   const [integrity, setIntegrity] = useState<{ ok: boolean; checkedAt?: string } | null>(null);
   const preferences = useQuery({
@@ -305,29 +309,15 @@ export default function SettingsPage() {
       setDataAction(null);
     }
   }
-  async function restore() {
-    const path = await open({
-      multiple: false,
-      filters: [{ name: 'Islune 加密备份', extensions: ['islune-backup', 'enc'] }],
-    });
-    if (
-      typeof path !== 'string' ||
-      !(await confirmDialog({
-        title: '恢复备份？',
-        description: '恢复前将先备份当前数据，再替换当前内容。重新同步后会接收远端后续变更。',
-        confirmLabel: '恢复备份',
-      }))
-    )
-      return;
-    setDataAction('restore');
+  async function chooseBackup() {
     try {
-      await call('backup_restore', { path });
-      await client.invalidateQueries();
-      store.notify('恢复完成，原当前数据已保留安全备份');
-    } catch (e) {
-      store.notify((e as Error).message, 'error');
-    } finally {
-      setDataAction(null);
+      const path = await open({
+        multiple: false,
+        filters: [{ name: 'Islune 加密备份', extensions: ['islune-backup', 'enc'] }],
+      });
+      if (typeof path === 'string') setRestorePath(path);
+    } catch (error) {
+      toast.danger((error as Error).message);
     }
   }
   const heading = developerPage ? (
@@ -713,11 +703,11 @@ export default function SettingsPage() {
                       description="先保存当前数据的安全快照，再恢复；需要对应恢复密钥"
                     >
                       <Button
-                        busy={dataAction === 'restore'}
+                        busy={!!backupRestore.task}
                         disabled={dataAction !== null}
-                        onClick={restore}
+                        onClick={chooseBackup}
                       >
-                        {dataAction !== 'restore' && <Upload size={15} aria-hidden="true" />}
+                        {!backupRestore.task && <Upload size={15} aria-hidden="true" />}
                         选择备份
                       </Button>
                     </SettingRow>
@@ -774,6 +764,59 @@ export default function SettingsPage() {
           )}
         </div>
       </div>
+      <AlertDialog>
+        <AlertDialog.Backdrop
+          isOpen={restorePath !== null}
+          isKeyboardDismissDisabled={false}
+          onOpenChange={(open) => {
+            if (!open) setRestorePath(null);
+          }}
+        >
+          <AlertDialog.Container>
+            <AlertDialog.Dialog
+              className="storage-operation-dialog"
+              aria-describedby={restoreDescriptionId}
+            >
+              <AlertDialog.Header>
+                <AlertDialog.Icon status="warning" />
+                <AlertDialog.Heading>恢复备份？</AlertDialog.Heading>
+              </AlertDialog.Header>
+              <AlertDialog.Body
+                id={restoreDescriptionId}
+                className="storage-operation-dialog__body"
+              >
+                <p>星序会先为当前数据创建一份安全备份，再用所选备份中的内容替换本机数据。</p>
+                <p>如果恢复的是其他数据库的备份，星序会暂停自动同步和云端自动备份。</p>
+              </AlertDialog.Body>
+              <AlertDialog.Footer>
+                <Button autoFocus onClick={() => setRestorePath(null)}>
+                  取消
+                </Button>
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    if (restorePath === null) return;
+                    setRestorePath(null);
+                    void backupRestore.run(restorePath);
+                  }}
+                >
+                  恢复备份
+                </Button>
+              </AlertDialog.Footer>
+            </AlertDialog.Dialog>
+          </AlertDialog.Container>
+        </AlertDialog.Backdrop>
+      </AlertDialog>
+      {backupRestore.task && (
+        <BackupRestoreDialog
+          task={backupRestore.task}
+          onRetry={(key) => {
+            if (backupRestore.task) void backupRestore.run(backupRestore.task.path, key);
+          }}
+          onComplete={backupRestore.complete}
+          onDismissKeyPrompt={backupRestore.dismissKeyPrompt}
+        />
+      )}
     </div>
   );
 }

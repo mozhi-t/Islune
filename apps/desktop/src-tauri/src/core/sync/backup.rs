@@ -229,8 +229,25 @@ pub(crate) fn create(
 }
 
 pub(crate) fn prepare_restore(source: &Path, vault: &VaultKey) -> CoreResult<PreparedRestore> {
-    let key = &vault.root;
+    prepare_restore_with_key(source, &vault.root, Some(&vault.id), &|_, _| {}).map_err(|error| {
+        if error.code == "BACKUP_KEY_REQUIRED" {
+            encryption::authentication_error()
+        } else {
+            error
+        }
+    })
+}
+
+pub(super) fn prepare_restore_with_key(
+    source: &Path,
+    key: &[u8; 32],
+    expected_vault: Option<&str>,
+    report: &impl Fn(&'static str, u8),
+) -> CoreResult<PreparedRestore> {
+    report("正在读取备份", 5);
+    let key_required = || CoreError::new("BACKUP_KEY_REQUIRED", "请输入此备份的恢复密钥");
     let mut file = File::open(source)?;
+    let archive_size = file.metadata()?.len();
     let mut magic = [0u8; 8];
     file.read_exact(&mut magic)?;
     if &magic != MAGIC {
@@ -244,29 +261,31 @@ pub(crate) fn prepare_restore(source: &Path, vault: &VaultKey) -> CoreResult<Pre
     }
     let mut encrypted = vec![0; length];
     file.read_exact(&mut encrypted)?;
-    let manifest: Manifest = serde_json::from_slice(&encryption::open(
-        key,
-        &encrypted,
-        b"islune-backup-manifest-v1",
-    )?)?;
+    let manifest: Manifest = serde_json::from_slice(
+        &encryption::open(key, &encrypted, b"islune-backup-manifest-v1")
+            .map_err(|_| key_required())?,
+    )?;
+    if expected_vault.is_some_and(|id| id != manifest.vault_id) {
+        return Err(key_required());
+    }
     if manifest.format != 2 {
         return Err(CoreError::new(
             "UNSUPPORTED_BACKUP_FORMAT",
             "备份格式不受支持",
         ));
     }
-    if manifest.files.len() > 100_001
-        || uuid::Uuid::parse_str(&manifest.id).is_err()
-        || manifest.vault_id != vault.id
-    {
+    if manifest.files.len() > 100_001 || uuid::Uuid::parse_str(&manifest.id).is_err() {
         return Err(encryption::authentication_error());
     }
 
+    let vault = VaultKey::new(manifest.vault_id.clone(), Zeroizing::new(*key))?;
     let directory = tempfile::tempdir()?;
     let database_path = directory.path().join("workspace.db");
     let mut entries = Vec::with_capacity(manifest.files.len());
     let mut paths = std::collections::HashSet::new();
     let mut total = 0u64;
+    let mut checked = file.stream_position()?;
+    report("正在验证备份数据", 8);
     for entry in manifest.files {
         safe_relative(&entry.path)?;
         let database = entry.path == "workspace.db";
@@ -292,6 +311,8 @@ pub(crate) fn prepare_restore(source: &Path, vault: &VaultKey) -> CoreResult<Pre
         let mut hash = Sha256::new();
         for index in 0..entry.size.div_ceil(CHUNK as u64) {
             let bytes = read_chunk(&mut file, key, &vault.id, &manifest.id, &entry, index)?;
+            checked += bytes.len() as u64 + 44;
+            report("正在验证备份数据", fraction(checked, archive_size, 8, 45));
             hash.update(&*bytes);
             if let Some(output) = &mut output {
                 // The authenticated archive contains a SQLCipher snapshot.
@@ -312,8 +333,9 @@ pub(crate) fn prepare_restore(source: &Path, vault: &VaultKey) -> CoreResult<Pre
     if !paths.contains("workspace.db") {
         return Err(CoreError::new("INVALID_BACKUP", "备份缺少数据库文件"));
     }
-    let connection = cipher::open_keyed(&database_path, OpenFlags::SQLITE_OPEN_READ_ONLY, vault)?;
-    cipher::check_vault(&connection, vault)?;
+    report("正在校验备份数据库", 55);
+    let connection = cipher::open_keyed(&database_path, OpenFlags::SQLITE_OPEN_READ_ONLY, &vault)?;
+    cipher::check_vault(&connection, &vault)?;
     cipher::validate_page_authentication(&connection)?;
     Database::validate_restore_source(&connection)?;
     Ok(PreparedRestore {
@@ -322,9 +344,49 @@ pub(crate) fn prepare_restore(source: &Path, vault: &VaultKey) -> CoreResult<Pre
         archive: file,
         entries,
         archive_id: manifest.id,
-        key: vault.root.clone(),
+        key: vault.root,
         _directory: directory,
     })
+}
+
+fn fraction(done: u64, total: u64, start: u8, span: u8) -> u8 {
+    start + ((u128::from(done.min(total)) * u128::from(span)) / u128::from(total.max(1))) as u8
+}
+
+impl PreparedRestore {
+    pub(super) fn stage_for_vault(
+        &self,
+        vault: &VaultKey,
+        report: &impl Fn(&'static str, u8),
+    ) -> CoreResult<Option<PathBuf>> {
+        if self.vault_id == vault.id && self.key == vault.root {
+            return Ok(None);
+        }
+        let original = VaultKey::new(self.vault_id.clone(), self.key.clone())?;
+        let source = cipher::open_local(
+            &self.database_path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE,
+            &original,
+            true,
+        )?;
+        let path = self._directory.path().join("local-vault.db");
+        File::create_new(&path)?;
+        report("正在为本地数据库准备备份数据", 58);
+        cipher::export_to(&source, &path, Some(vault), |value| {
+            report(
+                "正在为本地数据库准备备份数据",
+                fraction(value.into(), 100, 58, 10),
+            )
+        })?;
+        let local = cipher::open_keyed(&path, OpenFlags::SQLITE_OPEN_READ_WRITE, vault)?;
+        local.execute(
+            "UPDATE core_meta SET value=?1 WHERE key='sync_vault_id'",
+            [&vault.id],
+        )?;
+        cipher::check_vault(&local, vault)?;
+        cipher::validate_encrypted(&local)?;
+        Ok(Some(path))
+    }
 }
 
 fn read_chunk(
@@ -356,7 +418,16 @@ pub(crate) fn restore_attachments(
     prepared: &mut PreparedRestore,
     data_dir: &Path,
     db: &Database,
+    report: &impl Fn(&'static str, u8),
 ) -> CoreResult<()> {
+    let total = prepared
+        .entries
+        .iter()
+        .filter(|(entry, _)| entry.path.starts_with("attachments/"))
+        .map(|(entry, _)| entry.size)
+        .sum();
+    let mut written = 0;
+    report("正在恢复附件", 82);
     for (entry, offset) in &prepared.entries {
         let Some(relative) = entry.path.strip_prefix("attachments/") else {
             continue;
@@ -374,6 +445,8 @@ pub(crate) fn restore_attachments(
                 index,
             )?;
             staged.append(&bytes)?;
+            written += bytes.len() as u64;
+            report("正在恢复附件", fraction(written, total, 82, 10));
         }
         let _publication = db.lock_attachments()?;
         staged.publish(data_dir, &relative, entry.size, &entry.sha256)?;
@@ -390,7 +463,7 @@ pub(crate) fn restore_new_workspace(
     let stage = Database::open_keyed(&prepared.database_path, vault.clone())?;
     stage.seed_official_plugins()?;
     stage.reset_restored_workspace()?;
-    restore_attachments(&mut prepared, data_dir, &stage)?;
+    restore_attachments(&mut prepared, data_dir, &stage, &|_, _| {})?;
     stage.create_backup(target)?;
     Database::open_keyed(target, vault)
 }

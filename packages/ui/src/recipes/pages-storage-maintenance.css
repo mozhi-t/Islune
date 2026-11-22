@@ -1,3 +1,50 @@
+.backup-restore-dialog {
+  width: min(460px, calc(100vw - 32px));
+  padding: 24px;
+  display: grid;
+  gap: 18px;
+}
+
+.backup-restore-dialog .backup-restore-dialog__heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+.backup-restore-dialog__heading svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.backup-restore-dialog__key {
+  min-width: 0;
+}
+
+.backup-restore-dialog__key p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.backup-restore-dialog__key p[data-invalid] {
+  color: var(--danger);
+}
+
+.backup-restore-dialog__key-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.backup-restore-dialog__key-row input[aria-invalid='true'] {
+  outline: 1px solid var(--danger);
+  outline-offset: -1px;
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+}
+
 .storage-operation-dialog {
   width: min(464px, calc(100vw - 32px));
   border-radius: 12px;

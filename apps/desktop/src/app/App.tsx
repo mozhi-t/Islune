@@ -260,6 +260,7 @@ function DesktopApp() {
   }, [prefs.data]);
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {
+      if (document.querySelector('[data-backup-restore]')) return;
       const bindings = { ...defaultShortcuts, ...shortcuts.data };
       const match = (id: string) => matchesShortcut(e, bindings[id]);
       if (match('search')) {

@@ -958,6 +958,11 @@
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
+    "apps/desktop/src/pages/settings/BackupRestore.tsx#BackupRestoreDialog": {
+      "presentation": ["Button", "Field", "Input", "MaintenanceProgress", "Modal"],
+      "styles": "./ui/recipes.css",
+      "note": "备份恢复使用全窗模态、共享进度条与密钥输入。"
+    },
     "apps/desktop/src/pages/settings/DeveloperSettings.tsx#DeveloperSettings": {
       "presentation": ["Button", "SettingGroup", "SettingRow", "Toggle"],
       "styles": "./ui/recipes.css",
@@ -978,6 +983,8 @@
     },
     "apps/desktop/src/pages/settings/Settings.tsx#SettingsPage": {
       "presentation": [
+        "AlertDialog",
+        "BackupRestoreDialog",
         "PrivacySettings",
         "Badge",
         "Button",
@@ -1305,8 +1312,9 @@
     "apps/desktop/src/pages/plugins/PluginMarketplace.tsx": "7cb764cb2ebc59d825eafde1f3fe2b0ee1f140840fc916ee913654de5118bde6",
     "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx": "57792aa4e718b644f2869f4071dd65c4cc81993635474bf6a468b55e9afbc8db",
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "843575f1819db2c29fa7b81e5677f19870a72390be9679b3037d3bfa351150ad",
+    "apps/desktop/src/pages/settings/BackupRestore.tsx": "ae4e578d5451d0fc65cf64d6a2955fdb9002cab556ed9dbf115ef971411c96f0",
     "apps/desktop/src/pages/settings/DeveloperSettings.tsx": "2f3425c9b5fa8509e8d81e01a56f5427beeb2860c260c27c1ec2fb77572ffee6",
-    "apps/desktop/src/pages/settings/Settings.tsx": "efdeb5834438fbd831051a282051b83f383e673e8087e6e1f93044fce7a6b29b",
+    "apps/desktop/src/pages/settings/Settings.tsx": "900c187822e36c362df49ed17a3f59cb2b8495b0e762028981e5ea14d8ffb064",
     "apps/desktop/src/pages/settings/SettingsSearch.tsx": "fa1747efe1b33e6ba8617dd5180eb6f4b6ef18968ae163ddeebed622dddd145d",
     "apps/desktop/src/pages/settings/StorageActions.tsx": "30493e0f92608542c5419db493fae8ca5c75ca20764c239c011e9f4af9948ba8",
     "apps/desktop/src/pages/settings/StorageAnalysis.tsx": "90292a5d4227c82a0d1e7e2f79f68d95387811543ec88ca0b02af9e04c2e0928",

@@ -6,7 +6,10 @@ use crate::{
     state::AppState,
 };
 use serde_json::Value;
-use tauri::{Emitter, State};
+use std::sync::atomic::{AtomicU8, Ordering};
+use tauri::{Emitter, Manager, State, WebviewWindow};
+use uuid::Uuid;
+use zeroize::Zeroizing;
 #[tauri::command]
 pub fn sync_status(
     _activity: crate::storage_maintenance::Activity,
@@ -64,12 +67,34 @@ pub async fn backup_list(
 #[tauri::command]
 pub async fn backup_restore(
     _activity: crate::storage_maintenance::Activity,
-    app: tauri::AppHandle,
+    window: WebviewWindow,
     state: State<'_, AppState>,
     path: String,
+    progress_id: Option<Uuid>,
+    recovery_key: Option<String>,
 ) -> CoreResult<Value> {
-    let value = serde_json::to_value(state.sync.restore_backup(RestoreRequest { path }).await?)?;
-    let _ = app.emit("data-changed", ());
+    let request = RestoreRequest { path };
+    let record = if progress_id.is_some() || recovery_key.is_some() {
+        let last = AtomicU8::new(u8::MAX);
+        let report = |step, percent| {
+            if let Some(id) = progress_id
+                && last.swap(percent, Ordering::Relaxed) != percent
+            {
+                let _ = window.emit(
+                    "backup-restore-progress",
+                    serde_json::json!({ "id": id, "step": step, "percent": percent }),
+                );
+            }
+        };
+        state
+            .sync
+            .restore_backup_with_progress(request, recovery_key.map(Zeroizing::new), &report)
+            .await?
+    } else {
+        state.sync.restore_backup(request).await?
+    };
+    let value = serde_json::to_value(record)?;
+    let _ = window.app_handle().emit("data-changed", ());
     Ok(value)
 }
 #[tauri::command]

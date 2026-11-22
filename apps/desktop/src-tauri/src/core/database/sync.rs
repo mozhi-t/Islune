@@ -423,13 +423,14 @@ impl Database {
 
     #[cfg(test)]
     pub fn restore_from_backup(&self, path: &Path) -> CoreResult<()> {
-        self.restore_with_safety(path, None)
+        self.restore_with_safety(path, None, None)
     }
 
     pub(crate) fn restore_with_safety(
         &self,
         path: &Path,
         safety_created_at: Option<&str>,
+        preferences_override: Option<&Value>,
     ) -> CoreResult<()> {
         let source = match &self.vault {
             Some(vault) => cipher::open_keyed(path, OpenFlags::SQLITE_OPEN_READ_ONLY, vault)?,
@@ -466,7 +467,10 @@ impl Database {
             self.write_snapshot(&connection, &safety_path)?;
             log::info!("Pre-restore safety snapshot: {}", safety_path.display());
         }
-        let sync_preferences = super::settings::read_app(&connection, "sync.preferences")?;
+        let sync_preferences = match preferences_override {
+            Some(value) => value.clone(),
+            None => super::settings::read_app(&connection, "sync.preferences")?,
+        };
         {
             let mut staged_connection = stage
                 .as_ref()

@@ -42,6 +42,97 @@ fn create_note(db: &Database, title: &str) {
 }
 
 #[test]
+fn foreign_backup_requires_its_key_and_restores_data_under_the_current_vault() {
+    use crate::core::vault::VaultKey;
+
+    let source_key =
+        VaultKey::new(uuid::Uuid::new_v4().to_string(), encryption::random_key()).unwrap();
+    let target_key =
+        VaultKey::new(uuid::Uuid::new_v4().to_string(), encryption::random_key()).unwrap();
+    let (source_dir, source_db, source) = keyed_workspace(Arc::new(source_key));
+    let (target_dir, target_db, target) = keyed_workspace(Arc::new(target_key));
+    create_note(&source_db, "foreign note");
+    create_note(&target_db, "local note");
+    fs::write(
+        source_dir.path().join("attachments/source.txt"),
+        b"foreign attachment",
+    )
+    .unwrap();
+    let recovery = source.export_recovery_key(None).unwrap();
+    let current_recovery = target.export_recovery_key(None).unwrap();
+    let backup = source
+        .export_backup(
+            source_dir
+                .path()
+                .join("foreign.islune-backup")
+                .to_string_lossy()
+                .into_owned(),
+        )
+        .unwrap();
+
+    let mut config = target.current_config().unwrap();
+    config.enabled = true;
+    config.backup_enabled = true;
+    target.persist_config(&config).unwrap();
+    *target.config.lock().unwrap() = config;
+    let request = RestoreRequest { path: backup.path };
+    let title = || {
+        target_db
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT title FROM notes_documents WHERE id='n1'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+            .unwrap()
+    };
+    for (key, code) in [
+        (None, "BACKUP_KEY_REQUIRED"),
+        (
+            Some(Zeroizing::new(current_recovery.clone())),
+            "BACKUP_KEY_INVALID",
+        ),
+    ] {
+        let failure =
+            runtime(target.restore_backup_with_progress(request.clone(), key, &|_, _| {}))
+                .unwrap_err();
+        assert_eq!(failure.code, code);
+        assert_eq!(title(), "local note");
+        assert!(target.list_backups().unwrap().is_empty());
+    }
+
+    let progress = std::cell::RefCell::new(Vec::new());
+    let safety = runtime(target.restore_backup_with_progress(
+        request,
+        Some(Zeroizing::new(recovery)),
+        &|step, percent| progress.borrow_mut().push((step, percent)),
+    ))
+    .unwrap();
+    let progress = progress.into_inner();
+    assert_eq!(progress.last(), Some(&("恢复完成", 100)));
+    assert!(progress.windows(2).all(|pair| pair[0].1 <= pair[1].1));
+    assert!(
+        progress
+            .iter()
+            .any(|(_, percent)| *percent > 10 && *percent < 60)
+    );
+    assert_eq!(target.export_recovery_key(None).unwrap(), current_recovery);
+    assert_eq!(title(), "foreign note");
+    assert_eq!(
+        fs::read(target_dir.path().join("attachments/source.txt")).unwrap(),
+        b"foreign attachment"
+    );
+    assert!(Path::new(&safety.path).exists());
+    let config = target.current_config().unwrap();
+    assert!(!config.enabled && !config.backup_enabled);
+    assert_eq!(
+        target_db.get_setting("sync.preferences").unwrap(),
+        serde_json::to_value(config).unwrap()
+    );
+}
+
+#[test]
 fn local_backup_restores_database_and_attachment_and_rotates_device() {
     use rusqlite::limits::Limit;
 

@@ -435,6 +435,23 @@ impl SyncService {
     }
 
     pub async fn restore_backup(&self, request: RestoreRequest) -> CoreResult<BackupRecord> {
+        self.restore_backup_with_progress(request, None, &|_, _| {})
+            .await
+            .map_err(|error| {
+                if error.code == "BACKUP_KEY_REQUIRED" {
+                    encryption::authentication_error()
+                } else {
+                    error
+                }
+            })
+    }
+
+    pub(crate) async fn restore_backup_with_progress(
+        &self,
+        request: RestoreRequest,
+        recovery_key: Option<Zeroizing<String>>,
+        report: &impl Fn(&'static str, u8),
+    ) -> CoreResult<BackupRecord> {
         let _guard = self.operation_gate.try_lock().map_err(|_| busy())?;
         self.set_phase("restoring", None)?;
         let result = async {
@@ -446,6 +463,7 @@ impl SyncService {
                 .ok_or_else(encryption::authentication_error)?;
             let remote_temporary = tempfile::NamedTempFile::new()?;
             let source = if request.path.starts_with("s3:") {
+                report("正在下载备份", 0);
                 let remote_key = request.path.trim_start_matches("s3:");
                 if !remote_key.starts_with(&format!("{}/backups/", vault_prefix(&config))) {
                     return Err(CoreError::new(
@@ -461,15 +479,76 @@ impl SyncService {
             } else {
                 PathBuf::from(&request.path)
             };
-            let mut prepared = backup::prepare_restore(&source, vault)?;
+            let key_invalid = || CoreError::new("BACKUP_KEY_INVALID", "备份密钥不正确，请重新输入");
+            let material = recovery_key
+                .as_ref()
+                .map(|input| {
+                    let input = input.trim();
+                    if input.len() > 8192 {
+                        return Err(key_invalid());
+                    }
+                    if input.starts_with('{') {
+                        encryption::import_key(input, None)
+                            .map(|(id, key)| (Some(id), key))
+                            .map_err(|_| key_invalid())
+                    } else {
+                        encryption::decode_key(input)
+                            .map(|key| (None, key))
+                            .map_err(|_| key_invalid())
+                    }
+                })
+                .transpose()?;
+            let (expected_vault, key) = match &material {
+                Some((id, key)) => (id.as_deref(), key),
+                None => (Some(vault.id.as_str()), &vault.root),
+            };
+            let mut prepared =
+                backup::prepare_restore_with_key(&source, key, expected_vault, report).map_err(
+                    |error| {
+                        if material.is_some() && error.code == "BACKUP_KEY_REQUIRED" {
+                            key_invalid()
+                        } else {
+                            error
+                        }
+                    },
+                )?;
+            let local_snapshot = prepared.stage_for_vault(vault, report)?;
+            let paused = local_snapshot.as_ref().map(|_| SyncConfig {
+                enabled: false,
+                backup_enabled: false,
+                ..config
+            });
+            let preferences = paused.as_ref().map(serde_json::to_value).transpose()?;
+            report("正在为当前数据创建安全备份", 70);
             let safety = self.backup_inner(false).await?;
-            backup::restore_attachments(&mut prepared, &self.data_dir, &self.db)?;
-            self.db
-                .restore_with_safety(&prepared.database_path, Some(&safety.created_at))?;
+            backup::restore_attachments(&mut prepared, &self.data_dir, &self.db, report)?;
+            let snapshot = local_snapshot.as_deref().unwrap_or(&prepared.database_path);
+            report("正在恢复本地数据库", 95);
+            {
+                let mut active_config = self.config.lock().map_err(|_| poisoned())?;
+                self.db.restore_with_safety(
+                    snapshot,
+                    Some(&safety.created_at),
+                    preferences.as_ref(),
+                )?;
+                if let Some(config) = paused {
+                    *active_config = config;
+                }
+            }
+            report("恢复完成", 100);
             Ok(safety)
         }
         .await;
-        self.finish(&result)?;
+        if result.as_ref().is_err_and(|error| {
+            matches!(
+                error.code.as_str(),
+                "BACKUP_KEY_REQUIRED" | "BACKUP_KEY_INVALID"
+            )
+        }) {
+            self.set_phase("idle", None)?;
+        } else {
+            self.finish(&result)?;
+        }
         result
     }
 
