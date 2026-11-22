@@ -1,8 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { useLocation, useSearchParams } from 'react-router';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { open, save } from '@tauri-apps/plugin-dialog';
-import { ArrowDown, ArrowUp, Download, FolderOpen, Upload } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronRight, Download, FolderOpen, Upload } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -24,6 +24,7 @@ import { findSettings, navigationTools, type SettingsSearchResult } from './sett
 import { AttachmentCleanup } from './AttachmentCleanup';
 import { StorageAnalysis, storageAnalysisKey } from './StorageAnalysis';
 import { StorageActions } from './StorageActions';
+import { DeveloperSettings } from './DeveloperSettings';
 import { ShortcutSettings } from '../../components/ShortcutSettings';
 import Plugins from '../plugins/Plugins';
 import {
@@ -51,10 +52,12 @@ export default function SettingsPage() {
   const [section, title, SectionIcon] =
     resolveSettingsSection(params.get('section') ?? '') ?? settingsSections[0];
   const resultsPage = params.has('q');
+  const developerPage = section === 'about' && params.get('page') === 'developer';
   const [suggestionQuery, setSuggestionQuery] = useState('');
   const query = params.get('q') ?? suggestionQuery;
   const targetId = location.state?.settingsTarget as string | undefined;
   const contentRef = useRef<HTMLDivElement>(null);
+  const developerHeading = useRef<HTMLHeadingElement>(null);
   const client = useQueryClient();
   const store = useAppStore();
   const windowMaterial = useWindowsMaterialSupport();
@@ -89,7 +92,8 @@ export default function SettingsPage() {
   const results = findSettings(query, showMicaTint);
   useLayoutEffect(() => {
     contentRef.current?.scrollTo(0, 0);
-  }, [section, resultsPage]);
+    if (developerPage && !targetId) developerHeading.current?.focus({ preventScroll: true });
+  }, [section, resultsPage, developerPage, targetId]);
   useLayoutEffect(() => {
     const content = contentRef.current;
     if (!targetId || resultsPage || !content) return;
@@ -251,7 +255,12 @@ export default function SettingsPage() {
   }
   function openSearchResult(result: SettingsSearchResult) {
     setSuggestionQuery('');
-    setParams({ section: result.section }, { state: { settingsTarget: result.id } });
+    setParams(
+      result.subpage
+        ? { section: result.section, page: result.subpage }
+        : { section: result.section },
+      { state: { settingsTarget: result.id } },
+    );
   }
   function changeResultsQuery(q: string) {
     contentRef.current?.scrollTo(0, 0);
@@ -320,7 +329,16 @@ export default function SettingsPage() {
       setDataAction(null);
     }
   }
-  const heading = (
+  const heading = developerPage ? (
+    <h2 className="settings-menu-heading" ref={developerHeading} tabIndex={-1}>
+      <SectionIcon size={22} aria-hidden="true" />
+      <Link className="settings-parent-link" to="/settings?section=about">
+        关于
+      </Link>
+      <ChevronRight size={16} aria-hidden="true" />
+      <span>开发者选项</span>
+    </h2>
+  ) : (
     <h2 className="settings-menu-heading">
       <SectionIcon size={22} aria-hidden="true" />
       {title}
@@ -360,7 +378,7 @@ export default function SettingsPage() {
           className="settings-menu-content"
           ref={contentRef}
           role="region"
-          aria-label={resultsPage ? '搜索结果内容' : `${title}内容`}
+          aria-label={resultsPage ? '搜索结果内容' : `${developerPage ? '开发者选项' : title}内容`}
           tabIndex={0}
         >
           {resultsPage ? (
@@ -722,7 +740,8 @@ export default function SettingsPage() {
                   </SettingGroup>
                 </>
               )}
-              {section === 'about' && (
+              {developerPage && <DeveloperSettings />}
+              {section === 'about' && !developerPage && (
                 <>
                   <SettingGroup id="setting-app-info" title="应用信息" padded>
                     <div className="brand settings-about-brand">
@@ -749,6 +768,20 @@ export default function SettingsPage() {
                       title="插件生态"
                       description="官方功能可自由启用，第三方插件通过受控 API 扩展"
                     />
+                  </SettingGroup>
+                  <SettingGroup title="高级">
+                    <SettingRow
+                      id="setting-developer-options"
+                      title="开发者选项"
+                      description="预演设置动效，查看运行环境"
+                    >
+                      <Button
+                        aria-label="进入开发者选项"
+                        onClick={() => setParams({ section: 'about', page: 'developer' })}
+                      >
+                        进入 <ChevronRight size={14} aria-hidden="true" />
+                      </Button>
+                    </SettingRow>
                   </SettingGroup>
                 </>
               )}

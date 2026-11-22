@@ -5,16 +5,19 @@ import { AlertDialog, Button } from '@islune/ui';
 
 export type StorageOperation = 'move' | 'reset';
 
-interface ExitWarning {
+export interface ExitWarning {
   kind: StorageOperation;
   step: string;
 }
 
-export function StorageExitWarning() {
+export function StorageExitWarning({
+  preview,
+}: { preview?: { warning: ExitWarning | null; onDismiss: () => void } } = {}) {
   const [warning, setWarning] = useState<ExitWarning | null>(null);
+  const simulated = !!preview;
 
   useEffect(() => {
-    if (!isTauri()) return;
+    if (simulated || !isTauri()) return;
     let active = true;
     const subscription = listen<ExitWarning>('storage-exit-warning', ({ payload }) => {
       if (active) setWarning(payload);
@@ -23,26 +26,35 @@ export function StorageExitWarning() {
       active = false;
       void subscription.then((unlisten) => unlisten()).catch(console.error);
     };
-  }, []);
+  }, [simulated]);
 
-  const operation = warning?.kind === 'reset' ? '重置' : '迁移';
+  const current = preview ? preview.warning : warning;
+  const operation = current?.kind === 'reset' ? '重置' : '迁移';
   return (
     <AlertDialog>
-      <AlertDialog.Backdrop isOpen={!!warning}>
+      <AlertDialog.Backdrop isOpen={!!current}>
         <AlertDialog.Container>
           <AlertDialog.Dialog className="storage-operation-dialog">
             <AlertDialog.Header>
               <AlertDialog.Icon status="warning" />
-              <AlertDialog.Heading>正在{operation}数据</AlertDialog.Heading>
+              <AlertDialog.Heading>
+                正在{operation}数据{simulated && '（预演）'}
+              </AlertDialog.Heading>
             </AlertDialog.Header>
             <AlertDialog.Body>
               <p>
-                当前步骤为{warning?.step}
-                。强制退出可能导致数据丢失或损坏，且可能无法恢复。请等待程序完成。
+                当前步骤为{current?.step}
+                {simulated
+                  ? '。请等待预演完成。'
+                  : '。强制退出可能导致数据丢失或损坏，且可能无法恢复。请等待程序完成。'}
               </p>
             </AlertDialog.Body>
             <AlertDialog.Footer>
-              <Button autoFocus variant="primary" onClick={() => setWarning(null)}>
+              <Button
+                autoFocus
+                variant="primary"
+                onClick={preview?.onDismiss ?? (() => setWarning(null))}
+              >
                 继续等待
               </Button>
             </AlertDialog.Footer>

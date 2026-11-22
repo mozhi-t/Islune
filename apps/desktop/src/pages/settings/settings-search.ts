@@ -9,7 +9,13 @@ export const navigationTools = [
   ['/whiteboard', '白板'],
 ] as const;
 
-type SearchEntry = [id: string, title: string, keywords?: string, requiresMica?: boolean];
+type SearchEntry = [
+  id: string,
+  title: string,
+  keywords?: string,
+  requiresMica?: boolean,
+  subpage?: 'developer',
+];
 
 const entries: Record<SettingsSection, SearchEntry[]> = {
   general: [
@@ -88,18 +94,28 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
     ['tech-stack', '技术栈', 'React Rust Tauri SQLite'],
     ['font', '界面字体', 'HarmonyOS Sans 华为'],
     ['plugin-ecosystem', '插件生态', '第三方 官方 插件 API'],
+    ['developer-options', '开发者选项', '开发 调试 测试'],
+    [
+      'preview-transitions',
+      '仅预演设置动效',
+      '开发者选项 动画 粒子 模拟 迁移 重置',
+      false,
+      'developer',
+    ],
+    ['copy-runtime', '运行环境', '开发者选项 诊断 版本 WebView', false, 'developer'],
   ],
 };
 
 const normalize = (value: string) => value.normalize('NFKC').toLowerCase().trim();
 
 const searchIndex = settingsSections.flatMap(([section, category]) =>
-  entries[section].map(([id, title, keywords, requiresMica]) => ({
+  entries[section].map(([id, title, keywords, requiresMica, subpage]) => ({
     id: `setting-${id}`,
     section,
-    category,
+    category: subpage === 'developer' ? `${category} › 开发者选项` : category,
     title,
     requiresMica,
+    subpage,
     name: normalize(title),
     terms: normalize(`${title} ${keywords ?? ''} ${category}`),
   })),

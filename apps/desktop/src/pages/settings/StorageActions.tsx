@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
-import { AlertDialog, Button, SettingRow, useReducedUiMotion } from '@islune/ui';
+import { AlertDialog, Button, Modal, SettingRow, useReducedUiMotion } from '@islune/ui';
 import { FolderInput, RotateCcw } from 'lucide-react';
+import StorageMaintenance from '../../app/StorageMaintenance';
 import type { StorageOperation } from '../../app/StorageExitWarning';
+import type { StoragePreview } from '../../app/storage-preview';
 import { flushAll } from '../../services/autosave';
 import { call } from '../../services/core';
 
 const confirmationDelay = 5_000;
+type PreparedOperation = { token: string; preview: boolean };
 
 export function StorageActions({
   currentDirectory,
@@ -16,7 +19,9 @@ export function StorageActions({
   disabled: boolean;
 }) {
   const [kind, setKind] = useState<StorageOperation | null>(null);
-  const [token, setToken] = useState<string | null>(null);
+  const [prepared, setPrepared] = useState<PreparedOperation | null>(null);
+  const [preview, setPreview] = useState<StoragePreview | null>(null);
+  const token = prepared?.token;
   const [target, setTarget] = useState<string | null>(null);
   const [seconds, setSeconds] = useState(5);
   const [action, setAction] = useState<'pick' | 'start' | null>(null);
@@ -39,14 +44,14 @@ export function StorageActions({
 
   async function openConfirmation(next: StorageOperation) {
     const revision = ++openAttempt.current;
-    setToken(null);
+    setPrepared(null);
     setTarget(null);
     setError(null);
     setSeconds(5);
     setKind(next);
     try {
-      const prepared = await call<string>('storage_prepare', { kind: next });
-      if (revision === openAttempt.current) setToken(prepared);
+      const operation = await call<PreparedOperation>('storage_prepare', { kind: next });
+      if (revision === openAttempt.current) setPrepared(operation);
     } catch (error) {
       if (revision === openAttempt.current) setError((error as Error).message);
     }
@@ -56,7 +61,7 @@ export function StorageActions({
     if (busy.current) return;
     ++openAttempt.current;
     setKind(null);
-    setToken(null);
+    setPrepared(null);
   }
 
   async function chooseDestination() {
@@ -76,13 +81,24 @@ export function StorageActions({
   }
 
   async function begin() {
-    if (!token || seconds || (kind === 'move' && !target) || busy.current) return;
+    if (!prepared || !kind || seconds || (kind === 'move' && !target) || busy.current) return;
     busy.current = true;
     setAction('start');
     setError(null);
     try {
-      await flushAll();
-      await call('storage_begin', { token, reduceMotion });
+      if (!prepared.preview) await flushAll();
+      const frame = await call<ArrayBuffer>('storage_begin', {
+        token: prepared.token,
+        reduceMotion,
+        preview: prepared.preview,
+      });
+      if (prepared.preview) {
+        setPreview({ kind, frame, reduceMotion, onClose: () => setPreview(null) });
+        setKind(null);
+        setPrepared(null);
+        busy.current = false;
+        setAction(null);
+      }
     } catch (error) {
       setError((error as Error).message);
       busy.current = false;
@@ -133,22 +149,35 @@ export function StorageActions({
                 </AlertDialog.Heading>
               </AlertDialog.Header>
               <AlertDialog.Body className="storage-operation-dialog__body">
-                {resetting ? (
+                {prepared?.preview && (
+                  <p>
+                    <strong>动效预演</strong>。将模拟{resetting ? '重置' : '迁移'}
+                    、进度和重启流程，保留现有数据与目录。
+                  </p>
+                )}
+                {!prepared?.preview &&
+                  (resetting ? (
+                    <>
+                      <p>
+                        此操作会<strong>永久删除</strong>
+                        本机数据库、附件、设置、插件和数据目录内的备份，且<strong>无法撤销</strong>
+                        。
+                      </p>
+                      <p>
+                        请先将加密备份导出到<strong>当前数据目录之外</strong>
+                        。重置后需重新启动软件。
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p>
+                        星序会迁移整个数据目录，校验新目录后清理旧目录。迁移完成后需重新启动软件。
+                      </p>
+                      <p>请先将加密备份导出到当前目录和目标目录之外。</p>
+                    </>
+                  ))}
+                {!resetting && (
                   <>
-                    <p>
-                      此操作会<strong>永久删除</strong>
-                      本机数据库、附件、设置、插件和数据目录内的备份，且<strong>无法撤销</strong>。
-                    </p>
-                    <p>
-                      请先将加密备份导出到<strong>当前数据目录之外</strong>。重置后需重新启动软件。
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <p>
-                      星序会迁移整个数据目录，校验新目录后清理旧目录。迁移完成后需重新启动软件。
-                    </p>
-                    <p>请先将加密备份导出到当前目录和目标目录之外。</p>
                     <dl className="storage-operation-dialog__paths">
                       <div>
                         <dt>当前目录</dt>
@@ -188,6 +217,22 @@ export function StorageActions({
           </AlertDialog.Container>
         </AlertDialog.Backdrop>
       </AlertDialog>
+      {preview && (
+        <Modal>
+          <Modal.Backdrop
+            className="storage-preview-backdrop"
+            isOpen
+            isDismissable={false}
+            isKeyboardDismissDisabled
+          >
+            <Modal.Container>
+              <Modal.Dialog aria-label="数据维护动画预演">
+                <StorageMaintenance preview={preview} />
+              </Modal.Dialog>
+            </Modal.Container>
+          </Modal.Backdrop>
+        </Modal>
+      )}
     </>
   );
 }

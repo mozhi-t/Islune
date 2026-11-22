@@ -47,6 +47,7 @@ export {
   Description,
   Skeleton,
   AlertDialog,
+  Modal,
   Meter,
   ProgressBar,
   Typography,

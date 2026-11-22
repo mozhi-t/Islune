@@ -39,6 +39,7 @@ const RESTART_PRESENTATION_TIMEOUT: Duration = Duration::from_secs(5);
 const CONFIRM_DELAY: Duration = Duration::from_secs(5);
 const HANDOFF_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_FRAME_BYTES: usize = 24 * 1024 * 1024;
+const PREVIEW_SETTING: &str = "ui.developer.previewTransitions";
 
 #[derive(Clone)]
 pub(super) struct Control(PathBuf);
@@ -146,6 +147,13 @@ struct Intent {
     kind: Kind,
     started: Instant,
     target: Option<PathBuf>,
+    preview: bool,
+}
+
+#[derive(Serialize)]
+pub struct PreparedStorageOperation {
+    token: Uuid,
+    preview: bool,
 }
 
 pub(super) struct Normal {
@@ -234,17 +242,26 @@ fn warn_window(app: &AppHandle, label: &str, warning: Warning) {
 }
 
 #[tauri::command]
-pub fn storage_prepare(window: WebviewWindow, kind: Kind) -> CoreResult<Uuid> {
+pub async fn storage_prepare(
+    window: WebviewWindow,
+    kind: Kind,
+) -> CoreResult<PreparedStorageOperation> {
     let state = window.state::<Normal>();
     let _activity = state.activity()?;
+    let database = window.state::<AppState>().database.clone();
+    let preview = crate::commands::blocking(move || {
+        Ok(database.get_setting(PREVIEW_SETTING)?.as_bool() == Some(true))
+    })
+    .await?;
     let token = Uuid::new_v4();
     *state.intent.lock().unwrap() = Some(Intent {
         token,
         kind,
         started: Instant::now(),
         target: None,
+        preview,
     });
-    Ok(token)
+    Ok(PreparedStorageOperation { token, preview })
 }
 
 #[tauri::command]
@@ -291,24 +308,40 @@ pub async fn storage_begin(
     window: WebviewWindow,
     token: Uuid,
     reduce_motion: bool,
-) -> CoreResult<()> {
+    preview: bool,
+) -> CoreResult<ipc::Response> {
     let state = window.state::<Normal>();
     let (kind, target) = {
-        let mut intent = state.intent.lock().unwrap();
-        let intent = intent
-            .as_mut()
+        let mut slot = state.intent.lock().unwrap();
+        let intent = slot
+            .as_ref()
             .filter(|intent| intent.token == token)
             .ok_or_else(|| problem("请重新打开确认框"))?;
         if intent.started.elapsed() < CONFIRM_DELAY {
             return Err(problem("请阅读提示并等待确认倒计时结束"));
         }
+        if preview != intent.preview {
+            return Err(problem("操作模式已变更，请重新打开确认框"));
+        }
+        if intent.kind == Kind::Move && intent.target.is_none() {
+            return Err(problem("请选择迁移目标目录"));
+        }
         let mut active = state.active.lock().unwrap();
         if active.is_some() {
             return Err(busy());
         }
-        *active = Some(intent.kind);
-        (intent.kind, intent.target.clone())
+        let operation = (intent.kind, intent.target.clone());
+        if preview {
+            *slot = None;
+        } else {
+            *active = Some(intent.kind);
+        }
+        operation
     };
+    if preview {
+        let frame = platform::window_state(&window, reduce_motion).await.frame;
+        return Ok(ipc::Response::new(frame));
+    }
     let database = window.state::<AppState>().database.clone();
     let source = window.state::<AppState>().data_dir.clone();
     let control = state.control.clone();
@@ -316,6 +349,9 @@ pub async fn storage_begin(
         let _drained = state.gate.write().await;
         let window_state = platform::window_state(&window, reduce_motion).await;
         crate::commands::blocking(move || {
+            if database.get_setting(PREVIEW_SETTING)?.as_bool() == Some(true) {
+                return Err(problem("已开启设置动效预演，请重新打开确认框"));
+            }
             let job = Job::new(kind, &source, target.as_deref(), &control.0)?;
             database
                 .lock()?
@@ -340,7 +376,7 @@ pub async fn storage_begin(
         Ok(()) => {
             state.internal_exit.store(true, Ordering::Release);
             window.app_handle().exit(dev_session::handoff_exit_code());
-            Ok(())
+            Ok(ipc::Response::new(Vec::new()))
         }
         Err(error) => {
             *state.active.lock().unwrap() = None;

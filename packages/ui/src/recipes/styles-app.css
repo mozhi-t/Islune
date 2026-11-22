@@ -1387,6 +1387,15 @@ input.task-check:checked:after {
 .settings-menu-heading {
   margin-bottom: 8px;
 }
+.settings-parent-link {
+  color: var(--muted);
+  text-decoration: none;
+}
+.settings-parent-link:hover,
+.settings-parent-link:focus-visible {
+  color: var(--foreground);
+  text-decoration: underline;
+}
 .settings-menu-heading h2 {
   margin: 0;
 }

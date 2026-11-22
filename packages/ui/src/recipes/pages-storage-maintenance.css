@@ -44,6 +44,24 @@
   color: var(--foreground);
 }
 
+.storage-preview-backdrop,
+.storage-preview-backdrop .modal__container,
+.storage-preview-backdrop .modal__dialog {
+  animation: none;
+  transform: none;
+  overflow: visible;
+}
+
+.storage-preview-backdrop .modal__dialog {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
 .storage-maintenance__surface {
   display: grid;
   place-items: center;

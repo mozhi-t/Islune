@@ -3,28 +3,25 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Button, useReducedUiMotion, WindowTitleBar } from '@islune/ui';
 import { call } from '../services/core';
 import { MaintenanceProgress } from './MaintenanceProgress';
-import { StorageExitWarning, type StorageOperation } from './StorageExitWarning';
+import { StorageExitWarning, type ExitWarning } from './StorageExitWarning';
 import { prepareStorageParticles } from './storage-particles';
-
-interface MaintenanceStatus {
-  kind: StorageOperation;
-  step: string;
-  percent: number | null;
-  phase: 'working' | 'done' | 'retry' | 'failed';
-  error: string | null;
-  seconds: number | null;
-  reduceMotion: boolean;
-}
+import {
+  createStoragePreview,
+  type MaintenanceStatus,
+  type StoragePreview,
+} from './storage-preview';
 
 const statusRequest = (completionVisible = false) =>
   call<MaintenanceStatus>('storage_maintenance_status', { completionVisible });
 let startup: Promise<[MaintenanceStatus, ArrayBuffer]> | undefined;
 
-export default function StorageMaintenance() {
+export default function StorageMaintenance({ preview: demo }: { preview?: StoragePreview }) {
   const [status, setStatus] = useState<MaintenanceStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [settledPercent, setSettledPercent] = useState<number>();
+  const [simulation] = useState(() => demo && createStoragePreview(demo));
+  const [demoWarning, setDemoWarning] = useState<ExitWarning | null>(null);
   const [appearance, setAppearance] = useState<'preparing' | 'particles' | 'clear' | 'fade'>(
     'preparing',
   );
@@ -39,11 +36,13 @@ export default function StorageMaintenance() {
     let timer: number | undefined;
 
     async function start() {
-      startup ??= Promise.all([
-        statusRequest(),
-        call<ArrayBuffer>('storage_maintenance_frame').catch(() => new ArrayBuffer(0)),
-      ]);
-      const [initial, bytes] = await startup;
+      const [initial, bytes] =
+        simulation && demo
+          ? await Promise.resolve([simulation.status(), demo.frame] as const)
+          : await (startup ??= Promise.all([
+              statusRequest(),
+              call<ArrayBuffer>('storage_maintenance_frame').catch(() => new ArrayBuffer(0)),
+            ]));
       if (!alive) return;
       setStatus(initial);
       const reduced =
@@ -55,21 +54,27 @@ export default function StorageMaintenance() {
       if (!alive) return;
       startup = undefined;
       setAppearance(play ? 'particles' : 'fade');
-      const ready = call('storage_maintenance_ready');
+      const ready = simulation ? Promise.resolve() : call('storage_maintenance_ready');
       if (play) {
         stop = play(() => {
           setAppearance('clear');
+          simulation?.start();
           void ready.then(update, () => {}).catch(console.error);
         });
       }
       await ready;
-      if (alive && !play) await update();
+      if (alive && !play) {
+        simulation?.start();
+        await update();
+      }
 
       async function update() {
         if (!alive) return;
         try {
-          const next = await statusRequest();
-          if (alive) setStatus(next);
+          const next = simulation ? simulation.status() : await statusRequest();
+          if (!alive) return;
+          setStatus(next);
+          if (next.seconds === 0 && demo) demo.onClose();
         } finally {
           if (alive) timer = window.setTimeout(() => void update().catch(console.error), 180);
         }
@@ -85,7 +90,7 @@ export default function StorageMaintenance() {
       window.clearTimeout(timer);
       stop();
     };
-  }, []);
+  }, [demo, simulation]);
 
   const phase = status?.phase;
   const visible = appearance === 'clear' || appearance === 'fade';
@@ -98,10 +103,16 @@ export default function StorageMaintenance() {
   }, [visible, completed, failed]);
 
   useEffect(() => {
-    if (completed) void statusRequest(true).catch(console.error);
-  }, [completed]);
+    if (!completed) return;
+    if (simulation) simulation.status(true);
+    else void statusRequest(true).catch(console.error);
+  }, [completed, simulation]);
 
   async function submit(action: 'restart' | 'exit' | 'retry') {
+    if (demo) {
+      demo.onClose();
+      return;
+    }
     if (sending) return;
     setError(null);
     setSending(true);
@@ -126,10 +137,14 @@ export default function StorageMaintenance() {
   return (
     <div className={`storage-maintenance${reducedMotion ? ' reduce-motion' : ''}`}>
       <WindowTitleBar
-        title="星序 · 数据维护"
+        title={demo ? '星序 · 数据维护预演' : '星序 · 数据维护'}
         draggable
         onMinimize={() => void native.minimize().catch(console.error)}
-        onClose={() => void native.close().catch(console.error)}
+        onClose={() => {
+          if (!demo) void native.close().catch(console.error);
+          else if (completed || error) demo.onClose();
+          else setDemoWarning({ kind: demo.kind, step: status?.step ?? '数据准备中' });
+        }}
       />
       <main className="storage-maintenance__surface">
         <section
@@ -147,7 +162,11 @@ export default function StorageMaintenance() {
                   ? `数据${title}中…`
                   : '数据准备中…'}
           </h1>
-          {completed && <p className="storage-maintenance__description">请重启软件以应用更改</p>}
+          {completed && (
+            <p className="storage-maintenance__description">
+              {demo ? '预演已完成，倒计时结束后返回设置' : '请重启软件以应用更改'}
+            </p>
+          )}
           {failed ? (
             <p className="storage-maintenance__description" role="alert">
               {status?.error}
@@ -164,10 +183,10 @@ export default function StorageMaintenance() {
           {completed && (
             <div className="storage-maintenance__actions">
               <Button disabled={sending} onClick={() => void submit('exit')}>
-                关闭软件
+                {demo ? '模拟关闭软件' : '关闭软件'}
               </Button>
               <Button variant="primary" disabled={sending} onClick={() => void submit('restart')}>
-                重新启动软件（{status?.seconds ?? 15} 秒）
+                {demo && '模拟'}重新启动软件（{status?.seconds ?? 15} 秒）
               </Button>
             </div>
           )}
@@ -195,7 +214,13 @@ export default function StorageMaintenance() {
           <canvas className="storage-maintenance__particles" ref={canvas} aria-hidden="true" />
         </>
       )}
-      <StorageExitWarning />
+      {demo ? (
+        <StorageExitWarning
+          preview={{ warning: demoWarning, onDismiss: () => setDemoWarning(null) }}
+        />
+      ) : (
+        <StorageExitWarning />
+      )}
     </div>
   );
 }

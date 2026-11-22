@@ -36,6 +36,7 @@ async function mockNative(
         ...initialStatus,
       };
       const calls: string[] = [];
+      const previewKey = 'ui.developer.previewTransitions';
       const emit = (event: string, payload: unknown) => {
         for (const [id, registered] of events) {
           if (registered === event) callbacks.get(id)?.({ event, id, payload });
@@ -61,6 +62,8 @@ async function mockNative(
               eventId?: number;
               restart?: boolean;
               key?: string;
+              value?: boolean;
+              preview?: boolean;
               completionVisible?: boolean;
             },
           ) {
@@ -78,14 +81,21 @@ async function mockNative(
               case 'plugin_list':
                 return [];
               case 'setting_get':
+                if (args.key === previewKey) return localStorage.getItem(previewKey) === 'true';
                 return args.key === 'onboarding.completed' ? true : null;
+              case 'setting_set':
+                if (args.key === previewKey) localStorage.setItem(previewKey, String(args.value));
+                return;
               case 'storage_prepare':
-                return 'test-token';
+                return {
+                  token: 'test-token',
+                  preview: localStorage.getItem(previewKey) === 'true',
+                };
               case 'storage_choose_destination':
                 return 'D:\\Islune';
               case 'storage_begin':
-                calls.push('begin');
-                return;
+                calls.push(args.preview ? 'preview' : 'begin');
+                return new ArrayBuffer(0);
               case 'storage_maintenance_status':
                 if (args.completionVisible && status.phase === 'done') {
                   status.seconds ??= 15;
@@ -94,6 +104,9 @@ async function mockNative(
                 return { ...status };
               case 'storage_maintenance_frame':
                 return new ArrayBuffer(0);
+              case 'storage_maintenance_ready':
+                if (label === 'main') calls.push('unexpected-maintenance-ready');
+                return;
               case 'storage_maintenance_finish':
                 calls.push(args.restart ? 'restart' : 'exit');
                 return;
@@ -107,6 +120,65 @@ async function mockNative(
     { label, initialStatus },
   );
 }
+
+test('developer settings keep storage previews in the main window', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mockNative(page, 'main');
+  await page.clock.install();
+  await page.goto('/settings?section=about');
+  await page.getByRole('button', { name: '进入开发者选项' }).click();
+  await expect(page.getByRole('heading', { name: /关于.*开发者选项/ })).toBeVisible();
+  const toggle = page.getByRole('switch', { name: '仅预演设置动效' });
+  await expect(toggle).not.toBeChecked();
+  await expect(toggle).toBeEnabled();
+  await toggle.press('Space');
+  await expect(toggle).toBeChecked();
+  await page.reload();
+  await expect(toggle).toBeChecked();
+  await page.getByRole('link', { name: '关于', exact: true }).click();
+  await expect(page.getByRole('button', { name: '进入开发者选项' })).toBeVisible();
+  const search = page.getByRole('combobox', { name: '搜索设置' });
+  await search.fill('仅预演设置动效');
+  await page.getByRole('option', { name: '仅预演设置动效' }).click();
+  await expect(toggle).toBeFocused();
+  await page.getByRole('button', { name: '数据管理', exact: true }).click();
+
+  await page.getByRole('button', { name: '更改目录', exact: true }).click();
+  let confirmation = page.getByRole('alertdialog');
+  await expect(confirmation.getByText('动效预演', { exact: true })).toBeVisible();
+  await confirmation.getByRole('button', { name: '选择文件夹' }).click();
+  await expect(confirmation.getByText('D:\\Islune')).toBeVisible();
+  await page.clock.fastForward(5_100);
+  await confirmation.getByRole('button', { name: '确认迁移', exact: true }).click();
+  const preview = page.getByRole('dialog', { name: '数据维护动画预演' });
+  await expect(preview.getByRole('heading', { name: '数据迁移中…' })).toBeVisible();
+  await page.clock.fastForward(1_200);
+  await expect(preview.getByRole('status')).toHaveText('正在复制数据文件');
+  await preview.getByRole('button', { name: '关闭窗口' }).click();
+  await page
+    .getByRole('alertdialog', { name: /正在迁移数据.*预演/ })
+    .getByRole('button', { name: '继续等待' })
+    .click();
+  await page.clock.fastForward(5_000);
+  await expect(preview.getByRole('heading', { name: '迁移已完成' })).toBeVisible();
+  await preview.getByRole('button', { name: /模拟重新启动软件/ }).click();
+  await expect(preview).toBeHidden();
+
+  await page.getByRole('button', { name: '重置数据', exact: true }).click();
+  confirmation = page.getByRole('alertdialog', { name: '重置用户数据' });
+  await expect(confirmation.getByText('动效预演', { exact: true })).toBeVisible();
+  await page.clock.fastForward(5_100);
+  await confirmation.getByRole('button', { name: '确认重置', exact: true }).click();
+  await expect(preview.getByRole('heading', { name: '数据重置中…' })).toBeVisible();
+  await page.clock.fastForward(3_600);
+  await expect(preview.getByRole('button', { name: '模拟重新启动软件（15 秒）' })).toBeVisible();
+  await page.clock.fastForward(15_200);
+  await expect(preview).toBeHidden();
+  await expect(page.getByText('C:\\Islune\\data', { exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(() => (window as unknown as MaintenanceFixture).storageTest.calls),
+  ).toEqual(['preview', 'preview']);
+});
 
 test('storage confirmations require five seconds and a valid migration destination', async ({
   page,
