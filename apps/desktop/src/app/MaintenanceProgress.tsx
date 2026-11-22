@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { ProgressBar } from '@islune/ui';
 import { StorageDigits } from '../components/StorageDigits';
 
@@ -27,8 +27,16 @@ export function MaintenanceProgress({
   const animation = useRef<Animation | null>(null);
   const lastTarget = useRef<number | undefined>(undefined);
   const [roll, setRoll] = useState<NumberRoll | null>(null);
+  const rolling = roll?.frames !== undefined;
 
-  useEffect(() => () => animation.current?.cancel(), []);
+  useLayoutEffect(
+    () => () => {
+      animation.current?.cancel();
+      animation.current = null;
+      lastTarget.current = undefined;
+    },
+    [],
+  );
 
   useLayoutEffect(() => {
     const element = fill.current;
@@ -42,13 +50,15 @@ export function MaintenanceProgress({
       return;
     }
 
-    const style = getComputedStyle(element);
-    const start = lastTarget.current === undefined ? 'scaleX(0)' : style.transform;
-    const from = start === 'none' ? 0 : new DOMMatrixReadOnly(start).a * 100;
-    const to = `scaleX(${value / 100})`;
+    // Let the current digits settle before rolling to the latest progress update.
+    if (animation.current && !reducedMotion) return;
+    if (!animation.current && lastTarget.current === value) return;
+
+    const from = lastTarget.current ?? 0;
     const entering = lastTarget.current === undefined;
     lastTarget.current = value;
     animation.current?.cancel();
+    const to = `scaleX(${value / 100})`;
     element.style.transform = to;
 
     if (reducedMotion || Math.abs(from - value) < 0.01) {
@@ -67,17 +77,23 @@ export function MaintenanceProgress({
       ),
       stepDuration: duration / steps,
     });
-    const current = element.animate([{ transform: start }, { transform: to }], {
+    const current = element.animate([{ transform: `scaleX(${from / 100})` }, { transform: to }], {
       duration,
       easing:
-        style.getPropertyValue('--ease-out-quad').trim() || 'cubic-bezier(0.25, 0.46, 0.45, 0.94)',
+        getComputedStyle(element).getPropertyValue('--ease-out-quad').trim() ||
+        'cubic-bezier(0.25, 0.46, 0.45, 0.94)',
     });
     animation.current = current;
     void current.finished.then(
-      () => onSettled(value),
+      () => {
+        if (animation.current !== current) return;
+        animation.current = null;
+        setRoll({ value: String(value) });
+        onSettled(value);
+      },
       () => {},
     );
-  }, [value, visible, reducedMotion, onSettled]);
+  }, [value, visible, reducedMotion, onSettled, rolling]);
 
   return (
     <div className="storage-maintenance__progress" data-inline={inline || undefined}>
@@ -101,7 +117,7 @@ export function MaintenanceProgress({
         >
           {roll ? (
             <>
-              <StorageDigits value={roll.value} frames={roll.frames} />%
+              <StorageDigits value={roll.value} frames={roll.frames ?? [roll.value]} />%
             </>
           ) : (
             '—'

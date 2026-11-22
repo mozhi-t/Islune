@@ -147,12 +147,39 @@ test('restoring a backup blocks the window and accepts a corrected recovery key'
   await expect(keyField).not.toHaveAttribute('aria-invalid', 'true');
   await keyField.press('Enter');
   await expect(page.locator('html')).toHaveAttribute('data-restore-pending', 'correct');
+
+  const percent = dialog.locator('.storage-maintenance__percent');
+  const fill = dialog.locator('.progress-bar__fill');
+  const tensGlyphs = percent.locator('.storage-digit').first().locator('.storage-digit-glyph');
+  await fixture('step', '正在校验备份', 37);
+  await expect(fill).toHaveCSS('transform', 'matrix(0.37, 0, 0, 1, 0, 0)');
+  await expect(percent).not.toHaveAttribute('data-roll', '');
+  await percent.evaluate((element) => {
+    element.addEventListener('animationstart', (event) => {
+      const glyph = event.target as HTMLElement;
+      if (
+        event.animationName === 'storage-digit-settle' &&
+        glyph.parentElement === element.querySelector('.storage-digit')
+      ) {
+        element.dataset.tensRolls = (element.dataset.tensRolls ?? '') + glyph.textContent;
+      }
+    });
+  });
+  await fixture('step', '正在校验备份', 42);
+  await expect(tensGlyphs).toHaveText(['3', '4']);
+  await fixture('step', '正在校验备份', 46);
+  await fixture('step', '正在校验备份', 49);
+  await expect(fill).toHaveCSS('transform', 'matrix(0.49, 0, 0, 1, 0, 0)');
+  await expect(percent).not.toHaveAttribute('data-roll', '');
+  await expect(tensGlyphs).toHaveText(['4']);
+  await expect(percent).toHaveAttribute('data-tens-rolls', '4');
+
   await fixture('step', '正在恢复附件', 85);
   await expect(dialog.getByRole('progressbar', { name: '正在恢复附件' })).toHaveAttribute(
     'aria-valuenow',
     '85',
   );
-  await expect(dialog.locator('.storage-maintenance__percent')).toHaveAttribute('data-roll', '');
+  await expect(percent).toHaveAttribute('data-roll', '');
   await fixture('finish');
   await expect(dialog).toBeHidden();
   await expect(page.getByText('恢复完成，原当前数据已保留安全备份')).toBeVisible();

@@ -2,28 +2,44 @@ import type { CSSProperties } from 'react';
 import '@islune/ui/recipes/storage-digits.css';
 
 export function StorageDigits({ value, frames }: { value: string; frames?: readonly string[] }) {
-  let position = value.split('.')[0].replace(/\D/g, '').length - 1;
+  const integerLength = value.split('.')[0].replace(/\D/g, '').length;
+  const frameDigits = frames?.map((frame) => {
+    const [integer, fraction = ''] = frame.split('.');
+    return integer.replace(/\D/g, '').padStart(integerLength, ' ').slice(-integerLength) + fraction;
+  });
+  let digitIndex = 0;
   return (
     <span className="storage-rolling-value" aria-hidden="true">
       {[...value].map((character, index) => {
         if (!/\d/.test(character)) return <span key={index}>{character}</span>;
-        const upwards = position-- % 2 === 0;
+        const column = digitIndex++;
+        const upwards = (integerLength - column - 1) % 2 === 0;
         const digit = Number(character);
-        const glyphs = frames
-          ? frames.map((frame) => frame.padStart(value.length, ' ')[index])
-          : Array.from({ length: 5 }, (_, step) => (10 + digit - 4 + step) % 10);
-        const moving = glyphs.some((glyph) => glyph !== character);
+        const characters = frameDigits
+          ? frameDigits.map((digits) => digits[column] ?? ' ')
+          : Array.from({ length: 5 }, (_, step) => String((10 + digit - 4 + step) % 10));
+        const glyphs = characters.flatMap((glyph, step) =>
+          glyph === characters[step - 1] ? [] : [{ glyph, step }],
+        );
+        const rolling = glyphs.length > 1;
         return (
           <span
             className="storage-digit"
             data-up={upwards || undefined}
-            key={frames ? `${value.length - index}:${character}` : index}
+            key={rolling ? `${index}:${frames?.[0] ?? ''}:${value}` : index}
           >
-            {(moving ? glyphs : [character]).map((glyph, step) => (
+            {glyphs.map(({ glyph, step }, slot) => (
               <span
                 className="storage-digit-glyph"
                 key={step}
-                style={{ '--storage-digit-index': step } as CSSProperties}
+                data-roll-in={(rolling && slot > 0) || undefined}
+                data-roll-out={(rolling && slot < glyphs.length - 1) || undefined}
+                style={
+                  {
+                    '--storage-digit-index': step,
+                    '--storage-digit-next-index': rolling ? glyphs[slot + 1]?.step : undefined,
+                  } as CSSProperties
+                }
               >
                 {glyph}
               </span>

@@ -190,7 +190,7 @@ test('storage analysis sweeps into view, shows plugin usage, and refreshes local
   await expect(databaseDigits).toHaveAttribute('data-in-view', 'true');
   await expect(databaseDigits.locator('.storage-digit-glyph').first()).toHaveCSS(
     'animation-name',
-    'storage-digit-roll',
+    /storage-digit-exit/,
   );
   await expect(databaseDigits.locator('.storage-digit').first()).toHaveCSS('overflow', 'clip');
 
@@ -213,6 +213,18 @@ test('storage analysis sweeps into view, shows plugin usage, and refreshes local
   await expect(page.locator('html')).toHaveAttribute('data-opened-data-directory', 'true');
 
   await page.setViewportSize({ width: 780, height: 650 });
+  const overviewDigits = analysis.locator('.storage-rolling-size');
+  await expect(overviewDigits.locator('.storage-digit-glyph')).toHaveCount(3);
+  await expect(databaseDigits.locator('.storage-digit-glyph')).toHaveCount(3);
+  for (const size of [overviewDigits, databaseDigits]) {
+    await size.evaluate((element) => {
+      element.addEventListener('animationstart', (event) => {
+        if (event.animationName !== 'storage-digit-settle') return;
+        const glyph = event.target as HTMLElement;
+        element.dataset.rolls = (element.dataset.rolls ?? '') + glyph.textContent;
+      });
+    });
+  }
   await refresh.click();
   await expect(refresh).toBeDisabled();
   await expect(refresh).toHaveAccessibleName('正在刷新');
@@ -230,6 +242,10 @@ test('storage analysis sweeps into view, shows plugin usage, and refreshes local
   await finishCalculation();
   await expect(cacheSlice).toHaveCount(0);
   await expect(analysis.locator('.storage-overview-total .sr-only')).toHaveText('1.00 MB');
+  await expect(overviewDigits).toHaveAttribute('data-rolls', '1');
+  await expect(overviewDigits.locator('.storage-digit-glyph')).toHaveCount(3);
+  await expect(overviewDigits).toHaveAttribute('data-rolls', '1');
+  await expect(databaseDigits).not.toHaveAttribute('data-rolls');
   await expect(refresh).toBeDisabled();
   await tryRepeatedRefresh();
   await expect(page.locator('html')).toHaveAttribute('data-storage-calculations', '2');

@@ -296,7 +296,7 @@ test('a fast reset fills the bar and rolls the percentage before showing complet
     .toBeLessThan(1);
   await expect(percent.locator('.storage-digit-glyph').first()).toHaveCSS(
     'animation-name',
-    'storage-digit-roll',
+    /storage-digit-exit/,
   );
   await expect(page.getByRole('heading', { name: '重置已完成' })).toBeVisible();
   await expect(page.getByRole('button', { name: '重新启动软件（15 秒）' })).toBeVisible();
@@ -319,7 +319,7 @@ test('later progress updates animate the bar and roll the changed digits', async
   await expect(progress).toHaveAttribute('aria-valuenow', '64');
   const glyphs = page.locator('.storage-maintenance__percent .storage-digit-glyph');
   await expect(glyphs).toHaveCount(6);
-  await expect(glyphs.last()).toHaveCSS('animation-name', 'storage-digit-settle');
+  await expect(glyphs.last()).toHaveCSS('animation-name', /storage-digit-settle/);
   await expect(fill).toHaveCSS('transform', 'matrix(0.64, 0, 0, 1, 0, 0)');
 });
 
@@ -555,7 +555,7 @@ test('database maintenance centers the steps and rolls the total percentage', as
   await expect(total).toHaveAttribute('aria-valuenow', '33');
   await expect(percent.locator('.storage-digit-glyph:not(:last-child)').first()).toHaveCSS(
     'animation-name',
-    'storage-digit-roll',
+    /storage-digit-exit/,
   );
   await expectCurrentAtOffset(16);
   expect(await viewport.evaluate((element) => element.scrollTop)).toBe(18);

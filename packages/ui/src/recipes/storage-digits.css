@@ -24,17 +24,20 @@
   opacity: 1;
 }
 
-@keyframes storage-digit-roll {
+@keyframes storage-digit-settle {
   from {
     transform: translateY(var(--storage-digit-offset));
     opacity: 0;
     filter: blur(1px);
   }
-  50% {
+  to {
     transform: translateY(0);
     opacity: 1;
-    filter: blur(0.35px);
+    filter: blur(0);
   }
+}
+
+@keyframes storage-digit-exit {
   to {
     transform: translateY(calc(-1 * var(--storage-digit-offset)));
     opacity: 0;
@@ -42,25 +45,22 @@
   }
 }
 
-@keyframes storage-digit-settle {
-  from {
-    transform: translateY(var(--storage-digit-offset));
-    opacity: 0;
-    filter: blur(1px);
-  }
-}
-
 @media (prefers-reduced-motion: no-preference) {
-  :root:not(.reduce-motion) .storage-rolling-size[data-in-view] .storage-digit-glyph,
-  .storage-maintenance__percent[data-roll] .storage-digit-glyph:not(:only-child) {
-    animation: storage-digit-roll calc(2 * var(--storage-digit-step)) linear
-      calc((var(--storage-digit-index) - 1) * var(--storage-digit-step)) backwards;
+  :root:not(.reduce-motion) .storage-rolling-value .storage-digit-glyph:not(:only-child) {
+    opacity: 1;
+    animation:
+      var(--storage-digit-enter, none) var(--storage-digit-step)
+        var(--ease-out-quad, var(--ease-out))
+        calc((var(--storage-digit-index) - 1) * var(--storage-digit-step)) both,
+      var(--storage-digit-leave, none) var(--storage-digit-step) linear
+        calc((var(--storage-digit-next-index, 1) - 1) * var(--storage-digit-step)) forwards;
   }
 
-  :root:not(.reduce-motion) .storage-rolling-size[data-in-view] .storage-digit-glyph:last-child,
-  .storage-maintenance__percent[data-roll] .storage-digit-glyph:last-child:not(:only-child) {
-    animation-name: storage-digit-settle;
-    animation-duration: var(--storage-digit-step);
-    animation-timing-function: var(--ease-out-quad, var(--ease-out));
+  .storage-digit-glyph[data-roll-in] {
+    --storage-digit-enter: storage-digit-settle;
+  }
+
+  .storage-digit-glyph[data-roll-out] {
+    --storage-digit-leave: storage-digit-exit;
   }
 }

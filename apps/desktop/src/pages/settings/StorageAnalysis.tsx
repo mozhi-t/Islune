@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { File, Folder, RefreshCw } from 'lucide-react';
 import {
@@ -102,10 +102,44 @@ function useRevealInView<T extends Element>() {
 
 function RollingSize({ value }: { value: number }) {
   const reveal = useRevealInView<HTMLSpanElement>();
+  const visible = reveal['data-in-view'];
+  const ref = reveal.ref;
+  const reducedMotion = useReducedUiMotion();
+  const formatted = sizeNumber(value);
+  const settled = useRef<string>(undefined);
+  const [roll, setRoll] = useState<{ value: string; frames?: readonly string[] }>();
+
+  useLayoutEffect(() => {
+    if (!visible) return;
+    if (reducedMotion) {
+      settled.current = formatted;
+      setRoll(undefined);
+    } else if (!roll && settled.current !== formatted) {
+      setRoll({
+        value: formatted,
+        frames: settled.current === undefined ? undefined : [settled.current, formatted],
+      });
+    }
+  }, [formatted, reducedMotion, roll, visible]);
+
+  useLayoutEffect(() => {
+    if (!roll || reducedMotion || !ref.current) return;
+    const animations = ref.current.getAnimations({ subtree: true });
+    let active = true;
+    void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+      if (!active) return;
+      settled.current = roll.value;
+      setRoll(undefined);
+    });
+    return () => {
+      active = false;
+    };
+  }, [reducedMotion, ref, roll]);
+
   return (
     <span className="storage-rolling-size" {...reveal}>
       <span className="sr-only">{formatStorageSize(value)}</span>
-      <StorageDigits value={sizeNumber(value)} />
+      <StorageDigits value={roll?.value ?? formatted} frames={roll ? roll.frames : [formatted]} />
       <span className="storage-rolling-unit" aria-hidden="true">
         MB
       </span>
