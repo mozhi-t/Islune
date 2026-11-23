@@ -210,7 +210,8 @@ fn snapshot_references(
     temporary.flush()?;
     let snapshot = match vault {
         Some(vault) => {
-            let snapshot = cipher::open_keyed(temporary.path(), OpenFlags::SQLITE_OPEN_READ_ONLY, vault)?;
+            let snapshot =
+                cipher::open_keyed(temporary.path(), OpenFlags::SQLITE_OPEN_READ_ONLY, vault)?;
             cipher::check_vault(&snapshot, vault)?;
             snapshot
         }
@@ -306,39 +307,92 @@ fn registered_snapshot_path(value: &str, data_dir: &Path) -> CoreResult<Option<P
     Ok(Some(relative.to_owned()))
 }
 
+fn open_data_dir(data_dir: &Path) -> CoreResult<Dir> {
+    #[cfg(windows)]
+    let root = {
+        use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+        // Bind the root itself without following a last-component junction,
+        // and hold it against rename just like its child directory handles.
+        let handle = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(0x02000000 | 0x00200000)
+            .share_mode(1 | 2)
+            .open(data_dir)?;
+        let data_metadata = handle.metadata()?;
+        if data_metadata.file_attributes() & 0x400 != 0 {
+            return Err(unsafe_store());
+        }
+        if !data_metadata.is_dir() {
+            return Err(unsafe_store());
+        }
+        Dir::from_std_file(handle)
+    };
+    #[cfg(not(windows))]
+    let root = {
+        let data_metadata = std::fs::symlink_metadata(data_dir)?;
+        if !data_metadata.is_dir() || data_metadata.file_type().is_symlink() {
+            return Err(unsafe_store());
+        }
+        Dir::open_ambient_dir(data_dir, cap_std::ambient_authority())?
+    };
+    Ok(root)
+}
+
+// The caller holds the attachment publication lock and a current database view.
+pub(crate) fn remove_deleted_attachment_file(
+    data_dir: &Path,
+    connection: &Connection,
+    path: &str,
+) -> CoreResult<()> {
+    let Some((directory, filename)) = path.split_once('/') else {
+        return Ok(());
+    };
+    if content_hash(directory, filename).is_none() {
+        return Ok(());
+    }
+    let eligible: bool = connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM core_attachments WHERE path=?1 AND deleted_at IS NOT NULL)
+         AND NOT EXISTS(SELECT 1 FROM core_attachments WHERE path=?1 AND deleted_at IS NULL)",
+        [path],
+        |row| row.get(0),
+    )?;
+    if !eligible {
+        return Ok(());
+    }
+    let missing = |error: &std::io::Error| error.kind() == std::io::ErrorKind::NotFound;
+    let root = open_data_dir(data_dir)?;
+    match root.symlink_metadata("attachments") {
+        Err(error) if missing(&error) => return Ok(()),
+        other => {
+            other?;
+        }
+    }
+    let attachments = ordinary_dir(&root, Path::new("attachments"))?;
+    match attachments.symlink_metadata(directory) {
+        Err(error) if missing(&error) => return Ok(()),
+        other => {
+            other?;
+        }
+    }
+    let parent = ordinary_dir(&attachments, Path::new(directory))?;
+    let metadata = match parent.symlink_metadata(filename) {
+        Err(error) if missing(&error) => return Ok(()),
+        other => other?,
+    };
+    if linked(&metadata) || !metadata.is_file() {
+        return Err(unsafe_store());
+    }
+    parent.remove_file(filename)?;
+    Ok(())
+}
+
 impl SyncService {
     pub fn cleanup_orphan_attachments(&self, dry_run: bool) -> CoreResult<AttachmentCleanupReport> {
         let _operation = self.operation_gate.try_lock().map_err(|_| busy())?;
         let _publication = self.db.lock_attachments()?;
         // Import finalization also holds this lock from publication through commit.
         let connection = self.db.connection.lock().map_err(|_| poisoned())?;
-        #[cfg(windows)]
-        let root = {
-            use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
-            // Bind the root itself without following a last-component junction,
-            // and hold it against rename just like its child directory handles.
-            let handle = std::fs::OpenOptions::new()
-                .read(true)
-                .custom_flags(0x02000000 | 0x00200000)
-                .share_mode(1 | 2)
-                .open(&self.data_dir)?;
-            let data_metadata = handle.metadata()?;
-            if data_metadata.file_attributes() & 0x400 != 0 {
-                return Err(unsafe_store());
-            }
-            if !data_metadata.is_dir() {
-                return Err(unsafe_store());
-            }
-            Dir::from_std_file(handle)
-        };
-        #[cfg(not(windows))]
-        let root = {
-            let data_metadata = std::fs::symlink_metadata(&self.data_dir)?;
-            if !data_metadata.is_dir() || data_metadata.file_type().is_symlink() {
-                return Err(unsafe_store());
-            }
-            Dir::open_ambient_dir(&self.data_dir, cap_std::ambient_authority())?
-        };
+        let root = open_data_dir(&self.data_dir)?;
         let attachment_dir = ordinary_dir(&root, Path::new("attachments"))?;
         let mut protected = HashSet::new();
         collect_references(&connection, &mut protected)?;
@@ -391,7 +445,9 @@ impl SyncService {
         for entry in data.entries()? {
             let name = PathBuf::from(entry?.file_name());
             let text = name.to_string_lossy().to_ascii_lowercase();
-            if (text.starts_with("pre-restore-") || text.starts_with("pre-task-list-")) && text.ends_with(".db") {
+            if (text.starts_with("pre-restore-") || text.starts_with("pre-task-list-"))
+                && text.ends_with(".db")
+            {
                 if snapshots.len() >= MAX_SNAPSHOTS {
                     return Err(unsafe_store());
                 }

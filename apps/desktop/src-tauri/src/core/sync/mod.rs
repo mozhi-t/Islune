@@ -4,6 +4,7 @@ pub(crate) mod credentials;
 pub(crate) mod encryption;
 mod engine;
 mod maintenance;
+pub(crate) use maintenance::remove_deleted_attachment_file;
 mod provider;
 mod recovery;
 #[cfg(test)]
@@ -191,6 +192,15 @@ impl SyncService {
                 |row| row.get(0),
             )
             .optional()?;
+        let last_sync_issues = connection
+            .query_row(
+                "SELECT value FROM core_meta WHERE key='last_sync_issues'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?
+            .map(|value| serde_json::from_str(&value))
+            .transpose()?;
         let last_backup_at = connection
             .query_row(
                 "SELECT value FROM core_meta WHERE key='last_backup_at'",
@@ -207,6 +217,7 @@ impl SyncService {
             conflicts: conflicts as usize,
             deferred_changes: deferred as usize,
             last_sync_at,
+            last_sync_issues,
             last_backup_at,
             error: runtime.error.clone(),
         })
@@ -249,7 +260,26 @@ impl SyncService {
                 ));
             }
         }
-        self.persist_config(&request.config)?;
+        if (old.endpoint, old.bucket, old.prefix)
+            != (
+                request.config.endpoint.clone(),
+                request.config.bucket.clone(),
+                request.config.prefix.clone(),
+            )
+        {
+            let mut connection = self.db.connection.lock().map_err(|_| poisoned())?;
+            let tx = connection.transaction()?;
+            Database::reset_sync_remote_state(&tx)?;
+            super::database::settings::write_app(
+                &tx,
+                "sync.preferences",
+                &serde_json::to_value(&request.config)?,
+                &super::database::now(),
+            )?;
+            tx.commit()?;
+        } else {
+            self.persist_config(&request.config)?;
+        }
         *self.config.lock().map_err(|_| poisoned())? = request.config;
         self.set_phase("idle", None)?;
         self.status()
@@ -696,6 +726,24 @@ impl SyncService {
     }
     fn set_meta(&self, key: &str, value: &str) -> CoreResult<()> {
         self.db.connection.lock().map_err(|_| poisoned())?.execute("INSERT INTO core_meta(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", params![key,value])?;
+        Ok(())
+    }
+    fn record_sync_completion(&self, issues: Option<&SyncIssueSummary>) -> CoreResult<()> {
+        let mut connection = self.db.connection.lock().map_err(|_| poisoned())?;
+        let tx = connection.transaction()?;
+        tx.execute(
+            "INSERT INTO core_meta(key,value) VALUES('last_sync_at',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            [chrono::Utc::now().to_rfc3339()],
+        )?;
+        if let Some(issues) = issues {
+            tx.execute(
+                "INSERT INTO core_meta(key,value) VALUES('last_sync_issues',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                [serde_json::to_string(issues)?],
+            )?;
+        } else {
+            tx.execute("DELETE FROM core_meta WHERE key='last_sync_issues'", [])?;
+        }
+        tx.commit()?;
         Ok(())
     }
     fn record_backup(&self, record: &BackupRecord) -> CoreResult<()> {

@@ -97,6 +97,15 @@ pub(super) fn append_resolving_change(
 }
 
 fn update_head(connection: &Connection, change: &SyncChange) -> CoreResult<()> {
+    // When a head from an already archived range is replaced, only its lineage
+    // is needed locally. Until then conflict resolution may need its row snapshot.
+    connection.execute(
+        "UPDATE core_sync_changes SET payload='null'
+         WHERE new_revision=(SELECT revision FROM core_record_heads WHERE table_name=?1 AND record_id=?2)
+         AND new_revision<>?3 AND synced_at IS NOT NULL AND payload<>'null'
+         AND EXISTS (SELECT 1 FROM core_sync_compacted a WHERE a.device_id=core_sync_changes.device_id AND a.sequence>=core_sync_changes.sequence)",
+        params![change.table_name,change.record_id,change.new_revision],
+    )?;
     connection.execute("INSERT INTO core_record_heads(table_name,record_id,revision,tombstone) VALUES(?1,?2,?3,?4) ON CONFLICT(table_name,record_id) DO UPDATE SET revision=excluded.revision,tombstone=excluded.tombstone",params![change.table_name,change.record_id,change.new_revision,change.action=="delete"])?;
     Ok(())
 }
@@ -322,6 +331,138 @@ impl Database {
         Ok(RemoteApplyOutcome::Applied)
     }
 
+    pub(crate) fn due_sync_inbox(&self) -> CoreResult<Vec<(String, String, u32)>> {
+        let connection = self.lock()?;
+        let now = chrono::Utc::now();
+        let cutoff =
+            (now - chrono::Duration::days(90)).to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        // The cursor already acknowledged these payloads. Age only parks retries.
+        // A relevant registry change wakes the original entry with its lineage intact.
+        let mut statement = connection.prepare(
+            "SELECT i.operation_id,i.payload,coalesce(r.attempts,0) FROM core_sync_inbox i
+             LEFT JOIN core_sync_inbox_retry r USING(operation_id)
+             WHERE (
+                 (r.next_at IS NULL OR r.next_at <= ?1)
+                 AND (i.received_at >= ?2 OR i.reason NOT IN ('plugin_unavailable','schema_version_mismatch'))
+             ) OR (
+                 i.reason='missing_parent_revision' AND EXISTS (
+                     SELECT 1 FROM core_sync_changes c WHERE c.new_revision=
+                         json_extract(CASE WHEN json_valid(i.payload) THEN i.payload ELSE '{}' END,'$.parent_revision')
+                 ))
+             ORDER BY CASE WHEN i.reason='plugin_registry_changed' THEN 0 ELSE coalesce(r.next_at,0) END,
+                 i.received_at,i.operation_id LIMIT 1000",
+        )?;
+        Ok(statement
+            .query_map(params![now.timestamp(), cutoff], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?)
+    }
+
+    pub(crate) fn delay_sync_inbox(&self, operation: &str, attempts: u32) -> CoreResult<()> {
+        let delay = (60i64 << attempts.min(11)).min(86_400);
+        self.lock()?.execute(
+            "INSERT INTO core_sync_inbox_retry(operation_id,attempts,next_at) VALUES(?1,?2,?3)
+             ON CONFLICT(operation_id) DO UPDATE SET attempts=excluded.attempts,next_at=excluded.next_at",
+            params![operation, attempts.saturating_add(1), chrono::Utc::now().timestamp() + delay],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn prepare_sync_history_repair(&self) -> CoreResult<()> {
+        let mut connection = self.lock()?;
+        let initialized: bool = connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM core_meta WHERE key='sync_inbox_history_repair_v1')",
+            [],
+            |row| row.get(0),
+        )?;
+        if initialized {
+            return Ok(());
+        }
+        let tx = connection.transaction()?;
+        // Existing cursors prove these sequences were previously acknowledged.
+        // Populate only holes with no applied change or retained inbox payload.
+        tx.execute_batch(
+            "WITH RECURSIVE
+                inbox AS (
+                    SELECT CASE WHEN json_valid(payload) THEN payload ELSE '{}' END AS payload
+                    FROM core_sync_inbox
+                ),
+                present AS (
+                    SELECT c.device_id,c.sequence FROM core_sync_cursors d
+                    JOIN core_sync_changes c ON c.device_id=d.device_id AND c.sequence<=d.sequence
+                    UNION
+                    SELECT d.device_id,json_extract(i.payload,'$.sequence') FROM inbox i
+                    JOIN core_sync_cursors d ON d.device_id=json_extract(i.payload,'$.device_id')
+                    WHERE json_extract(i.payload,'$.sequence') BETWEEN 1 AND d.sequence
+                ),
+                edges AS (
+                    SELECT device_id,sequence,lag(sequence,1,0) OVER (PARTITION BY device_id ORDER BY sequence) AS previous
+                    FROM present
+                ),
+                ends AS (
+                    SELECT d.device_id,d.sequence,coalesce(max(p.sequence),0) AS last_present
+                    FROM core_sync_cursors d LEFT JOIN present p ON p.device_id=d.device_id
+                    GROUP BY d.device_id
+                ),
+                missing(device_id,sequence,through) AS (
+                    SELECT device_id,previous+1,sequence-1 FROM edges WHERE sequence-previous>1
+                    UNION ALL
+                    SELECT device_id,last_present+1,sequence FROM ends WHERE last_present<sequence
+                    UNION ALL
+                    SELECT device_id,sequence+1,through FROM missing WHERE sequence<through
+                )
+                INSERT OR IGNORE INTO core_sync_history_repair(device_id,sequence)
+                SELECT device_id,sequence FROM missing;
+             INSERT INTO core_sync_history_repair(device_id,sequence,operation_id)
+                SELECT r.device_id,r.sequence,r.operation_id FROM core_sync_received r
+                LEFT JOIN core_sync_inbox i USING(operation_id)
+                LEFT JOIN core_sync_changes c USING(operation_id)
+                WHERE i.operation_id IS NULL AND c.operation_id IS NULL
+                ON CONFLICT(device_id,sequence) DO UPDATE SET operation_id=excluded.operation_id;
+             INSERT INTO core_meta(key,value) VALUES('sync_inbox_history_repair_v1','1');",
+        )?;
+        wake_plugin_inbox(&tx, None)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub(crate) fn pending_sync_history_repairs(
+        &self,
+    ) -> CoreResult<Vec<(String, i64, Option<String>)>> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT device_id,sequence,operation_id FROM core_sync_history_repair WHERE next_at<=?1
+             ORDER BY next_at,device_id,sequence LIMIT 128",
+        )?;
+        Ok(statement
+            .query_map([chrono::Utc::now().timestamp()], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?)
+    }
+
+    pub(crate) fn finish_sync_history_repair(
+        &self,
+        device: &str,
+        sequence: i64,
+        repaired: bool,
+    ) -> CoreResult<()> {
+        let connection = self.lock()?;
+        if repaired {
+            connection.execute(
+                "DELETE FROM core_sync_history_repair WHERE device_id=?1 AND sequence=?2",
+                params![device, sequence],
+            )?;
+        } else {
+            connection.execute(
+                "UPDATE core_sync_history_repair SET next_at=?3 WHERE device_id=?1 AND sequence=?2",
+                params![device, sequence, chrono::Utc::now().timestamp() + 300],
+            )?;
+        }
+        Ok(())
+    }
+
     pub fn replay_deferred_changes(&self) -> CoreResult<usize> {
         let changes = {
             let connection = self.lock()?;
@@ -333,10 +474,9 @@ impl Database {
         };
         let mut applied = 0;
         for encoded in changes {
-            let change: SyncChange = serde_json::from_str(&encoded)?;
-            if self.apply_remote_change(&change)? == RemoteApplyOutcome::Applied {
-                applied += 1;
-            }
+            let change = serde_json::from_str(&encoded)?;
+            applied +=
+                usize::from(self.apply_remote_change(&change)? == RemoteApplyOutcome::Applied);
         }
         Ok(applied)
     }
@@ -572,7 +712,7 @@ impl Database {
         transaction.execute("INSERT INTO core_meta(key,value) VALUES('sync_sequence','0') ON CONFLICT(key) DO UPDATE SET value='0'",[])?;
         // Keep the snapshot's unuploaded operations with their original identity.
         // Later writes use the fresh identity, while these fill missing ancestors.
-        transaction.execute_batch("DELETE FROM core_sync_cursors; DELETE FROM core_sync_attachment_state; DELETE FROM core_sync_attachment_receipts;")?;
+        Self::reset_sync_remote_state(&transaction)?;
         if let Some(created_at) = safety_created_at {
             transaction.execute("INSERT INTO core_meta(key,value) VALUES('last_backup_at',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [created_at])?;
         }
@@ -582,6 +722,25 @@ impl Database {
 
     pub(crate) fn reset_restored_workspace(&self) -> CoreResult<()> {
         Self::reset_restore_state(&mut *self.lock()?, None)
+    }
+
+    pub(crate) fn reset_sync_remote_state(connection: &Connection) -> CoreResult<()> {
+        connection.execute_batch(
+            "DELETE FROM core_sync_cursors;
+             DELETE FROM core_sync_received;
+             DELETE FROM core_sync_history_repair;
+             DELETE FROM core_sync_compacted;
+             DELETE FROM core_sync_attachment_state;
+             DELETE FROM core_sync_attachment_receipts;
+             DELETE FROM core_sync_attachment_catalogs;
+             DELETE FROM core_sync_attachment_legacy;
+             DELETE FROM core_sync_attachment_objects;
+             DELETE FROM core_sync_attachment_gc;
+             DELETE FROM core_sync_attachment_tombstones;
+             DELETE FROM core_meta WHERE key='last_sync_issues';
+             DELETE FROM core_meta WHERE key LIKE 'sync_attachment_legacy:%';",
+        )?;
+        Ok(())
     }
 }
 
@@ -633,6 +792,29 @@ fn validate_change(change: &SyncChange) -> CoreResult<()> {
 
 fn defer(connection: &Connection, change: &SyncChange, reason: &str) -> CoreResult<()> {
     connection.execute("INSERT INTO core_sync_inbox(operation_id,payload,reason,received_at) VALUES(?1,?2,?3,?4) ON CONFLICT(operation_id) DO UPDATE SET reason=excluded.reason",params![change.operation_id,serde_json::to_string(change)?,reason,now()])?;
+    Ok(())
+}
+
+pub(super) fn wake_plugin_inbox(connection: &Connection, plugin: Option<&str>) -> CoreResult<()> {
+    // Recognize the legacy plugin IDs kept in the original wire payload.
+    let mut wake = connection.prepare(
+        "UPDATE core_sync_inbox SET reason='plugin_registry_changed'
+         WHERE reason IN ('plugin_unavailable','schema_version_mismatch') AND EXISTS (
+             SELECT 1 FROM core_plugins p WHERE p.installed=1 AND (?1 IS NULL OR p.id=?1)
+             AND p.id=CASE json_extract(CASE WHEN json_valid(payload) THEN payload ELSE '{}' END,'$.plugin_id')
+                 WHEN 'official.ideas' THEN 'official.fragments'
+                 WHEN 'official.calendar' THEN 'official.task-list'
+                 ELSE json_extract(CASE WHEN json_valid(payload) THEN payload ELSE '{}' END,'$.plugin_id') END
+         ) RETURNING operation_id",
+    )?;
+    let operations = wake
+        .query_map([plugin], |row| row.get::<_, String>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut clear =
+        connection.prepare("DELETE FROM core_sync_inbox_retry WHERE operation_id=?1")?;
+    for operation in operations {
+        clear.execute([operation])?;
+    }
     Ok(())
 }
 

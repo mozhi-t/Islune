@@ -1,12 +1,12 @@
 # Provider 兼容性与验证矩阵
 
-记录日期：2026-10-24。下表严格区分“已写适配代码”“官方文档支持”与“本机实际执行”。未连接云账号，不声称已通过 AWS/七牛兼容性测试。
+更新日期为 2026-11-24。下表记录适配范围和实测环境。AWS 与七牛尚未进行云端实测。
 
 | 服务/能力                     | 适配代码                                                       | 资料核对                                                | 实际网络验证                                                                               |
 | ----------------------------- | -------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | AWS S3 PUT/GET/LIST v2/DELETE | 已实现 AWS Rust SDK 1.x 调用、分页、超时、重试委托 SDK         | 已核对官方 SDK endpoint 与 checksum API                 | 未执行，无账号凭据                                                                         |
 | AWS S3 大备份 multipart       | 已实现 8 MiB 分片、完成和失败 abort                            | AWS SDK 对应 builder 已核对本地下载源码                 | 未执行                                                                                     |
-| MinIO path-style              | 已实现 loopback HTTP/自定义 endpoint/region                    | 使用固定官方源码及 S3 基础 API，不依赖 AWS 专属版本控制 | 本机源码构建、健康检查、建桶和进程生命周期通过；当前六项 Rust 真实集成全部通过（13.24 秒） |
+| MinIO path-style              | 已实现 loopback HTTP/自定义 endpoint/region                    | 固定版本的 MinIO 支持 ListObjectsV2 的 delimiter、StartAfter 和 ETag 条件 GET | 10 项 Rust 集成测试通过（25.45 秒） |
 | 七牛 Kodo S3                  | 已实现自定义 endpoint、区域与 path/virtual-host 配置           | 已核对官方兼容 API、区域域名和 S3 空间名要求            | 未执行，无七牛测试账号                                                                     |
 | 其他 S3 兼容服务              | 通用配置与基础调用已实现                                       | 未逐家核对，不能据此宣称均兼容                          | 未执行                                                                                     |
 | 恢复口令 envelope 首次发布    | 已实现条件写探测、If-None-Match:*、已有身份校验、读回验证      | AWS SDK builder 提供该字段；七牛等服务不能假定支持      | 本机 MinIO 条件写、首次发布和第三设备仅口令解锁同步通过；其他 Provider 未测                |
@@ -44,7 +44,7 @@ $env:ISLUNE_TEST_S3_SECRET_KEY = "islune-test-secret-only"
 cargo test -p islune minio_ --locked -- --ignored --nocapture
 ```
 
-这六项测试使用独立临时数据库、内存凭据存储和随机对象前缀。它们不验证操作系统 keyring，也不接触应用的当前用户数据库。
+这些测试使用独立临时数据库、内存凭据和随机对象前缀。桌面端使用系统凭据库的手测步骤见 [同步用户指南](../user-guide/sync.md#在-windows-本地验证对象存储)。
 
 | 测试函数                                                                  | 覆盖场景                                                                                                                                                                                                                              |
 | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -54,6 +54,12 @@ cargo test -p islune minio_ --locked -- --ignored --nocapture
 | `minio_provider_lists_more_than_one_thousand_objects_without_loss`        | 16 并发批次真实写入 1,017 个对象；实际 S3 ListObjectsV2 跨越 1,000 项分页；完整集合无丢失或重复；分页边界对象内容正确；同级其他前缀对象不混入                                                                                         |
 | `minio_credentials_and_offline_endpoint_preserve_queue_until_reconnected` | 错误 S3 凭据被拒绝且错误脱敏；本地队列操作 ID 和远端对象集合保持不变；真实不可达 loopback 端点下继续本地修改；恢复原端点和凭据后双设备收敛；重复同步不增加日志                                                                        |
 | `minio_dropped_successful_put_ack_is_retried_idempotently`                | 受控 loopback TCP 代理原样转发签名请求，在真实 MinIO 已接受 PUT 并返回成功后丢弃第一次成功响应；SDK 自动重试及再次重发后，远端仍只有一个对象且字节一致                                                                                |
+| `minio_archived_changes_reconstruct_a_fresh_device` | 32 个连续散件替换为单个加密归档，旧本地日志舍弃过期行快照，新设备从归档和散件补齐数据，重复同步没有新增下载 |
+| `minio_corrupt_change_does_not_block_the_next_record` | 变更密文损坏时同设备之后的独立记录仍能应用，修复对象后补齐游标 |
+| `minio_deleted_attachment_reclaims_only_the_last_owner_bytes` | 部分所有者删除时保留共享文件，最后一个删除后回收设备文件和远端分块，新设备不会重新下载已删除附件 |
+| `minio_legacy_attachment_migrates_and_later_reclaims_its_chunks` | 读取旧版清单和分块，将删除发布到新版目录，回收旧版分块 |
+
+2026-11-24 运行 `scripts/test-sync.ps1`，10 项通过，脚本自动停止隔离 MinIO。新增协议路径已在该环境验证，实际云端供应商仍待分别验证。
 
 2026-10-24 本机已验证官方固定源码构建、HTTP 健康检查、AWS Python SDK 建桶、重复启动复用、停止和重启，以及端口已有监听时拒绝启动。随后运行 `.\scripts\test-sync.ps1 -KeepRunning`，Windows x86_64 的 Rust test profile 三项真实集成全部通过：`3 passed; 0 failed; 0 ignored; 72 filtered out; finished in 14.41s`。src/main.rs 目标无匹配测试，正常返回成功。测试没有自动删除整套远端测试 Vault；专用测试 Bucket 的清理由测试环境维护者执行。
 

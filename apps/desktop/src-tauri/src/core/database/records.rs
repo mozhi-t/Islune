@@ -175,7 +175,10 @@ pub(super) fn purge_plugin_data(connection: &rusqlite::Connection, id: &str) -> 
         "DELETE FROM core_resource_links WHERE source_plugin_id=?1 OR target_plugin_id=?1",
         [id],
     )?;
-    connection.execute("DELETE FROM core_attachments WHERE plugin_id=?1", [id])?;
+    connection.execute(
+        "UPDATE core_attachments SET deleted_at=?2 WHERE plugin_id=?1 AND deleted_at IS NULL",
+        params![id, time],
+    )?;
     if id == "official.notes" {
         connection.execute("DELETE FROM core_note_block_versions", [])?;
         connection.execute(

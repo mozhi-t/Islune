@@ -47,6 +47,7 @@ base64 = "0.22"
 zeroize = { version = "1", features = ["derive"] }
 extism = { version = "1.41", default-features = false }
 zip = { version = "2.4", default-features = false, features = ["deflate"] }
+flate2 = "1"
 semver = "1"
 jsonschema = { version = "0.33", default-features = false }
 ed25519-dalek = "2"

@@ -401,6 +401,97 @@ test('sync configuration, recovery, backup history and conflicts use the same gr
   await page.screenshot({ path: 'test-results/settings-groups/sync.png', fullPage: true });
 });
 
+test('sync settings show partial completion separately from a fatal error', async ({
+  page,
+}, testInfo) => {
+  await page.addInitScript(() => {
+    const issues = {
+      count: 1,
+      firstCode: 'ATTACHMENT_CONFLICT',
+      firstMessage: '发现同路径附件内容冲突，已保留本地文件',
+    };
+    let attempts = 0;
+    let lastSyncAt: string | null = null;
+    let lastSyncIssues: typeof issues | null = null;
+    let error: string | null = null;
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
+      __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+        transformCallback: () => 1,
+        async invoke(command: string, args: { key?: string } = {}) {
+          switch (command) {
+            case 'plugin:event|listen':
+              return 1;
+            case 'setting_get':
+              return args.key === 'onboarding.completed' ? true : null;
+            case 'plugin_list':
+            case 'backup_list':
+            case 'sync_conflicts':
+              return [];
+            case 'sync_status':
+              return {
+                config: {
+                  vaultId: 'preview',
+                  endpoint: 'http://127.0.0.1:9000',
+                  region: 'us-east-1',
+                  bucket: 'preview',
+                  prefix: 'test',
+                  pathStyle: true,
+                  enabled: false,
+                  backupEnabled: false,
+                  syncIntervalMinutes: 5,
+                  backupIntervalHours: 24,
+                },
+                configured: true,
+                pendingChanges: 0,
+                conflicts: 0,
+                lastSyncAt,
+                lastSyncIssues,
+                lastBackupAt: null,
+                error,
+              };
+            case 'sync_now':
+              attempts += 1;
+              if (attempts === 2) {
+                error = '无法连接对象存储';
+                throw { code: 'S3_REQUEST_FAILED', message: error };
+              }
+              error = null;
+              lastSyncAt = `2026-11-24T09:0${attempts}:00+08:00`;
+              lastSyncIssues = attempts === 1 ? issues : null;
+              return { issues: lastSyncIssues };
+            default:
+              return null;
+          }
+        },
+      },
+    });
+  });
+  await page.goto('/settings?section=sync');
+  const status = page.getByRole('region', { name: '同步与备份状态' });
+  const sync = status.getByRole('button', { name: '立即同步' });
+  const time = status.locator('#setting-sync-now p');
+  await sync.click();
+  await expect(page.getByText('同步部分完成，1 项未完成')).toBeVisible();
+  await expect(time).toContainText('2026-11-24T09:01:00+08:00 · 1 项未完成');
+  await expect(time).toContainText('已保留本地文件');
+  await expect(status.locator('.error-panel')).toHaveCount(0);
+  await status.screenshot({
+    path: testInfo.outputPath('partial-sync.png'),
+    animations: 'disabled',
+  });
+
+  await sync.click();
+  await expect(status.locator('.error-panel')).toHaveText('无法连接对象存储');
+  await expect(time).toContainText('2026-11-24T09:01:00+08:00');
+
+  await sync.click();
+  await expect(time).toHaveText('2026-11-24T09:03:00+08:00');
+  await expect(status.locator('.error-panel')).toHaveCount(0);
+});
+
 test('settings rows and groups use compact vertical spacing', async ({ page }) => {
   await page.goto('/settings?section=general');
   const groups = page.locator('.setting-group');

@@ -601,6 +601,35 @@ fn missing_plugin_changes_replay_after_install() {
 }
 
 #[test]
+fn parked_sync_change_wakes_after_schema_upgrade() {
+    let temp = TempDir::new().unwrap();
+    let writer = Database::open(&temp.path().join("writer")).unwrap();
+    let receiver = Database::open(&temp.path().join("receiver")).unwrap();
+    writer.register_plugin(&plugin(), &plugin_schema(2)).unwrap();
+    receiver.register_plugin(&plugin(), &plugin_schema(1)).unwrap();
+    writer.dispatch(
+        "com.example.test", "insert",
+        json!({"table":"sessions","values":{"title":"saved while the old schema was installed"}}),
+    ).unwrap();
+    let change = writer.pending_sync_changes().unwrap().remove(0);
+    assert_eq!(receiver.apply_remote_change(&change).unwrap(), RemoteApplyOutcome::Deferred);
+    receiver.connection.lock().unwrap().execute(
+        "UPDATE core_sync_inbox SET received_at='2000-01-01T00:00:00.000Z'", [],
+    ).unwrap();
+    receiver.delay_sync_inbox(&change.operation_id, 10).unwrap();
+    assert!(receiver.due_sync_inbox().unwrap().is_empty());
+
+    receiver.register_plugin(&plugin(), &plugin_schema(1)).unwrap();
+    assert!(receiver.due_sync_inbox().unwrap().is_empty());
+    receiver.register_plugin(&plugin(), &plugin_schema(2)).unwrap();
+    let ready = receiver.due_sync_inbox().unwrap();
+    assert_eq!(ready.len(), 1);
+    let saved = serde_json::from_str(&ready[0].1).unwrap();
+    assert_eq!(receiver.apply_remote_change(&saved).unwrap(), RemoteApplyOutcome::Applied);
+    assert!(receiver.due_sync_inbox().unwrap().is_empty());
+}
+
+#[test]
 fn backup_is_consistent_and_restore_rotates_device_identity() {
     let temp = TempDir::new().unwrap();
     let database = seeded(&temp.path().join("db"));

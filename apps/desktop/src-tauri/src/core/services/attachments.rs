@@ -278,15 +278,27 @@ impl CoreServices {
     }
 
     pub(super) fn delete_attachment(&self, plugin_id: &str, id: &str) -> CoreResult<Value> {
+        let _publication = self.db.lock_attachments()?;
         let connection = self.db.connection.lock().map_err(|_| unavailable())?;
         database::ensure_active(&connection, plugin_id)?;
         database::require_permission(&connection, plugin_id, "storage.own")?;
-        let count=connection.execute("UPDATE core_attachments SET deleted_at=?3 WHERE id=?1 AND plugin_id=?2 AND deleted_at IS NULL",params![id,plugin_id,chrono::Utc::now().to_rfc3339()])?;
-        if count == 0 {
+        let path: Option<String> = connection.query_row(
+            "UPDATE core_attachments SET deleted_at=?3 WHERE id=?1 AND plugin_id=?2 AND deleted_at IS NULL RETURNING path",
+            params![id,plugin_id,chrono::Utc::now().to_rfc3339()], |row| row.get(0),
+        ).optional()?;
+        let Some(path) = path else {
             return Err(CoreError::new(
                 "ATTACHMENT_NOT_FOUND",
                 "附件不存在或没有访问权限",
             ));
+        };
+        if let Err(error) =
+            crate::core::sync::remove_deleted_attachment_file(&self.data_dir, &connection, &path)
+        {
+            log::warn!(
+                "Deleted attachment file remains pending reclamation: {}",
+                error.code
+            );
         }
         Ok(json!({"deleted":true}))
     }

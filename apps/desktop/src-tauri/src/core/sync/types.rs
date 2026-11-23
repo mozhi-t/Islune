@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SyncChange {
     pub operation_id: String,
     pub device_id: String,
@@ -81,6 +81,8 @@ pub struct SyncStatus {
     pub conflicts: usize,
     pub deferred_changes: usize,
     pub last_sync_at: Option<String>,
+    #[serde(default)]
+    pub last_sync_issues: Option<SyncIssueSummary>,
     pub last_backup_at: Option<String>,
     pub error: Option<String>,
 }
@@ -103,6 +105,16 @@ pub struct SyncReport {
     pub deferred: usize,
     pub attachments_uploaded: usize,
     pub attachments_downloaded: usize,
+    #[serde(default)]
+    pub issues: Option<SyncIssueSummary>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncIssueSummary {
+    pub count: usize,
+    pub first_code: String,
+    pub first_message: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

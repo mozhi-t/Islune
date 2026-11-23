@@ -38,8 +38,16 @@ interface Status {
   pendingChanges: number;
   conflicts: number;
   lastSyncAt: string | null;
+  lastSyncIssues?: SyncIssueSummary | null;
   lastBackupAt: string | null;
   error?: string;
+}
+interface SyncIssueSummary {
+  count: number;
+  firstMessage: string;
+}
+interface SyncReport {
+  issues: SyncIssueSummary | null;
 }
 interface Backup {
   id: string;
@@ -86,16 +94,22 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
   useEffect(() => {
     if (status.data && !config) setConfig(status.data.config);
   }, [status.data, config]);
-  async function run(id: string, action: () => Promise<unknown>, success = '操作完成') {
+  async function run<T>(
+    id: string,
+    action: () => Promise<T>,
+    success: string | ((result: T) => void) = '操作完成',
+  ) {
     setBusy(id);
     try {
-      await action();
-      store.notify(success);
+      const result = await action();
+      if (typeof success === 'function') success(result);
+      else store.notify(success);
       await status.refetch();
       await backups.refetch();
       await conflicts.refetch();
     } catch (e) {
       store.notify((e as Error).message, 'error');
+      if (id === 'sync') await status.refetch();
     } finally {
       setBusy('');
     }
@@ -103,6 +117,8 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
   function patch(values: Partial<Config>) {
     setConfig((v) => v && { ...v, ...values });
   }
+  const lastSync = status.data?.lastSyncAt || '尚未同步';
+  const lastSyncIssues = status.data?.lastSyncIssues;
   return (
     <>
       <section className="settings-panel surface">
@@ -269,12 +285,25 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
             <SettingRow
               id="setting-sync-now"
               title="上次同步"
-              description={status.data.lastSyncAt || '尚未同步'}
+              description={
+                lastSyncIssues
+                  ? `${lastSync} · ${lastSyncIssues.count} 项未完成。${lastSyncIssues.firstMessage}`
+                  : lastSync
+              }
             >
               <Button
                 busy={busy === 'sync'}
                 disabled={!!busy || !status.data.configured}
-                onClick={() => run('sync', () => call('sync_now'), '同步完成')}
+                onClick={() =>
+                  run(
+                    'sync',
+                    () => call<SyncReport>('sync_now'),
+                    ({ issues }) => {
+                      if (issues) store.notify(`同步部分完成，${issues.count} 项未完成`, 'info');
+                      else store.notify('同步完成');
+                    },
+                  )
+                }
               >
                 <RefreshCw size={14} />
                 立即同步

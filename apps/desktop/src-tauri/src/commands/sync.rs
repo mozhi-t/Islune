@@ -39,9 +39,14 @@ pub async fn sync_now(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> CoreResult<Value> {
-    let value = serde_json::to_value(state.sync.sync_now().await?)?;
-    let _ = app.emit("data-changed", ());
-    Ok(value)
+    let result = state.sync.sync_now().await;
+    if !result
+        .as_ref()
+        .is_err_and(|error| error.code == "SYNC_BUSY")
+    {
+        let _ = app.emit("data-changed", ());
+    }
+    Ok(serde_json::to_value(result?)?)
 }
 #[tauri::command]
 pub async fn backup_now(

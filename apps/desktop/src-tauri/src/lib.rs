@@ -558,6 +558,7 @@ fn start_workers(app: &tauri::AppHandle) {
             if let Err(error) = sync.run_scheduled().await {
                 if error.code != "SYNC_BUSY" {
                     log::warn!("Background sync: {}", error.code);
+                    let _ = handle.emit("data-changed", ());
                 }
             } else {
                 let _ = handle.emit("data-changed", ());

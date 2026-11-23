@@ -893,7 +893,7 @@ fn minio_real_attachments_tampering_and_wrong_key_preserve_data() {
         let relative_path = format!("{}/{}", &digest[..2], digest);
         let mut damaged_chunks = std::collections::BTreeMap::new();
         for object in provider
-            .list(&format!("{prefix}/attachments/manifests/"))
+            .list(&format!("{prefix}/attachments/objects/"))
             .await
             .unwrap()
         {
@@ -923,7 +923,7 @@ fn minio_real_attachments_tampering_and_wrong_key_preserve_data() {
         b.connection
             .lock()
             .unwrap()
-            .execute("DELETE FROM core_sync_attachment_receipts", [])
+            .execute_batch("DELETE FROM core_sync_attachment_catalogs; DELETE FROM core_sync_attachment_objects;")
             .unwrap();
         service_b.sync_now().await.unwrap();
         let existing_path = two.path().join("attachments").join(&relative_path);
@@ -935,8 +935,11 @@ fn minio_real_attachments_tampering_and_wrong_key_preserve_data() {
             .import_recovery_key(service_a.export_recovery_key(None).unwrap(), None)
             .unwrap();
         configure_minio(&service_c, config.clone());
-        let error = service_c.sync_now().await.unwrap_err();
-        assert_eq!(error.code, "INVALID_KEY_OR_CORRUPT_DATA");
+        let report = service_c.sync_now().await.unwrap();
+        assert_eq!(
+            report.issues.unwrap().first_code,
+            "INVALID_KEY_OR_CORRUPT_DATA"
+        );
         assert!(
             !three
                 .path()
@@ -991,5 +994,362 @@ fn minio_real_attachments_tampering_and_wrong_key_preserve_data() {
             "must stay queued on the wrong-key device"
         );
         assert_eq!(fs::read(existing_path).unwrap(), bytes);
+    });
+}
+
+#[test]
+#[ignore = "Requires the isolated loopback MinIO test server and ISLUNE_TEST_S3_* variables"]
+fn minio_archived_changes_reconstruct_a_fresh_device() {
+    runtime(async {
+        let ((_, a, sender), (_, b, receiver), config) = minio_pair();
+        create_note(&a, "original");
+        a.dispatch(
+            "official.notes",
+            "update",
+            json!({"table":"documents","where":{"id":"n1"},"values":{"title":"latest"}}),
+        )
+        .unwrap();
+        for i in 0..40 {
+            a.dispatch("official.notes", "insert", json!({"table":"documents","values":{"id":format!("archived-{i}"),"title":format!("Note {i}"),"content":{"type":"doc","content":[]}}})).unwrap();
+        }
+        let pending = a.pending_sync_changes().unwrap().len();
+        assert!(pending >= 32);
+        sender.sync_now().await.unwrap();
+        let provider = sender.provider(&config).await.unwrap();
+        let directory = format!(
+            "{}/changes/{}/",
+            vault_prefix(&config),
+            sender.status().unwrap().device_id
+        );
+        let objects = provider.list(&directory).await.unwrap();
+        assert_eq!(objects.len(), pending - 31);
+        assert!(
+            objects
+                .iter()
+                .any(|object| object.ends_with("00000000000000000032.pack.enc"))
+        );
+        let trimmed: i64 = a
+            .connection
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT count(*) FROM core_sync_changes WHERE payload='null'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(trimmed > 0);
+
+        receiver.sync_now().await.unwrap();
+        assert_eq!(note_record(&b, "n1")["title"], "latest");
+        assert_eq!(note_record(&b, "archived-39")["title"], "Note 39");
+        assert_eq!(receiver.sync_now().await.unwrap().downloaded, 0);
+    });
+}
+
+#[test]
+#[ignore = "Requires the isolated loopback MinIO test server and ISLUNE_TEST_S3_* variables"]
+fn minio_corrupt_change_does_not_block_the_next_record() {
+    runtime(async {
+        let ((_, a, sender), (_, b, receiver), config) = minio_pair();
+        create_note(&a, "damaged object");
+        a.dispatch("official.notes", "insert", json!({"table":"documents","values":{"id":"independent","title":"independent record","content":{"type":"doc","content":[]}}})).unwrap();
+        let first = a.pending_sync_changes().unwrap().remove(0);
+        sender.sync_now().await.unwrap();
+        let provider = sender.provider(&config).await.unwrap();
+        let object = format!(
+            "{}/changes/{}/{:020}-{}.enc",
+            vault_prefix(&config),
+            first.device_id,
+            first.sequence,
+            first.operation_id
+        );
+        let original = provider.get(&object, 1024 * 1024).await.unwrap();
+        provider.put(&object, vec![0; 96]).await.unwrap();
+        let report = receiver.sync_now().await.unwrap();
+        assert_eq!(
+            report.issues.unwrap().first_code,
+            "INVALID_KEY_OR_CORRUPT_DATA"
+        );
+        assert_eq!(
+            note_record(&b, "independent")["title"],
+            "independent record"
+        );
+
+        provider.put(&object, original).await.unwrap();
+        receiver.sync_now().await.unwrap();
+        assert_eq!(note_record(&b, "n1")["title"], "damaged object");
+        assert_eq!(receiver.sync_now().await.unwrap().downloaded, 0);
+    });
+}
+
+#[test]
+#[ignore = "Requires the isolated loopback MinIO test server and ISLUNE_TEST_S3_* variables"]
+fn minio_repeated_attachment_conflict_records_partial_sync_completion() {
+    use crate::core::services::CoreServices;
+    runtime(async {
+        let ((one, a, sender), (two, b, receiver), _) = minio_pair();
+        let services = CoreServices::new(one.path().to_owned(), a.clone()).unwrap();
+        let contents = b"original attachment contents";
+        let attachment = services
+            .import_attachment_bytes("official.notes", "shared.bin", contents)
+            .unwrap();
+        sender.sync_now().await.unwrap();
+        receiver.sync_now().await.unwrap();
+        let hash = attachment["sha256"].as_str().unwrap();
+        let path = two.path().join("attachments").join(&hash[..2]).join(hash);
+        let conflicting = b"different local contents";
+        fs::write(&path, conflicting).unwrap();
+        b.connection.lock().unwrap().execute_batch(
+            "DELETE FROM core_sync_attachment_catalogs; DELETE FROM core_sync_attachment_objects;",
+        ).unwrap();
+
+        // Additional data should still arrive while the attachment awaits a fix.
+        create_note(&a, "synced despite the conflict");
+        sender.sync_now().await.unwrap();
+        let mut previous = receiver.status().unwrap().last_sync_at;
+        for _ in 0..2 {
+            let report = receiver.sync_now().await.unwrap();
+            let issues = report.issues.unwrap();
+            assert_eq!(issues.count, 1);
+            assert_eq!(issues.first_code, "ATTACHMENT_CONFLICT");
+            let status = receiver.status().unwrap();
+            assert_eq!(status.phase, "idle");
+            assert!(status.error.is_none());
+            assert_ne!(status.last_sync_at, previous);
+            assert_eq!(
+                status.last_sync_issues.unwrap().first_code,
+                "ATTACHMENT_CONFLICT"
+            );
+            assert_eq!(
+                note_record(&b, "n1")["title"],
+                "synced despite the conflict"
+            );
+            assert_eq!(fs::read(&path).unwrap(), conflicting);
+            previous = status.last_sync_at;
+        }
+
+        let reopened =
+            SyncService::with_secrets(two.path().to_owned(), b, receiver.secrets.clone()).unwrap();
+        assert_eq!(
+            reopened.status().unwrap().last_sync_issues.unwrap().count,
+            1
+        );
+        fs::write(&path, contents).unwrap();
+        assert!(reopened.sync_now().await.unwrap().issues.is_none());
+        assert!(reopened.status().unwrap().last_sync_issues.is_none());
+    });
+}
+
+#[test]
+#[ignore = "Requires the isolated loopback MinIO test server and ISLUNE_TEST_S3_* variables"]
+fn minio_deleted_attachment_reclaims_only_the_last_owner_bytes() {
+    use crate::core::services::CoreServices;
+    runtime(async {
+        let ((one, a, sender), (two, b, receiver), config) = minio_pair();
+        let services_a = CoreServices::new(one.path().to_path_buf(), a.clone()).unwrap();
+        let services_b = CoreServices::new(two.path().to_path_buf(), b.clone()).unwrap();
+        let first = services_a
+            .import_attachment_bytes("official.notes", "first.bin", b"shared")
+            .unwrap();
+        let second = services_a
+            .import_attachment_bytes("official.notes", "second.bin", b"shared")
+            .unwrap();
+        let first_id = first["id"].as_str().unwrap();
+        let second_id = second["id"].as_str().unwrap();
+        let hash = first["sha256"].as_str().unwrap();
+        let path = format!("attachments/{}/{}", &hash[..2], hash);
+        let provider = sender.provider(&config).await.unwrap();
+        let chunks = format!("{}/attachments/chunks/", vault_prefix(&config));
+
+        sender.sync_now().await.unwrap();
+        receiver.sync_now().await.unwrap();
+        services_b
+            .request(
+                "official.notes",
+                "attachments.delete",
+                json!({"id":first_id}),
+            )
+            .unwrap();
+        receiver.sync_now().await.unwrap();
+        sender.sync_now().await.unwrap();
+        assert!(one.path().join(&path).is_file());
+        assert!(!provider.list(&chunks).await.unwrap().is_empty());
+        services_a
+            .read_attachment("official.notes", second_id)
+            .unwrap();
+
+        services_a
+            .request(
+                "official.notes",
+                "attachments.delete",
+                json!({"id":second_id}),
+            )
+            .unwrap();
+        assert!(!one.path().join(&path).exists());
+        sender.sync_now().await.unwrap();
+        receiver.sync_now().await.unwrap();
+        assert!(!two.path().join(&path).exists());
+        assert!(provider.list(&chunks).await.unwrap().is_empty());
+
+        let (three, c, fresh) = workspace();
+        fresh
+            .import_recovery_key(sender.export_recovery_key(None).unwrap(), None)
+            .unwrap();
+        configure_minio(&fresh, config);
+        assert_eq!(fresh.sync_now().await.unwrap().attachments_downloaded, 0);
+        assert!(!three.path().join(&path).exists());
+        let services_c = CoreServices::new(three.path().to_path_buf(), c).unwrap();
+        assert!(
+            services_c
+                .read_attachment("official.notes", first_id)
+                .is_err()
+        );
+        assert!(
+            services_c
+                .read_attachment("official.notes", second_id)
+                .is_err()
+        );
+    });
+}
+
+#[test]
+fn sync_inbox_parks_incompatible_entries_and_backs_off_other_retries() {
+    let (_, db, _) = workspace();
+    db.connection
+        .lock()
+        .unwrap()
+        .execute_batch(
+            "INSERT INTO core_sync_inbox VALUES
+           ('expired','{}','plugin_unavailable','2000-01-01T00:00:00.000Z'),
+           ('fresh','{}','schema_version_mismatch','2099-01-01T00:00:00.000Z'),
+           ('parent','{}','missing_parent_revision','2000-01-01T00:00:00.000Z');
+         INSERT INTO core_sync_inbox_retry VALUES ('expired',1,1);",
+        )
+        .unwrap();
+    assert_eq!(
+        db.due_sync_inbox()
+            .unwrap()
+            .iter()
+            .map(|row| row.0.as_str())
+            .collect::<Vec<_>>(),
+        ["parent", "fresh"]
+    );
+    db.delay_sync_inbox("fresh", 0).unwrap();
+    assert_eq!(db.due_sync_inbox().unwrap()[0].0, "parent");
+    let retries: i64 = db
+        .connection
+        .lock()
+        .unwrap()
+        .query_row("SELECT count(*) FROM core_sync_inbox_retry", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(retries, 2);
+    let retained: i64 = db.connection.lock().unwrap().query_row(
+        "SELECT count(*) FROM core_sync_inbox WHERE operation_id='expired'", [], |row| row.get(0),
+    ).unwrap();
+    assert_eq!(retained, 1);
+}
+
+#[test]
+#[ignore = "Requires the isolated loopback MinIO test server and ISLUNE_TEST_S3_* variables"]
+fn minio_reinstall_recovers_parked_inbox_and_prior_expiry_from_both_log_formats() {
+    runtime(async {
+        let ((_, a, sender), (_, b, receiver), _) = minio_pair();
+        b.remove_plugin("official.notes", false).unwrap();
+        for i in 0..40 {
+            a.dispatch("official.notes", "insert", json!({"table":"documents","values":{"id":format!("paused-{i}"),"title":format!("Note {i}"),"content":{"type":"doc","content":[]}}})).unwrap();
+        }
+        let changes = a.pending_sync_changes().unwrap();
+        let operation = |id: &str| &changes.iter().find(|change| change.record_id == id && change.table_name == "notes_documents").unwrap().operation_id;
+        sender.sync_now().await.unwrap();
+        assert!(receiver.sync_now().await.unwrap().deferred >= 40);
+        let device = sender.status().unwrap().device_id;
+        let cursor = || -> i64 {
+            b.connection.lock().unwrap().query_row(
+                "SELECT sequence FROM core_sync_cursors WHERE device_id=?1", [&device], |row| row.get(0),
+            ).unwrap()
+        };
+        let prior = cursor();
+        assert!(prior >= 40);
+        b.connection.lock().unwrap().execute(
+            "UPDATE core_sync_inbox SET received_at='2000-01-01T00:00:00.000Z' WHERE operation_id=?1",
+            [operation("paused-1")],
+        ).unwrap();
+        assert_eq!(receiver.sync_now().await.unwrap().applied, 0);
+        assert_eq!(cursor(), prior);
+        {
+            let connection = b.connection.lock().unwrap();
+            assert!(connection.query_row("SELECT EXISTS(SELECT 1 FROM core_sync_inbox WHERE operation_id=?1)", [operation("paused-1")], |row| row.get::<_, bool>(0)).unwrap());
+            // Simulate previous releases discarding two entries after acknowledging them.
+            connection.execute("DELETE FROM core_sync_inbox WHERE operation_id IN (?1,?2)", [operation("paused-0"),operation("paused-39")]).unwrap();
+            connection.execute("DELETE FROM core_meta WHERE key='sync_inbox_history_repair_v1'", []).unwrap();
+        }
+        b.install_official_plugin("official.notes").unwrap();
+        let report = receiver.sync_now().await.unwrap();
+        assert!(report.issues.is_none());
+        assert_eq!(report.downloaded, 2);
+        assert_eq!(cursor(), prior);
+        for i in [0, 1, 39] {
+            assert_eq!(note_record(&b, &format!("paused-{i}"))["title"], format!("Note {i}"));
+        }
+        assert_eq!(receiver.status().unwrap().deferred_changes, 0);
+        assert_eq!(receiver.sync_now().await.unwrap().downloaded, 0);
+    });
+}
+
+#[test]
+#[ignore = "Requires the isolated loopback MinIO test server and ISLUNE_TEST_S3_* variables"]
+fn minio_legacy_attachment_migrates_and_later_reclaims_its_chunks() {
+    use crate::core::services::CoreServices;
+    runtime(async {
+        let ((_, _, sender), (directory, db, receiver), config) = minio_pair();
+        let provider = sender.provider(&config).await.unwrap();
+        let key = sender.vault_key(&config.vault_id).unwrap();
+        let prefix = format!("{}/attachments", vault_prefix(&config));
+        let upload = uuid::Uuid::new_v4();
+        let owner = uuid::Uuid::new_v4().to_string();
+        let bytes = b"legacy attachment";
+        let hash = hex::encode(Sha256::digest(bytes));
+        let path = format!("{}/{}", &hash[..2], hash);
+        let manifest = format!("{prefix}/manifests/{upload}.enc");
+        let chunk = format!("{prefix}/chunks/{upload}/00000000.enc");
+        provider
+            .put(
+                &chunk,
+                encryption::seal(&key, bytes, chunk.as_bytes()).unwrap(),
+            )
+            .await
+            .unwrap();
+        let contents = serde_json::to_vec(&json!({
+            "format":1,"id":upload,"path":path,"sha256":hash,"size":bytes.len(),"chunks":[chunk],
+            "metadata":[{"id":owner,"plugin_id":"official.notes","name":"legacy.bin","path":path,
+                "mime_type":null,"size":bytes.len(),"sha256":hash,"created_at":"2026-01-01T00:00:00Z","deleted_at":null}]
+        })).unwrap();
+        provider
+            .put(
+                &manifest,
+                encryption::seal(&key, &contents, manifest.as_bytes()).unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(receiver.sync_now().await.unwrap().attachments_downloaded, 1);
+        let services = CoreServices::new(directory.path().to_owned(), db).unwrap();
+        assert!(services.read_attachment("official.notes", &owner).is_ok());
+        services
+            .request("official.notes", "attachments.delete", json!({"id":owner}))
+            .unwrap();
+        receiver.sync_now().await.unwrap();
+        assert!(provider.get_optional(&chunk, 1024).await.unwrap().is_none());
+        assert!(
+            provider
+                .get_optional(&manifest, 4096)
+                .await
+                .unwrap()
+                .is_some()
+        );
+        assert_eq!(sender.sync_now().await.unwrap().attachments_downloaded, 0);
     });
 }

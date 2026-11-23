@@ -384,6 +384,12 @@ impl Database {
         if let Some(grants) = grants {
             set_grants(&transaction, id, grants, &time)?;
         }
+        if installed
+            && (existing.as_ref().is_none_or(|(_, _, installed)| *installed == 0)
+                || previous.as_ref().is_some_and(|old| old.schema_version != schema.schema_version))
+        {
+            sync::wake_plugin_inbox(&transaction, Some(id))?;
+        }
         transaction.commit()?;
         Ok(())
     }
@@ -486,6 +492,7 @@ impl Database {
         }
         let (definition, declared) = settings::definition(&tx, id)?;
         settings::reconcile(&tx, id, &definition, declared)?;
+        sync::wake_plugin_inbox(&tx, Some(id))?;
         tx.commit()?;
         Ok(())
     }

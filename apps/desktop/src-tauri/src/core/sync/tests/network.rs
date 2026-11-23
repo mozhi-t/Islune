@@ -88,6 +88,7 @@ fn minio_credentials_and_offline_endpoint_preserve_queue_until_reconnected() {
         create_note(&a, "online baseline");
         service_a.sync_now().await.unwrap();
         service_b.sync_now().await.unwrap();
+        let last_sync_at = service_a.status().unwrap().last_sync_at;
         a.dispatch(
             "official.notes",
             "update",
@@ -110,6 +111,10 @@ fn minio_credentials_and_offline_endpoint_preserve_queue_until_reconnected() {
             .unwrap();
         let failure = service_a.sync_now().await.unwrap_err();
         assert_eq!(failure.code, "S3_REQUEST_FAILED");
+        let failed = service_a.status().unwrap();
+        assert_eq!(failed.last_sync_at, last_sync_at);
+        assert_eq!(failed.phase, "error");
+        assert!(failed.error.is_some());
         assert!(!failure.message.contains(&wrong_access));
         assert!(!failure.message.contains(wrong_secret));
         assert_eq!(queued_operations(&a), original_queue);

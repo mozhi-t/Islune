@@ -29,6 +29,42 @@ fn remote_error() -> CoreError {
 }
 
 impl S3Provider {
+    pub async fn get_if_changed(
+        &self,
+        key: &str,
+        etag: Option<String>,
+        max_size: usize,
+    ) -> CoreResult<Option<(String, Vec<u8>)>> {
+        let mut output = match self
+            .client
+            .get_object()
+            .bucket(&self.bucket)
+            .key(key)
+            .set_if_none_match(etag)
+            .send()
+            .await
+        {
+            Ok(output) => output,
+            Err(error)
+                if error
+                    .raw_response()
+                    .is_some_and(|r| r.status().as_u16() == 304) =>
+            {
+                return Ok(None);
+            }
+            Err(_) => return Err(remote_error()),
+        };
+        let etag = output.e_tag().ok_or_else(remote_error)?.to_owned();
+        let mut bytes = Vec::new();
+        while let Some(chunk) = output.body.try_next().await.map_err(|_| remote_error())? {
+            if bytes.len().saturating_add(chunk.len()) > max_size {
+                return Err(CoreError::new("OBJECT_TOO_LARGE", "远端对象超出大小限制"));
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        Ok(Some((etag, bytes)))
+    }
+
     pub async fn get_optional(&self, key: &str, max_size: usize) -> CoreResult<Option<Vec<u8>>> {
         let response = self
             .client
@@ -183,6 +219,33 @@ impl S3Provider {
     }
 
     pub async fn list(&self, prefix: &str) -> CoreResult<Vec<String>> {
+        self.list_keys(prefix, None, None, None).await
+    }
+
+    pub async fn list_after(&self, prefix: &str, start: &str) -> CoreResult<Vec<String>> {
+        self.list_keys(prefix, Some(start), None, None).await
+    }
+
+    pub async fn directories(&self, prefix: &str) -> CoreResult<Vec<String>> {
+        self.list_keys(prefix, None, Some("/"), None).await
+    }
+
+    pub async fn list_range(
+        &self,
+        prefix: &str,
+        start: &str,
+        limit: i32,
+    ) -> CoreResult<Vec<String>> {
+        self.list_keys(prefix, Some(start), None, Some(limit)).await
+    }
+
+    async fn list_keys(
+        &self,
+        prefix: &str,
+        start: Option<&str>,
+        delimiter: Option<&str>,
+        limit: Option<i32>,
+    ) -> CoreResult<Vec<String>> {
         let mut token: Option<String> = None;
         let mut keys = Vec::new();
         loop {
@@ -192,6 +255,13 @@ impl S3Provider {
                     .list_objects_v2()
                     .bucket(&self.bucket)
                     .prefix(prefix)
+                    .set_start_after(
+                        start
+                            .filter(|start| !start.is_empty() && token.is_none())
+                            .map(str::to_owned),
+                    )
+                    .set_delimiter(delimiter.map(str::to_owned))
+                    .set_max_keys(limit)
                     .set_continuation_token(token.clone())
                     .send(),
             )
@@ -203,7 +273,13 @@ impl S3Provider {
                     keys.push(key.to_owned());
                 }
             }
-            if output.is_truncated() != Some(true) {
+            keys.extend(
+                output
+                    .common_prefixes()
+                    .iter()
+                    .filter_map(|entry| entry.prefix().map(str::to_owned)),
+            );
+            if limit.is_some() || output.is_truncated() != Some(true) {
                 break;
             }
             let next = output
