@@ -166,7 +166,8 @@ describe('real encrypted backup, restore and operating-system key persistence', 
       'This local acceptance suite must never connect to a user cloud bucket',
     );
     assert.equal(status.config.enabled, false);
-    assert.equal(status.config.backupEnabled, false);
+    assert.equal(status.config.localBackupEnabled, false);
+    assert.equal(status.config.cloudBackupEnabled, false);
     assert.equal(
       info.attachmentCount,
       0,

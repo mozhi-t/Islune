@@ -15,7 +15,7 @@ use super::{
     database::Database,
     error::{CoreError, CoreResult},
 };
-pub(crate) use backup::{prepare_restore, restore_new_workspace};
+pub(crate) use backup::{backup_file_name, prepare_restore, restore_new_workspace};
 use credentials::SecretStore;
 #[cfg(not(target_os = "android"))]
 use credentials::SystemSecretStore;
@@ -36,9 +36,36 @@ use zeroize::Zeroizing;
 #[derive(Default)]
 struct RuntimeState {
     phase: String,
+    sync: OperationState,
+    local_backup: OperationState,
+    cloud_backup: OperationState,
+}
+
+#[derive(Default)]
+struct OperationState {
     error: Option<String>,
     failed_attempts: u32,
     retry_after: Option<std::time::Instant>,
+}
+
+impl OperationState {
+    fn ready(&self) -> bool {
+        self.retry_after
+            .is_none_or(|at| at <= std::time::Instant::now())
+    }
+
+    fn finish<T>(&mut self, result: &CoreResult<T>) {
+        self.error = result.as_ref().err().map(|error| error.message.clone());
+        if result.is_ok() {
+            self.failed_attempts = 0;
+            self.retry_after = None;
+        } else {
+            self.failed_attempts = self.failed_attempts.saturating_add(1);
+            let seconds = (30u64 << self.failed_attempts.saturating_sub(1).min(6)).min(1800);
+            self.retry_after =
+                Some(std::time::Instant::now() + std::time::Duration::from_secs(seconds));
+        }
+    }
 }
 
 pub struct SyncService {
@@ -91,13 +118,11 @@ impl SyncService {
         let mut config_error = None;
         let stored = db.get_setting("sync.preferences")?;
         let config = if !stored.is_null() {
-            match serde_json::from_value::<SyncConfig>(stored)
-                .ok()
-                .filter(|config| {
-                    validate_config(config).is_ok() && bound.is_none_or(|id| id == config.vault_id)
-                }) {
-                Some(config) => {
-                    has_valid_config = true;
+            match decode_sync_config(stored).ok().filter(|(config, _)| {
+                validate_config(config).is_ok() && bound.is_none_or(|id| id == config.vault_id)
+            }) {
+                Some((config, migrated)) => {
+                    has_valid_config = !migrated;
                     config
                 }
                 None => {
@@ -108,11 +133,12 @@ impl SyncService {
         } else if config_path.exists() {
             match fs::read(&config_path)
                 .ok()
-                .and_then(|bytes| serde_json::from_slice::<SyncConfig>(&bytes).ok())
-                .filter(|config| {
+                .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+                .and_then(|value| decode_sync_config(value).ok())
+                .filter(|(config, _)| {
                     validate_config(config).is_ok() && bound.is_none_or(|id| id == config.vault_id)
                 }) {
-                Some(config) => config,
+                Some((config, _)) => config,
                 None => {
                     fs::rename(
                         &config_path,
@@ -140,7 +166,10 @@ impl SyncService {
                     "idle"
                 }
                 .into(),
-                error: config_error,
+                sync: OperationState {
+                    error: config_error,
+                    ..OperationState::default()
+                },
                 ..RuntimeState::default()
             }),
             secrets,
@@ -208,6 +237,13 @@ impl SyncService {
                 |row| row.get(0),
             )
             .optional()?;
+        let last_cloud_backup_at = connection
+            .query_row(
+                "SELECT value FROM core_meta WHERE key='last_cloud_backup_at'",
+                [],
+                |row| row.get(0),
+            )
+            .optional()?;
         Ok(SyncStatus {
             configured: !config.bucket.is_empty(),
             config,
@@ -219,14 +255,31 @@ impl SyncService {
             last_sync_at,
             last_sync_issues,
             last_backup_at,
-            error: runtime.error.clone(),
+            last_cloud_backup_at,
+            local_backup_error: runtime.local_backup.error.clone(),
+            cloud_backup_error: runtime.cloud_backup.error.clone(),
+            error: runtime.sync.error.clone(),
         })
     }
 
     pub fn configure(&self, request: ConfigureSync) -> CoreResult<SyncStatus> {
+        self.configure_settings(request, false)
+    }
+
+    pub(crate) fn configure_settings(
+        &self,
+        mut request: ConfigureSync,
+        preserve_backup_settings: bool,
+    ) -> CoreResult<SyncStatus> {
         let _guard = self.operation_gate.try_lock().map_err(|_| busy())?;
-        validate_config(&request.config)?;
         let old = self.current_config()?;
+        if preserve_backup_settings {
+            request.config.local_backup_enabled = old.local_backup_enabled;
+            request.config.local_backup_interval_hours = old.local_backup_interval_hours;
+            request.config.cloud_backup_enabled = old.cloud_backup_enabled;
+            request.config.cloud_backup_interval_hours = old.cloud_backup_interval_hours;
+        }
+        validate_config(&request.config)?;
         if old.vault_id != request.config.vault_id {
             return Err(CoreError::new(
                 "VAULT_KEY_REQUIRED",
@@ -282,6 +335,44 @@ impl SyncService {
         }
         *self.config.lock().map_err(|_| poisoned())? = request.config;
         self.set_phase("idle", None)?;
+        let mut runtime = self.runtime.lock().map_err(|_| poisoned())?;
+        runtime.local_backup = OperationState::default();
+        runtime.cloud_backup = OperationState::default();
+        drop(runtime);
+        self.status()
+    }
+
+    pub(crate) async fn update_backup_schedule(
+        &self,
+        request: BackupScheduleUpdate,
+    ) -> CoreResult<SyncStatus> {
+        let _guard = self.operation_gate.lock().await;
+        let mut config = self.current_config()?;
+        if config.vault_id != request.vault_id {
+            return Err(CoreError::new(
+                "VAULT_KEY_REQUIRED",
+                "备份设置必须与此设备的数据库匹配",
+            ));
+        }
+        let intervals = 1..=720;
+        match request.change {
+            BackupScheduleChange::LocalBackupEnabled(value) => config.local_backup_enabled = value,
+            BackupScheduleChange::CloudBackupEnabled(value) => config.cloud_backup_enabled = value,
+            BackupScheduleChange::LocalBackupIntervalHours(value) if intervals.contains(&value) => {
+                config.local_backup_interval_hours = value;
+            }
+            BackupScheduleChange::CloudBackupIntervalHours(value) if intervals.contains(&value) => {
+                config.cloud_backup_interval_hours = value;
+            }
+            _ => {
+                return Err(CoreError::new(
+                    "INVALID_BACKUP_INTERVAL",
+                    "备份间隔应为 1 到 720 小时",
+                ));
+            }
+        }
+        self.persist_config(&config)?;
+        *self.config.lock().map_err(|_| poisoned())? = config;
         self.status()
     }
 
@@ -327,58 +418,108 @@ impl SyncService {
 
     pub async fn backup_now(&self) -> CoreResult<BackupRecord> {
         let _guard = self.operation_gate.try_lock().map_err(|_| busy())?;
-        self.set_phase("backingUp", None)?;
-        let result = self.backup_inner(true).await;
-        self.finish(&result)?;
-        result
+        let config = self.current_config()?;
+        self.backup_to(&config, true, !config.bucket.is_empty())
+            .await
     }
 
-    async fn backup_inner(&self, upload: bool) -> CoreResult<BackupRecord> {
-        let config = self.current_config()?;
-        let key = self.vault_key(&config.vault_id)?;
-        let destination = self
-            .data_dir
-            .join("backups")
-            .join(format!("{}.islune-backup", uuid::Uuid::new_v4()));
-        let mut record = backup::create(&self.db, &self.data_dir, &destination)?;
-        self.record_backup(&record)?; // Local backup survives every remote failure.
-        if upload && !config.bucket.is_empty() {
-            let provider = self.provider(&config).await?;
-            self.verify_remote_key(&provider, &config, &key).await?;
-            let remote_key = format!(
-                "{}/backups/{}.islune-backup",
-                vault_prefix(&config),
-                record.id
-            );
-            provider.put_file(&remote_key, &destination).await?;
-            let mut remote_record = record.clone();
-            remote_record.path.clear();
-            remote_record.remote_key = Some(remote_key.clone());
-            let metadata_key = format!(
-                "{}/backups/{}.metadata.enc",
-                vault_prefix(&config),
-                record.id
-            );
-            provider
-                .put(
-                    &metadata_key,
-                    encryption::seal(
-                        &key,
-                        &serde_json::to_vec(&remote_record)?,
-                        metadata_key.as_bytes(),
-                    )?,
-                )
-                .await?;
-            record.remote_key = Some(remote_key);
-            self.record_backup(&record)?;
+    async fn backup_to(
+        &self,
+        config: &SyncConfig,
+        local: bool,
+        cloud: bool,
+    ) -> CoreResult<BackupRecord> {
+        let local_result = local.then(|| self.save_local_backup());
+        if let Some(result) = &local_result {
+            self.runtime
+                .lock()
+                .map_err(|_| poisoned())?
+                .local_backup
+                .finish(result);
         }
+        let cloud_result = if cloud {
+            let local_record = local_result
+                .as_ref()
+                .and_then(|result| result.as_ref().ok());
+            let result = self.save_cloud_backup(config, local_record).await;
+            self.runtime
+                .lock()
+                .map_err(|_| poisoned())?
+                .cloud_backup
+                .finish(&result);
+            Some(result)
+        } else {
+            None
+        };
+        match (local_result.transpose()?, cloud_result.transpose()?) {
+            (Some(mut local), Some(cloud)) => {
+                local.remote_key = cloud.remote_key;
+                Ok(local)
+            }
+            (Some(record), None) | (None, Some(record)) => Ok(record),
+            (None, None) => unreachable!("a backup destination is required"),
+        }
+    }
+
+    fn save_local_backup(&self) -> CoreResult<BackupRecord> {
+        let record = backup::create(
+            &self.db,
+            &self.data_dir,
+            backup::Destination::Directory(&self.data_dir.join("backups")),
+        )?;
+        self.record_backup(&record)?;
         self.set_meta("last_backup_at", &record.created_at)?;
+        Ok(record)
+    }
+
+    async fn save_cloud_backup(
+        &self,
+        config: &SyncConfig,
+        local_record: Option<&BackupRecord>,
+    ) -> CoreResult<BackupRecord> {
+        let key = self.vault_key(&config.vault_id)?;
+        let provider = self.provider(config).await?;
+        self.verify_remote_key(&provider, config, &key).await?;
+        let temporary;
+        let mut record = match local_record {
+            Some(record) => record.clone(),
+            None => {
+                temporary = tempfile::tempdir_in(self.data_dir.join("sync"))?;
+                backup::create(
+                    &self.db,
+                    &self.data_dir,
+                    backup::Destination::Directory(temporary.path()),
+                )?
+            }
+        };
+        let path = PathBuf::from(&record.path);
+        let stem = path
+            .file_stem()
+            .and_then(|value| value.to_str())
+            .expect("managed backup file stem");
+        let prefix = backup_prefix(config);
+        let remote_key = format!("{prefix}{stem}.islune-backup");
+        let metadata_key = format!("{prefix}{stem}.metadata.enc");
+        provider.put_file(&remote_key, &path).await?;
+        record.path.clear();
+        record.remote_key = Some(remote_key);
+        provider
+            .put(
+                &metadata_key,
+                encryption::seal(&key, &serde_json::to_vec(&record)?, metadata_key.as_bytes())?,
+            )
+            .await?;
+        self.set_meta("last_cloud_backup_at", &record.created_at)?;
         Ok(record)
     }
 
     pub fn export_backup(&self, destination: String) -> CoreResult<BackupRecord> {
         let _guard = self.operation_gate.try_lock().map_err(|_| busy())?;
-        backup::create(&self.db, &self.data_dir, Path::new(&destination))
+        backup::create(
+            &self.db,
+            &self.data_dir,
+            backup::Destination::File(Path::new(&destination)),
+        )
     }
 
     pub fn list_backups(&self) -> CoreResult<Vec<BackupRecord>> {
@@ -444,20 +585,25 @@ impl SyncService {
         let config = self.current_config()?;
         let key = self.vault_key(&config.vault_id)?;
         let provider = self.provider(&config).await?;
-        let objects = provider
-            .list(&format!("{}/backups/", vault_prefix(&config)))
-            .await?;
+        let prefix = backup_prefix(&config);
+        let objects = provider.list(&prefix).await?;
         let mut backups = Vec::new();
         for object in objects
             .into_iter()
             .filter(|name| name.ends_with(".metadata.enc"))
         {
             let encrypted = provider.get(&object, 64 * 1024).await?;
-            let record: BackupRecord =
+            let mut record: BackupRecord =
                 serde_json::from_slice(&encryption::open(&key, &encrypted, object.as_bytes())?)?;
             if record.vault_id != config.vault_id {
                 return Err(encryption::authentication_error());
             }
+            let remote_key = record
+                .remote_key
+                .as_deref()
+                .filter(|key| key.starts_with(&prefix))
+                .ok_or_else(encryption::authentication_error)?;
+            record.path = format!("s3:{remote_key}");
             backups.push(record);
         }
         backups.sort_by(|a, b| b.created_at.cmp(&a.created_at));
@@ -495,7 +641,7 @@ impl SyncService {
             let source = if request.path.starts_with("s3:") {
                 report("正在下载备份", 0);
                 let remote_key = request.path.trim_start_matches("s3:");
-                if !remote_key.starts_with(&format!("{}/backups/", vault_prefix(&config))) {
+                if !remote_key.starts_with(&backup_prefix(&config)) {
                     return Err(CoreError::new(
                         "INVALID_BACKUP",
                         "远端备份路径与当前数据库不匹配",
@@ -545,12 +691,13 @@ impl SyncService {
             let local_snapshot = prepared.stage_for_vault(vault, report)?;
             let paused = local_snapshot.as_ref().map(|_| SyncConfig {
                 enabled: false,
-                backup_enabled: false,
+                local_backup_enabled: false,
+                cloud_backup_enabled: false,
                 ..config
             });
             let preferences = paused.as_ref().map(serde_json::to_value).transpose()?;
             report("正在为当前数据创建安全备份", 70);
-            let safety = self.backup_inner(false).await?;
+            let safety = self.save_local_backup()?;
             backup::restore_attachments(&mut prepared, &self.data_dir, &self.db, report)?;
             let snapshot = local_snapshot.as_deref().unwrap_or(&prepared.database_path);
             report("正在恢复本地数据库", 95);
@@ -610,13 +757,13 @@ impl SyncService {
     }
 
     pub async fn run_scheduled(&self) -> CoreResult<()> {
-        if self
-            .runtime
-            .lock()
-            .map_err(|_| poisoned())?
-            .retry_after
-            .is_some_and(|at| at > std::time::Instant::now())
-        {
+        let sync = self.run_scheduled_sync().await;
+        let backups = self.run_scheduled_backups().await;
+        sync.and(backups)
+    }
+
+    async fn run_scheduled_sync(&self) -> CoreResult<()> {
+        if !self.runtime.lock().map_err(|_| poisoned())?.sync.ready() {
             return Ok(());
         }
         let status = self.status()?;
@@ -629,29 +776,41 @@ impl SyncService {
             }
             log::warn!("Recovery envelope remains unpublished: {}", error.code);
         }
-        let now = chrono::Utc::now();
-        let due = |value: Option<&str>, minutes: i64| {
-            value
-                .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
-                .map(|t| now.signed_duration_since(t).num_minutes() >= minutes)
-                .unwrap_or(true)
-        };
         if status.config.enabled
             && status.configured
-            && due(
+            && schedule_due(
                 status.last_sync_at.as_deref(),
-                status.config.sync_interval_minutes as i64,
+                i64::from(status.config.sync_interval_minutes),
             )
         {
             self.sync_now().await?;
         }
-        if status.config.backup_enabled
-            && due(
+        Ok(())
+    }
+
+    async fn run_scheduled_backups(&self) -> CoreResult<()> {
+        let _guard = self.operation_gate.try_lock().map_err(|_| busy())?;
+        let status = self.status()?;
+        let config = &status.config;
+        let (local_ready, cloud_ready) = {
+            let runtime = self.runtime.lock().map_err(|_| poisoned())?;
+            (runtime.local_backup.ready(), runtime.cloud_backup.ready())
+        };
+        let local = config.local_backup_enabled
+            && local_ready
+            && schedule_due(
                 status.last_backup_at.as_deref(),
-                status.config.backup_interval_hours as i64 * 60,
-            )
-        {
-            self.backup_now().await?;
+                i64::from(config.local_backup_interval_hours) * 60,
+            );
+        let cloud = config.cloud_backup_enabled
+            && status.configured
+            && cloud_ready
+            && schedule_due(
+                status.last_cloud_backup_at.as_deref(),
+                i64::from(config.cloud_backup_interval_hours) * 60,
+            );
+        if local || cloud {
+            self.backup_to(config, local, cloud).await?;
         }
         Ok(())
     }
@@ -662,22 +821,13 @@ impl SyncService {
     fn set_phase(&self, phase: &str, error: Option<String>) -> CoreResult<()> {
         let mut runtime = self.runtime.lock().map_err(|_| poisoned())?;
         runtime.phase = phase.into();
-        runtime.error = error;
+        runtime.sync.error = error;
         Ok(())
     }
     fn finish<T>(&self, result: &CoreResult<T>) -> CoreResult<()> {
         let mut runtime = self.runtime.lock().map_err(|_| poisoned())?;
         runtime.phase = if result.is_ok() { "idle" } else { "error" }.into();
-        runtime.error = result.as_ref().err().map(|error| error.message.clone());
-        if result.is_ok() {
-            runtime.failed_attempts = 0;
-            runtime.retry_after = None;
-        } else {
-            runtime.failed_attempts = runtime.failed_attempts.saturating_add(1);
-            let seconds = (30u64 << runtime.failed_attempts.saturating_sub(1).min(6)).min(1800);
-            runtime.retry_after =
-                Some(std::time::Instant::now() + std::time::Duration::from_secs(seconds));
-        }
+        runtime.sync.finish(result);
         Ok(())
     }
     fn vault_key(&self, vault_id: &str) -> CoreResult<Zeroizing<[u8; 32]>> {
@@ -758,27 +908,77 @@ impl SyncService {
 }
 
 fn is_managed_backup(record: &BackupRecord, directory: &Path) -> bool {
-    // Legacy export records share the same schema. Managed archives use UUID filenames
-    // directly in the application's backup directory, and cloud keys are assigned internally.
+    // Older managed archives used an independent UUID as their filename.
     let path = Path::new(&record.path);
-    record.remote_key.is_some()
-        || (path.parent() == Some(directory)
-            && path
-                .extension()
-                .is_some_and(|extension| extension == "islune-backup")
-            && path
-                .file_stem()
-                .and_then(|stem| stem.to_str())
-                .is_some_and(|stem| {
-                    uuid::Uuid::parse_str(stem)
-                        .is_ok_and(|id| id.get_version_num() == 4 && id.to_string() == stem)
-                }))
+    if record.remote_key.is_some() {
+        return true;
+    }
+    if path.parent() != Some(directory)
+        || path
+            .extension()
+            .is_none_or(|extension| extension != "islune-backup")
+    {
+        return false;
+    }
+    if path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .is_some_and(|stem| {
+            uuid::Uuid::parse_str(stem)
+                .is_ok_and(|id| id.get_version_num() == 4 && id.to_string() == stem)
+        })
+    {
+        return true;
+    }
+    let (Ok(id), Ok(time)) = (
+        uuid::Uuid::parse_str(&record.id),
+        chrono::DateTime::parse_from_rfc3339(&record.created_at),
+    ) else {
+        return false;
+    };
+    path.file_name()
+        .is_some_and(|name| name == backup_file_name(id, time.to_utc()).as_str())
+}
+
+fn schedule_due(last_run: Option<&str>, minutes: i64) -> bool {
+    last_run
+        .and_then(|value| chrono::DateTime::parse_from_rfc3339(value).ok())
+        .is_none_or(|time| chrono::Utc::now().signed_duration_since(time).num_minutes() >= minutes)
 }
 
 #[derive(serde::Serialize, serde::Deserialize, zeroize::Zeroize, zeroize::ZeroizeOnDrop)]
 struct StoredCredentials {
     access_key: String,
     secret_key: String,
+}
+
+fn decode_sync_config(mut value: serde_json::Value) -> CoreResult<(SyncConfig, bool)> {
+    let mut migrated = false;
+    if let Some(config) = value.as_object_mut() {
+        if let Some(enabled) = config.remove("backupEnabled") {
+            let configured = config
+                .get("bucket")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|bucket| !bucket.is_empty());
+            config
+                .entry("localBackupEnabled")
+                .or_insert(enabled.clone());
+            config.entry("cloudBackupEnabled").or_insert(if configured {
+                enabled
+            } else {
+                serde_json::Value::Bool(false)
+            });
+            migrated = true;
+        }
+        if let Some(interval) = config.remove("backupIntervalHours") {
+            config
+                .entry("localBackupIntervalHours")
+                .or_insert(interval.clone());
+            config.entry("cloudBackupIntervalHours").or_insert(interval);
+            migrated = true;
+        }
+    }
+    Ok((serde_json::from_value(value)?, migrated))
 }
 
 fn validate_config(config: &SyncConfig) -> CoreResult<()> {
@@ -791,11 +991,12 @@ fn validate_config(config: &SyncConfig) -> CoreResult<()> {
             .any(|part| part == ".." || part == ".")
         || config.prefix.contains('\\')
         || config.sync_interval_minutes == 0
-        || config.backup_interval_hours == 0
+        || config.local_backup_interval_hours == 0
+        || config.cloud_backup_interval_hours == 0
     {
         return Err(CoreError::new(
             "INVALID_SYNC_CONFIG",
-            "同步配置不正确，请检查数据库标识、区域、路径与同步频率",
+            "配置不正确，请检查数据库标识、区域、路径以及同步和备份频率",
         ));
     }
     if !config.endpoint.is_empty()
@@ -828,6 +1029,9 @@ fn vault_prefix(config: &SyncConfig) -> String {
     } else {
         format!("{prefix}/{}", config.vault_id)
     }
+}
+fn backup_prefix(config: &SyncConfig) -> String {
+    format!("{}/backups/", vault_prefix(config))
 }
 fn poisoned() -> CoreError {
     CoreError::new("SYNC_STATE_ERROR", "同步服务状态异常，请重新启动应用")

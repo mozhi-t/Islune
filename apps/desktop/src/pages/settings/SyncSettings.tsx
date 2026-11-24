@@ -1,8 +1,7 @@
-import { Textarea } from '@islune/ui';
 import { useEffect, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { open, save } from '@tauri-apps/plugin-dialog';
-import { Download, KeyRound, RefreshCw, ShieldCheck, Upload } from 'lucide-react';
+import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
+import { save } from '@tauri-apps/plugin-dialog';
+import { Download, KeyRound, RefreshCw, Upload } from 'lucide-react';
 import {
   Button,
   confirmDialog,
@@ -12,9 +11,11 @@ import {
   Input,
   SettingGroup,
   SettingRow,
+  Textarea,
   Toggle,
 } from '@islune/ui';
 import { QueryError } from '../../components/QueryState';
+import { flushSave, registerSave } from '../../services/autosave';
 import { call } from '../../services/core';
 import { useAppStore } from '../../stores/app';
 
@@ -26,9 +27,11 @@ interface Config {
   prefix: string;
   pathStyle: boolean;
   enabled: boolean;
-  backupEnabled: boolean;
   syncIntervalMinutes: number;
-  backupIntervalHours: number;
+  localBackupEnabled: boolean;
+  localBackupIntervalHours: number;
+  cloudBackupEnabled: boolean;
+  cloudBackupIntervalHours: number;
 }
 interface Status {
   config: Config;
@@ -40,6 +43,9 @@ interface Status {
   lastSyncAt: string | null;
   lastSyncIssues?: SyncIssueSummary | null;
   lastBackupAt: string | null;
+  lastCloudBackupAt: string | null;
+  localBackupError?: string | null;
+  cloudBackupError?: string | null;
   error?: string;
 }
 interface SyncIssueSummary {
@@ -63,13 +69,90 @@ interface Conflict {
   remote_payload?: unknown;
   [key: string]: unknown;
 }
+
+type BackupSchedule = Pick<
+  Config,
+  | 'localBackupEnabled'
+  | 'localBackupIntervalHours'
+  | 'cloudBackupEnabled'
+  | 'cloudBackupIntervalHours'
+>;
+type BackupScheduleChange = {
+  [K in keyof BackupSchedule]: { setting: K; value: BackupSchedule[K] };
+}[keyof BackupSchedule];
+type BackupScheduleUpdate = { vaultId: string; change: BackupScheduleChange };
+const syncStatusKey = ['sync.status'];
+const backupScheduleKey = ['backup.schedule'];
+const backupScheduleSaveId = 'backup.schedule';
+
 export function useSyncStatus(enabled: boolean) {
   return useQuery({
-    queryKey: ['sync.status'],
+    queryKey: syncStatusKey,
     queryFn: () => call<Status>('sync_status'),
     refetchInterval: 10000,
     enabled,
   });
+}
+
+function IntervalSetting({
+  id,
+  title,
+  description,
+  max,
+  value,
+  onCommit,
+}: {
+  id: string;
+  title: string;
+  description: string;
+  max: number;
+  value: number;
+  onCommit: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState(false);
+  function commit() {
+    if (draft === null) return;
+    const next = Number(draft);
+    if (!Number.isInteger(next) || next < 1 || next > max) {
+      setInvalid(true);
+      return;
+    }
+    setDraft(null);
+    setInvalid(false);
+    if (next !== value) onCommit(next);
+  }
+  return (
+    <SettingRow
+      id={id}
+      title={title}
+      description={invalid ? `请输入 1 到 ${max} 之间的整数。` : description}
+    >
+      <Input
+        aria-label={title}
+        aria-invalid={invalid || undefined}
+        className="settings-interval-input"
+        type="number"
+        min={1}
+        max={max}
+        value={draft ?? value}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          setInvalid(false);
+        }}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            commit();
+          } else if (event.key === 'Escape') {
+            setDraft(null);
+            setInvalid(false);
+          }
+        }}
+      />
+    </SettingRow>
+  );
 }
 
 export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStatus> }) {
@@ -91,6 +174,32 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
     queryKey: ['sync.conflicts'],
     queryFn: () => call<Conflict[]>('sync_conflicts'),
   });
+  const backupSave = useMutation({
+    mutationKey: backupScheduleKey,
+    scope: { id: backupScheduleSaveId },
+    mutationFn: (request: BackupScheduleUpdate) => call<Status>('backup_configure', { request }),
+    onSuccess: async (result) => {
+      await client.cancelQueries({ queryKey: syncStatusKey });
+      client.setQueryData(syncStatusKey, result);
+    },
+    onError: (error) => store.notify(`备份设置保存失败。${error.message}`, 'error'),
+  });
+  const pendingBackupChanges = useMutationState({
+    filters: { mutationKey: backupScheduleKey, status: 'pending' },
+    select: ({ state }) => state.variables as BackupScheduleUpdate,
+  }).filter((update) => update.vaultId === status.data?.config.vaultId);
+  const backupConfig = pendingBackupChanges.reduce(
+    (saved, { change }) => saved && { ...saved, [change.setting]: change.value },
+    status.data?.config,
+  );
+  function saveBackup(change: BackupScheduleChange) {
+    if (!backupConfig) return;
+    const completion = backupSave.mutateAsync({ vaultId: backupConfig.vaultId, change });
+    const unregister = registerSave(backupScheduleSaveId, async () => {
+      await completion;
+    });
+    void completion.then(unregister, unregister);
+  }
   useEffect(() => {
     if (status.data && !config) setConfig(status.data.config);
   }, [status.data, config]);
@@ -109,7 +218,8 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
       await conflicts.refetch();
     } catch (e) {
       store.notify((e as Error).message, 'error');
-      if (id === 'sync') await status.refetch();
+      if (id === 'sync' || id === 'backup') await status.refetch();
+      if (id === 'backup') await backups.refetch();
     } finally {
       setBusy('');
     }
@@ -117,12 +227,19 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
   function patch(values: Partial<Config>) {
     setConfig((v) => v && { ...v, ...values });
   }
+  async function saveSync(config: Config) {
+    await flushSave(backupScheduleSaveId).catch(() => undefined);
+    await call('sync_configure', {
+      request: { config, accessKey: access || null, secretKey: secret || null },
+      preserveBackupSettings: true,
+    });
+  }
   const lastSync = status.data?.lastSyncAt || '尚未同步';
   const lastSyncIssues = status.data?.lastSyncIssues;
   return (
     <>
-      <section className="settings-panel surface">
-        <p>本地数据始终可用。配置对象存储后，可启用加密备份与多设备同步。</p>
+      <section className="settings-panel surface sync-settings">
+        <p>多设备同步与云端备份共用对象存储。本地备份可以离线运行。</p>
         <QueryError error={status.error} retry={status.refetch} />
         {config && (
           <>
@@ -131,7 +248,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
                 <Field
                   id="setting-sync-endpoint"
                   label="Endpoint"
-                  hint="AWS、MinIO 或与区域对应的七牛 S3 服务域名"
+                  hint="同步与云端备份连接的服务端点。七牛请填写对应区域的 S3 域名。"
                 >
                   <Input
                     placeholder="https://s3.example.com"
@@ -139,19 +256,27 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
                     onChange={(e) => patch({ endpoint: e.target.value })}
                   />
                 </Field>
-                <Field id="setting-sync-region" label="Region">
+                <Field id="setting-sync-region" label="Region" hint="填写存储桶所在的区域。">
                   <Input
                     value={config.region}
                     onChange={(e) => patch({ region: e.target.value })}
                   />
                 </Field>
-                <Field id="setting-sync-bucket" label="Bucket" hint="七牛请填写 S3 空间名">
+                <Field
+                  id="setting-sync-bucket"
+                  label="Bucket"
+                  hint="指定存放数据的存储桶。七牛请填写 S3 空间名。"
+                >
                   <Input
                     value={config.bucket}
                     onChange={(e) => patch({ bucket: e.target.value })}
                   />
                 </Field>
-                <Field id="setting-sync-prefix" label="存储路径前缀">
+                <Field
+                  id="setting-sync-prefix"
+                  label="存储路径前缀"
+                  hint="指定存储桶中用于存放当前数据库数据的路径。"
+                >
                   <Input
                     value={config.prefix}
                     onChange={(e) => patch({ prefix: e.target.value })}
@@ -161,7 +286,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
               <SettingRow
                 id="setting-sync-path-style"
                 title="Path-style 地址"
-                description="MinIO 及部分兼容存储使用路径式 Bucket 地址"
+                description="将 Bucket 名放在 URL 路径中，适用于 MinIO 等兼容服务。"
               >
                 <Toggle checked={config.pathStyle} onChange={(v) => patch({ pathStyle: v })} />
               </SettingRow>
@@ -171,7 +296,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
                 <Field
                   id="setting-sync-access-key"
                   label="Access Key"
-                  hint="仅写入系统安全凭据存储，留空保留现有值"
+                  hint="用于访问存储桶，仅保存在此设备上。留空会沿用已保存的值。"
                 >
                   <Input
                     autoComplete="off"
@@ -188,71 +313,49 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
                   />
                 </Field>
               </div>
+              <div className="form-actions">
+                <Button
+                  id="setting-sync-test"
+                  busy={busy === 'test'}
+                  disabled={!!busy}
+                  onClick={() =>
+                    run(
+                      'test',
+                      async () => {
+                        await saveSync(config);
+                        const result = await call<{ success: boolean; message: string }>(
+                          'sync_test_connection',
+                        );
+                        if (!result.success) throw new Error(result.message);
+                        setAccess('');
+                        setSecret('');
+                      },
+                      '连接测试通过',
+                    )
+                  }
+                >
+                  测试连接
+                </Button>
+              </div>
             </SettingGroup>
-            <SettingGroup title="自动任务" padded>
+            <SettingGroup title="同步设置">
               <SettingRow
                 id="setting-sync-enabled"
                 title="自动同步"
-                description="交换每台设备的增量变更，保留并发修改版本"
+                description="定期上传本机的更改，并接收其他设备的更改。"
               >
                 <Toggle checked={config.enabled} onChange={(v) => patch({ enabled: v })} />
               </SettingRow>
-              <SettingRow
-                id="setting-cloud-backup-enabled"
-                title="自动备份"
-                description="默认每天创建一次一致性快照"
-              >
-                <Toggle
-                  checked={config.backupEnabled}
-                  onChange={(v) => patch({ backupEnabled: v })}
-                />
-              </SettingRow>
-              <div className="form-grid" style={{ marginTop: 20 }}>
-                <Field id="setting-sync-interval" label="同步间隔（分钟）">
-                  <Input
-                    type="number"
-                    min={1}
-                    max={1440}
-                    value={config.syncIntervalMinutes}
-                    onChange={(e) => patch({ syncIntervalMinutes: Number(e.target.value) })}
-                  />
-                </Field>
-                <Field id="setting-backup-interval" label="备份间隔（小时）">
-                  <Input
-                    type="number"
-                    min={1}
-                    max={720}
-                    value={config.backupIntervalHours}
-                    onChange={(e) => patch({ backupIntervalHours: Number(e.target.value) })}
-                  />
-                </Field>
-              </div>
+              <IntervalSetting
+                id="setting-sync-interval"
+                title="同步间隔（分钟）"
+                description="控制开启自动同步后，系统多久检查一次变更。"
+                max={1440}
+                value={config.syncIntervalMinutes}
+                onCommit={(value) => patch({ syncIntervalMinutes: value })}
+              />
             </SettingGroup>
             <div className="settings-config-actions">
-              <Button
-                id="setting-sync-test"
-                busy={busy === 'test'}
-                disabled={!!busy}
-                onClick={() =>
-                  run(
-                    'test',
-                    async () => {
-                      await call('sync_configure', {
-                        request: { config, accessKey: access || null, secretKey: secret || null },
-                      });
-                      const result = await call<{ success: boolean; message: string }>(
-                        'sync_test_connection',
-                      );
-                      if (!result.success) throw new Error(result.message);
-                      setAccess('');
-                      setSecret('');
-                    },
-                    '连接测试通过',
-                  )
-                }
-              >
-                测试连接
-              </Button>
               <Button
                 id="setting-sync-save"
                 variant="primary"
@@ -262,9 +365,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
                   run(
                     'save',
                     async () => {
-                      await call('sync_configure', {
-                        request: { config, accessKey: access || null, secretKey: secret || null },
-                      });
+                      await saveSync(config);
                       setAccess('');
                       setSecret('');
                     },
@@ -272,14 +373,14 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
                   )
                 }
               >
-                保存配置
+                保存同步配置
               </Button>
             </div>
           </>
         )}
         {status.data && (
           <SettingGroup
-            title="同步与备份状态"
+            title="同步状态"
             footer={`待上传 ${status.data.pendingChanges} 条 · 待处理冲突 ${status.data.conflicts} 条`}
           >
             <SettingRow
@@ -309,32 +410,64 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
                 立即同步
               </Button>
             </SettingRow>
-            <SettingRow
-              id="setting-backup-now"
-              title="上次备份"
-              description={status.data.lastBackupAt || '尚未备份'}
-            >
-              <Button
-                busy={busy === 'backup'}
-                disabled={!!busy}
-                onClick={() => run('backup', () => call('backup_now'), '备份已完成')}
-              >
-                <Upload size={14} />
-                立即备份
-              </Button>
-            </SettingRow>
             {status.data.error && <div className="error-panel">{status.data.error}</div>}
           </SettingGroup>
         )}
-        <SettingGroup
-          title="恢复口令"
-          description="恢复口令与随机恢复密钥可分别用于找回加密数据，请至少妥善保存其中一种。"
-          padded
-        >
+        {!!conflicts.data?.length && (
+          <SettingGroup
+            title="需要你决定的冲突"
+            footer="双方版本均已保留。选择后会生成可同步的解决记录。"
+            padded
+          >
+            {conflicts.data.map((c) => (
+              <div
+                key={c.id}
+                style={{ borderTop: '1px solid var(--border)', paddingTop: 16, marginTop: 16 }}
+              >
+                <strong>{String(c.plugin_id || c.pluginId || '数据冲突')}</strong>
+                <div className="form-grid" style={{ marginTop: 10 }}>
+                  <pre style={{ fontSize: 10, overflow: 'auto', maxHeight: 180 }}>
+                    {JSON.stringify(c.local_payload ?? c.localPayload, null, 2)}
+                  </pre>
+                  <pre style={{ fontSize: 10, overflow: 'auto', maxHeight: 180 }}>
+                    {JSON.stringify(c.remote_payload ?? c.remotePayload, null, 2)}
+                  </pre>
+                </div>
+                <div className="form-actions">
+                  <Button
+                    disabled={!!busy}
+                    onClick={() =>
+                      run(
+                        'conflict',
+                        () => call('sync_resolve_conflict', { id: c.id, useRemote: false }),
+                        '已保留当前版本',
+                      )
+                    }
+                  >
+                    保留当前版本
+                  </Button>
+                  <Button
+                    disabled={!!busy}
+                    onClick={() =>
+                      run(
+                        'conflict',
+                        () => call('sync_resolve_conflict', { id: c.id, useRemote: true }),
+                        '已采用传入版本',
+                      )
+                    }
+                  >
+                    采用传入版本
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </SettingGroup>
+        )}
+        <SettingGroup title="恢复口令" padded>
           <Field
             id="setting-recovery-passphrase"
             label="恢复口令"
-            hint="至少 12 个字符。新设备可在数据库启动页配置相同存储位置，并使用此口令恢复。"
+            hint="至少 12 个字符。新设备可在启动页配置同一存储位置后使用口令恢复。口令和随机恢复密钥请至少妥善保存一种。"
           >
             <Input
               type="password"
@@ -385,7 +518,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
           <SettingRow
             id="setting-export-recovery-key"
             title="导出随机恢复密钥"
-            description="持有密钥即可解密备份，不包含 S3 凭据"
+            description="可用于离线解密备份，请与备份文件分开保存。"
           >
             <Button
               disabled={!!busy}
@@ -407,7 +540,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
           <SettingRow
             id="setting-import-recovery-key"
             title="导入已有恢复密钥"
-            description="用于恢复旧备份或连接另一台设备的同一份数据"
+            description="可解密旧备份，或让此设备访问同一份加密数据。"
           >
             <Button
               disabled={!!busy}
@@ -420,6 +553,86 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
             </Button>
           </SettingRow>
         </SettingGroup>
+        {backupConfig && (
+          <SettingGroup
+            title="备份设置"
+            action={pendingBackupChanges.length > 0 && <small role="status">正在保存…</small>}
+          >
+            <SettingRow
+              id="setting-local-backup-enabled"
+              title="自动本地备份"
+              description="在数据目录的 backups 文件夹保存加密快照，可离线恢复。"
+            >
+              <Toggle
+                checked={backupConfig.localBackupEnabled}
+                onChange={(value) => saveBackup({ setting: 'localBackupEnabled', value })}
+              />
+            </SettingRow>
+            <IntervalSetting
+              id="setting-backup-interval"
+              title="本地备份间隔（小时）"
+              description="从上次成功的本地备份算起，到期后生成新快照。"
+              max={720}
+              value={backupConfig.localBackupIntervalHours}
+              onCommit={(value) => saveBackup({ setting: 'localBackupIntervalHours', value })}
+            />
+            <SettingRow
+              id="setting-cloud-backup-enabled"
+              title="自动云端备份"
+              description={
+                status.data?.configured
+                  ? '将加密快照上传到对象存储的 backups 目录，方便换机恢复。'
+                  : '保存对象存储配置后，才能将加密快照上传到云端。'
+              }
+            >
+              <Toggle
+                checked={backupConfig.cloudBackupEnabled}
+                onChange={(value) => saveBackup({ setting: 'cloudBackupEnabled', value })}
+              />
+            </SettingRow>
+            <IntervalSetting
+              id="setting-cloud-backup-interval"
+              title="云端备份间隔（小时）"
+              description="从上次成功的云端备份算起，到期后上传新快照。"
+              max={720}
+              value={backupConfig.cloudBackupIntervalHours}
+              onCommit={(value) => saveBackup({ setting: 'cloudBackupIntervalHours', value })}
+            />
+          </SettingGroup>
+        )}
+        {status.data && (
+          <SettingGroup title="备份状态">
+            <SettingRow
+              id="setting-backup-now"
+              title="手动备份"
+              description={
+                status.data.configured
+                  ? '将加密快照保存到本机，并上传到已配置的对象存储。'
+                  : '将加密快照保存到本机。'
+              }
+            >
+              <Button
+                busy={busy === 'backup'}
+                disabled={!!busy}
+                onClick={() => run('backup', () => call('backup_now'), '备份已完成')}
+              >
+                <Upload size={14} />
+                立即备份
+              </Button>
+            </SettingRow>
+            <SettingRow title="上次本地备份" description={status.data.lastBackupAt || '尚未备份'} />
+            {status.data.localBackupError && (
+              <div className="error-panel">本地备份失败。{status.data.localBackupError}</div>
+            )}
+            <SettingRow
+              title="上次云端备份"
+              description={status.data.lastCloudBackupAt || '尚未备份'}
+            />
+            {status.data.cloudBackupError && (
+              <div className="error-panel">云端备份失败。{status.data.cloudBackupError}</div>
+            )}
+          </SettingGroup>
+        )}
         <SettingGroup
           id="setting-backup-history"
           title="历史备份"
@@ -469,56 +682,6 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
             </p>
           )}
         </SettingGroup>
-        {!!conflicts.data?.length && (
-          <SettingGroup
-            title="需要你决定的冲突"
-            description="双方版本均已保留。选择后会生成可同步的解决记录。"
-            padded
-          >
-            {conflicts.data.map((c) => (
-              <div
-                key={c.id}
-                style={{ borderTop: '1px solid var(--border)', paddingTop: 16, marginTop: 16 }}
-              >
-                <strong>{String(c.plugin_id || c.pluginId || '数据冲突')}</strong>
-                <div className="form-grid" style={{ marginTop: 10 }}>
-                  <pre style={{ fontSize: 10, overflow: 'auto', maxHeight: 180 }}>
-                    {JSON.stringify(c.local_payload ?? c.localPayload, null, 2)}
-                  </pre>
-                  <pre style={{ fontSize: 10, overflow: 'auto', maxHeight: 180 }}>
-                    {JSON.stringify(c.remote_payload ?? c.remotePayload, null, 2)}
-                  </pre>
-                </div>
-                <div className="form-actions">
-                  <Button
-                    disabled={!!busy}
-                    onClick={() =>
-                      run(
-                        'conflict',
-                        () => call('sync_resolve_conflict', { id: c.id, useRemote: false }),
-                        '已保留当前版本',
-                      )
-                    }
-                  >
-                    保留当前版本
-                  </Button>
-                  <Button
-                    disabled={!!busy}
-                    onClick={() =>
-                      run(
-                        'conflict',
-                        () => call('sync_resolve_conflict', { id: c.id, useRemote: true }),
-                        '已采用传入版本',
-                      )
-                    }
-                  >
-                    采用传入版本
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </SettingGroup>
-        )}
       </section>
       <Dialog
         open={keyOpen}

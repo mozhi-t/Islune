@@ -738,6 +738,7 @@ impl Database {
              DELETE FROM core_sync_attachment_gc;
              DELETE FROM core_sync_attachment_tombstones;
              DELETE FROM core_meta WHERE key='last_sync_issues';
+             DELETE FROM core_meta WHERE key='last_cloud_backup_at';
              DELETE FROM core_meta WHERE key LIKE 'sync_attachment_legacy:%';",
         )?;
         Ok(())

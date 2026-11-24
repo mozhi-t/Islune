@@ -162,9 +162,11 @@ test('search waits for a setting that mounts after its page loads', async ({ pag
         prefix: '',
         pathStyle: true,
         enabled: false,
-        backupEnabled: false,
         syncIntervalMinutes: 15,
-        backupIntervalHours: 24,
+        localBackupEnabled: false,
+        localBackupIntervalHours: 24,
+        cloudBackupEnabled: false,
+        cloudBackupIntervalHours: 24,
       },
       phase: 'idle',
     });

@@ -74,6 +74,7 @@ fn main() {
             "sync_configure",
             "sync_test_connection",
             "sync_now",
+            "backup_configure",
             "backup_now",
             "backup_list",
             "backup_restore",

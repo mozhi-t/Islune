@@ -19,7 +19,7 @@ export const settingsSections = [
   ['notifications', '通知', Bell],
   ['data', '数据管理', Database],
   ['privacy', '隐私与数据安全', ShieldCheck],
-  ['sync', '备份与同步', Cloud],
+  ['sync', '同步与备份', Cloud],
   ['plugins', '插件管理', Puzzle],
   ['about', '关于', Info],
 ] as const;

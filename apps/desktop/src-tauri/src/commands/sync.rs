@@ -1,7 +1,7 @@
 use crate::{
     core::{
         error::CoreResult,
-        sync::types::{ConfigureSync, RestoreRequest},
+        sync::types::{BackupScheduleUpdate, ConfigureSync, RestoreRequest},
     },
     state::AppState,
 };
@@ -22,8 +22,20 @@ pub async fn sync_configure(
     _activity: crate::storage_maintenance::Activity,
     state: State<'_, AppState>,
     request: ConfigureSync,
+    preserve_backup_settings: Option<bool>,
 ) -> CoreResult<Value> {
-    let result = state.sync.configure(request)?;
+    let result = state
+        .sync
+        .configure_settings(request, preserve_backup_settings.unwrap_or(false))?;
+    Ok(serde_json::to_value(result)?)
+}
+#[tauri::command]
+pub async fn backup_configure(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+    request: BackupScheduleUpdate,
+) -> CoreResult<Value> {
+    let result = state.sync.update_backup_schedule(request).await?;
     Ok(serde_json::to_value(result)?)
 }
 #[tauri::command]

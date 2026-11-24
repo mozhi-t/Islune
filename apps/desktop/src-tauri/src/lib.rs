@@ -232,6 +232,7 @@ pub fn run() {
                 commands::sync::sync_configure,
                 commands::sync::sync_test_connection,
                 commands::sync::sync_now,
+                commands::sync::backup_configure,
                 commands::sync::backup_now,
                 commands::sync::backup_list,
                 commands::sync::backup_restore,

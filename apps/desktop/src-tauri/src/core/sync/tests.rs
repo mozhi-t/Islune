@@ -42,6 +42,142 @@ fn create_note(db: &Database, title: &str) {
 }
 
 #[test]
+fn legacy_backup_preferences_keep_their_destinations_and_interval() {
+    let (directory, db, service) = workspace();
+    for (bucket, enabled) in [("", true), ("existing", true), ("existing", false)] {
+        let mut config = serde_json::to_value(service.current_config().unwrap()).unwrap();
+        let fields = config.as_object_mut().unwrap();
+        for key in [
+            "localBackupEnabled",
+            "cloudBackupEnabled",
+            "localBackupIntervalHours",
+            "cloudBackupIntervalHours",
+        ] {
+            fields.remove(key);
+        }
+        fields.insert("bucket".into(), json!(bucket));
+        fields.insert("backupEnabled".into(), json!(enabled));
+        fields.insert("backupIntervalHours".into(), json!(36));
+        db.set_setting("sync.preferences", config).unwrap();
+        let reopened = SyncService::with_secrets(
+            directory.path().to_path_buf(),
+            db.clone(),
+            service.secrets.clone(),
+        )
+        .unwrap();
+        let config = reopened.current_config().unwrap();
+        assert_eq!(config.local_backup_enabled, enabled);
+        assert_eq!(config.cloud_backup_enabled, enabled && !bucket.is_empty());
+        assert_eq!(config.local_backup_interval_hours, 36);
+        assert_eq!(config.cloud_backup_interval_hours, 36);
+        let persisted = db.get_setting("sync.preferences").unwrap();
+        assert_eq!(persisted, serde_json::to_value(config).unwrap());
+    }
+}
+
+#[test]
+fn backup_auto_save_and_manual_sync_save_preserve_each_others_settings() {
+    let (_directory, db, service) = workspace();
+    let mut sync_draft = service.current_config().unwrap();
+    let vault_id = sync_draft.vault_id.clone();
+    sync_draft.endpoint = "https://saved.example.com".into();
+    sync_draft.sync_interval_minutes = 30;
+    let saved = runtime(service.update_backup_schedule(BackupScheduleUpdate {
+        vault_id: vault_id.clone(),
+        change: BackupScheduleChange::CloudBackupEnabled(true),
+    }))
+    .unwrap();
+    assert!(saved.config.endpoint.is_empty());
+    assert_eq!(saved.config.sync_interval_minutes, 5);
+    assert!(saved.config.cloud_backup_enabled);
+
+    let saved = runtime(service.update_backup_schedule(BackupScheduleUpdate {
+        vault_id: vault_id.clone(),
+        change: BackupScheduleChange::LocalBackupIntervalHours(12),
+    }))
+    .unwrap();
+    assert_eq!(saved.config.local_backup_interval_hours, 12);
+    assert_eq!(saved.config.cloud_backup_interval_hours, 24);
+
+    let invalid = runtime(service.update_backup_schedule(BackupScheduleUpdate {
+        vault_id,
+        change: BackupScheduleChange::LocalBackupIntervalHours(0),
+    }))
+    .unwrap_err();
+    assert_eq!(invalid.code, "INVALID_BACKUP_INTERVAL");
+
+    let saved = service
+        .configure_settings(
+            ConfigureSync {
+                config: sync_draft,
+                access_key: None,
+                secret_key: None,
+            },
+            true,
+        )
+        .unwrap()
+        .config;
+    assert_eq!(saved.endpoint, "https://saved.example.com");
+    assert_eq!(saved.sync_interval_minutes, 30);
+    assert!(saved.cloud_backup_enabled);
+    assert_eq!(saved.local_backup_interval_hours, 12);
+    assert_eq!(
+        db.get_setting("sync.preferences").unwrap(),
+        serde_json::to_value(saved).unwrap()
+    );
+}
+
+#[test]
+fn local_schedule_completes_when_sync_and_cloud_backup_fail() {
+    let key = crate::core::vault::VaultKey::new(
+        uuid::Uuid::new_v4().to_string(),
+        encryption::random_key(),
+    )
+    .unwrap();
+    let (directory, _, service) = keyed_workspace(Arc::new(key));
+    runtime(async {
+        service.run_scheduled().await.unwrap();
+        assert!(service.list_backups().unwrap().is_empty());
+
+        let mut config = service.current_config().unwrap();
+        config.endpoint = "http://127.0.0.1:9000".into();
+        config.bucket = "unconfigured-credentials".into();
+        config.enabled = true;
+        config.local_backup_enabled = true;
+        config.cloud_backup_enabled = true;
+        service
+            .configure(ConfigureSync {
+                config,
+                access_key: None,
+                secret_key: None,
+            })
+            .unwrap();
+        let error = service.run_scheduled().await.unwrap_err();
+        assert_eq!(error.code, "CREDENTIALS_REQUIRED");
+
+        let status = service.status().unwrap();
+        let backups = service.list_backups().unwrap();
+        assert_eq!(backups.len(), 1);
+        let record = &backups[0];
+        assert_eq!(
+            Path::new(&record.path).parent(),
+            Some(directory.path().join("backups").as_path())
+        );
+        assert!(Path::new(&record.path).is_file());
+        let time = chrono::DateTime::parse_from_rfc3339(&record.created_at).unwrap();
+        let id = uuid::Uuid::parse_str(&record.id).unwrap();
+        assert_eq!(
+            Path::new(&record.path).file_name().unwrap(),
+            backup_file_name(id, time.to_utc()).as_str()
+        );
+        assert_eq!(status.last_backup_at.as_ref(), Some(&record.created_at));
+        assert!(status.last_cloud_backup_at.is_none());
+        assert!(status.cloud_backup_error.is_some());
+        assert!(status.local_backup_error.is_none());
+    });
+}
+
+#[test]
 fn foreign_backup_requires_its_key_and_restores_data_under_the_current_vault() {
     use crate::core::vault::VaultKey;
 
@@ -72,7 +208,8 @@ fn foreign_backup_requires_its_key_and_restores_data_under_the_current_vault() {
 
     let mut config = target.current_config().unwrap();
     config.enabled = true;
-    config.backup_enabled = true;
+    config.local_backup_enabled = true;
+    config.cloud_backup_enabled = true;
     target.persist_config(&config).unwrap();
     *target.config.lock().unwrap() = config;
     let request = RestoreRequest { path: backup.path };
@@ -125,7 +262,7 @@ fn foreign_backup_requires_its_key_and_restores_data_under_the_current_vault() {
     );
     assert!(Path::new(&safety.path).exists());
     let config = target.current_config().unwrap();
-    assert!(!config.enabled && !config.backup_enabled);
+    assert!(!config.enabled && !config.local_backup_enabled && !config.cloud_backup_enabled);
     assert_eq!(
         target_db.get_setting("sync.preferences").unwrap(),
         serde_json::to_value(config).unwrap()
@@ -527,7 +664,8 @@ fn minio_two_device_encrypted_sync_and_remote_backup_restore() {
         config.bucket = std::env::var("ISLUNE_TEST_S3_BUCKET").expect("MinIO bucket");
         config.prefix = format!("islune-tests/{}", uuid::Uuid::new_v4());
         config.enabled = true;
-        config.backup_enabled = true;
+        config.local_backup_enabled = true;
+        config.cloud_backup_enabled = true;
         let access = std::env::var("ISLUNE_TEST_S3_ACCESS_KEY").expect("MinIO access key");
         let secret = std::env::var("ISLUNE_TEST_S3_SECRET_KEY").expect("MinIO secret key");
         service_a
@@ -578,8 +716,13 @@ fn minio_two_device_encrypted_sync_and_remote_backup_restore() {
             "from device A"
         );
         let record = service_a.backup_now().await.unwrap();
-        assert!(record.remote_key.is_some());
-        assert!(!service_b.list_remote_backups().await.unwrap().is_empty());
+        let listed = service_b.list_remote_backups().await.unwrap();
+        let remote = listed.iter().find(|backup| backup.id == record.id).unwrap();
+        assert_eq!(remote.remote_key, record.remote_key);
+        assert_eq!(
+            Path::new(&record.path).file_name().unwrap(),
+            remote.path.rsplit('/').next().unwrap()
+        );
         a.dispatch(
             "official.notes",
             "update",
@@ -595,7 +738,7 @@ fn minio_two_device_encrypted_sync_and_remote_backup_restore() {
         .unwrap();
         let safety = service_b
             .restore_backup(RestoreRequest {
-                path: format!("s3:{}", record.remote_key.unwrap()),
+                path: remote.path.clone(),
             })
             .await
             .unwrap();
@@ -606,6 +749,68 @@ fn minio_two_device_encrypted_sync_and_remote_backup_restore() {
             note_record(&b, "n1")["title"],
             "later cloud revision after snapshot"
         );
+    });
+}
+
+#[test]
+#[ignore = "Requires local MinIO and ISLUNE_TEST_S3_ENDPOINT/BUCKET/ACCESS_KEY/SECRET_KEY environment variables"]
+fn minio_scheduled_backup_destinations_follow_independent_intervals() {
+    let key = crate::core::vault::VaultKey::new(
+        uuid::Uuid::new_v4().to_string(),
+        encryption::random_key(),
+    )
+    .unwrap();
+    let (_directory, _, service) = keyed_workspace(Arc::new(key));
+    let mut config = minio_config(&service);
+    config.enabled = false;
+    config.local_backup_enabled = false;
+    config.cloud_backup_enabled = true;
+    config.local_backup_interval_hours = 1;
+    config.cloud_backup_interval_hours = 8;
+    configure_minio(&service, config.clone());
+
+    runtime(async {
+        service.run_scheduled().await.unwrap();
+        assert!(service.list_backups().unwrap().is_empty());
+        let cloud = service.list_remote_backups().await.unwrap();
+        assert_eq!(cloud.len(), 1);
+        assert!(
+            cloud[0]
+                .path
+                .starts_with(&format!("s3:{}", backup_prefix(&config)))
+        );
+        assert!(cloud[0].path.ends_with("Z.islune-backup"));
+        assert!(service.status().unwrap().last_backup_at.is_none());
+
+        config.local_backup_enabled = true;
+        configure_minio(&service, config);
+        service.run_scheduled().await.unwrap();
+        assert_eq!(service.list_backups().unwrap().len(), 1);
+        assert_eq!(service.list_remote_backups().await.unwrap().len(), 1);
+
+        let hours_ago = |hours| (chrono::Utc::now() - chrono::Duration::hours(hours)).to_rfc3339();
+        service.set_meta("last_backup_at", &hours_ago(2)).unwrap();
+        service
+            .set_meta("last_cloud_backup_at", &hours_ago(2))
+            .unwrap();
+        service.run_scheduled().await.unwrap();
+        assert_eq!(service.list_backups().unwrap().len(), 2);
+        assert_eq!(service.list_remote_backups().await.unwrap().len(), 1);
+
+        service.set_meta("last_backup_at", &hours_ago(2)).unwrap();
+        service
+            .set_meta("last_cloud_backup_at", &hours_ago(9))
+            .unwrap();
+        service.run_scheduled().await.unwrap();
+        let local = service.list_backups().unwrap();
+        let cloud = service.list_remote_backups().await.unwrap();
+        assert_eq!(local.len(), 3);
+        assert_eq!(cloud.len(), 2);
+        let shared = cloud
+            .iter()
+            .find(|remote| remote.id == local[0].id)
+            .unwrap();
+        assert_eq!(shared.created_at, local[0].created_at);
     });
 }
 
@@ -623,7 +828,8 @@ fn minio_config(service: &SyncService) -> SyncConfig {
     config.bucket = std::env::var("ISLUNE_TEST_S3_BUCKET").expect("MinIO bucket");
     config.prefix = format!("islune-tests/{}", uuid::Uuid::new_v4());
     config.enabled = true;
-    config.backup_enabled = true;
+    config.local_backup_enabled = true;
+    config.cloud_backup_enabled = true;
     config
 }
 

@@ -36,3 +36,28 @@
   font-size: 0.8125rem;
   line-height: 1.5;
 }
+
+.sync-settings .setting-group-panel > .form-grid + .setting-row {
+  margin-block-start: 0;
+}
+
+.sync-settings .setting-row:has(.settings-interval-input) {
+  flex-wrap: nowrap;
+}
+
+.sync-settings .setting-row:has(.settings-interval-input) > :first-child {
+  flex-basis: 0;
+}
+
+.sync-settings .settings-interval-input {
+  inline-size: 5rem;
+  padding-inline: 0.25rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.sync-settings .settings-interval-input::-webkit-inner-spin-button {
+  /* Keep the stepper at the edge without shifting the editable text. */
+  inline-size: 15px;
+  margin-inline-start: -15px;
+}

@@ -11,8 +11,8 @@ attachments/catalogs/<device-id>.enc
 attachments/objects/<device-id>/<upload-id>.enc
 attachments/chunks/<upload-id>/<8位块号>.enc
 attachments/manifests/<upload-id>.enc       # 旧版清单
-backups/<backup-id>.islune-backup
-backups/<backup-id>.metadata.enc
+backups/<backup-name>.islune-backup
+backups/<backup-name>.metadata.enc
 ```
 
 ## 变更

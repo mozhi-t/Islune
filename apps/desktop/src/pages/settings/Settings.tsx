@@ -299,8 +299,10 @@ export default function SettingsPage() {
   async function backupExport() {
     setDataAction('choose-export');
     try {
+      const id = crypto.randomUUID().replaceAll('-', '').slice(0, 12);
+      const time = new Date().toISOString().slice(0, 19).replaceAll(/[-:]/g, '').replace('T', '-');
       const path = await save({
-        defaultPath: `Islune-${new Date().toLocaleDateString('en-CA')}.islune-backup`,
+        defaultPath: `Islune-${id}-${time}Z.islune-backup`,
         filters: [{ name: 'Islune 加密备份', extensions: ['islune-backup'] }],
       });
       if (!path) return;

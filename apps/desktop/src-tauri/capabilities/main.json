@@ -51,6 +51,7 @@
     "allow-sync-configure",
     "allow-sync-test-connection",
     "allow-sync-now",
+    "allow-backup-configure",
     "allow-backup-now",
     "allow-backup-list",
     "allow-backup-restore",

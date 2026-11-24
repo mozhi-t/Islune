@@ -8,6 +8,7 @@ use super::{
     encryption,
     types::BackupRecord,
 };
+use chrono::{DateTime, Utc};
 use rusqlite::OpenFlags;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -125,10 +126,23 @@ fn destination_error(error: io::Error) -> CoreError {
     error.into()
 }
 
-pub(crate) fn create(
+pub(super) enum Destination<'a> {
+    File(&'a Path),
+    Directory(&'a Path),
+}
+
+pub(crate) fn backup_file_name(id: uuid::Uuid, time: DateTime<Utc>) -> String {
+    format!(
+        "Islune-{}-{}.islune-backup",
+        &id.simple().to_string()[..12],
+        time.format("%Y%m%d-%H%M%SZ")
+    )
+}
+
+pub(super) fn create(
     db: &Database,
     data_dir: &Path,
-    destination: &Path,
+    destination: Destination<'_>,
 ) -> CoreResult<BackupRecord> {
     let vault = db
         .vault
@@ -136,6 +150,16 @@ pub(crate) fn create(
         .ok_or_else(encryption::authentication_error)?;
     let vault_id = vault.id.as_str();
     let key = &vault.root;
+    let id = uuid::Uuid::new_v4();
+    let time = Utc::now();
+    let owned_destination;
+    let destination = match destination {
+        Destination::File(path) => path,
+        Destination::Directory(directory) => {
+            owned_destination = directory.join(backup_file_name(id, time));
+            &owned_destination
+        }
+    };
     if destination.exists() {
         return Err(CoreError::new(
             "BACKUP_EXISTS",
@@ -161,8 +185,8 @@ pub(crate) fn create(
         safe_relative(&relative)?;
         sources.push((relative, data_dir.join(path)));
     }
-    let id = uuid::Uuid::new_v4().to_string();
-    let created_at = chrono::Utc::now().to_rfc3339();
+    let id = id.to_string();
+    let created_at = time.to_rfc3339();
     let mut manifest = Manifest {
         format: 2,
         id: id.clone(),
@@ -481,7 +505,7 @@ fn encrypted_backup_restores_into_new_and_existing_databases() {
         .set_setting("sentinel", serde_json::json!("vault-round-trip"))
         .unwrap();
     let archive = directory.path().join("encrypted.islune-backup");
-    create(&encrypted, directory.path(), &archive).unwrap();
+    create(&encrypted, directory.path(), Destination::File(&archive)).unwrap();
 
     let prepared = prepare_restore(&archive, &key).unwrap();
     assert!(!cipher::is_plaintext(&prepared.database_path).unwrap());

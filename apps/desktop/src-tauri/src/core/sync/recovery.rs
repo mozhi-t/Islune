@@ -293,12 +293,16 @@ impl SyncService {
             }
             config.vault_id = vault_id.into();
             config.enabled = false;
-            config.backup_enabled = false;
+            config.local_backup_enabled = false;
+            config.cloud_backup_enabled = false;
             self.db
                 .connection
                 .lock()
                 .map_err(|_| poisoned())?
-                .execute("DELETE FROM core_sync_cursors", [])?;
+                .execute_batch(
+                    "DELETE FROM core_sync_cursors;
+                     DELETE FROM core_meta WHERE key='last_cloud_backup_at';",
+                )?;
         }
         self.persist_config(&config)?;
         self.set_meta("sync_vault_id", vault_id)?;

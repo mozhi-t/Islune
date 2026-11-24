@@ -1,7 +1,7 @@
 use super::{AndroidHost, AppState, blocking, native, pick_import, service_unavailable, temp_file};
 use crate::core::{
     error::{CoreError, CoreResult},
-    sync::RestoreRequest,
+    sync::{RestoreRequest, backup_file_name},
 };
 use serde_json::{Value, json};
 use tauri::{Emitter, State};
@@ -92,10 +92,7 @@ pub(super) async fn backup_export(
     host: State<'_, AndroidHost>,
 ) -> CoreResult<bool> {
     let directory = tempfile::tempdir_in(state.root.join("backups"))?;
-    let name = format!(
-        "Islune-{}.islune-backup",
-        chrono::Local::now().format("%Y-%m-%d")
-    );
+    let name = backup_file_name(uuid::Uuid::new_v4(), chrono::Utc::now());
     let path = directory.path().join(&name);
     let destination = path.to_string_lossy().into_owned();
     let sync = state.sync.clone();

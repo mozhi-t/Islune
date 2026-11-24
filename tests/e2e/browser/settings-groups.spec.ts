@@ -9,31 +9,29 @@ const menus = [
   ['notifications', '通知', ['提醒设置']],
   ['data', '数据管理', ['存储分析', '本地存储', '维护与清理', '导出与恢复']],
   ['privacy', '隐私与数据安全', ['隐私安全', '数据安全']],
-  ['sync', '备份与同步', ['恢复口令', '恢复密钥', '历史备份']],
+  ['sync', '同步与备份', ['恢复口令', '恢复密钥', '历史备份']],
   ['plugins', '插件管理', ['插件市场与更新']],
   ['about', '关于', ['应用信息', '技术与生态']],
 ] as const;
 
 async function syncFixture(page: Page) {
-  await page.evaluate(async () => {
-    const source = Array.from(document.scripts).find((script) =>
-      script.src.includes('/src/main.tsx'),
-    )!.src;
-    const { queryClient } = await import(/* @vite-ignore */ source);
-    await queryClient.cancelQueries({ queryKey: ['sync.status'] });
-    queryClient.setQueryData(['sync.status'], {
-      config: {
-        vaultId: 'preview',
-        endpoint: 'https://s3.example.com',
-        region: 'local',
-        bucket: 'preview',
-        prefix: 'personal/',
-        pathStyle: true,
-        enabled: false,
-        backupEnabled: true,
-        syncIntervalMinutes: 15,
-        backupIntervalHours: 24,
-      },
+  await page.addInitScript(() => {
+    let config = {
+      vaultId: 'preview',
+      endpoint: 'https://s3.example.com',
+      region: 'local',
+      bucket: 'preview',
+      prefix: 'personal/',
+      pathStyle: true,
+      enabled: false,
+      syncIntervalMinutes: 15,
+      localBackupEnabled: true,
+      localBackupIntervalHours: 12,
+      cloudBackupEnabled: false,
+      cloudBackupIntervalHours: 24,
+    };
+    const status = () => ({
+      config,
       configured: true,
       deviceId: 'preview',
       phase: 'idle',
@@ -41,19 +39,48 @@ async function syncFixture(page: Page) {
       conflicts: 1,
       lastSyncAt: null,
       lastBackupAt: null,
+      lastCloudBackupAt: null,
     });
-    queryClient.setQueryData(['backups', false], []);
-    queryClient.setQueryData(
-      ['sync.conflicts'],
-      [
-        {
-          id: 'preview-conflict',
-          plugin_id: 'official.notes',
-          local_payload: { title: '当前版本' },
-          remote_payload: { title: '传入版本' },
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
+      __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+        transformCallback: () => 1,
+        async invoke(
+          command: string,
+          args: { key?: string; request?: { change: { setting: string; value: unknown } } } = {},
+        ) {
+          switch (command) {
+            case 'plugin:event|listen':
+              return 1;
+            case 'setting_get':
+              return args.key === 'onboarding.completed' ? true : null;
+            case 'plugin_list':
+            case 'backup_list':
+              return [];
+            case 'sync_status':
+              return status();
+            case 'backup_configure': {
+              const { setting, value } = args.request!.change;
+              config = { ...config, [setting]: value };
+              return status();
+            }
+            case 'sync_conflicts':
+              return [
+                {
+                  id: 'preview-conflict',
+                  plugin_id: 'official.notes',
+                  local_payload: { title: '当前版本' },
+                  remote_payload: { title: '传入版本' },
+                },
+              ];
+            default:
+              return null;
+          }
         },
-      ],
-    );
+      },
+    });
   });
 }
 
@@ -357,41 +384,59 @@ test('legacy settings links still open their groups in the merged pages', async 
   }
 });
 
-test('sync configuration, recovery, backup history and conflicts use the same groups', async ({
-  page,
-}) => {
-  await page.goto('/settings?section=sync');
+test('sync settings and conflicts appear before backup settings and history', async ({ page }) => {
   await syncFixture(page);
-  for (const title of [
+  await page.goto('/settings?section=sync');
+  const content = page.getByRole('region', { name: '同步与备份内容', exact: true });
+  await expect(content.getByRole('heading', { name: '同步与备份', exact: true })).toBeVisible();
+  await expect(content.getByRole('heading', { level: 3 })).toHaveText([
     '对象存储',
     '访问凭据',
-    '自动任务',
-    '同步与备份状态',
+    '同步设置',
+    '同步状态',
+    '需要你决定的冲突',
     '恢复口令',
     '恢复密钥',
+    '备份设置',
+    '备份状态',
     '历史备份',
-    '需要你决定的冲突',
-  ]) {
-    await expect(page.getByRole('region', { name: title, exact: true })).toBeVisible();
-  }
+  ]);
+  await expect(content.locator('.setting-group-description')).toHaveCount(0);
+  const syncSettings = content.getByRole('region', { name: '同步设置', exact: true });
+  const backupSettings = content.getByRole('region', { name: '备份设置', exact: true });
+  const autoSync = syncSettings.getByRole('switch', { name: '自动同步', exact: true });
+  const autoLocal = backupSettings.getByRole('switch', { name: '自动本地备份', exact: true });
+  const autoCloud = backupSettings.getByRole('switch', { name: '自动云端备份', exact: true });
+  const syncInterval = syncSettings.getByRole('spinbutton', { name: '同步间隔（分钟）' });
+  const localInterval = backupSettings.getByRole('spinbutton', { name: '本地备份间隔（小时）' });
+  const cloudInterval = backupSettings.getByRole('spinbutton', { name: '云端备份间隔（小时）' });
   await expect(page.getByRole('textbox', { name: /^Endpoint/ })).toHaveValue(
     'https://s3.example.com',
   );
   await expect(
     page.getByRole('region', { name: '访问凭据' }).getByRole('textbox', { name: /^Access Key/ }),
   ).toBeVisible();
-  await expect(
-    page
-      .getByRole('region', { name: '自动任务' })
-      .getByRole('switch', { name: '自动同步', exact: true }),
-  ).not.toBeChecked();
+  await expect(autoSync).not.toBeChecked();
+  await expect(autoLocal).toBeChecked();
+  await expect(autoCloud).not.toBeChecked();
   await page.getByRole('textbox', { name: /^Endpoint/ }).fill('https://changed.example.com');
+  await expect(syncInterval).toHaveValue('15');
+  await expect(localInterval).toHaveValue('12');
+  await expect(cloudInterval).toHaveValue('24');
   await expect(
-    page
-      .getByRole('region', { name: '自动任务' })
-      .getByRole('spinbutton', { name: '同步间隔（分钟）' }),
-  ).toHaveValue('15');
-  await expect(page.getByRole('button', { name: '保存配置', exact: true })).toBeEnabled();
+    content.getByRole('region', { name: '同步状态', exact: true }).getByRole('button', {
+      name: '立即同步',
+    }),
+  ).toBeEnabled();
+  await expect(
+    content
+      .getByRole('region', { name: '备份状态', exact: true })
+      .locator('.setting-group-panel > .setting-row')
+      .first()
+      .getByRole('button', { name: '立即备份', exact: true }),
+  ).toBeEnabled();
+  await expect(page.getByRole('button', { name: '保存同步配置', exact: true })).toBeEnabled();
+  await expect(backupSettings.getByRole('button', { name: /保存/ })).toHaveCount(0);
   await expect(
     page
       .getByRole('region', { name: '恢复密钥' })
@@ -399,6 +444,43 @@ test('sync configuration, recovery, backup history and conflicts use the same gr
   ).toBeEnabled();
   await mkdir('test-results/settings-groups', { recursive: true });
   await page.screenshot({ path: 'test-results/settings-groups/sync.png', fullPage: true });
+  await autoCloud.press('Space');
+  await expect(autoCloud).toBeChecked();
+  await expect(autoLocal).toBeChecked();
+  await cloudInterval.fill('0');
+  await cloudInterval.press('Enter');
+  await expect(cloudInterval).toHaveAttribute('aria-invalid', 'true');
+  await cloudInterval.fill('48');
+  await cloudInterval.press('Tab');
+  await expect(backupSettings.getByRole('status')).toHaveCount(0);
+  const navigation = page.getByRole('navigation', { name: '设置分类' });
+  await navigation.getByRole('button', { name: '通用', exact: true }).click();
+  await navigation.getByRole('button', { name: '同步与备份', exact: true }).click();
+  await expect(autoCloud).toBeChecked();
+  await expect(cloudInterval).toHaveValue('48');
+  await expect(localInterval).toHaveValue('12');
+  await expect(page.getByRole('textbox', { name: /^Endpoint/ })).toHaveValue(
+    'https://s3.example.com',
+  );
+  await backupSettings.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/settings-groups/backup.png' });
+  await page.setViewportSize({ width: 780, height: 600 });
+  const viewport = content.locator('.settings-menu-content');
+  expect(
+    await viewport.evaluate((element) => element.scrollWidth - element.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  for (const interval of [syncInterval, localInterval, cloudInterval]) {
+    await expect(interval).toHaveCSS('text-align', 'center');
+    const geometry = await interval.evaluate((element) => {
+      const control = element.getBoundingClientRect();
+      const row = element.closest('.setting-row')!.getBoundingClientRect();
+      return { width: control.width, rightInset: row.right - control.right };
+    });
+    expect(geometry.width).toBeLessThanOrEqual(80);
+    expect(Math.abs(geometry.rightInset)).toBeLessThanOrEqual(1);
+  }
+  await backupSettings.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/settings-groups/backup-compact.png' });
 });
 
 test('sync settings show partial completion separately from a fatal error', async ({
@@ -440,9 +522,11 @@ test('sync settings show partial completion separately from a fatal error', asyn
                   prefix: 'test',
                   pathStyle: true,
                   enabled: false,
-                  backupEnabled: false,
                   syncIntervalMinutes: 5,
-                  backupIntervalHours: 24,
+                  localBackupEnabled: false,
+                  localBackupIntervalHours: 24,
+                  cloudBackupEnabled: false,
+                  cloudBackupIntervalHours: 24,
                 },
                 configured: true,
                 pendingChanges: 0,
@@ -450,6 +534,7 @@ test('sync settings show partial completion separately from a fatal error', asyn
                 lastSyncAt,
                 lastSyncIssues,
                 lastBackupAt: null,
+                lastCloudBackupAt: null,
                 error,
               };
             case 'sync_now':
@@ -470,11 +555,13 @@ test('sync settings show partial completion separately from a fatal error', asyn
     });
   });
   await page.goto('/settings?section=sync');
-  const status = page.getByRole('region', { name: '同步与备份状态' });
+  const status = page.getByRole('region', { name: '同步状态', exact: true });
   const sync = status.getByRole('button', { name: '立即同步' });
   const time = status.locator('#setting-sync-now p');
   await sync.click();
-  await expect(page.getByText('同步部分完成，1 项未完成')).toBeVisible();
+  await expect(
+    page.locator('[data-slot="toast"]:not([data-exiting])').getByText('同步部分完成，1 项未完成'),
+  ).toBeVisible();
   await expect(time).toContainText('2026-11-24T09:01:00+08:00 · 1 项未完成');
   await expect(time).toContainText('已保留本地文件');
   await expect(status.locator('.error-panel')).toHaveCount(0);

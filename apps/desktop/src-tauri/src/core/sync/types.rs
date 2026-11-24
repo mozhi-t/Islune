@@ -39,9 +39,11 @@ pub struct SyncConfig {
     pub prefix: String,
     pub path_style: bool,
     pub enabled: bool,
-    pub backup_enabled: bool,
     pub sync_interval_minutes: u32,
-    pub backup_interval_hours: u32,
+    pub local_backup_enabled: bool,
+    pub local_backup_interval_hours: u32,
+    pub cloud_backup_enabled: bool,
+    pub cloud_backup_interval_hours: u32,
 }
 
 impl Default for SyncConfig {
@@ -54,9 +56,11 @@ impl Default for SyncConfig {
             prefix: "islune".into(),
             path_style: true,
             enabled: false,
-            backup_enabled: false,
             sync_interval_minutes: 5,
-            backup_interval_hours: 24,
+            local_backup_enabled: false,
+            local_backup_interval_hours: 24,
+            cloud_backup_enabled: false,
+            cloud_backup_interval_hours: 24,
         }
     }
 }
@@ -68,6 +72,22 @@ pub struct ConfigureSync {
     pub config: SyncConfig,
     pub access_key: Option<String>,
     pub secret_key: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BackupScheduleUpdate {
+    pub vault_id: String,
+    pub change: BackupScheduleChange,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "setting", content = "value", rename_all = "camelCase")]
+pub(crate) enum BackupScheduleChange {
+    LocalBackupEnabled(bool),
+    LocalBackupIntervalHours(u32),
+    CloudBackupEnabled(bool),
+    CloudBackupIntervalHours(u32),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -84,6 +104,9 @@ pub struct SyncStatus {
     #[serde(default)]
     pub last_sync_issues: Option<SyncIssueSummary>,
     pub last_backup_at: Option<String>,
+    pub last_cloud_backup_at: Option<String>,
+    pub local_backup_error: Option<String>,
+    pub cloud_backup_error: Option<String>,
     pub error: Option<String>,
 }
 
