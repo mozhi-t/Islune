@@ -46,6 +46,7 @@ pub use official::{official_manifests, official_schemas};
 
 pub(crate) const DATABASE_DIRECTORY: &str = "user_data";
 pub(crate) const DATABASE_FILENAME: &str = "workspace.db";
+pub(crate) const PRIVACY_PASSWORD_KEY: &str = "local_privacy_password";
 
 pub(crate) fn workspace_database_path(root: &Path) -> PathBuf {
     root.join(DATABASE_DIRECTORY).join(DATABASE_FILENAME)

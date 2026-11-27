@@ -16,6 +16,7 @@ import type { StoragePreview } from '../../app/storage-preview';
 import { flushAll } from '../../services/autosave';
 import { call } from '../../services/core';
 import { useDeveloperPreview } from './DeveloperSettings';
+import { PrivacyPasswordSettings } from './PrivacyPasswordSettings';
 
 interface PrivacyStatus {
   captureSupported: boolean;
@@ -205,16 +206,16 @@ export function PrivacySettings() {
         title="隐私安全"
         footer={
           previewMode
-            ? '动效预演中。开关只显示此页面的模拟状态。'
+            ? '当前处于预演模式，开关仅演示效果'
             : !desktop || data?.captureSupported === false
-              ? '防截屏模式需要 Windows 10 2004 或更新版本。'
+              ? '防截屏需要 Windows 10 2004 或更新版本'
               : undefined
         }
       >
         <SettingRow
           id="setting-capture-protection"
           title="防截屏模式"
-          description="开启后，保护本软件所有窗口不被截屏。"
+          description="阻止系统截屏捕获星序窗口"
         >
           <Toggle
             checked={(previewMode ? capturePreview : undefined) ?? data?.captureProtected ?? false}
@@ -223,11 +224,12 @@ export function PrivacySettings() {
           />
         </SettingRow>
       </SettingGroup>
+      <PrivacyPasswordSettings />
       <SettingGroup title="数据安全">
         <SettingRow
           id="setting-database-encryption"
           title="本地数据库加密"
-          description="加密本地数据库，保护其中的数据。"
+          description="加密本机数据库，防止直接读取其中的记录"
         >
           <Toggle
             checked={

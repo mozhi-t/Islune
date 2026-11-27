@@ -619,6 +619,23 @@ impl Database {
             if let Some(staged) = staged_connection.as_mut() {
                 let tx = staged.transaction_with_behavior(TransactionBehavior::Immediate)?;
                 super::settings::write_app(&tx, "sync.preferences", &sync_preferences, &now())?;
+                let privacy_password: Option<String> = connection
+                    .query_row(
+                        "SELECT value FROM core_meta WHERE key=?1",
+                        [super::PRIVACY_PASSWORD_KEY],
+                        |row| row.get(0),
+                    )
+                    .optional()?;
+                tx.execute(
+                    "DELETE FROM core_meta WHERE key=?1",
+                    [super::PRIVACY_PASSWORD_KEY],
+                )?;
+                if let Some(value) = privacy_password {
+                    tx.execute(
+                        "INSERT INTO core_meta(key,value) VALUES(?1,?2)",
+                        params![super::PRIVACY_PASSWORD_KEY, value],
+                    )?;
+                }
                 tx.commit()?;
             }
             let temporary = if let Some(staged) =
@@ -721,7 +738,13 @@ impl Database {
     }
 
     pub(crate) fn reset_restored_workspace(&self) -> CoreResult<()> {
-        Self::reset_restore_state(&mut *self.lock()?, None)
+        let mut connection = self.lock()?;
+        Self::reset_restore_state(&mut connection, None)?;
+        connection.execute(
+            "DELETE FROM core_meta WHERE key=?1",
+            [super::PRIVACY_PASSWORD_KEY],
+        )?;
+        Ok(())
     }
 
     pub(crate) fn reset_sync_remote_state(connection: &Connection) -> CoreResult<()> {

@@ -79,6 +79,9 @@ fn serve(
     label: &str,
     request: &Request<Vec<u8>>,
 ) -> CoreResult<(&'static str, Vec<u8>)> {
+    if crate::privacy_password::is_locked(app) {
+        return Err(crate::privacy_password::locked_error());
+    }
     let state = app.try_state::<AppState>().ok_or_else(crate::vault_window::locked_error)?;
     let id = state
         .plugin_windows

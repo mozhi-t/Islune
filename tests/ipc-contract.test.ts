@@ -60,6 +60,7 @@ it('limits the floating capture window to its actual needs', () => {
       'core:event:allow-unlisten',
       'core:window:allow-hide',
       'allow-capture-create',
+      'allow-privacy-password-activity',
     ]).toContain(permission);
   expect(capability.permissions).not.toContain('core:default');
 });

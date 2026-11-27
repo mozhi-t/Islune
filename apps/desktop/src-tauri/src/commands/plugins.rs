@@ -23,6 +23,10 @@ pub async fn plugin_market_open(
     let handle = app.clone();
     let (send, receive) = tokio::sync::oneshot::channel();
     app.run_on_main_thread(move || {
+        if crate::privacy_password::is_locked(&handle) {
+            let _ = send.send(Err(crate::privacy_password::locked_error()));
+            return;
+        }
         let result = if let Some(window) = handle.get_webview_window(MARKET_WINDOW) {
             window.show().and_then(|()| window.set_focus())
         } else {
@@ -58,7 +62,9 @@ pub fn plugin_install_official(
     app: AppHandle,
     state: State<AppState>,
     id: String,
+    password: Option<String>,
 ) -> CoreResult<()> {
+    crate::privacy_password::authorize_plugin_install(&app, &state, password)?;
     state.plugins.install_official(&id)?;
     let _ = app.emit("plugins-changed", ());
     Ok(())
@@ -130,13 +136,20 @@ pub async fn plugin_install(
     path: String,
     permissions: Vec<String>,
     allow_unsigned: bool,
+    password: Option<String>,
 ) -> CoreResult<Value> {
     let plugins = state.plugins.clone();
     let database = state.database.clone();
+    let handle = app.clone();
     let result = super::blocking(move || {
         if database.get_setting("ui.pluginPreferences")?["allowThirdParty"] != true {
             return Err(CoreError::new("THIRD_PARTY_DISABLED", "第三方插件已被禁用"));
         }
+        crate::privacy_password::authorize_plugin_install(
+            &handle,
+            &handle.state::<AppState>(),
+            password,
+        )?;
         Ok(serde_json::to_value(plugins.install(
             Path::new(&path),
             &permissions,
@@ -215,6 +228,9 @@ pub async fn plugin_open_page(
             .get(..16)
             .unwrap_or("invalid")
     );
+    if crate::privacy_password::is_locked(&app) {
+        return Err(crate::privacy_password::locked_error());
+    }
     if let Some(window) = app.get_webview_window(&label) {
         window.show().map_err(native)?;
         window.set_focus().map_err(native)?;
@@ -245,6 +261,11 @@ pub async fn plugin_open_page(
     let plugin_host = id.clone();
     let handle = app.clone();
     crate::window_privacy::on_main(&app, move || {
+        if crate::privacy_password::is_locked(&handle) {
+            return Err(
+                std::io::Error::new(std::io::ErrorKind::PermissionDenied, "软件已锁定").into(),
+            );
+        }
         if let Some(window) = handle.get_webview_window(&label) {
             window.show()?;
             return window.set_focus();

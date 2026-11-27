@@ -29,6 +29,7 @@ import {
   Home,
   LayoutGrid,
   Lightbulb,
+  Lock,
   Search,
   Settings,
   Shapes,
@@ -51,6 +52,11 @@ import { useAppStore, type Tab } from '../stores/app';
 import { Loading } from '../components/QueryState';
 import { CommandPalette, QuickCapture } from '../shell/CommandPalette';
 import { flushAll } from '../services/autosave';
+import {
+  privacyPasswordKey,
+  usePrivacyPasswordStatus,
+  type PrivacyPasswordStatus,
+} from '../services/privacy-password';
 import { defaultShortcuts, matchesShortcut } from '../services/shortcuts';
 import { PluginWidget } from '../components/DeclarativePlugin';
 import { BookmarksSidebar } from '../components/Bookmarks';
@@ -178,6 +184,8 @@ function DesktopApp() {
   const navigate = useNavigate();
   const [ready, setReady] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const privacyPassword = usePrivacyPasswordStatus();
+  const locking = useRef(false);
   const prefs = useQuery({
     queryKey: ['preferences'],
     queryFn: () => settings.get<Preferences>('ui.preferences'),
@@ -294,6 +302,19 @@ function DesktopApp() {
     store.closeTab(id);
     if (id === location.pathname) navigate(remaining[Math.max(0, index - 1)]?.path || '/');
   }
+  async function lockWorkspace() {
+    if (locking.current) return;
+    locking.current = true;
+    try {
+      await flushAll().catch(console.error);
+      const status = await call<PrivacyPasswordStatus>('privacy_password_lock');
+      client.setQueryData(privacyPasswordKey, status);
+    } catch (error) {
+      store.notify((error as Error).message, 'error');
+    } finally {
+      locking.current = false;
+    }
+  }
   return (
     <div className="app" data-plugin-page={isPluginPage ? '' : undefined}>
       <WindowChrome />
@@ -344,6 +365,16 @@ function DesktopApp() {
         <div className="rail-divider" />
         <BookmarksSidebar title={activePage.title} />
         <div className="sidebar-bottom">
+          {privacyPassword.data?.enabled && (
+            <NavigationItem
+              className="rail-button"
+              aria-label="锁定软件"
+              title="锁定软件"
+              onClick={() => void lockWorkspace()}
+            >
+              <Lock size={20} />
+            </NavigationItem>
+          )}
           <NavigationItem
             className="rail-button"
             aria-label="搜索与命令"

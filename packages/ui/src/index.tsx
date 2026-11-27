@@ -53,6 +53,8 @@ export {
   ProgressCircle,
   Typography,
   SearchField,
+  InputOTP,
+  REGEXP_ONLY_DIGITS,
   ButtonGroup,
   Table,
   Tabs,

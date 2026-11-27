@@ -12,6 +12,7 @@
     "allow-plugin-open-market-directory",
     "allow-plugin-inspect",
     "allow-plugin-install",
+    "allow-privacy-password-activity",
     "allow-plugin-enable"
   ]
 }

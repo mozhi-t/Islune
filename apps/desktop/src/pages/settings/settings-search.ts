@@ -61,6 +61,10 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
   ],
   privacy: [
     ['capture-protection', '防截屏模式', '隐私 截图 截屏 录屏 Windows 窗口'],
+    ['privacy-password', '隐私密码', '数字 PIN 设置 解锁 密码'],
+    ['privacy-startup-lock', '启动软件时需要输入密码', '打开 启动 重启 解锁 密码'],
+    ['privacy-idle-lock', '无操作时自动锁定', '空闲 闲置 超时 分钟 锁屏 自定义'],
+    ['privacy-plugin-install', '安装插件时验证密码', '插件 安装 导入 验证 密码'],
     ['database-encryption', '本地数据库加密', '数据安全 SQLite SQLCipher 解密 明文'],
   ],
   sync: [

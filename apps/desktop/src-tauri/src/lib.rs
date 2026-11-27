@@ -1,6 +1,7 @@
 mod commands;
 pub mod core;
 mod plugin_webview;
+mod privacy_password;
 mod state;
 mod storage;
 mod storage_maintenance;
@@ -85,7 +86,7 @@ pub fn run() {
             |context, request, responder| {
                 let app = context.app_handle().clone();
                 let label = context.webview_label().to_owned();
-                if !vault_window::ready(&app) {
+                if !vault_window::ready(&app) || privacy_password::is_locked(&app) {
                     responder.respond(plugin_webview::locked());
                     return;
                 }
@@ -153,6 +154,8 @@ pub fn run() {
                 api.prevent_close();
                 if prefs["closeToTray"] != false {
                     let _ = window.hide();
+                } else if privacy_password::is_locked(window.app_handle()) {
+                    window.app_handle().exit(0);
                 } else {
                     let _ = window.emit("request-exit", ());
                 }
@@ -184,6 +187,13 @@ pub fn run() {
                 storage_maintenance::database_encryption_cancel,
                 window_privacy::privacy_status,
                 window_privacy::privacy_set_capture_protection,
+                privacy_password::privacy_password_status,
+                privacy_password::privacy_password_set,
+                privacy_password::privacy_password_disable,
+                privacy_password::privacy_password_configure,
+                privacy_password::privacy_password_lock,
+                privacy_password::privacy_password_unlock,
+                privacy_password::privacy_password_activity,
                 commands::application::shortcut_set,
                 commands::application::attachment_cleanup,
                 commands::application::open_data_directory,
@@ -252,8 +262,12 @@ pub fn run() {
                     return true;
                 }
                 let command = invoke.message.command();
+                if !privacy_password::allows(invoke.message.webview_ref().app_handle(), command) {
+                    invoke.resolver.reject(privacy_password::locked_error());
+                    return true;
+                }
                 if (command.starts_with("storage_")
-                    || command.starts_with("privacy_")
+                    || (command.starts_with("privacy_") && command != "privacy_password_activity")
                     || command.starts_with("database_encryption_"))
                     && invoke.message.webview_ref().label() != "main"
                 {
@@ -305,7 +319,7 @@ fn setup_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
                 if storage_maintenance::block_normal_exit(app) {
                     return;
                 }
-                if !vault_window::ready(app) {
+                if !vault_window::ready(app) || privacy_password::is_locked(app) {
                     app.exit(0);
                 } else if let Some(window) = vault_window::visible_window(app) {
                     let _ = window.emit("request-exit", ());
@@ -329,6 +343,13 @@ async fn show_capture(app: &tauri::AppHandle) -> Result<(), tauri::Error> {
 
 fn open_capture_window(app: &tauri::AppHandle) -> Result<(), tauri::Error> {
     if !vault_window::ready(app) {
+        return Ok(());
+    }
+    if privacy_password::is_locked(app) {
+        if let Some(window) = app.get_webview_window("main") {
+            window.show()?;
+            window.set_focus()?;
+        }
         return Ok(());
     }
     let Ok(_activity) = app.state::<storage_maintenance::Normal>().activity() else {
@@ -377,6 +398,7 @@ fn build_state(
         dispatcher.request(caller, operation, payload)
     }))?;
     let sync = Arc::new(SyncService::new(data_dir.clone(), database.clone())?);
+    let privacy_password = privacy_password::PrivacyPassword::load(&database)?;
     Ok(AppState {
         database,
         plugins,
@@ -384,10 +406,12 @@ fn build_state(
         sync,
         data_dir,
         plugin_windows: Mutex::new(HashMap::new()),
+        privacy_password,
     })
 }
 
 fn start_workers(app: &tauri::AppHandle) {
+    privacy_password::start_worker(app);
     let state = app.state::<AppState>();
     let plugins = state.plugins.clone();
     let services = state.services.clone();
@@ -523,6 +547,9 @@ fn start_workers(app: &tauri::AppHandle) {
             match services.due_notifications() {
                 Ok(notifications) => {
                     for notification in notifications {
+                        if privacy_password::is_locked(&handle) {
+                            break;
+                        }
                         let id = notification["id"].as_str().unwrap_or_default();
                         if preferences["enabled"] == false || preferences["doNotDisturb"] == true {
                             let _ = services.mark_notification_delivered(id);

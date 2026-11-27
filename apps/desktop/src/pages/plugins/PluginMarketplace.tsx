@@ -7,6 +7,7 @@ import { call } from '../../services/core';
 import { useAppStore } from '../../stores/app';
 import { PluginIdentity, PluginSearch } from './PluginControls';
 import { usePluginInstall } from './PluginInstall';
+import { usePluginInstallProtection } from './usePluginInstallProtection';
 import {
   bundledPlugins,
   matchesPlugin,
@@ -21,6 +22,7 @@ export default function PluginMarketplace() {
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
   const notify = useAppStore((state) => state.notify);
+  const protection = usePluginInstallProtection();
   usePluginChangeEvents();
   const catalog = useQuery({
     queryKey: ['plugin-catalog'],
@@ -109,7 +111,12 @@ export default function PluginMarketplace() {
                           void run(async () => {
                             if (current)
                               await call('plugin_enable', { id: plugin.id, enabled: true });
-                            else await call('plugin_install_official', { id: plugin.id });
+                            else if (
+                              !(await protection.run((password) =>
+                                call('plugin_install_official', { id: plugin.id, password }),
+                              ))
+                            )
+                              return;
                             await plugins.refetch();
                           })
                         }
@@ -205,6 +212,7 @@ export default function PluginMarketplace() {
         </Tabs.Panel>
       </Tabs>
       {dialog}
+      {protection.prompt}
     </main>
   );
 }

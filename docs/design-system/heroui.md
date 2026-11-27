@@ -26,6 +26,7 @@
 | Card、Badge、Progress、Toast              | HeroUI Card、Chip、ProgressBar、Toast                                    |
 | Sheet                                    | HeroUI Sheet；底部居中，标题与底部操作固定，正文独立滚动                  |
 | DatePicker、DateField、TimeField          | 对应 HeroUI 日期与时间组件                                               |
+| InputOTP                                  | HeroUI 数字码输入，保留键盘、粘贴和焦点行为                              |
 | SelectControl、ListBox                    | HeroUI Select、ListBox；支持官方多选下拉列表组合                          |
 | Dropdown、RadioGroup、CheckboxGroup、NumberField、Disclosure | 对应 HeroUI 菜单、选项组、数字输入与折叠组件                  |
 | ColorPicker、ColorArea、ColorSlider、ColorField、ColorSwatch | 对应 HeroUI 颜色组件及组合                                   |
@@ -49,6 +50,8 @@
 搜索使用 HeroUI SearchField，共享主题提供浅灰底、内阴影和搜索图标，聚焦时加深底色。带候选项的设置搜索使用 HeroUI ComboBox 和 ListBox，沿用相同样式。搜索框位于左侧分类列表上方，候选项显示设置名称和所属分类，完整结果在右栏内独立滚动。输入后按回车可打开完整结果，通过方向键选中候选项后可按回车定位到该项。定位高亮沿设置行边界渐显为浅灰，停留 1 秒后渐隐。白板画布内的查找沿用 Excalidraw 自带交互，通过共享样式匹配搜索框外观。
 
 插件管理使用 HeroUI SearchField、Table、Switch 和 Dropdown。宽窗内联显示管理动作，较窄时统一收进更多菜单。设置和权限使用右侧 Sheet，标题、关闭按钮与保存操作独立于滚动内容。插件市场使用独立窗口，搜索框下方通过 HeroUI Tabs 切换分类。
+
+隐私密码的设置、关闭、解锁和插件安装验证共用相同数字格阴影的 HeroUI InputOTP。桌面样式将已输入的前几位显示为居中的星号。锁屏将 HeroUI 数字格直接嵌入纯白页面。设置和解锁成功时切换为 Lucide 线框对勾，输错时通过变色和短晃动反馈。设置完成的弹窗收起后显示单行 HeroUI Toast。启用减少动态效果时保留颜色和对勾反馈，关闭晃动、缩放和放射线。罚时期间仅显示放大的倒计时文字。
 
 设置滑条的共享布局为 320px flex 行，间隔 16px，数值读数固定占 38px；滑条填满其余宽度，整行受父容器宽度约束。不超过 600px 时，滑条与读数换到完整一行，不让滑条被右侧读数或说明文字挤短。
 

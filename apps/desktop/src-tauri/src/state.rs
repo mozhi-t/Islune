@@ -14,4 +14,5 @@ pub struct AppState {
     pub services: Arc<CoreServices>,
     pub data_dir: PathBuf,
     pub plugin_windows: Mutex<HashMap<String, String>>,
+    pub(super) privacy_password: crate::privacy_password::PrivacyPassword,
 }

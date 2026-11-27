@@ -1283,13 +1283,78 @@
       ],
       "styles": "./ui/recipes.css",
       "note": "任务清单业务编排采用共享HeroUI组件，数据和状态由宿主管理。"
+    },
+    "apps/desktop/src/app/PrivacyGate.tsx#PrivacyGate": {
+      "presentation": [
+        "Button",
+        "PrivacyLockScreen"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "宿主负责在隐私锁定时移除应用内容。"
+    },
+    "apps/desktop/src/app/PrivacyGate.tsx#PrivacyLockScreen": {
+      "presentation": [
+        "PrivacyPasswordInput"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "纯白锁屏显示密码框或罚时倒计时。"
+    },
+    "apps/desktop/src/components/PrivacyPasswordInput.tsx#PrivacyPasswordDialog": {
+      "presentation": [
+        "Modal",
+        "Description",
+        "PrivacyPasswordInput"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "沿用 HeroUI Modal 的布局、关闭和焦点行为。"
+    },
+    "apps/desktop/src/components/PrivacyPasswordInput.tsx#PrivacyPasswordInput": {
+      "presentation": [
+        "InputOTP",
+        "CircleCheck"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "保留 HeroUI InputOTP 的槽位样式，补充星号和验证动效。"
+    },
+    "apps/desktop/src/main.tsx#Workspace": {
+      "presentation": [
+        "App",
+        "PrivacyGate",
+        "DialogHost",
+        "ToastProvider"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "根据窗口类型装配应用、锁屏及共享弹窗和通知。"
+    },
+    "apps/desktop/src/pages/plugins/usePluginInstallProtection.tsx#usePluginInstallProtection": {
+      "presentation": [
+        "PrivacyPasswordDialog"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "插件安装授权由宿主验证，复用隐私密码弹窗。"
+    },
+    "apps/desktop/src/pages/settings/PrivacyPasswordSettings.tsx#PrivacyPasswordSettings": {
+      "presentation": [
+        "Button",
+        "Select",
+        "SettingGroup",
+        "SettingRow",
+        "Toggle",
+        "PrivacyPasswordDialog",
+        "Dialog",
+        "DialogFooter",
+        "Field",
+        "Input"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "通过共享控件设置保护范围。"
     }
   },
   "presentations": {
     "apps/desktop/src/pages/notes/NoteSettings.tsx": "a92eb79bfa73378cbfc4d68dad927f27454b5011de575d05dc117e75e5e699f3",
-    "apps/desktop/src/app/App.tsx": "bd593200781afd31570be38bacf31631daaf0a22c3235b80720e08d325fed102",
+    "apps/desktop/src/app/App.tsx": "daf21ce3c240ec46b6da15418de9ce7df31e545f91677414669a0f44508ce7f4",
     "apps/desktop/src/app/DatabaseMaintenanceSteps.tsx": "2a2be3896d39bdd98c925ac5ff52df3118ae33054868f76f28fc92f88eb7d155",
-    "apps/desktop/src/pages/settings/PrivacySettings.tsx": "fed857ded3b18507f3da3776f1b85300bfcdfaa256368f7d63944d99916f3914",
+    "apps/desktop/src/pages/settings/PrivacySettings.tsx": "03c445b933acc7390d82e2f6d6abfbb649d9ebf59f1c4e50130df7c7b3511c8d",
     "apps/desktop/src/app/MaintenanceProgress.tsx": "ed472f5975a2c1ed30c985113789729e3dad76dce28fa8c60064969c70df704c",
     "apps/desktop/src/app/StorageExitWarning.tsx": "a9c146bf81bfad5ce18080d46cc2af1927f82e0c108c5b5884b25764ed4cfc81",
     "apps/desktop/src/app/StorageMaintenance.tsx": "982066163366ccfc068a6ad021b1bb374f11d3cf23f53a3a13bc751777ae6678",
@@ -1314,12 +1379,12 @@
     "apps/desktop/src/pages/notes/NotesWorkspace.tsx": "e885ad47923b44f1d5bcc04c503c74ab3ca8a2833d14219b1339f7663ae8bed6",
     "apps/desktop/src/pages/plugins/Plugins.tsx": "f161cb764170712644525e0ec9d6fd2edd819f2ad5365864dfaed81059c55a11",
     "apps/desktop/src/pages/plugins/PluginControls.tsx": "398d95df8008947369d268fcb71c677da7f6354ca289ea84f12ad293371b8e1f",
-    "apps/desktop/src/pages/plugins/PluginInstall.tsx": "5b9f8b7fc6fead69871c08a19a77a186c88159402a40e2249f5ecbb816026b08",
-    "apps/desktop/src/pages/plugins/PluginMarketplace.tsx": "7cb764cb2ebc59d825eafde1f3fe2b0ee1f140840fc916ee913654de5118bde6",
+    "apps/desktop/src/pages/plugins/PluginInstall.tsx": "74fae931013a356d66909b34fa03a20ddd6b15019501e13550118134777b02d9",
+    "apps/desktop/src/pages/plugins/PluginMarketplace.tsx": "d6162e394b013007c2ef4b446439c1364e6e21de7689d97329b24a0202c5b26b",
     "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx": "57792aa4e718b644f2869f4071dd65c4cc81993635474bf6a468b55e9afbc8db",
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "843575f1819db2c29fa7b81e5677f19870a72390be9679b3037d3bfa351150ad",
     "apps/desktop/src/pages/settings/BackupRestore.tsx": "ae4e578d5451d0fc65cf64d6a2955fdb9002cab556ed9dbf115ef971411c96f0",
-    "apps/desktop/src/pages/settings/DeveloperSettings.tsx": "2f3425c9b5fa8509e8d81e01a56f5427beeb2860c260c27c1ec2fb77572ffee6",
+    "apps/desktop/src/pages/settings/DeveloperSettings.tsx": "d899279aa2589314d30f1d9cfdb06d54ac42970577359af62cbed23ece779b35",
     "apps/desktop/src/pages/settings/Settings.tsx": "a116e49bb3e939f35086046fd67181da2afb7cd43388261bc5e7c953e0e0a161",
     "apps/desktop/src/pages/settings/SettingsContent.tsx": "9bd8b82ebfab025276ccacb8efef94157bff9f43992c6e7812c8cb6d2eade916",
     "apps/desktop/src/pages/settings/SettingsSearch.tsx": "fa1747efe1b33e6ba8617dd5180eb6f4b6ef18968ae163ddeebed622dddd145d",
@@ -1335,7 +1400,12 @@
     "apps/desktop/src/pages/task-list/TaskForm.tsx": "df2eeeaf6c99fe825b08bf694f4363e3870aae86b6846f3f6ba81176d5859441",
     "apps/desktop/src/pages/task-list/TaskList.tsx": "069821daced8c9d101e1e86cde3bd013c825cbd8a180bbb508b49dfe55fcfc31",
     "apps/desktop/src/pages/task-list/TaskDateFields.tsx": "b7b11d22fe25a858d8602830dccefa64ad44102f8ff6598c80bd8fb28b343e4d",
-    "apps/desktop/src/pages/task-list/TaskMenus.tsx": "dc7c316fa43b65ed447614e8d9bdb1e78775fc877c74913addd3877906e59ecb"
+    "apps/desktop/src/pages/task-list/TaskMenus.tsx": "dc7c316fa43b65ed447614e8d9bdb1e78775fc877c74913addd3877906e59ecb",
+    "apps/desktop/src/app/PrivacyGate.tsx": "9c6a8cbf7deb19de931035495ea8440158c6b8b9045fa2db9c4e180360106748",
+    "apps/desktop/src/components/PrivacyPasswordInput.tsx": "8d24f5a221397e82b5b8ae4d15d5d58499a1d0d32e2431d472cc61ebb58d6d4f",
+    "apps/desktop/src/main.tsx": "0c505303370dfee8fedc03695f83fd3d6fa81c6263669ba0353cd8487180f4e9",
+    "apps/desktop/src/pages/plugins/usePluginInstallProtection.tsx": "ab8de3538c67b04ab43481f04e475e582ec73e0e5bbe8675446e2e5974ed0583",
+    "apps/desktop/src/pages/settings/PrivacyPasswordSettings.tsx": "a079c7d1d0b069f65227c6c68c0dbd1978b2bba8c8416febebfc87bdd762596c"
   },
   "dependencies": {
     "lucide-react": {

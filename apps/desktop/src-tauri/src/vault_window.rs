@@ -101,6 +101,7 @@ pub(crate) fn allows(invoke: &Invoke<tauri::Wry>) -> bool {
                     | "plugin_inspect"
                     | "plugin_install"
                     | "plugin_enable"
+                    | "privacy_password_activity"
             );
         }
         matches!(webview.label(), "main" | "capture")

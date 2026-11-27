@@ -41,7 +41,7 @@ export function DeveloperSettings() {
         <SettingRow
           id="setting-preview-transitions"
           title="仅预演设置动效"
-          description="用于测试设置操作的页面过渡、进度显示和完成反馈。开启后会模拟操作流程，跳过实际执行步骤。"
+          description="模拟设置操作的页面过渡、进度和完成反馈。开启后，隐私密码罚时缩短为 5 秒。"
         >
           <Toggle
             checked={preference.data === true}

@@ -7,6 +7,7 @@ import { call } from '../../services/core';
 import { useAppStore } from '../../stores/app';
 import { PermissionChoices, PluginIcon } from './PluginControls';
 import type { InstalledPlugin, PluginPackage } from './plugin-management';
+import { usePluginInstallProtection } from './usePluginInstallProtection';
 
 interface Inspection {
   manifest: PluginPackage['manifest'];
@@ -24,6 +25,7 @@ export function usePluginInstall(plugins: InstalledPlugin[], allowed: boolean) {
   const [inspection, setInspection] = useState<{ path: string; result: Inspection } | null>(null);
   const [grants, setGrants] = useState<string[]>([]);
   const [unsignedAccepted, setUnsignedAccepted] = useState(false);
+  const protection = usePluginInstallProtection();
   const existing =
     inspection && plugins.find((plugin) => plugin.id === inspection.result.manifest.id);
 
@@ -61,11 +63,15 @@ export function usePluginInstall(plugins: InstalledPlugin[], allowed: boolean) {
     if (!inspection || !allowed || busy) return;
     setBusy('install');
     try {
-      await call('plugin_install', {
-        path: inspection.path,
-        permissions: grants,
-        allowUnsigned: unsignedAccepted,
-      });
+      const installed = await protection.run((password) =>
+        call('plugin_install', {
+          path: inspection.path,
+          permissions: grants,
+          allowUnsigned: unsignedAccepted,
+          password,
+        }),
+      );
+      if (!installed) return;
       setInspection(null);
       await client.invalidateQueries({ queryKey: ['plugins'] });
       notify(existing ? '插件已更新' : '插件已安装');
@@ -119,7 +125,7 @@ export function usePluginInstall(plugins: InstalledPlugin[], allowed: boolean) {
           {inspection.result.signature === 'unsigned' && (
             <label className="plugin-permission plugin-unsigned-confirm">
               <Checkbox
-                  aria-label="我了解此插件未签名，并信任它的来源"
+                aria-label="我了解此插件未签名，并信任它的来源"
                 checked={unsignedAccepted}
                 disabled={busy !== null}
                 onChange={(e) => setUnsignedAccepted(e.target.checked)}
@@ -157,5 +163,14 @@ export function usePluginInstall(plugins: InstalledPlugin[], allowed: boolean) {
       )}
     </Dialog>
   );
-  return { choosePackage, dialog, busy };
+  return {
+    choosePackage,
+    dialog: (
+      <>
+        {dialog}
+        {protection.prompt}
+      </>
+    ),
+    busy,
+  };
 }
