@@ -82,6 +82,7 @@ export { parseDate, parseTime } from '@internationalized/date';
 export { Switch, Slider, type SliderProps } from './controls';
 export { Textarea, Select, Checkbox, type CheckboxProps } from './forms';
 export { SettingGroup, SettingRow, Toggle, type SettingGroupProps } from './settings';
+export { AccentChoice, ThemeChoices } from './appearance-controls';
 export { SettingChildren, type SettingChildrenProps } from './setting-children';
 export { WindowTitleBar, type WindowTitleBarProps } from './window-title-bar';
 export { Loading, QueryError } from './query-state';

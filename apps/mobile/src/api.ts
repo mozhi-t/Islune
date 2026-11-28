@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import type { AppearancePreferences } from '@islune/ui/appearance';
 import type { PluginManifest } from '@workspace/plugin-protocol';
 
 export class HostError extends Error {
@@ -51,9 +52,9 @@ export type Contributions = { pages?: PluginPage[]; widgets?: WidgetDefinition[]
 export const preferenceKey = 'ui.mobilePreferences';
 export const navigationKey = 'ui.mobileNavigation';
 export const pluginPrefsKey = 'ui.pluginPreferences';
-export type Preferences = {
+export interface Preferences extends AppearancePreferences {
   reduceMotion?: boolean;
   reduceTransparency?: boolean;
   highContrast?: boolean;
-};
+}
 export type Notify = (text: string, kind?: 'success' | 'error') => void;

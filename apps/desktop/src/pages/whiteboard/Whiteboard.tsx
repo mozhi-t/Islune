@@ -1003,12 +1003,7 @@ function BoardEditor({
           onChange={changed}
           viewModeEnabled={copyBusy}
           langCode="zh-CN"
-          theme={
-            theme === 'dark' ||
-            (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
-              ? 'dark'
-              : 'light'
-          }
+          theme={theme}
           name={title}
           validateEmbeddable={false}
           onLinkOpen={(element, event) => {

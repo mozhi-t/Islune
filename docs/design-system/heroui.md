@@ -31,6 +31,8 @@
 | Dropdown、RadioGroup、CheckboxGroup、NumberField、Disclosure | 对应 HeroUI 菜单、选项组、数字输入与折叠组件                  |
 | ColorPicker、ColorArea、ColorSlider、ColorField、ColorSwatch | 对应 HeroUI 颜色组件及组合                                   |
 
+外观设置复用 HeroUI RadioGroup、Select 和 ColorPicker。缩略窗口图示由 CSS 绘制，桌面主题揭幕使用浏览器 View Transition 与 Web Animations API 处理整个窗口的配色切换。
+
 旧光学内核、背景捕获、液桥、专用样式与测试已删除，现用 API 不再保留 Glass／Liquid 前缀或空 GlassEffects 入口。Excalidraw、Tiptap、图表与网格等成熟专业视图继续负责其内容交互。
 
 ## 共享控件的布局与编辑器约定

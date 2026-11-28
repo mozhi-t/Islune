@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { ArrowDown, ArrowUp, ChevronRight, Download, FolderOpen, Upload } from 'lucide-react';
 import {
+  AccentChoice,
   AlertDialog,
   AnimatedHeadingText,
   Badge,
@@ -13,6 +14,7 @@ import {
   SettingRow,
   SettingGroup,
   SettingChildren,
+  ThemeChoices,
   toast,
   Toggle,
   useReducedUiMotion,
@@ -32,6 +34,7 @@ import { PrivacySettings } from './PrivacySettings';
 import { DeveloperSettings } from './DeveloperSettings';
 import { ShortcutSettings } from '../../components/ShortcutSettings';
 import Plugins from '../plugins/Plugins';
+import { useDesktopPreferences, type DesktopPreferences } from '../../shell/appearance';
 import {
   previewWindowsTint,
   useWindowMaterialReady,
@@ -40,17 +43,15 @@ import {
 } from '../../shell/window-material';
 
 const highlightHold = 1000;
-interface Preferences {
-  theme?: string;
-  collapsed?: boolean;
-  reduceMotion?: boolean;
-  reduceTransparency?: boolean;
-  highContrast?: boolean;
-  windowsBackdrop?: boolean;
-  windowsBackdropTint?: number;
-  hiddenNavigation?: string[];
-  navigationOrder?: string[];
-}
+const settingWrites = new Map<
+  string,
+  {
+    tail: Promise<void>;
+    saved: Record<string, unknown>;
+    pending: number;
+  }
+>();
+
 export default function SettingsPage() {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
@@ -81,25 +82,12 @@ export default function SettingsPage() {
   const micaChildrenId = useId();
   const [animateMica, setAnimateMica] = useState(false);
   const [waitForMaterial, setWaitForMaterial] = useState(false);
-  const settingWrites = useRef(
-    new Map<
-      string,
-      {
-        tail: Promise<void>;
-        saved: Record<string, unknown>;
-        pending: number;
-      }
-    >(),
-  );
   const [dataAction, setDataAction] = useState<'choose-export' | 'export' | 'integrity' | null>(
     null,
   );
   const [micaTint, setMicaTint] = useState(56);
   const [integrity, setIntegrity] = useState<{ ok: boolean; checkedAt?: string } | null>(null);
-  const preferences = useQuery({
-    queryKey: ['preferences'],
-    queryFn: () => settings.get<Preferences>('ui.preferences'),
-  });
+  const preferences = useDesktopPreferences();
   const micaOpen =
     windowMaterial.supported &&
     !preferences.isPending &&
@@ -233,10 +221,10 @@ export default function SettingsPage() {
     // Reflect the gesture immediately. Serialize full-setting snapshots so rapid
     // changes cannot overwrite one another while native IPC is still in flight.
     const current = client.getQueryData<Record<string, unknown>>([queryKey]) || {};
-    let queue = settingWrites.current.get(key);
+    let queue = settingWrites.get(key);
     if (!queue) {
       queue = { tail: Promise.resolve(), saved: current, pending: 0 };
-      settingWrites.current.set(key, queue);
+      settingWrites.set(key, queue);
     }
     if (!queue.pending) queue.saved = current;
     void client.cancelQueries({ queryKey: [queryKey] });
@@ -256,15 +244,14 @@ export default function SettingsPage() {
       store.notify((e as Error).message, 'error');
     } finally {
       queue.pending--;
-      if (!queue.pending) void client.invalidateQueries({ queryKey: [queryKey] });
+      if (!queue.pending) {
+        settingWrites.delete(key);
+        void client.invalidateQueries({ queryKey: [queryKey] });
+      }
     }
   }
-  function setPreference(values: Partial<Preferences>) {
-    return writeSetting('ui.preferences', 'preferences', {
-      theme: 'light',
-      collapsed: store.collapsed,
-      ...values,
-    });
+  function setPreference(values: Partial<DesktopPreferences>) {
+    return writeSetting('ui.preferences', 'preferences', { ...values });
   }
   function setGeneral(key: string, value: unknown) {
     return writeSetting('general.preferences', 'general', { [key]: value });
@@ -445,6 +432,20 @@ export default function SettingsPage() {
               )}
               {section === 'appearance' && (
                 <>
+                  <SettingGroup id="setting-theme" title="界面主题">
+                    <ThemeChoices
+                      value={preferences.data?.theme}
+                      disabled={!preferences.isSuccess}
+                      onChange={(theme) => void setPreference({ theme })}
+                    />
+                    <SettingRow id="setting-accent-color" title="主题色">
+                      <AccentChoice
+                        value={preferences.data?.accentColor}
+                        disabled={!preferences.isSuccess}
+                        onChange={(accentColor) => void setPreference({ accentColor })}
+                      />
+                    </SettingRow>
+                  </SettingGroup>
                   <SettingGroup title="界面与材质">
                     <SettingRow
                       id="setting-mica"
@@ -495,13 +496,6 @@ export default function SettingsPage() {
                         </div>
                       </SettingRow>
                     </SettingChildren>
-                    <SettingRow
-                      id="setting-background"
-                      title="界面背景"
-                      description="页面采用纯白背景"
-                    >
-                      <Badge color="gray">纯白</Badge>
-                    </SettingRow>
                   </SettingGroup>
                   <SettingGroup title="辅助功能">
                     <SettingRow

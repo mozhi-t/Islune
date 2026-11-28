@@ -5,11 +5,11 @@
   --mobile-dock-gap: 9px;
   --mobile-safe-bottom: env(safe-area-inset-bottom, 0px);
   --mobile-dock-bottom: calc(var(--mobile-safe-bottom) + var(--mobile-dock-gap));
-  --mobile-surface: #f6f7f9;
-  --mobile-line: #e9ebef;
-  --mobile-ink: #202124;
-  --mobile-secondary: #555d69;
-  --mobile-glass: rgb(255 255 255 / 87%);
+  --mobile-surface: light-dark(#f6f7f9, var(--sidebar));
+  --mobile-line: light-dark(#e9ebef, var(--border));
+  --mobile-ink: var(--text);
+  --mobile-secondary: light-dark(#555d69, var(--muted));
+  --mobile-glass: color-mix(in srgb, var(--surface) 87%, transparent);
   --mobile-shadow: 0 5px 23px rgb(30 43 59 / 12%);
   overscroll-behavior: none;
 }
@@ -102,7 +102,7 @@ body {
 }
 .mobile-plugin-skeleton
   :is(.mobile-skeleton-heading, .mobile-skeleton-line, .mobile-skeleton-field) {
-  background: #e8edf3;
+  background: light-dark(#e8edf3, var(--selection));
   border-radius: 9px;
 }
 .mobile-skeleton-heading {
@@ -204,7 +204,7 @@ body {
   height: 49px;
   display: grid;
   place-items: center;
-  background: #edf5fe;
+  background: light-dark(#edf5fe, var(--accent-soft));
   border-radius: 50%;
 }
 .vault-form {
@@ -242,7 +242,7 @@ body {
   inset: var(--dock-padding) auto var(--dock-padding) var(--dock-padding);
   width: calc((100% - 2 * var(--dock-padding) - 2 * var(--dock-column-gap)) / 3);
   border-radius: 999px;
-  background: #e9f3ff;
+  background: light-dark(#e9f3ff, var(--accent-soft));
   pointer-events: none;
   transform: translateX(0);
   transition: transform 245ms var(--ease-out);
@@ -278,7 +278,7 @@ body {
     transform 120ms var(--ease-out);
 }
 .mobile-dock .mobile-nav-button[aria-current='page'] {
-  color: #0957ab;
+  color: light-dark(#0957ab, var(--accent));
   background: transparent;
 }
 .mobile-dock .mobile-nav-button:is(:focus-visible, [data-focus-visible='true']) {
@@ -347,16 +347,16 @@ body {
   min-height: var(--mobile-action-target);
 }
 .mobile-solid {
-  --mobile-glass: #fff;
+  --mobile-glass: var(--surface);
 }
 .mobile-solid .mobile-app-menu,
 .mobile-solid .mobile-dock {
   backdrop-filter: none;
 }
 .mobile-contrast {
-  --mobile-secondary: #28313d;
-  --mobile-line: #787f8b;
-  --mobile-glass: #fff;
+  --mobile-secondary: light-dark(#28313d, var(--text));
+  --mobile-line: light-dark(#787f8b, var(--text));
+  --mobile-glass: var(--surface);
 }
 .mobile-contrast .mobile-dock,
 .mobile-contrast .mobile-app-menu {
@@ -377,7 +377,7 @@ body {
 }
 @media (prefers-reduced-transparency: reduce) {
   :root {
-    --mobile-glass: #fff;
+    --mobile-glass: var(--surface);
   }
   .mobile-app-menu,
   .mobile-dock {
@@ -451,7 +451,7 @@ body {
 }
 .mobile-grid .react-grid-item.react-grid-placeholder {
   border-radius: 15px;
-  background: #a6d0ff;
+  background: color-mix(in srgb, var(--accent) 46%, var(--surface));
 }
 .mobile-picker {
   display: grid;
@@ -522,8 +522,8 @@ body {
   width: 37px;
   height: 37px;
   border-radius: 12px;
-  color: #155fae;
-  background: #edf5ff;
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 .settings-link-copy {
   display: grid;
@@ -541,7 +541,7 @@ body {
   line-height: 1.5;
 }
 .settings-link > svg {
-  color: #687181;
+  color: var(--mobile-secondary);
 }
 .settings-group + .settings-group {
   margin-top: 25px;

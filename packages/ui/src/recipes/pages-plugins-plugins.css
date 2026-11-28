@@ -24,7 +24,7 @@
   padding: 12px 14px;
   border-radius: var(--radius);
   corner-shape: var(--ui-corner-shape);
-  background: #f3f4f5;
+  background: light-dark(#f3f4f5, var(--selection));
   font-size: 12px;
   margin: 18px 0;
 }

@@ -48,7 +48,7 @@
   vertical-align: top;
 }
 .task-month-day[data-outside-month] {
-  background: #fafafa;
+  background: light-dark(#fafafa, var(--surface-hover));
 }
 .task-month-day[data-outside-month] .task-month-day-number {
   color: var(--muted);
@@ -86,10 +86,10 @@
   white-space: normal;
 }
 .task-month-festival {
-  color: #a34b24;
+  color: light-dark(#a34b24, #f1af8a);
 }
 .task-month-term {
-  color: #34674d;
+  color: light-dark(#34674d, #a1cdb2);
 }
 .task-month-holiday {
   flex: none;
@@ -101,12 +101,12 @@
   text-align: center;
 }
 .task-month-holiday[data-holiday='off'] {
-  color: #a2323b;
-  background: #fcecef;
+  color: light-dark(#a2323b, #f7a3ad);
+  background: light-dark(#fcecef, #462a32);
 }
 .task-month-holiday[data-holiday='work'] {
-  color: #485264;
-  background: #eaf0f7;
+  color: light-dark(#485264, var(--default-foreground));
+  background: light-dark(#eaf0f7, var(--selection));
 }
 .task-month .task-month-day-number[aria-current='date'] {
   background: var(--accent);
@@ -461,7 +461,7 @@
     z-index: 21;
     display: flex;
     width: 220px;
-    background: #fff;
+    background: var(--surface);
   }
   .task-list-page[data-spatial-view].sidebar-open .task-sidebar-scrim {
     position: absolute;

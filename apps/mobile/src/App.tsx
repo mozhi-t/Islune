@@ -10,11 +10,12 @@ import {
   ToastProvider,
   ToastViewport,
 } from '@islune/ui';
+import { applyUiAppearance, useThemeScheme } from '@islune/ui/appearance';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { AppWindow, ArrowRight, ShieldCheck } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   call,
   getSetting,
@@ -215,10 +216,12 @@ function Shell() {
   const page =
     pages.find((item) => item.key === key) ?? (key || section === 'apps' ? pages[0] : undefined);
   const prefs = preferences.data ?? {};
+  const scheme = useThemeScheme(prefs.theme);
   const [systemReduce, setSystemReduce] = useState(
     () => matchMedia('(prefers-reduced-motion: reduce)').matches,
   );
   const reduced = !!prefs.reduceMotion || systemReduce;
+  const appearanceReady = useRef(false);
   const writes = useRef(Promise.resolve());
   const back = useRef(() => {});
   const nativeAnchor = useRef<HTMLDivElement>(null);
@@ -247,9 +250,16 @@ function Shell() {
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('mobile-reduce-motion', reduced);
+    root.classList.toggle('reduce-motion', reduced);
     root.classList.toggle('mobile-solid', !!prefs.reduceTransparency);
     root.classList.toggle('mobile-contrast', !!prefs.highContrast);
+    root.classList.toggle('high-contrast', !!prefs.highContrast);
   }, [reduced, prefs.reduceTransparency, prefs.highContrast]);
+
+  useLayoutEffect(() => {
+    applyUiAppearance(scheme, prefs.accentColor, appearanceReady.current && !reduced);
+    appearanceReady.current = preferences.isSuccess;
+  }, [scheme, prefs.accentColor, preferences.isSuccess, reduced]);
 
   useEffect(() => {
     if (!inventory.isSuccess || !saved.isSuccess) return;
@@ -366,6 +376,7 @@ function Shell() {
                 panel={panel}
                 select={setPanel}
                 prefs={prefs}
+                preferencesReady={preferences.isSuccess}
                 plugins={installed}
                 notify={notify}
                 reduced={reduced}

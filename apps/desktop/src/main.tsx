@@ -7,6 +7,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { App } from './app/App';
 import { PrivacyGate, ReportPrivacyActivity } from './app/PrivacyGate';
 import { StorageExitWarning } from './app/StorageExitWarning';
+import { useDesktopAppearance } from './shell/appearance';
 import { DialogHost, ToastProvider } from '@islune/ui';
 import '@islune/ui/styles.css';
 import '@islune/ui/fonts.css';
@@ -29,6 +30,7 @@ export const queryClient = new QueryClient({
 });
 
 function Workspace() {
+  useDesktopAppearance();
   const capture = '__ISLUNE_CAPTURE__' in window;
   const content = (
     <>

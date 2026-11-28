@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { ThemeScheme } from '@islune/ui/appearance';
 
 export interface Tab {
   id: string;
@@ -19,7 +20,7 @@ interface AppState {
   collapsed: boolean;
   commandOpen: boolean;
   captureOpen: boolean;
-  theme: 'light' | 'dark' | 'system';
+  theme: ThemeScheme;
   tabs: Tab[];
   closedTabs: Tab[];
   toasts: AppToast[];
@@ -39,7 +40,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   collapsed: false,
   commandOpen: false,
   captureOpen: false,
-  theme: 'system',
+  theme: 'light',
   tabs: [{ id: '/', path: '/', title: '主页' }],
   closedTabs: [],
   toasts: [],

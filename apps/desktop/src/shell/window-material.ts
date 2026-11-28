@@ -2,15 +2,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { isTauri } from '@tauri-apps/api/core';
 import { Effect, getCurrentWindow } from '@tauri-apps/api/window';
-import { settings } from '../services/core';
 import { useAppStore } from '../stores/app';
-
-interface MaterialPreferences {
-  windowsBackdrop?: boolean;
-  windowsBackdropTint?: number;
-  reduceTransparency?: boolean;
-  highContrast?: boolean;
-}
+import { useDesktopPreferences } from './appearance';
 
 export function windowsTint(value: unknown) {
   return typeof value === 'number' && Number.isFinite(value)
@@ -70,11 +63,9 @@ export function useWindowMaterialReady(preferenceEnabled: boolean) {
 /** Only the desktop host owns native materials; shared UI never invokes these APIs. */
 export function useWindowMaterial() {
   const support = useWindowsMaterialSupport();
-  const preferences = useQuery({
-    queryKey: ['preferences'],
-    queryFn: () => settings.get<MaterialPreferences>('ui.preferences'),
-  });
+  const preferences = useDesktopPreferences();
   const notify = useAppStore((state) => state.notify);
+  const theme = useAppStore((state) => state.theme);
   useEffect(() => {
     previewWindowsTint(windowsTint(preferences.data?.windowsBackdropTint));
   }, [preferences.data?.windowsBackdropTint]);
@@ -128,7 +119,10 @@ export function useWindowMaterial() {
     transition = transition
       .catch(() => {})
       .then(async () => {
-        if (enabled) await native.setEffects({ effects: [Effect.TabbedLight] });
+        if (enabled)
+          await native.setEffects({
+            effects: [theme === 'dark' ? Effect.TabbedDark : Effect.TabbedLight],
+          });
         else await native.clearEffects();
         if (live) {
           root.dataset.windowMaterial = enabled ? 'mica' : 'solid';
@@ -146,5 +140,5 @@ export function useWindowMaterial() {
       live = false;
       cancelAnimationFrame(frame);
     };
-  }, [enabled, pending, preferenceEnabled, notify]);
+  }, [enabled, pending, preferenceEnabled, notify, theme]);
 }

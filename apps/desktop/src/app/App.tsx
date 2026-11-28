@@ -61,6 +61,7 @@ import { defaultShortcuts, matchesShortcut } from '../services/shortcuts';
 import { PluginWidget } from '../components/DeclarativePlugin';
 import { BookmarksSidebar } from '../components/Bookmarks';
 import { WindowChrome } from '../shell/WindowChrome';
+import { useDesktopPreferences } from '../shell/appearance';
 import { z } from 'zod';
 import { NotificationToasts } from '../components/NotificationToasts';
 import { pluginManagementPath, usePluginChangeEvents } from '../pages/plugins/plugin-management';
@@ -115,15 +116,6 @@ class PageBoundary extends Component<{ children: ReactNode }, { error: string | 
       this.props.children
     );
   }
-}
-interface Preferences {
-  theme: 'light' | 'dark' | 'system';
-  collapsed: boolean;
-  reduceMotion?: boolean;
-  reduceTransparency?: boolean;
-  highContrast?: boolean;
-  hiddenNavigation?: string[];
-  navigationOrder?: string[];
 }
 interface Contributions {
   sidebar?: { id: string; pageId: string; pluginId: string; name?: string; title?: string }[];
@@ -186,10 +178,7 @@ function DesktopApp() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const privacyPassword = usePrivacyPasswordStatus();
   const locking = useRef(false);
-  const prefs = useQuery({
-    queryKey: ['preferences'],
-    queryFn: () => settings.get<Preferences>('ui.preferences'),
-  });
+  const prefs = useDesktopPreferences();
   const installed = useQuery({
     queryKey: ['plugins'],
     queryFn: () => call<PluginInfo[]>('plugin_list'),
@@ -210,10 +199,7 @@ function DesktopApp() {
   const unavailable = Boolean(activePage.plugin && installed.isSuccess && !activePlugin?.enabled);
   useEffect(() => {
     if (prefs.isSuccess && !ready) {
-      if (prefs.data) {
-        store.setTheme(prefs.data.theme);
-        store.setCollapsed(prefs.data.collapsed);
-      }
+      store.setCollapsed(prefs.data?.collapsed ?? false);
       setReady(true);
     }
   }, [prefs.isSuccess, prefs.data, ready]);
@@ -255,9 +241,6 @@ function DesktopApp() {
     if (ready)
       void settings.set('ui.session', store.tabs).catch((e) => store.notify(e.message, 'error'));
   }, [store.tabs, ready]);
-  useEffect(() => {
-    document.documentElement.dataset.theme = 'light';
-  }, []);
   useEffect(() => {
     document.documentElement.classList.toggle('reduce-motion', !!prefs.data?.reduceMotion);
     document.documentElement.classList.toggle(
@@ -572,7 +555,6 @@ function Onboarding({ ready }: { ready: boolean }) {
     setBusy(true);
     try {
       for (const id of disabled) await call('plugin_enable', { id, enabled: false });
-      await settings.set('ui.preferences', { theme: store.theme, collapsed: store.collapsed });
       await settings.set('onboarding.completed', true);
       await query.refetch();
       if (sync) navigate('/settings?section=sync');
@@ -593,7 +575,7 @@ function Onboarding({ ready }: { ready: boolean }) {
         step === 0
           ? '把笔记、日程、灵感与生活安排，放在触手可及的地方。'
           : step === 1
-            ? '选择外观与需要启用的工具，之后可随时调整。'
+            ? '选择需要启用的工具，之后可随时调整。'
             : '所有内容先保存在本机。你可以随时配置加密备份与多设备同步。'
       }
     >
@@ -606,7 +588,6 @@ function Onboarding({ ready }: { ready: boolean }) {
         </div>
       ) : step === 1 ? (
         <>
-          <p className="muted">纯白界面 · 选择常用工具</p>
           {navigation.slice(1, 6).map((n) => (
             <label className="setting-row" key={n.path}>
               <span>{n.title}</span>

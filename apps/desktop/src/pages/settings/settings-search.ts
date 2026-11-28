@@ -24,9 +24,10 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
     ['restore-session', '启动时恢复页面', '上一次 会话 启动与窗口'],
   ],
   appearance: [
+    ['theme', '界面主题', '外观 背景 浅色 深色 跟随系统'],
+    ['accent-color', '主题色', '强调色 点缀色 自定义颜色 配色'],
     ['mica', '启用 Windows 云母材质', 'Mica 壁纸 侧边栏 标题栏 着色'],
     ['mica-tint', '着色程度', '云母 Mica 壁纸 色彩 显示强度', true],
-    ['background', '界面背景', '纯白 主题'],
     ['reduce-motion', '减少动态效果', '动效 动画 辅助功能'],
     ['reduce-transparency', '减少透明效果', '实色 辅助功能'],
     ['high-contrast', '高对比度', '对比 辅助功能'],

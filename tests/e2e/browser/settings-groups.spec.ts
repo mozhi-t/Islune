@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises';
 
 const menus = [
   ['general', '通用', ['语言与地区', '启动与窗口']],
-  ['appearance', '外观', ['界面与材质', '辅助功能']],
+  ['appearance', '外观', ['界面主题', '界面与材质', '辅助功能']],
   ['home-navigation', '首页与导航', ['导航入口', '排列顺序']],
   ['shortcuts', '快捷键', ['应用内操作', '全局收集', '编辑操作']],
   ['notifications', '通知', ['提醒设置']],
@@ -282,11 +282,9 @@ test('groups keep the settings controls labeled and fit a compact desktop window
   await page.setViewportSize({ width: 780, height: 600 });
   await page.goto('/settings?section=appearance');
   await expect(page.getByRole('slider', { name: '背景柔和度' })).toHaveCount(0);
-  await expect(
-    page
-      .getByRole('region', { name: '界面与材质', exact: true })
-      .getByText('纯白', { exact: true }),
-  ).toBeVisible();
+  const theme = page.getByRole('radiogroup', { name: '界面主题' });
+  await expect(theme.getByRole('radio')).toHaveCount(3);
+  await expect(theme.getByRole('radio', { name: '浅色' })).toBeChecked();
   const accessibility = page.getByRole('region', { name: '辅助功能', exact: true });
   for (const label of ['减少动态效果', '减少透明效果', '高对比度'])
     await expect(accessibility.getByRole('switch', { name: label, exact: true })).toBeEnabled();

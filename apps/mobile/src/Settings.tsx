@@ -1,4 +1,5 @@
 import {
+  AccentChoice,
   Button,
   Dialog,
   DialogFooter,
@@ -7,6 +8,7 @@ import {
   Input,
   QueryError,
   Switch,
+  ThemeChoices,
   confirmDialog,
 } from '@islune/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -37,7 +39,7 @@ import {
 import { animateTo, motionCurve } from './motion';
 
 const sections = {
-  appearance: ['外观与辅助功能', '动效、浮岛材质和对比度', Paintbrush],
+  appearance: ['外观与辅助功能', '主题、动效和对比度', Paintbrush],
   plugins: ['插件管理', '安装、启停和权限', Puzzle],
   data: ['数据管理', '本地存储、维护与备份', Database],
   notifications: ['通知', '通知与提醒', Bell],
@@ -51,6 +53,7 @@ export function Settings({
   panel,
   select,
   prefs,
+  preferencesReady,
   plugins,
   notify,
   reduced,
@@ -58,6 +61,7 @@ export function Settings({
   panel: SettingsSection | null;
   select: (panel: SettingsSection | null) => void;
   prefs: Preferences;
+  preferencesReady: boolean;
   plugins: InstalledPlugin[];
   notify: Notify;
   reduced: boolean;
@@ -210,7 +214,9 @@ export function Settings({
               </div>
             </header>
             <div data-settings-detail-part key={retained}>
-              {retained === 'appearance' && <Appearance prefs={prefs} notify={notify} />}
+              {retained === 'appearance' && (
+                <Appearance prefs={prefs} notify={notify} ready={preferencesReady} />
+              )}
               {retained === 'plugins' && <Plugins plugins={plugins} notify={notify} />}
               {retained === 'data' && <Data notify={notify} />}
               {retained === 'notifications' && (
@@ -269,48 +275,74 @@ function Row({
   );
 }
 
-function Appearance({ prefs, notify }: { prefs: Preferences; notify: Notify }) {
+function Appearance({
+  prefs,
+  notify,
+  ready,
+}: {
+  prefs: Preferences;
+  notify: Notify;
+  ready: boolean;
+}) {
   const client = useQueryClient();
   const [saving, setSaving] = useState(false);
-  async function change(key: keyof Preferences, value: boolean) {
+  const disabled = saving || !ready;
+  async function change(patch: Partial<Preferences>) {
     setSaving(true);
+    const next = { ...prefs, ...patch };
+    client.setQueryData([preferenceKey], next);
     try {
-      const next = { ...prefs, [key]: value };
       await setSetting(preferenceKey, next);
-      client.setQueryData([preferenceKey], next);
     } catch (error) {
+      client.setQueryData([preferenceKey], prefs);
       notify((error as Error).message, 'error');
     } finally {
       setSaving(false);
     }
   }
   return (
-    <Group title="界面显示">
-      <Row title="减少动态" description="缩短导航切换动画，保留淡入淡出。">
-        <Switch
-          aria-label="减少动态"
-          checked={!!prefs.reduceMotion}
-          disabled={saving}
-          onChange={(event) => void change('reduceMotion', event.target.checked)}
+    <>
+      <Group title="界面主题">
+        <ThemeChoices
+          value={prefs.theme}
+          disabled={disabled}
+          onChange={(theme) => void change({ theme })}
         />
-      </Row>
-      <Row title="减少透明度" description="让底栏、菜单和浮岛保持实色。">
-        <Switch
-          aria-label="减少透明度"
-          checked={!!prefs.reduceTransparency}
-          disabled={saving}
-          onChange={(event) => void change('reduceTransparency', event.target.checked)}
-        />
-      </Row>
-      <Row title="高对比度" description="增强文字、边缘和焦点的对比度。">
-        <Switch
-          aria-label="高对比度"
-          checked={!!prefs.highContrast}
-          disabled={saving}
-          onChange={(event) => void change('highContrast', event.target.checked)}
-        />
-      </Row>
-    </Group>
+        <Row title="主题色">
+          <AccentChoice
+            value={prefs.accentColor}
+            disabled={disabled}
+            onChange={(accentColor) => void change({ accentColor })}
+          />
+        </Row>
+      </Group>
+      <Group title="辅助功能">
+        <Row title="减少动态" description="缩短导航切换动画，保留淡入淡出。">
+          <Switch
+            aria-label="减少动态"
+            checked={!!prefs.reduceMotion}
+            disabled={disabled}
+            onChange={(event) => void change({ reduceMotion: event.target.checked })}
+          />
+        </Row>
+        <Row title="减少透明度" description="让底栏、菜单和浮岛保持实色。">
+          <Switch
+            aria-label="减少透明度"
+            checked={!!prefs.reduceTransparency}
+            disabled={disabled}
+            onChange={(event) => void change({ reduceTransparency: event.target.checked })}
+          />
+        </Row>
+        <Row title="高对比度" description="增强文字、边缘和焦点的对比度。">
+          <Switch
+            aria-label="高对比度"
+            checked={!!prefs.highContrast}
+            disabled={disabled}
+            onChange={(event) => void change({ highContrast: event.target.checked })}
+          />
+        </Row>
+      </Group>
+    </>
   );
 }
 

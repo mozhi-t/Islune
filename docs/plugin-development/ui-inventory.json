@@ -983,6 +983,7 @@
     },
     "apps/desktop/src/pages/settings/Settings.tsx#SettingsPage": {
       "presentation": [
+        "AccentChoice",
         "AlertDialog",
         "AnimatedHeadingText",
         "BackupRestoreDialog",
@@ -997,10 +998,11 @@
         "SettingChildren",
         "SettingGroup",
         "SettingRow",
+        "ThemeChoices",
         "Toggle"
       ],
       "styles": "./ui/recipes.css",
-      "note": "分类使用共享按钮，分类标题使用共享文字过渡，二级页面保留返回链接。"
+      "note": "分类使用共享按钮，分类标题使用共享文字过渡，二级页面保留返回链接。外观页复用共享主题卡片与颜色选择器。"
     },
     "apps/desktop/src/pages/settings/SettingsContent.tsx#SettingsContent": {
       "presentation": [],
@@ -1352,7 +1354,7 @@
   },
   "presentations": {
     "apps/desktop/src/pages/notes/NoteSettings.tsx": "a92eb79bfa73378cbfc4d68dad927f27454b5011de575d05dc117e75e5e699f3",
-    "apps/desktop/src/app/App.tsx": "daf21ce3c240ec46b6da15418de9ce7df31e545f91677414669a0f44508ce7f4",
+    "apps/desktop/src/app/App.tsx": "b8136e40b036bd0ccb5724f6d3b13c806d98186620f900c90e2d58190b56cf7d",
     "apps/desktop/src/app/DatabaseMaintenanceSteps.tsx": "2a2be3896d39bdd98c925ac5ff52df3118ae33054868f76f28fc92f88eb7d155",
     "apps/desktop/src/pages/settings/PrivacySettings.tsx": "03c445b933acc7390d82e2f6d6abfbb649d9ebf59f1c4e50130df7c7b3511c8d",
     "apps/desktop/src/app/MaintenanceProgress.tsx": "ed472f5975a2c1ed30c985113789729e3dad76dce28fa8c60064969c70df704c",
@@ -1385,14 +1387,14 @@
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "843575f1819db2c29fa7b81e5677f19870a72390be9679b3037d3bfa351150ad",
     "apps/desktop/src/pages/settings/BackupRestore.tsx": "ae4e578d5451d0fc65cf64d6a2955fdb9002cab556ed9dbf115ef971411c96f0",
     "apps/desktop/src/pages/settings/DeveloperSettings.tsx": "d899279aa2589314d30f1d9cfdb06d54ac42970577359af62cbed23ece779b35",
-    "apps/desktop/src/pages/settings/Settings.tsx": "a116e49bb3e939f35086046fd67181da2afb7cd43388261bc5e7c953e0e0a161",
+    "apps/desktop/src/pages/settings/Settings.tsx": "d11080bd2cae8926c1b317c71076eb7d1255c0f20eda85acf3876abd91d643d4",
     "apps/desktop/src/pages/settings/SettingsContent.tsx": "9bd8b82ebfab025276ccacb8efef94157bff9f43992c6e7812c8cb6d2eade916",
     "apps/desktop/src/pages/settings/SettingsSearch.tsx": "fa1747efe1b33e6ba8617dd5180eb6f4b6ef18968ae163ddeebed622dddd145d",
     "apps/desktop/src/pages/settings/StorageActions.tsx": "30493e0f92608542c5419db493fae8ca5c75ca20764c239c011e9f4af9948ba8",
     "apps/desktop/src/pages/settings/StorageAnalysis.tsx": "7df20c986c566968e48c10820843eb46bdc87870596370971fcfe5d32a9c7526",
     "apps/desktop/src/pages/settings/SyncSettings.tsx": "239f0c769a4a75e7153199b6fb428a0038277bcb1f0aa483bf3717f2221750d3",
     "apps/desktop/src/pages/subscriptions/Subscriptions.tsx": "88c5793bd54e6435a65ebe64d0796abd34486247499b34f098cd45a7c79d786b",
-    "apps/desktop/src/pages/whiteboard/Whiteboard.tsx": "4a033fa332c27a0d0de7aafcfcaa83952c7727a6dd5f62706fc9d768f25860a5",
+    "apps/desktop/src/pages/whiteboard/Whiteboard.tsx": "ce6181d50c43085909dc150bacfc257e89210e50654db4f47e3818573ab2cc59",
     "apps/desktop/src/shell/CommandPalette.tsx": "a1dee4f20143dc0fcfc0bc8e8fd2ae0667a04a25d292bd416744427772e7caa2",
     "apps/desktop/src/shell/WindowChrome.tsx": "404d7b244a23ff457a50760ed28146ce87161d0d7d2e510e82c0476084031638",
     "apps/desktop/src/pages/fragments/FragmentEditor.tsx": "22c96ce5f576d85d3403c6fa8288779e9a83d5998f0e02e8cb4d42b4c88750cc",
@@ -1510,7 +1512,7 @@
     "apps/desktop/src/styles/window-material.css": {
       "platform": "windows",
       "reason": "用户明确要求 Windows 壁纸材质只在桌面端实现，不进入共享 UI；样式例外须单独复核。",
-      "hash": "f51fcd019492f05a4b0acca0f839bb6afab9ef483381cd36fc4dc3b2d8bd52b3"
+      "hash": "0928b669f92466c083a13d81d2a6177c4a85fcbce71554212af1f0a93bf7253a"
     }
   }
 }
