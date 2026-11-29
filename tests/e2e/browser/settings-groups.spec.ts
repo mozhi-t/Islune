@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 
 const menus = [
-  ['general', '通用', ['语言与地区', '启动与窗口']],
+  ['general', '通用', ['语言与地区', '启动与退出', '窗口', '性能']],
   ['appearance', '外观', ['界面主题', '界面与材质', '辅助功能']],
   ['home-navigation', '首页与导航', ['导航入口', '排列顺序']],
   ['shortcuts', '快捷键', ['应用内操作', '全局收集', '编辑操作']],
@@ -580,7 +580,7 @@ test('sync settings show partial completion separately from a fatal error', asyn
 test('settings rows and groups use compact vertical spacing', async ({ page }) => {
   await page.goto('/settings?section=general');
   const groups = page.locator('.setting-group');
-  await expect(groups).toHaveCount(2);
+  await expect(groups).toHaveCount(4);
   const boxes = await groups.evaluateAll((elements) =>
     elements.map((element) => {
       const title = element.querySelector('.setting-group-heading')!.getBoundingClientRect();

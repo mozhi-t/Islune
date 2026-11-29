@@ -32,6 +32,7 @@ import { StorageAnalysis, storageAnalysisKey } from './StorageAnalysis';
 import { StorageActions } from './StorageActions';
 import { PrivacySettings } from './PrivacySettings';
 import { DeveloperSettings } from './DeveloperSettings';
+import { GeneralSettings } from './GeneralSettings';
 import { ShortcutSettings } from '../../components/ShortcutSettings';
 import Plugins from '../plugins/Plugins';
 import { useDesktopPreferences, type DesktopPreferences } from '../../shell/appearance';
@@ -203,10 +204,6 @@ export default function SettingsPage() {
     previewWindowsTint(next);
   }
 
-  const general = useQuery({
-    queryKey: ['general'],
-    queryFn: () => settings.get<Record<string, unknown>>('general.preferences'),
-  });
   const notifications = useQuery({
     queryKey: ['notification.preferences'],
     queryFn: () => settings.get<Record<string, unknown>>('notifications.preferences'),
@@ -252,9 +249,6 @@ export default function SettingsPage() {
   }
   function setPreference(values: Partial<DesktopPreferences>) {
     return writeSetting('ui.preferences', 'preferences', { ...values });
-  }
-  function setGeneral(key: string, value: unknown) {
-    return writeSetting('general.preferences', 'general', { [key]: value });
   }
   function openSearchResult(result: SettingsSearchResult) {
     setSuggestionQuery('');
@@ -395,41 +389,7 @@ export default function SettingsPage() {
             <SyncSettings status={syncStatus} />
           ) : (
             <section className="settings-panel surface">
-              {section === 'general' && (
-                <>
-                  <SettingGroup title="语言与地区">
-                    <SettingRow
-                      id="setting-language"
-                      title="界面语言"
-                      description="当前提供简体中文界面"
-                    >
-                      <Badge color="gray">简体中文</Badge>
-                    </SettingRow>
-                  </SettingGroup>
-                  <SettingGroup title="启动与窗口">
-                    <SettingRow
-                      id="setting-close-to-tray"
-                      title="关闭主窗口后留在托盘"
-                      description="继续接收提醒与执行同步；托盘菜单可完全退出"
-                    >
-                      <Toggle
-                        checked={general.data?.closeToTray !== false}
-                        onChange={(v) => setGeneral('closeToTray', v)}
-                      />
-                    </SettingRow>
-                    <SettingRow
-                      id="setting-restore-session"
-                      title="启动时恢复页面"
-                      description="回到上一次打开的工具"
-                    >
-                      <Toggle
-                        checked={general.data?.restoreSession !== false}
-                        onChange={(v) => setGeneral('restoreSession', v)}
-                      />
-                    </SettingRow>
-                  </SettingGroup>
-                </>
-              )}
+              {section === 'general' && <GeneralSettings />}
               {section === 'appearance' && (
                 <>
                   <SettingGroup id="setting-theme" title="界面主题">

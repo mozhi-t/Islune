@@ -48,7 +48,7 @@ import {
   ToastViewport,
 } from '@islune/ui';
 import { call, db, settings, type PluginInfo } from '../services/core';
-import { useAppStore, type Tab } from '../stores/app';
+import { useAppStore } from '../stores/app';
 import { Loading } from '../components/QueryState';
 import { CommandPalette, QuickCapture } from '../shell/CommandPalette';
 import { flushAll } from '../services/autosave';
@@ -62,6 +62,7 @@ import { PluginWidget } from '../components/DeclarativePlugin';
 import { BookmarksSidebar } from '../components/Bookmarks';
 import { WindowChrome } from '../shell/WindowChrome';
 import { useDesktopPreferences } from '../shell/appearance';
+import { useStartupPage } from '../shell/useStartupPage';
 import { z } from 'zod';
 import { NotificationToasts } from '../components/NotificationToasts';
 import { pluginManagementPath, usePluginChangeEvents } from '../pages/plugins/plugin-management';
@@ -183,6 +184,7 @@ function DesktopApp() {
     queryKey: ['plugins'],
     queryFn: () => call<PluginInfo[]>('plugin_list'),
   });
+  const startupReady = useStartupPage(navigation, installed);
   const shortcuts = useQuery({
     queryKey: ['shortcuts'],
     queryFn: () => settings.get<Record<string, string>>('ui.shortcuts'),
@@ -205,24 +207,7 @@ function DesktopApp() {
   }, [prefs.isSuccess, prefs.data, ready]);
   useEffect(() => {
     if (!isTauri()) return;
-    void settings
-      .get<{ restoreSession?: boolean }>('general.preferences')
-      .then((general) => {
-        if (general?.restoreSession === false) return;
-        return settings.get<Tab[]>('ui.session').then((tabs) => {
-          if (Array.isArray(tabs) && tabs.length)
-            store.setTabs(
-              tabs.filter((t) => navigation.some((n) => n.path === t.path.split('?')[0])),
-            );
-        });
-      })
-      .catch(() => {});
     const unlisten = listen('quick-capture', () => useAppStore.getState().setCapture(true));
-    const exit = listen('request-exit', () => {
-      void flushAll()
-        .then(() => call('application_exit'))
-        .catch((e) => store.notify(`未退出：${e.message}`, 'error'));
-    });
     const changed = listen('data-changed', () => {
       void client.invalidateQueries({ queryKey: ['records'] });
       void client.invalidateQueries({ queryKey: ['plugin-widget'] });
@@ -230,7 +215,6 @@ function DesktopApp() {
     });
     return () => {
       void unlisten.then((fn) => fn());
-      void exit.then((fn) => fn());
       void changed.then((fn) => fn());
     };
   }, []);
@@ -238,9 +222,9 @@ function DesktopApp() {
     store.openTab(location.pathname, activePage.title);
   }, [location.pathname]);
   useEffect(() => {
-    if (ready)
+    if (ready && startupReady)
       void settings.set('ui.session', store.tabs).catch((e) => store.notify(e.message, 'error'));
-  }, [store.tabs, ready]);
+  }, [store.tabs, ready, startupReady]);
   useEffect(() => {
     document.documentElement.classList.toggle('reduce-motion', !!prefs.data?.reduceMotion);
     document.documentElement.classList.toggle(
@@ -392,7 +376,9 @@ function DesktopApp() {
         )}
         <main className="content">
           <PageBoundary key={location.pathname}>
-            {unavailable ? (
+            {!startupReady && location.pathname === '/' ? (
+              <Loading />
+            ) : unavailable ? (
               <Empty
                 title="这个插件不可用"
                 description="安装并启用后即可继续访问原有数据。"

@@ -94,12 +94,22 @@ impl Privacy {
 }
 
 pub(super) fn build(
+    app: &AppHandle,
     builder: WebviewWindowBuilder<'_, tauri::Wry, AppHandle>,
     visible: bool,
 ) -> tauri::Result<WebviewWindow> {
+    #[cfg(windows)]
+    let builder = if let Some(args) = app
+        .state::<crate::desktop_preferences::Rendering>()
+        .browser_arguments()
+    {
+        builder.additional_browser_args(args)
+    } else {
+        builder
+    };
     let window = builder.visible(false).build()?;
     let result = (|| {
-        if window.state::<Privacy>().enabled() {
+        if app.state::<Privacy>().enabled() {
             set_affinity(&window, true)?;
         }
         if visible {

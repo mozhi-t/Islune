@@ -121,7 +121,7 @@ fn show_locked(app: &AppHandle) {
         .min_inner_size(420., 420.)
         .center()
         .initialization_script("window.__ISLUNE_VAULT_LOCKED__ = true;");
-    if let Err(error) = crate::window_privacy::build(builder, true) {
+    if let Err(error) = crate::window_privacy::build(app, builder, true) {
         log::error!("Unable to create vault window: {error}");
     }
 }
@@ -237,10 +237,18 @@ fn open_main(handle: &AppHandle, state: Option<AppState>) -> CoreResult<()> {
         .iter()
         .find(|window| window.label == "main");
     let config = config.ok_or_else(|| CoreError::new("WINDOW_UNAVAILABLE", "找不到主窗口配置"))?;
+    let preferences =
+        crate::desktop_preferences::WindowPreferences::read(&handle.state::<AppState>().database);
     controller.ready.store(true, Ordering::Release);
-    let window = match WebviewWindowBuilder::from_config(handle, config)
-        .and_then(|builder| crate::window_privacy::build(builder.focused(false), false))
-    {
+    let window = match WebviewWindowBuilder::from_config(handle, config).and_then(|builder| {
+        crate::window_privacy::build(
+            handle,
+            builder
+                .focused(false)
+                .always_on_top(preferences.always_on_top),
+            false,
+        )
+    }) {
         Ok(window) => window,
         Err(error) => {
             controller.ready.store(false, Ordering::Release);
@@ -251,7 +259,7 @@ fn open_main(handle: &AppHandle, state: Option<AppState>) -> CoreResult<()> {
             return Err(CoreError::new("WINDOW_UNAVAILABLE", "无法创建主窗口"));
         }
     };
-    crate::window_placement::restore_main_window(handle);
+    crate::window_placement::restore_main_window(&window, &preferences);
     if let Err(error) = window.show() {
         controller.ready.store(false, Ordering::Release);
         let _ = window.destroy();

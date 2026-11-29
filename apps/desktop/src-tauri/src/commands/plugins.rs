@@ -39,7 +39,7 @@ pub async fn plugin_market_open(
             .inner_size(900., 680.)
             .min_inner_size(520., 480.)
             .center();
-            crate::window_privacy::build(builder, true).map(|_| ())
+            crate::window_privacy::build(&handle, builder, true).map(|_| ())
         };
         let _ = send.send(result.map_err(native));
     })
@@ -282,7 +282,7 @@ pub async fn plugin_open_page(
             .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
             .on_download(|_, _| false)
             .on_permission_request(|_, _| tauri::webview::PermissionResponse::Deny);
-        crate::window_privacy::build(builder, true).map(|_| ())
+        crate::window_privacy::build(&handle, builder, true).map(|_| ())
     })
     .await
     .map_err(native)?

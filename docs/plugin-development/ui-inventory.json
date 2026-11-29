@@ -991,6 +991,7 @@
         "Badge",
         "Button",
         "DeveloperSettings",
+        "GeneralSettings",
         "Link",
         "PageHeader",
         "SettingsContent",
@@ -1003,6 +1004,11 @@
       ],
       "styles": "./ui/recipes.css",
       "note": "分类使用共享按钮，分类标题使用共享文字过渡，二级页面保留返回链接。外观页复用共享主题卡片与颜色选择器。"
+    },
+    "apps/desktop/src/pages/settings/GeneralSettings.tsx#GeneralSettings": {
+      "presentation": ["Badge", "Select", "SettingGroup", "SettingRow", "Toggle"],
+      "styles": "./ui/recipes.css",
+      "note": "通用设置使用共享下拉框和开关，系统自启与 Windows GPU 偏好由桌面宿主管理。"
     },
     "apps/desktop/src/pages/settings/SettingsContent.tsx#SettingsContent": {
       "presentation": [],
@@ -1323,10 +1329,16 @@
         "App",
         "PrivacyGate",
         "DialogHost",
-        "ToastProvider"
+        "ToastProvider",
+        "WindowCloseFlow"
       ],
       "styles": "./ui/recipes.css",
       "note": "根据窗口类型装配应用、锁屏及共享弹窗和通知。"
+    },
+    "apps/desktop/src/shell/WindowCloseFlow.tsx#WindowCloseFlow": {
+      "presentation": ["Button", "Checkbox", "Dialog"],
+      "styles": "./ui/recipes.css",
+      "note": "主窗口关闭询问复用共享对话框和复选框。退出前统一保存待提交内容。"
     },
     "apps/desktop/src/pages/plugins/usePluginInstallProtection.tsx#usePluginInstallProtection": {
       "presentation": [
@@ -1353,8 +1365,10 @@
     }
   },
   "presentations": {
+    "apps/desktop/src/shell/WindowCloseFlow.tsx": "fd049d3a05ff37860f735c304cf34984c7c2b6f7daf294aeaca6f7d2d1f874d7",
+    "apps/desktop/src/pages/settings/GeneralSettings.tsx": "bd308f21c7cf9fb95633013fb539dbbfd8134569b713fb211b01b6fb46d034da",
     "apps/desktop/src/pages/notes/NoteSettings.tsx": "a92eb79bfa73378cbfc4d68dad927f27454b5011de575d05dc117e75e5e699f3",
-    "apps/desktop/src/app/App.tsx": "b8136e40b036bd0ccb5724f6d3b13c806d98186620f900c90e2d58190b56cf7d",
+    "apps/desktop/src/app/App.tsx": "2627ec423b78ae00b21a072796b49ff1875cf0c8b957302fe75bbafc173b801c",
     "apps/desktop/src/app/DatabaseMaintenanceSteps.tsx": "2a2be3896d39bdd98c925ac5ff52df3118ae33054868f76f28fc92f88eb7d155",
     "apps/desktop/src/pages/settings/PrivacySettings.tsx": "03c445b933acc7390d82e2f6d6abfbb649d9ebf59f1c4e50130df7c7b3511c8d",
     "apps/desktop/src/app/MaintenanceProgress.tsx": "ed472f5975a2c1ed30c985113789729e3dad76dce28fa8c60064969c70df704c",
@@ -1387,7 +1401,7 @@
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "843575f1819db2c29fa7b81e5677f19870a72390be9679b3037d3bfa351150ad",
     "apps/desktop/src/pages/settings/BackupRestore.tsx": "ae4e578d5451d0fc65cf64d6a2955fdb9002cab556ed9dbf115ef971411c96f0",
     "apps/desktop/src/pages/settings/DeveloperSettings.tsx": "d899279aa2589314d30f1d9cfdb06d54ac42970577359af62cbed23ece779b35",
-    "apps/desktop/src/pages/settings/Settings.tsx": "d11080bd2cae8926c1b317c71076eb7d1255c0f20eda85acf3876abd91d643d4",
+    "apps/desktop/src/pages/settings/Settings.tsx": "4f8fcd49e3f983945b1b4d68f2be2fd7b1085620739b10bdd9f2d48bf851d18e",
     "apps/desktop/src/pages/settings/SettingsContent.tsx": "9bd8b82ebfab025276ccacb8efef94157bff9f43992c6e7812c8cb6d2eade916",
     "apps/desktop/src/pages/settings/SettingsSearch.tsx": "fa1747efe1b33e6ba8617dd5180eb6f4b6ef18968ae163ddeebed622dddd145d",
     "apps/desktop/src/pages/settings/StorageActions.tsx": "30493e0f92608542c5419db493fae8ca5c75ca20764c239c011e9f4af9948ba8",
@@ -1405,7 +1419,7 @@
     "apps/desktop/src/pages/task-list/TaskMenus.tsx": "dc7c316fa43b65ed447614e8d9bdb1e78775fc877c74913addd3877906e59ecb",
     "apps/desktop/src/app/PrivacyGate.tsx": "9c6a8cbf7deb19de931035495ea8440158c6b8b9045fa2db9c4e180360106748",
     "apps/desktop/src/components/PrivacyPasswordInput.tsx": "8d24f5a221397e82b5b8ae4d15d5d58499a1d0d32e2431d472cc61ebb58d6d4f",
-    "apps/desktop/src/main.tsx": "0c505303370dfee8fedc03695f83fd3d6fa81c6263669ba0353cd8487180f4e9",
+    "apps/desktop/src/main.tsx": "bd98d22c391743d98e0590c2cf8800f777e3d8e2d4386695a6472d90ed064c85",
     "apps/desktop/src/pages/plugins/usePluginInstallProtection.tsx": "ab8de3538c67b04ab43481f04e475e582ec73e0e5bbe8675446e2e5974ed0583",
     "apps/desktop/src/pages/settings/PrivacyPasswordSettings.tsx": "a079c7d1d0b069f65227c6c68c0dbd1978b2bba8c8416febebfc87bdd762596c"
   },

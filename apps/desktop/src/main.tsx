@@ -8,6 +8,7 @@ import { App } from './app/App';
 import { PrivacyGate, ReportPrivacyActivity } from './app/PrivacyGate';
 import { StorageExitWarning } from './app/StorageExitWarning';
 import { useDesktopAppearance } from './shell/appearance';
+import { WindowCloseFlow } from './shell/WindowCloseFlow';
 import { DialogHost, ToastProvider } from '@islune/ui';
 import '@islune/ui/styles.css';
 import '@islune/ui/fonts.css';
@@ -49,7 +50,14 @@ function Workspace() {
       <ToastProvider />
     </>
   );
-  return isTauri() && !isMarketplace && !capture ? <PrivacyGate>{content}</PrivacyGate> : content;
+  return isTauri() && !isMarketplace && !capture ? (
+    <>
+      <WindowCloseFlow />
+      <PrivacyGate>{content}</PrivacyGate>
+    </>
+  ) : (
+    content
+  );
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

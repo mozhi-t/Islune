@@ -20,8 +20,13 @@ type SearchEntry = [
 const entries: Record<SettingsSection, SearchEntry[]> = {
   general: [
     ['language', '界面语言', '简体中文 地区'],
-    ['close-to-tray', '关闭主窗口后留在托盘', '后台 退出 启动与窗口'],
-    ['restore-session', '启动时恢复页面', '上一次 会话 启动与窗口'],
+    ['close-to-tray', '关闭 Islune 的方式', '询问 直接关闭 后台 隐藏 托盘 退出'],
+    ['restore-session', '启动时打开', '恢复页面 上次打开 默认页面 会话'],
+    ['autostart', '开机自启', '系统登录 自动运行 自动启动'],
+    ['gpu-acceleration', '启用 GPU 硬件加速渲染', '显卡 软件渲染 硬件加速 重启'],
+    ['remember-window-position', '记住窗口位置', '恢复位置 坐标 显示器'],
+    ['remember-window-size', '记住窗口大小', '恢复尺寸 最大化 宽度 高度'],
+    ['always-on-top', '窗口置顶', '总在最前 始终置顶'],
   ],
   appearance: [
     ['theme', '界面主题', '外观 背景 浅色 深色 跟随系统'],

@@ -371,7 +371,10 @@ pub(super) fn allows(app: &AppHandle, command: &str) -> bool {
     !is_locked(app)
         || matches!(
             command,
-            "privacy_password_status" | "privacy_password_unlock" | "application_exit"
+            "privacy_password_status"
+                | "privacy_password_unlock"
+                | "application_exit"
+                | "application_resolve_close"
         )
 }
 

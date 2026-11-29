@@ -91,6 +91,10 @@ impl Control {
         Privacy::load(&self.0)
     }
 
+    pub fn rendering(&self) -> crate::desktop_preferences::Rendering {
+        crate::desktop_preferences::Rendering::load(self.0.join("rendering.json"))
+    }
+
     pub fn enter(&self) -> CoreResult<Normal> {
         let lifetime = self.lock("workspace.lock")?;
         if Record::load(&self.0)?.job.is_some() {
@@ -613,6 +617,7 @@ fn run_maintenance(control: Control, job: Job, input: Option<Handoff>) {
             return;
         }
     };
+    let rendering = control.rendering();
     let worker = Worker {
         control,
         job: job.clone(),
@@ -641,6 +646,7 @@ fn run_maintenance(control: Control, job: Job, input: Option<Handoff>) {
     let Ok(app) = tauri::Builder::default()
         .manage(worker)
         .manage(privacy)
+        .manage(rendering)
         .setup(move |app| {
             let builder = tauri::WebviewWindowBuilder::new(
                 app.handle(),
@@ -653,7 +659,7 @@ fn run_maintenance(control: Control, job: Job, input: Option<Handoff>) {
             .decorations(false)
             .center()
             .data_directory(profile);
-            let window = window_privacy::build(builder, !from_parent)?;
+            let window = window_privacy::build(app.handle(), builder, !from_parent)?;
             if input.positioned {
                 window.set_size(tauri::PhysicalSize::new(input.width, input.height))?;
                 window.set_position(tauri::PhysicalPosition::new(input.x, input.y))?;

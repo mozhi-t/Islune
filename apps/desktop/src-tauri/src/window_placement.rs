@@ -1,5 +1,62 @@
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, Runtime, WebviewWindow};
+use std::{fs::File, sync::Mutex};
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, Runtime, WebviewWindow, Window};
 use tauri_plugin_window_state::{StateFlags, WindowExt};
+
+use crate::{
+    core::sync::write_json_atomic, desktop_preferences::WindowPreferences, state::AppState,
+};
+
+const POSITION_FILE: &str = ".main-window-position.json";
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+struct SavedPosition {
+    x: i32,
+    y: i32,
+}
+
+#[derive(Default)]
+pub(super) struct MainPosition(Mutex<Option<SavedPosition>>);
+
+pub(super) fn record_position(window: &Window, position: PhysicalPosition<i32>) {
+    if window.is_minimized().unwrap_or(true) || window.is_maximized().unwrap_or(true) {
+        return;
+    }
+    if let Ok(mut saved) = window.state::<MainPosition>().0.lock() {
+        *saved = Some(SavedPosition {
+            x: position.x,
+            y: position.y,
+        });
+    }
+}
+
+pub(super) fn save_main_position(app: &AppHandle) {
+    let Some((state, window)) = app
+        .try_state::<AppState>()
+        .zip(app.get_webview_window("main"))
+    else {
+        return;
+    };
+    if !WindowPreferences::read(&state.database).remember_position {
+        return;
+    }
+    if let Ok(position) = window.outer_position() {
+        record_position(&window.as_ref().window(), position);
+    }
+    let position = app
+        .state::<MainPosition>()
+        .0
+        .lock()
+        .ok()
+        .and_then(|saved| *saved);
+    if let Some(position) = position
+        && let Ok(directory) = app.path().app_config_dir()
+        && let Err(error) = write_json_atomic(&directory.join(POSITION_FILE), &position)
+    {
+        log::warn!("Could not save main window position: {error}");
+    }
+}
 
 fn retained_state_flags() -> StateFlags {
     StateFlags::SIZE | StateFlags::MAXIMIZED
@@ -15,19 +72,60 @@ pub(super) fn state_plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
         .build()
 }
 
-pub(super) fn restore_main_window<R: Runtime>(app: &AppHandle<R>) {
-    let Some(window) = app.get_webview_window("main") else {
-        return;
-    };
-    if let Err(error) = window.restore_state(StateFlags::SIZE) {
+pub(super) fn restore_main_window(window: &WebviewWindow, preferences: &WindowPreferences) {
+    if preferences.remember_size
+        && let Err(error) = window.restore_state(StateFlags::SIZE)
+    {
         log::warn!("Could not restore main window size: {error}");
     }
-    if let Err(error) = center_on_primary(&window) {
+    let restored = preferences.remember_position
+        && restore_position(window).unwrap_or_else(|error| {
+            log::warn!("Could not restore main window position: {error}");
+            false
+        });
+    if !restored && let Err(error) = center_on_primary(window) {
         log::warn!("Could not center main window on the primary monitor: {error}");
     }
-    if let Err(error) = window.restore_state(StateFlags::MAXIMIZED) {
+    if let Ok(position) = window.outer_position() {
+        record_position(&window.as_ref().window(), position);
+    }
+    if preferences.remember_size
+        && let Err(error) = window.restore_state(StateFlags::MAXIMIZED)
+    {
         log::warn!("Could not restore main window maximization: {error}");
     }
+}
+
+fn restore_position(window: &WebviewWindow) -> tauri::Result<bool> {
+    let path = window
+        .app_handle()
+        .path()
+        .app_config_dir()?
+        .join(POSITION_FILE);
+    let Some(saved) = File::open(path)
+        .ok()
+        .and_then(|file| serde_json::from_reader::<_, SavedPosition>(file).ok())
+    else {
+        return Ok(false);
+    };
+    for monitor in window.available_monitors()? {
+        let work = monitor.work_area();
+        let left = i64::from(work.position.x);
+        let top = i64::from(work.position.y);
+        let right = left + i64::from(work.size.width);
+        let bottom = top + i64::from(work.size.height);
+        let x = i64::from(saved.x);
+        let y = i64::from(saved.y);
+        if (left..right).contains(&x) && (top..bottom).contains(&y) {
+            // Keep enough of the title bar on screen to move the window again.
+            window.set_position(PhysicalPosition::new(
+                x.min((right - 160).max(left)) as i32,
+                y.min((bottom - 36).max(top)) as i32,
+            ))?;
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn center_on_primary<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {

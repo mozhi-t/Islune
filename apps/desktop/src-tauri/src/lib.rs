@@ -1,5 +1,6 @@
 mod commands;
 pub mod core;
+mod desktop_preferences;
 mod plugin_webview;
 mod privacy_password;
 mod state;
@@ -59,14 +60,20 @@ pub fn run() {
                 .setup(move |app, _| {
                     app.manage(control.enter()?);
                     app.manage(control.privacy()?);
+                    app.manage(control.rendering());
                     Ok(())
                 })
                 .build(),
         )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .plugin(storage::plugin())
         .plugin(window_placement::state_plugin())
+        .manage(window_placement::MainPosition::default())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _, event| {
@@ -144,21 +151,13 @@ pub fn run() {
             if window.label() == "main"
                 && let tauri::WindowEvent::CloseRequested { api, .. } = event
             {
-                let Some(state) = window.try_state::<AppState>() else {
-                    return;
-                };
-                let prefs = state
-                    .database
-                    .get_setting("general.preferences")
-                    .unwrap_or(json!({}));
                 api.prevent_close();
-                if prefs["closeToTray"] != false {
-                    let _ = window.hide();
-                } else if privacy_password::is_locked(window.app_handle()) {
-                    window.app_handle().exit(0);
-                } else {
-                    let _ = window.emit("request-exit", ());
-                }
+                desktop_preferences::request_close(window);
+            }
+            if window.label() == "main"
+                && let tauri::WindowEvent::Moved(position) = event
+            {
+                window_placement::record_position(window, *position);
             }
             if let tauri::WindowEvent::Destroyed = event
                 && window.label().starts_with("plugin-")
@@ -179,6 +178,10 @@ pub fn run() {
                 commands::notes::note_import,
                 commands::notes::note_import_clipboard_image,
                 application_exit,
+                desktop_preferences::application_resolve_close,
+                desktop_preferences::general_preference_set,
+                desktop_preferences::rendering_status,
+                desktop_preferences::rendering_preference_set,
                 storage_maintenance::storage_prepare,
                 storage_maintenance::storage_choose_destination,
                 storage_maintenance::storage_begin,
@@ -280,10 +283,12 @@ pub fn run() {
         .build(context)
         .expect("Islune could not start")
         .run(|app, event| {
-            if let tauri::RunEvent::ExitRequested { api, .. } = event
-                && storage_maintenance::block_normal_exit(app)
-            {
-                api.prevent_exit();
+            if let tauri::RunEvent::ExitRequested { api, .. } = event {
+                if storage_maintenance::block_normal_exit(app) {
+                    api.prevent_exit();
+                } else {
+                    window_placement::save_main_position(app);
+                }
             }
         });
 }
@@ -372,7 +377,7 @@ fn open_capture_window(app: &tauri::AppHandle) -> Result<(), tauri::Error> {
     .always_on_top(true)
     .center()
     .initialization_script("window.__ISLUNE_CAPTURE__=true;");
-    window_privacy::build(builder, true)?;
+    window_privacy::build(app, builder, true)?;
     Ok(())
 }
 

@@ -79,6 +79,49 @@
   line-height: 1.5;
 }
 
+.setting-row .general-setting-select {
+  width: min(10rem, 55%);
+}
+
+.dialog-compact:has(.window-close-actions) {
+  max-width: 23.5rem;
+}
+
+.window-close-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  inline-size: 100%;
+  margin-block-end: 8px;
+}
+
+.window-close-actions > button {
+  inline-size: 100%;
+  min-width: 0;
+  min-height: 40px;
+}
+
+.islune-checkbox.window-close-remember {
+  display: flex;
+  align-items: center;
+  inline-size: fit-content;
+  min-block-size: 24px;
+  margin-inline: auto;
+}
+
+.window-close-remember [data-slot='checkbox-control'] {
+  border-width: 1px;
+  border-radius: 4px;
+}
+
+.window-close-remember [data-slot='checkbox-control']::before {
+  border-radius: inherit;
+}
+
+.window-close-remember:not([data-selected='true']) [data-slot='checkbox-control'] {
+  border-color: var(--muted);
+}
+
 .sync-settings .setting-group-panel > .form-grid + .setting-row {
   margin-block-start: 0;
 }

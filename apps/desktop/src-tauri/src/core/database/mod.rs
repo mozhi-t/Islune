@@ -503,6 +503,21 @@ impl Database {
         settings::read_app(&*self.lock()?, key)
     }
 
+    pub(crate) fn set_general_preference(&self, field: &str, value: Value) -> CoreResult<Value> {
+        let key = "general.preferences";
+        let mut connection = self.lock()?;
+        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut group = match settings::read_app(&tx, key)? {
+            Value::Object(group) => group,
+            _ => Default::default(),
+        };
+        group.insert(field.into(), value);
+        let result = Value::Object(group);
+        settings::write_app(&tx, key, &result, &now())?;
+        tx.commit()?;
+        Ok(result)
+    }
+
     pub fn plugin_setting_options(
         &self,
         id: &str,
