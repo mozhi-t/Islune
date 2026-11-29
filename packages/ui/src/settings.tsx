@@ -59,7 +59,7 @@ export function SettingRow({
 }: {
   id?: string;
   title: string;
-  description?: string;
+  description?: ReactNode;
   children?: ReactNode;
 }) {
   const labelId = useId();

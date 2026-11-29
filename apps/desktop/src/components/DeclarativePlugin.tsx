@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { NumberStepper } from './NumberStepper';
 import { RotateCcw } from 'lucide-react';
 import {
   Badge,
@@ -60,7 +61,7 @@ const allowedProps: Record<string, string[]> = {
   Card: ['title', 'description'],
   List: ['emptyText'],
   Progress: ['value', 'max', 'label'],
-  Input: ['label', 'value', 'placeholder', 'inputType'],
+  Input: ['label', 'value', 'placeholder', 'inputType', 'min', 'max', 'step'],
   Select: ['label', 'value', 'options'],
   Checkbox: ['label', 'checked'],
   Chart: ['labels', 'values', 'chartType'],
@@ -95,6 +96,16 @@ function validateNode(value: unknown, depth = 0, budget = { left: 512 }): assert
     throw new Error('插件组件标识无效。');
   if (value.props !== undefined) {
     if (!isRecord(value.props)) throw new Error('插件组件属性无效。');
+    if (
+      type === 'Input' &&
+      [value.props.min, value.props.max, value.props.step].some((item) => item !== undefined) &&
+      (value.props.inputType !== 'number' ||
+        (typeof value.props.min === 'number' &&
+          typeof value.props.max === 'number' &&
+          value.props.min > value.props.max))
+    ) {
+      throw new Error('插件数值输入范围无效。');
+    }
     for (const [key, prop] of Object.entries(value.props)) {
       if (
         !allowedProps[type].includes(key) ||
@@ -125,6 +136,8 @@ function validProp(type: string, key: string, value: Json): boolean {
       (key === 'step' && value === 'any') ||
       (typeof value === 'number' && Number.isFinite(value) && (key !== 'step' || value > 0))
     );
+  if (type === 'Input' && ['min', 'max', 'step'].includes(key))
+    return typeof value === 'number' && Number.isFinite(value) && (key !== 'step' || value > 0);
   if (key === 'value' && type === 'Progress')
     return typeof value === 'number' && Number.isFinite(value) && value >= 0;
   if (key === 'max') return typeof value === 'number' && Number.isFinite(value) && value > 0;
@@ -315,7 +328,7 @@ export function PluginWidget({
           </WidgetContext.Provider>
         </PluginBoundary>
       ) : (
-        loading ?? <p className="muted plugin-ui-loading">正在加载组件…</p>
+        (loading ?? <p className="muted plugin-ui-loading">正在加载组件…</p>)
       )}
       {actionError && (
         <div className="plugin-ui-action-error" role="alert">
@@ -563,30 +576,65 @@ function PluginInput({
   const props = node.props ?? {};
   const external = string(props.value);
   const [value, setValue] = useState(external);
+  const committedValue = useRef(external);
   useEffect(() => {
+    committedValue.current = external;
     setValue(external);
   }, [external]);
   function change(next: string) {
+    committedValue.current = next;
     setValue(next);
     context.change(id, next);
   }
+  function commit() {
+    trigger({ value: committedValue.current, fieldId: id });
+  }
+  const label = string(props.label);
+  const placeholder = string(props.placeholder);
+  const accessibleLabel = label || placeholder || '插件输入';
+  if (props.inputType === 'number') {
+    const numericValue = value.trim() ? Number(value) : NaN;
+    const step = typeof props.step === 'number' ? props.step : undefined;
+    return (
+      <div className="plugin-ui-field">
+        <NumberStepper
+          label={label}
+          aria-label={label ? undefined : accessibleLabel}
+          value={Number.isFinite(numericValue) ? numericValue : NaN}
+          minValue={typeof props.min === 'number' ? props.min : undefined}
+          maxValue={typeof props.max === 'number' ? props.max : undefined}
+          step={step}
+          formatOptions={{ maximumFractionDigits: 100 }}
+          isDisabled={context.busy}
+          commitBehavior={step === undefined ? 'validate' : 'snap'}
+          onChange={(next) => change(Number.isFinite(next) ? String(next) : '')}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              commit();
+            }
+          }}
+          inputProps={{ placeholder }}
+        />
+      </div>
+    );
+  }
   return (
     <label className="plugin-ui-field">
-      {props.label && <span>{string(props.label)}</span>}
+      {label && <span>{label}</span>}
       <Input
         value={value}
-        type={
-          props.inputType === 'number' ? 'number' : props.inputType === 'search' ? 'search' : 'text'
-        }
-        placeholder={string(props.placeholder)}
+        type={props.inputType === 'search' ? 'search' : 'text'}
+        placeholder={placeholder}
         disabled={context.busy}
-        aria-label={string(props.label, string(props.placeholder, '插件输入'))}
+        aria-label={accessibleLabel}
         onChange={(event) => change(event.target.value)}
-        onBlur={() => trigger({ value, fieldId: id })}
+        onBlur={commit}
         onKeyDown={(event) => {
           if (event.key === 'Enter') {
             event.preventDefault();
-            trigger({ value, fieldId: id });
+            commit();
           }
         }}
       />

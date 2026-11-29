@@ -13,6 +13,7 @@ import {
   Toggle,
 } from '@islune/ui';
 import type { PluginActionOption, PluginValueOption } from '@workspace/plugin-protocol';
+import { NumberStepper } from '../../components/NumberStepper';
 import { call } from '../../services/core';
 import { PluginWidget } from '../../components/DeclarativePlugin';
 import { pluginOptionsKey, type InstalledPlugin } from './plugin-management';
@@ -273,16 +274,29 @@ function PluginSettingField({
                 </option>
               ))}
             </Select>
+          ) : option.type === 'number' ? (
+            <NumberStepper
+              aria-label={option.label}
+              value={String(value).trim() ? Number(value) : NaN}
+              minValue={
+                option.integer && option.min !== undefined ? Math.ceil(option.min) : option.min
+              }
+              maxValue={
+                option.integer && option.max !== undefined ? Math.floor(option.max) : option.max
+              }
+              step={option.integer ? 1 : 0.1}
+              formatOptions={{ maximumFractionDigits: option.integer ? 0 : 100 }}
+              isInvalid={invalid}
+              isDisabled={disabled}
+              commitBehavior="validate"
+              validationBehavior="aria"
+              onChange={(next) => change(Number.isFinite(next) ? String(next) : '')}
+            />
           ) : (
             <Input
               aria-label={option.label}
-              type={option.type}
               value={String(value)}
-              maxLength={option.type === 'text' ? 1000 : undefined}
-              min={option.type === 'number' ? option.min : undefined}
-              max={option.type === 'number' ? option.max : undefined}
-              step={option.type === 'number' ? (option.integer ? 1 : 'any') : undefined}
-              aria-invalid={invalid || undefined}
+              maxLength={1000}
               disabled={disabled}
               onChange={(event) => change(event.target.value)}
             />

@@ -132,13 +132,9 @@
 
 .sync-settings .settings-interval-input {
   inline-size: 5rem;
-  padding-inline: 0.25rem;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
 }
 
-.sync-settings .settings-interval-input::-webkit-inner-spin-button {
-  /* Keep the stepper at the edge without shifting the editable text. */
-  inline-size: 15px;
-  margin-inline-start: -15px;
+.sync-settings .settings-interval-input input {
+  padding-inline: 0.25rem;
+  text-align: center;
 }

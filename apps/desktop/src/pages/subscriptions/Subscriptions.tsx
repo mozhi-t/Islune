@@ -14,6 +14,7 @@ import {
   Switch,
   Input,
 } from '@islune/ui';
+import { NumberStepper } from '../../components/NumberStepper';
 import { PageHeader } from '../../components/PageHeader';
 import { QueryError } from '../../components/QueryState';
 import { useRecords } from '../../hooks/useRecords';
@@ -48,6 +49,53 @@ function asService(r: Row): Service {
     trial_end_date: text(r, 'trial_end_date'),
   };
 }
+
+const majorAmount = (minor: number, currency: string) => minor / 10 ** currencyDigits(currency);
+
+function AmountField({
+  label,
+  currency,
+  value,
+  onChange,
+  isDisabled,
+}: {
+  label: string;
+  currency: string;
+  value: number;
+  onChange: (value: number) => void;
+  isDisabled: boolean;
+}) {
+  const digits = currencyDigits(currency);
+  const step = 10 ** -digits;
+  return (
+    <NumberStepper
+      label={label}
+      minValue={0}
+      maxValue={majorAmount(Number.MAX_SAFE_INTEGER, currency)}
+      step={step}
+      formatOptions={{ minimumFractionDigits: digits, maximumFractionDigits: digits }}
+      value={value}
+      onChange={onChange}
+      isDisabled={isDisabled}
+      isRequired
+      commitBehavior="validate"
+      validationBehavior="native"
+    />
+  );
+}
+
+function amountInMinorUnits(
+  amount: number,
+  currency: string,
+  originalMinor: number,
+  originalCurrency: string,
+) {
+  if (currency === originalCurrency && amount === majorAmount(originalMinor, currency)) {
+    return originalMinor;
+  }
+  return parseMinor(amount.toFixed(currencyDigits(currency)), currency);
+}
+
 export default function Subscriptions() {
   const options = usePluginOptions('official.subscriptions');
   const records = useRecords('official.subscriptions', 'services', {
@@ -481,10 +529,10 @@ function ServiceForm({
         }
       : record;
   const [name, setName] = useState(text(row, 'name'));
-  const [currency, setCurrency] = useState(text(row, 'currency', 'CNY'));
-  const [amount, setAmount] = useState(
-    (number(row, 'price_minor') / 10 ** currencyDigits(currency)).toFixed(currencyDigits(currency)),
-  );
+  const originalCurrency = text(row, 'currency', 'CNY');
+  const originalMinor = number(row, 'price_minor');
+  const [currency, setCurrency] = useState(originalCurrency);
+  const [amount, setAmount] = useState(majorAmount(originalMinor, originalCurrency));
   const [cycle, setCycle] = useState(text(row, 'billing_cycle', 'month'));
   const [interval, setInterval] = useState(number(row, 'billing_interval', 1));
   const [start, setStart] = useState(text(row, 'start_date', today()));
@@ -506,10 +554,14 @@ function ServiceForm({
           setBusy(true);
           setError('');
           try {
+            if (!Number.isInteger(interval) || interval < 1 || interval > 120)
+              throw new Error('计费间隔须为 1 到 120 之间的整数。');
+            if (!Number.isInteger(reminder) || reminder < 0 || reminder > 365)
+              throw new Error('提前提醒天数须为 0 到 365 之间的整数。');
             await onSave({
               name: name.trim(),
               currency,
-              price_minor: parseMinor(amount, currency),
+              price_minor: amountInMinorUnits(amount, currency, originalMinor, originalCurrency),
               billing_cycle: cycle,
               billing_interval: interval,
               start_date: start,
@@ -541,14 +593,13 @@ function ServiceForm({
               onChange={(e) => setCategory(e.target.value)}
             />
           </Field>
-          <Field label="费用">
-            <Input
-              required
-              inputMode="decimal"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-            />
-          </Field>
+          <AmountField
+            label="费用"
+            currency={currency}
+            value={amount}
+            onChange={setAmount}
+            isDisabled={busy}
+          />
           <Field label="币种">
             <Select value={currency} onChange={(e) => setCurrency(e.target.value)}>
               {['CNY', 'USD', 'EUR', 'JPY', 'HKD', 'GBP', 'KWD'].map((c) => (
@@ -565,15 +616,17 @@ function ServiceForm({
               ))}
             </Select>
           </Field>
-          <Field label="每隔几个周期">
-            <Input
-              type="number"
-              min={1}
-              max={120}
-              value={interval}
-              onChange={(e) => setInterval(Number(e.target.value))}
-            />
-          </Field>
+          <NumberStepper
+            label="每隔几个周期"
+            minValue={1}
+            maxValue={120}
+            value={interval}
+            onChange={setInterval}
+            isDisabled={busy}
+            isRequired
+            commitBehavior="validate"
+            validationBehavior="native"
+          />
           <Field label="开始日期">
             <Input type="date" required value={start} onChange={(e) => setStart(e.target.value)} />
           </Field>
@@ -589,15 +642,17 @@ function ServiceForm({
           <Field label="付款方式">
             <Input value={method} onChange={(e) => setMethod(e.target.value)} />
           </Field>
-          <Field label="提前提醒（天）">
-            <Input
-              type="number"
-              min={0}
-              max={365}
-              value={reminder}
-              onChange={(e) => setReminder(Number(e.target.value))}
-            />
-          </Field>
+          <NumberStepper
+            label="提前提醒（天）"
+            minValue={0}
+            maxValue={365}
+            value={reminder}
+            onChange={setReminder}
+            isDisabled={busy}
+            isRequired
+            commitBehavior="validate"
+            validationBehavior="native"
+          />
           <Field label="状态">
             <Select value={status} onChange={(e) => setStatus(e.target.value)}>
               <option value="active">有效</option>
@@ -632,11 +687,8 @@ function PaymentForm({
   onSave: (values: Record<string, unknown>) => Promise<void>;
 }) {
   const currency = text(record, 'currency', 'CNY');
-  const [amount, setAmount] = useState(
-    (number(record, 'price_minor') / 10 ** currencyDigits(currency)).toFixed(
-      currencyDigits(currency),
-    ),
-  );
+  const originalMinor = number(record, 'price_minor');
+  const [amount, setAmount] = useState(majorAmount(originalMinor, currency));
   const [date, setDate] = useState(today());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -655,7 +707,7 @@ function PaymentForm({
             await onSave({
               service_id: record.id,
               currency,
-              amount_minor: parseMinor(amount, currency),
+              amount_minor: amountInMinorUnits(amount, currency, originalMinor, currency),
               paid_at: date,
             });
           } catch (err) {
@@ -666,9 +718,13 @@ function PaymentForm({
         }}
       >
         <div className="form-grid">
-          <Field label={`金额（${currency}）`}>
-            <Input required value={amount} onChange={(e) => setAmount(e.target.value)} />
-          </Field>
+          <AmountField
+            label={`金额（${currency}）`}
+            currency={currency}
+            value={amount}
+            onChange={setAmount}
+            isDisabled={busy}
+          />
           <Field label="付款日期">
             <Input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
           </Field>

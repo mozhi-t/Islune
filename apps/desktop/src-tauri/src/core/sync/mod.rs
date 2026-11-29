@@ -471,6 +471,17 @@ impl SyncService {
                 "备份设置必须与此设备的数据库匹配",
             ));
         }
+        if matches!(
+            request.change,
+            BackupScheduleChange::CloudBackupEnabled(_)
+                | BackupScheduleChange::CloudBackupIntervalHours(_)
+        ) && !config.storage_source_available()
+        {
+            return Err(CoreError::new(
+                "STORAGE_SOURCE_DISABLED",
+                "请先验证并启用存储源，再修改云端备份设置",
+            ));
+        }
         let intervals = 1..=720;
         match request.change {
             BackupScheduleChange::LocalBackupEnabled(value) => config.local_backup_enabled = value,

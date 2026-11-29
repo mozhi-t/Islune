@@ -54,6 +54,42 @@ test('HeroUI dialog inputs retain keyboard capture, labels and visible focus', a
   await expect(dialog).toHaveCSS('border-top-width', '1px');
 });
 
+test('subscription steppers enforce cycle bounds and match the currency precision', async ({
+  page,
+}) => {
+  await page.goto('/subscriptions');
+  await page
+    .getByRole('toolbar', { name: '订阅与开销操作' })
+    .getByRole('button', { name: '添加订阅' })
+    .click();
+  const dialog = page.getByRole('dialog', { name: '添加订阅' });
+  const amount = page.getByRole('textbox', { name: '费用', exact: true });
+  const amountField = dialog.locator('[data-slot="number-field"]').filter({ has: amount });
+  const increment = amountField.locator('[slot="increment"]');
+  const decrement = amountField.locator('[slot="decrement"]');
+  await expect(decrement).toBeDisabled();
+  await increment.click();
+  await expect(amount).toHaveValue('0.01');
+  await dialog.getByRole('button', { name: '币种' }).click();
+  await page.getByRole('option', { name: 'KWD', exact: true }).click();
+  await increment.click();
+  await expect(amount).toHaveValue('0.011');
+
+  const interval = page.getByRole('textbox', { name: '每隔几个周期' });
+  await interval.fill('121');
+  await interval.press('Tab');
+  await expect
+    .poll(() => interval.evaluate((input: HTMLInputElement) => input.validity.valid))
+    .toBe(false);
+  await interval.fill('120');
+  await interval.press('Tab');
+  await expect
+    .poll(() => interval.evaluate((input: HTMLInputElement) => input.validity.valid))
+    .toBe(true);
+  const intervalField = dialog.locator('[data-slot="number-field"]').filter({ has: interval });
+  await expect(intervalField.locator('[slot="increment"]')).toBeDisabled();
+});
+
 test('the command palette shows an inset focus state in a compact window', async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 480 });
   await page.goto('/settings');

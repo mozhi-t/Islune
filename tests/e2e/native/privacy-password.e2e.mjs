@@ -219,7 +219,7 @@ describe('desktop privacy password', () => {
     const idle = $('#setting-privacy-idle-lock button');
     await idle.click();
     await $('//*[@role="option" and normalize-space(.)="自定义…"]').click();
-    const minutes = $('input[name="idleMinutes"]');
+    const minutes = $('[role="dialog"] input[data-slot="number-field-input"]');
     await minutes.setValue('90');
     await browser.saveScreenshot('test-results/native/privacy-password-custom-idle.png');
     await $('button=保存').click();

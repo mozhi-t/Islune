@@ -10,8 +10,9 @@ import {
   type ReactNode,
 } from 'react';
 import { flushSync } from 'react-dom';
-import { Button, Checkbox, Label, NumberField, Popover } from '@islune/ui';
+import { Button, Checkbox, Popover } from '@islune/ui';
 import { RotateCcw } from 'lucide-react';
+import { NumberStepper } from '../../components/NumberStepper';
 
 export const NoteImageEditing = createContext({ editable: false, reduced: true });
 
@@ -449,21 +450,15 @@ export function NoteImageResize({
           <Popover.Dialog aria-label="图片尺寸">
             <div className="note-image-size-fields">
               {(['width', 'height'] as const).map((axis) => (
-                <NumberField
+                <NumberStepper
                   key={axis}
+                  label={axis === 'width' ? '宽度' : '高度'}
                   value={size[axis]}
-                  variant="secondary"
-                  isReadOnly={dragging}
+                  isDisabled={dragging}
                   minValue={axis === 'width' ? Math.min(64, size.limit) : 48}
                   maxValue={axis === 'width' ? size.limit : Math.max(maxHeight, size.height)}
-                  formatOptions={{ maximumFractionDigits: 0, useGrouping: false }}
                   onChange={(value) => update(axis, value)}
-                >
-                  <Label>{axis === 'width' ? '宽度' : '高度'}</Label>
-                  <NumberField.Group>
-                    <NumberField.Input />
-                  </NumberField.Group>
-                </NumberField>
+                />
               ))}
             </div>
             <Checkbox

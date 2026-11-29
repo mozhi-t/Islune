@@ -7,12 +7,12 @@ import {
   confirmDialog,
   Dialog,
   DialogFooter,
-  Input,
   SettingGroup,
   SettingRow,
   Textarea,
   Toggle,
 } from '@islune/ui';
+import { NumberStepper } from '../../components/NumberStepper';
 import { QueryError } from '../../components/QueryState';
 import { flushSave, registerSave } from '../../services/autosave';
 import { call } from '../../services/core';
@@ -85,7 +85,10 @@ type BackupScheduleChange = {
   [K in keyof BackupSchedule]: { setting: K; value: BackupSchedule[K] };
 }[keyof BackupSchedule];
 type BackupScheduleUpdate = { vaultId: string; change: BackupScheduleChange };
+type SyncIntervalUpdate = { vaultId: string; minutes: number };
 const syncStatusKey = ['sync.status'];
+const syncIntervalKey = ['sync.interval'];
+const syncIntervalSaveId = 'sync.interval';
 const backupScheduleKey = ['backup.schedule'];
 const backupScheduleSaveId = 'backup.schedule';
 
@@ -115,47 +118,47 @@ function IntervalSetting({
   disabled?: boolean;
   onCommit: (value: number) => void;
 }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const [invalid, setInvalid] = useState(false);
-  function commit() {
-    if (draft === null) return;
-    const next = Number(draft);
+  const [draft, setDraft] = useState<number | null>(null);
+  const [reset, setReset] = useState(0);
+  function commit(next: number) {
+    if (disabled) return;
     if (!Number.isInteger(next) || next < 1 || next > max) {
-      setInvalid(true);
+      setDraft(next);
       return;
     }
     setDraft(null);
-    setInvalid(false);
     if (next !== value) onCommit(next);
   }
+  const invalid = !disabled && draft !== null;
+  const descriptionId = `${id}-description`;
   return (
     <SettingRow
       id={id}
       title={title}
-      description={invalid ? `请输入 1 到 ${max} 之间的整数。` : description}
+      description={
+        <span id={descriptionId}>{invalid ? `请输入 1 到 ${max} 之间的整数。` : description}</span>
+      }
     >
-      <Input
+      <NumberStepper
+        key={reset}
         aria-label={title}
-        aria-invalid={invalid || undefined}
+        aria-describedby={descriptionId}
         className="settings-interval-input"
-        type="number"
-        min={1}
-        max={max}
-        disabled={disabled}
-        value={draft ?? value}
-        onChange={(event) => {
-          setDraft(event.target.value);
-          setInvalid(false);
-        }}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') {
-            event.preventDefault();
-            commit();
-          } else if (event.key === 'Escape') {
-            setDraft(null);
-            setInvalid(false);
-          }
+        minValue={1}
+        maxValue={max}
+        isDisabled={disabled}
+        isInvalid={invalid}
+        autoFocus={reset > 0 && !disabled}
+        value={disabled ? value : (draft ?? value)}
+        commitBehavior="validate"
+        onChange={commit}
+        inputProps={{
+          onKeyDownCapture(event) {
+            if (event.key === 'Escape') {
+              setDraft(null);
+              setReset((previous) => previous + 1);
+            }
+          },
         }}
       />
     </SettingRow>
@@ -171,7 +174,10 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
   const sourceVerified = config?.storageSourceVerification?.state === 'healthy';
   const sourceAvailable =
     !!status.data?.configured && !!config?.storageSourceEnabled && sourceVerified;
-  const [busy, setBusy] = useState('');
+  const cloudBackupUnavailable = sourceVerified
+    ? '存储源已停用。重新启用后即可修改云端备份设置。'
+    : '请先验证存储源并完成首次同步，再设置云端备份。';
+  const [operation, setBusy] = useState('');
   const [keyOpen, setKeyOpen] = useState(false);
   const [keyText, setKeyText] = useState('');
   const [verification, setVerification] = useState<'new' | 'resume' | 'preview' | null>(
@@ -187,6 +193,24 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
     queryKey: ['sync.conflicts'],
     queryFn: () => call<Conflict[]>('sync_conflicts'),
   });
+  const syncIntervalSave = useMutation({
+    mutationKey: syncIntervalKey,
+    scope: { id: syncIntervalSaveId },
+    mutationFn: ({ vaultId, minutes }: SyncIntervalUpdate) => {
+      const latest = client.getQueryData<Status>(syncStatusKey)?.config;
+      if (!latest || latest.vaultId !== vaultId)
+        throw new Error('当前数据库已切换，请重新设置同步间隔。');
+      return saveSync({ ...latest, syncIntervalMinutes: minutes });
+    },
+    onError: (error) => store.notify(`同步间隔保存失败。${error.message}`, 'error'),
+  });
+  const pendingSyncInterval = useMutationState({
+    filters: { mutationKey: syncIntervalKey, status: 'pending' },
+    select: ({ state }) => state.variables as SyncIntervalUpdate,
+  })
+    .filter(({ vaultId }) => vaultId === config?.vaultId)
+    .at(-1);
+  const busy = operation || (pendingSyncInterval ? syncIntervalSaveId : '');
   const backupSave = useMutation({
     mutationKey: backupScheduleKey,
     scope: { id: backupScheduleSaveId },
@@ -209,6 +233,17 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
     if (!backupConfig) return;
     const completion = backupSave.mutateAsync({ vaultId: backupConfig.vaultId, change });
     const unregister = registerSave(backupScheduleSaveId, async () => {
+      await completion;
+    });
+    void completion.then(unregister, unregister);
+  }
+  function saveSyncInterval(minutes: number) {
+    if (!config) return;
+    const completion = syncIntervalSave.mutateAsync(
+      { vaultId: config.vaultId, minutes },
+      { onSuccess: () => store.notify('同步间隔已保存') },
+    );
+    const unregister = registerSave(syncIntervalSaveId, async () => {
       await completion;
     });
     void completion.then(unregister, unregister);
@@ -347,15 +382,9 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
                 title="同步间隔（分钟）"
                 description="控制开启自动同步后，系统多久检查一次变更。"
                 max={1440}
-                value={config.syncIntervalMinutes}
-                disabled={!!busy || !sourceAvailable}
-                onCommit={(syncIntervalMinutes) =>
-                  run(
-                    'sync-schedule',
-                    () => saveSync({ ...config, syncIntervalMinutes }),
-                    '同步间隔已保存',
-                  )
-                }
+                value={pendingSyncInterval?.minutes ?? config.syncIntervalMinutes}
+                disabled={!!operation || !sourceAvailable}
+                onCommit={saveSyncInterval}
               />
             </SettingGroup>
           </>
@@ -523,11 +552,12 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
               description={
                 sourceAvailable
                   ? '将加密快照上传到对象存储的 backups 目录，方便换机恢复。'
-                  : '配置并启用存储源后，才会将加密快照上传到云端。'
+                  : cloudBackupUnavailable
               }
             >
               <Toggle
-                checked={backupConfig.cloudBackupEnabled}
+                checked={sourceAvailable && backupConfig.cloudBackupEnabled}
+                disabled={!sourceAvailable}
                 onChange={(value) => saveBackup({ setting: 'cloudBackupEnabled', value })}
               />
             </SettingRow>
@@ -537,6 +567,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
               description="从上次成功的云端备份算起，到期后上传新快照。"
               max={720}
               value={backupConfig.cloudBackupIntervalHours}
+              disabled={!sourceAvailable}
               onCommit={(value) => saveBackup({ setting: 'cloudBackupIntervalHours', value })}
             />
           </SettingGroup>

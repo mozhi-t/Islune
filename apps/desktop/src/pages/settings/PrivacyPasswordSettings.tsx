@@ -4,14 +4,13 @@ import {
   Button,
   Dialog,
   DialogFooter,
-  Field,
-  Input,
   Select,
   SettingGroup,
   SettingRow,
   Toggle,
   toast,
 } from '@islune/ui';
+import { NumberStepper } from '../../components/NumberStepper';
 import {
   PrivacyPasswordDialog,
   type PasswordFeedback,
@@ -181,23 +180,22 @@ export function PrivacyPasswordSettings() {
             onSubmit={async (event) => {
               event.preventDefault();
               const minutes = Number(new FormData(event.currentTarget).get('idleMinutes'));
+              if (!Number.isInteger(minutes) || minutes < 1 || minutes > maxIdleMinutes) return;
               if (await configure({ idleMinutes: minutes })) setCustomIdleOpen(false);
             }}
           >
-            <Field label="等待时间（分钟）">
-              <Input
-                autoFocus
-                required
-                name="idleMinutes"
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={maxIdleMinutes}
-                step={1}
-                defaultValue={idleMinutes ?? 5}
-                readOnly={busy}
-              />
-            </Field>
+            <NumberStepper
+              label="等待时间（分钟）"
+              autoFocus
+              isRequired
+              name="idleMinutes"
+              minValue={1}
+              maxValue={maxIdleMinutes}
+              defaultValue={idleMinutes ?? 5}
+              isDisabled={busy}
+              commitBehavior="validate"
+              validationBehavior="native"
+            />
             <DialogFooter>
               <Button disabled={busy} onClick={() => setCustomIdleOpen(false)}>
                 取消

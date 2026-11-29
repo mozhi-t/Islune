@@ -8,7 +8,6 @@ import {
   Radio,
   Label,
   Description,
-  NumberField,
   Disclosure,
   Separator,
   Field,
@@ -19,6 +18,7 @@ import {
   Switch,
   Textarea,
 } from '@islune/ui';
+import { NumberStepper } from '../../components/NumberStepper';
 import { TaskDatePicker, TaskTimeField } from './TaskDateFields';
 import { db, number, text, type Row } from '../../services/core';
 import { taskListPlugin } from '../../services/task-list';
@@ -281,23 +281,15 @@ function RepeatFields({ rule, onChange }: { rule: string; onChange: (rule: strin
       {custom && (
         <>
           <div className="task-custom-interval">
-            <NumberField
-              variant="secondary"
-              aria-label="重复间隔"
+            <NumberStepper
+              label="每隔"
               minValue={1}
               maxValue={365}
               value={Number(parts.INTERVAL || '1')}
-              onChange={(value) =>
-                set({ INTERVAL: Number.isFinite(value) ? String(value) : undefined })
-              }
-            >
-              <Label>每隔</Label>
-              <NumberField.Group>
-                <NumberField.DecrementButton />
-                <NumberField.Input />
-                <NumberField.IncrementButton />
-              </NumberField.Group>
-            </NumberField>
+              onChange={(value) => {
+                if (Number.isInteger(value)) set({ INTERVAL: String(value) });
+              }}
+            />
             <Field label="周期">
               <Select
                 variant="secondary"
@@ -349,23 +341,15 @@ function RepeatFields({ rule, onChange }: { rule: string; onChange: (rule: strin
             </Select>
           </Field>
           {parts.COUNT && (
-            <NumberField
-              variant="secondary"
-              aria-label="重复次数"
+            <NumberStepper
+              label="重复次数"
               minValue={1}
               maxValue={10000}
               value={Number(parts.COUNT)}
-              onChange={(value) =>
-                set({ COUNT: Number.isFinite(value) ? String(value) : undefined })
-              }
-            >
-              <Label>重复次数</Label>
-              <NumberField.Group>
-                <NumberField.DecrementButton />
-                <NumberField.Input />
-                <NumberField.IncrementButton />
-              </NumberField.Group>
-            </NumberField>
+              onChange={(value) => {
+                if (Number.isInteger(value)) set({ COUNT: String(value) });
+              }}
+            />
           )}
           {parts.UNTIL && (
             <TaskDatePicker

@@ -161,6 +161,8 @@ test('search waits for a setting that mounts after its page loads', async ({ pag
         bucket: 'test',
         prefix: '',
         pathStyle: true,
+        storageSourceEnabled: true,
+        storageSourceVerification: { state: 'healthy' },
         enabled: false,
         syncIntervalMinutes: 15,
         localBackupEnabled: false,
@@ -168,13 +170,14 @@ test('search waits for a setting that mounts after its page loads', async ({ pag
         cloudBackupEnabled: false,
         cloudBackupIntervalHours: 24,
       },
+      configured: true,
       phase: 'idle',
     });
   });
   const target = page.locator('#setting-sync-interval');
   await expect(target).toHaveAttribute('data-settings-highlight', '');
   await expect(target).toBeInViewport();
-  await expect(target.getByRole('spinbutton')).toBeFocused();
+  await expect(target.getByRole('textbox', { name: '同步间隔（分钟）' })).toBeFocused();
 });
 
 test('privacy controls are searchable in their own category', async ({ page }) => {

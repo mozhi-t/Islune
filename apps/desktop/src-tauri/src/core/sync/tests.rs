@@ -748,12 +748,12 @@ fn backup_auto_save_and_manual_sync_save_preserve_each_others_settings() {
     sync_draft.sync_interval_minutes = 30;
     let saved = runtime(service.update_backup_schedule(BackupScheduleUpdate {
         vault_id: vault_id.clone(),
-        change: BackupScheduleChange::CloudBackupEnabled(true),
+        change: BackupScheduleChange::LocalBackupEnabled(true),
     }))
     .unwrap();
     assert!(saved.config.endpoint.is_empty());
     assert_eq!(saved.config.sync_interval_minutes, 5);
-    assert!(saved.config.cloud_backup_enabled);
+    assert!(saved.config.local_backup_enabled);
 
     let saved = runtime(service.update_backup_schedule(BackupScheduleUpdate {
         vault_id: vault_id.clone(),
@@ -783,11 +783,71 @@ fn backup_auto_save_and_manual_sync_save_preserve_each_others_settings() {
         .config;
     assert_eq!(saved.endpoint, "https://saved.example.com");
     assert_eq!(saved.sync_interval_minutes, 30);
-    assert!(saved.cloud_backup_enabled);
+    assert!(saved.local_backup_enabled);
     assert_eq!(saved.local_backup_interval_hours, 12);
     assert_eq!(
         db.get_setting("sync.preferences").unwrap(),
         serde_json::to_value(saved).unwrap()
+    );
+}
+
+#[test]
+fn cloud_backup_schedule_requires_a_verified_and_enabled_storage_source() {
+    let (_directory, _db, service) = workspace();
+    let mut config = service.current_config().unwrap();
+    let vault_id = config.vault_id.clone();
+    let update = |change| {
+        runtime(service.update_backup_schedule(BackupScheduleUpdate {
+            vault_id: vault_id.clone(),
+            change,
+        }))
+    };
+
+    assert_eq!(
+        update(BackupScheduleChange::CloudBackupEnabled(true))
+            .unwrap_err()
+            .code,
+        "STORAGE_SOURCE_DISABLED"
+    );
+
+    config.endpoint = "https://saved.example.com".into();
+    config.bucket = "cloud-backups".into();
+    service
+        .record_storage_verification(&mut config, StorageSourceHealth::Unverified)
+        .unwrap();
+    assert_eq!(
+        update(BackupScheduleChange::CloudBackupIntervalHours(48))
+            .unwrap_err()
+            .code,
+        "STORAGE_SOURCE_DISABLED"
+    );
+
+    service
+        .record_storage_verification(&mut config, StorageSourceHealth::Healthy)
+        .unwrap();
+    assert_eq!(
+        update(BackupScheduleChange::CloudBackupEnabled(true))
+            .unwrap_err()
+            .code,
+        "STORAGE_SOURCE_DISABLED"
+    );
+
+    config.storage_source_enabled = true;
+    service
+        .record_storage_verification(&mut config, StorageSourceHealth::Healthy)
+        .unwrap();
+    assert!(
+        update(BackupScheduleChange::CloudBackupEnabled(true))
+            .unwrap()
+            .config
+            .cloud_backup_enabled
+    );
+    assert_eq!(
+        update(BackupScheduleChange::CloudBackupIntervalHours(48))
+            .unwrap()
+            .config
+            .cloud_backup_interval_hours,
+        48
     );
 }
 

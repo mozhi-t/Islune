@@ -191,6 +191,9 @@ async function syncFixture(page: Page, configured = true) {
               return { state: 'synced', conflicts: 0 };
             case 'sync_configure': {
               const next = args.request!.config!;
+              if (config.syncIntervalMinutes !== next.syncIntervalMinutes) {
+                await new Promise((resolve) => setTimeout(resolve, 150));
+              }
               if (config.endpoint !== next.endpoint || config.bucket !== next.bucket) {
                 health = { state: 'unverified' };
                 next.storageSourceEnabled = false;
@@ -219,6 +222,7 @@ async function syncFixture(page: Page, configured = true) {
             case 'backup_configure': {
               const { setting, value } = args.request!.change!;
               config = { ...config, [setting]: value };
+              persist();
               return status();
             }
             case 'sync_conflicts':
@@ -567,9 +571,9 @@ test('sync settings and conflicts appear before backup settings and history', as
   const autoSync = syncSettings.getByRole('switch', { name: '自动同步', exact: true });
   const autoLocal = backupSettings.getByRole('switch', { name: '自动本地备份', exact: true });
   const autoCloud = backupSettings.getByRole('switch', { name: '自动云端备份', exact: true });
-  const syncInterval = syncSettings.getByRole('spinbutton', { name: '同步间隔（分钟）' });
-  const localInterval = backupSettings.getByRole('spinbutton', { name: '本地备份间隔（小时）' });
-  const cloudInterval = backupSettings.getByRole('spinbutton', { name: '云端备份间隔（小时）' });
+  const syncInterval = syncSettings.getByRole('textbox', { name: '同步间隔（分钟）' });
+  const localInterval = backupSettings.getByRole('textbox', { name: '本地备份间隔（小时）' });
+  const cloudInterval = backupSettings.getByRole('textbox', { name: '云端备份间隔（小时）' });
   const storageSource = content.getByRole('region', { name: '存储源设置', exact: true });
   await expect(storageSource.getByText('preview', { exact: true })).toBeVisible();
   await expect(storageSource.getByRole('status')).toHaveText('正常');
@@ -579,6 +583,27 @@ test('sync settings and conflicts appear before backup settings and history', as
   await expect(syncInterval).toHaveValue('15');
   await expect(localInterval).toHaveValue('12');
   await expect(cloudInterval).toHaveValue('24');
+  await syncInterval.click();
+  await expect(syncInterval).toBeFocused();
+  await syncInterval.hover();
+  await page.mouse.wheel(0, 80);
+  await expect(syncInterval).toHaveValue('16');
+  await expect(syncInterval).toBeFocused();
+  await page.mouse.wheel(0, 80);
+  await expect(syncInterval).toHaveValue('17');
+  await page.mouse.wheel(0, -80);
+  await expect(syncInterval).toHaveValue('16');
+  await expect
+    .poll(() =>
+      page.evaluate(() => ({
+        calls: (Reflect.get(window, '__storagePreviewCalls') as string[]).filter(
+          (command) => command === 'sync_configure',
+        ).length,
+        interval: JSON.parse(sessionStorage.getItem('sync.config') ?? '{}').syncIntervalMinutes,
+      })),
+    )
+    .toEqual({ calls: 3, interval: 16 });
+  await expect(syncInterval).toBeFocused();
   await expect(
     content.getByRole('region', { name: '同步状态', exact: true }).getByRole('button', {
       name: '立即同步',
@@ -643,7 +668,7 @@ test('sync settings and conflicts appear before backup settings and history', as
   for (const interval of [syncInterval, localInterval, cloudInterval]) {
     await expect(interval).toHaveCSS('text-align', 'center');
     const geometry = await interval.evaluate((element) => {
-      const control = element.getBoundingClientRect();
+      const control = element.closest('.settings-interval-input')!.getBoundingClientRect();
       const row = element.closest('.setting-row')!.getBoundingClientRect();
       return { width: control.width, rightInset: row.right - control.right };
     });
@@ -652,6 +677,54 @@ test('sync settings and conflicts appear before backup settings and history', as
   }
   await backupSettings.scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'test-results/settings-groups/backup-compact.png' });
+});
+
+test('disabled sync interval cannot focus the input or outline the settings panel', async ({
+  page,
+}) => {
+  await syncFixture(page, false);
+  await page.goto('/settings?section=sync');
+  const row = page.locator('#setting-sync-interval');
+  const input = row.getByRole('textbox', { name: '同步间隔（分钟）' });
+  const panel = page.locator('.settings-menu-content');
+  await expect(input).toHaveValue('15');
+  await expect(input).toBeDisabled();
+  const buttons = row.getByRole('button');
+  await expect(buttons).toHaveCount(2);
+  for (const target of [input, buttons.first(), buttons.last()]) {
+    await expect(target).toBeDisabled();
+    const box = (await target.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 25);
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Delete');
+    await expect(input).not.toBeFocused();
+    await expect(panel).not.toBeFocused();
+    await expect(panel).toHaveCSS('outline-style', 'none');
+  }
+  await expect(input).toHaveValue('15');
+
+  const local = page.locator('#setting-backup-interval');
+  const localInput = local.getByRole('textbox', { name: '本地备份间隔（小时）' });
+  await localInput.hover();
+  await page.mouse.wheel(0, 25);
+  await expect(localInput).toHaveValue('12');
+  await local.locator('[slot="increment"]').click();
+  await expect(localInput).toHaveValue('13');
+  await localInput.press('ArrowDown');
+  await expect(localInput).toHaveValue('12');
+  await localInput.hover();
+  await page.mouse.wheel(0, 80);
+  await expect(localInput).toHaveValue('13');
+  await page.mouse.wheel(0, -80);
+  await expect(localInput).toHaveValue('12');
+  await localInput.fill('721');
+  await localInput.press('Enter');
+  await expect(localInput).toHaveAttribute('aria-invalid', 'true');
+  await expect(localInput).toHaveAccessibleDescription('请输入 1 到 720 之间的整数。');
+  await localInput.press('Escape');
+  await expect(localInput).toBeFocused();
+  await expect(localInput).toHaveValue('12');
 });
 
 test('storage source can be added, verified, disabled, enabled and deleted', async ({
@@ -665,6 +738,9 @@ test('storage source can be added, verified, disabled, enabled and deleted', asy
   const group = page.getByRole('region', { name: '存储源设置' });
   const sync = page.getByRole('button', { name: '立即同步' });
   const history = page.getByRole('button', { name: '查看云端备份' });
+  const autoCloud = page.getByRole('switch', { name: '自动云端备份', exact: true });
+  const cloudInterval = page.getByRole('textbox', { name: '云端备份间隔（小时）' });
+  const autoLocal = page.getByRole('switch', { name: '自动本地备份', exact: true });
   const setup = group.getByRole('button', { name: '点击此处立即配置存储源' });
   await expect(group.getByText(/当前还未添加任何存储源/)).toHaveCSS('text-align', 'center');
   await expect(group.getByRole('heading')).toHaveCSS('text-align', 'start');
@@ -673,6 +749,9 @@ test('storage source can be added, verified, disabled, enabled and deleted', asy
   await expect(setup).toBeFocused();
   await expect(sync).toBeDisabled();
   await expect(history).toBeDisabled();
+  await expect(autoCloud).toBeDisabled();
+  await expect(cloudInterval).toBeDisabled();
+  await expect(autoLocal).toBeEnabled();
   await page.screenshot({ path: testInfo.outputPath('empty.png'), animations: 'disabled' });
   await setup.hover();
   const setupBounds = (await setup.boundingBox())!;
@@ -731,6 +810,8 @@ test('storage source can be added, verified, disabled, enabled and deleted', asy
   await expect(group.getByText(/首次同步完成后自动启用/)).toBeVisible();
   await expect(enableSource).toBeDisabled();
   await expect(sync).toBeDisabled();
+  await expect(autoCloud).toBeDisabled();
+  await expect(cloudInterval).toBeDisabled();
   await verifySource.click();
   const flow = page.getByRole('dialog', { name: '验证存储源' });
   await expect(flow.getByText('正在验证配置，请稍候')).toBeVisible();
@@ -755,6 +836,10 @@ test('storage source can be added, verified, disabled, enabled and deleted', asy
   await expect(verifySource).toHaveCount(0);
   await expect(sync).toBeEnabled();
   await expect(autoSync).toBeChecked();
+  await expect(autoCloud).toBeEnabled();
+  await expect(cloudInterval).toBeEnabled();
+  await autoCloud.press('Space');
+  await expect(autoCloud).toBeChecked();
 
   const edit = page.getByRole('dialog', { name: '编辑存储源' });
   const verify = edit.getByRole('button', { name: '保存并验证配置' });
@@ -774,6 +859,8 @@ test('storage source can be added, verified, disabled, enabled and deleted', asy
   await expect(group.getByText('对象存储请求失败')).toBeVisible();
   await expect(enableSource).toBeDisabled();
   await expect(sync).toBeDisabled();
+  await expect(autoCloud).toBeDisabled();
+  await expect(cloudInterval).toBeDisabled();
   await expect(verifySource).toBeEnabled();
   await group.getByRole('button', { name: '编辑配置' }).click();
   await waitForStorageSheet(page);
@@ -803,6 +890,9 @@ test('storage source can be added, verified, disabled, enabled and deleted', asy
   await expect(sync).toBeDisabled();
   await expect(autoSync).not.toBeChecked();
   await expect(history).toBeDisabled();
+  await expect(autoCloud).toBeDisabled();
+  await expect(autoCloud).not.toBeChecked();
+  await expect(cloudInterval).toBeDisabled();
   await expect(page.getByRole('button', { name: '立即备份' })).toBeEnabled();
   await page.reload();
   await expect(group.getByRole('status')).toHaveText('正常');
@@ -811,6 +901,8 @@ test('storage source can be added, verified, disabled, enabled and deleted', asy
   await expect(sync).toBeEnabled();
   await expect(history).toBeEnabled();
   await expect(autoSync).toBeChecked();
+  await expect(autoCloud).toBeChecked();
+  await expect(cloudInterval).toBeEnabled();
 
   const deleteSource = group.getByRole('button', { name: '删除', exact: true });
   const remove = page.getByRole('dialog', { name: '删除存储源？' });
@@ -823,7 +915,9 @@ test('storage source can be added, verified, disabled, enabled and deleted', asy
   await expect(setup).toBeVisible();
   await expect(autoSync).not.toBeChecked();
   await expect(sync).toBeDisabled();
-  await expect(page.getByRole('switch', { name: '自动本地备份', exact: true })).toBeChecked();
+  await expect(autoCloud).toBeDisabled();
+  await expect(cloudInterval).toBeDisabled();
+  await expect(autoLocal).toBeChecked();
   await page.reload();
   await expect(setup).toBeVisible();
 });

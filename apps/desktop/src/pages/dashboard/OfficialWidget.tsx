@@ -29,6 +29,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Button, Field, Input } from '@islune/ui';
+import { NumberStepper } from '../../components/NumberStepper';
 import { useRecords } from '../../hooks/useRecords';
 import { useAppStore } from '../../stores/app';
 import { call, number, text, type Row } from '../../services/core';
@@ -140,9 +141,9 @@ const aliases: Record<string, string> = {
 };
 export const canonicalOfficialWidgetId = (id: string) => aliases[id] ?? id;
 const limit = (settings: Record<string, unknown>, fallback = 4) =>
-  Math.min(12, Math.max(1, Number(settings.limit) || fallback));
+  Math.min(12, Math.max(1, Math.round(Number(settings.limit) || fallback)));
 const windowDays = (settings: Record<string, unknown>) =>
-  Math.min(90, Math.max(1, Number(settings.days) || 14));
+  Math.min(90, Math.max(1, Math.round(Number(settings.days) || 14)));
 const route = (plugin: string) =>
   plugin === 'official.subscriptions' ? '/subscriptions' : `/${plugin.split('.').at(-1)}`;
 const sourceLink = (plugin: string, id: string) => `${route(plugin)}?id=${encodeURIComponent(id)}`;
@@ -991,30 +992,26 @@ export function OfficialWidgetSettings({
         'board-preview',
         'monthly-cost',
       ].includes(id) && (
-        <Field label="显示条目">
-          <Input
-            type="number"
-            min={1}
-            max={12}
-            value={limit(settings)}
-            onChange={(event) =>
-              update('limit', Math.min(12, Math.max(1, Number(event.target.value))))
-            }
-          />
-        </Field>
+        <NumberStepper
+          label="显示条目"
+          minValue={1}
+          maxValue={12}
+          value={limit(settings)}
+          onChange={(value) => {
+            if (Number.isInteger(value)) update('limit', value);
+          }}
+        />
       )}
       {['upcoming-tasks', 'upcoming-bills', 'expiring-services'].includes(id) && (
-        <Field label="未来天数">
-          <Input
-            type="number"
-            min={1}
-            max={90}
-            value={windowDays(settings)}
-            onChange={(event) =>
-              update('days', Math.min(90, Math.max(1, Number(event.target.value))))
-            }
-          />
-        </Field>
+        <NumberStepper
+          label="未来天数"
+          minValue={1}
+          maxValue={90}
+          value={windowDays(settings)}
+          onChange={(value) => {
+            if (Number.isInteger(value)) update('days', value);
+          }}
+        />
       )}
       {widget.pluginId === 'official.subscriptions' && id !== 'subscription-count' && (
         <Field label="统计币种" hint="多币种按币种分别展示，不使用隐含汇率。">

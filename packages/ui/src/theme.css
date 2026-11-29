@@ -178,6 +178,51 @@ svg {
 .form-grid > .full {
   grid-column: 1/-1;
 }
+.form-grid > [data-slot='number-field']:has(.numeric-field-group) {
+  gap: 7px;
+}
+.form-grid > [data-slot='number-field']:has(.numeric-field-group) > label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 550;
+}
+[data-slot='number-field'][data-required='true']:has(.numeric-field-group) > label::after {
+  content: none;
+}
+.numeric-field-group:has([slot='increment']):has([slot='decrement']) {
+  grid-template-columns: minmax(0, 1fr) 1.5rem;
+}
+.numeric-field-group > input {
+  inline-size: 100%;
+}
+.numeric-field-group[data-disabled] {
+  /* Catch pointer presses before they focus a surrounding scroll area. */
+  pointer-events: auto;
+}
+.numeric-field-group[data-disabled] > * {
+  pointer-events: none;
+}
+.number-field--secondary .numeric-field-group[data-disabled]:hover {
+  --number-field-group-bg: var(--default);
+  border-color: var(--field-border);
+}
+.numeric-field-stepper {
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  align-self: stretch;
+  border-inline-start: 1px solid var(--border);
+}
+.numeric-field-stepper > button {
+  inline-size: 100%;
+  border: 0;
+  border-radius: 0;
+}
+.numeric-field-stepper > button + button {
+  border-block-start: 1px solid var(--border);
+}
+.numeric-field-stepper > button:not([aria-disabled='true']):hover {
+  background: var(--hover);
+}
 .form-actions {
   display: flex;
   gap: 8px;

@@ -134,7 +134,8 @@ export default function SettingsPage() {
         : (target.closest<HTMLElement>('.setting-children-inner') ?? target);
       surface.dataset.settingsTarget = '';
       highlighted = surface;
-      const focusable = 'button:not(:disabled), input:not(:disabled), a[href]';
+      const focusable =
+        'button:not(:disabled, [aria-disabled="true"]), input:not(:disabled, [type="hidden"]), a[href]';
       const control = target.matches(focusable)
         ? target
         : target.querySelector<HTMLElement>(focusable);

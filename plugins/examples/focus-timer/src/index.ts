@@ -268,7 +268,14 @@ export function render_settings() {
       {
         type: 'Input',
         id: 'minutes',
-        props: { label: '默认时长（分钟）', inputType: 'number', value: String(defaultMinutes()) },
+        props: {
+          label: '默认时长（分钟）',
+          inputType: 'number',
+          value: String(defaultMinutes()),
+          min: 1,
+          max: 240,
+          step: 1,
+        },
       },
       {
         type: 'Button',

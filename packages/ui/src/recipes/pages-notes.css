@@ -1618,7 +1618,7 @@
   font-size: 12px;
 }
 .note-image-size-fields [data-slot='number-field-group'] {
-  inline-size: 54px;
+  inline-size: 72px;
   block-size: 32px;
 }
 .note-image-size-fields input {
