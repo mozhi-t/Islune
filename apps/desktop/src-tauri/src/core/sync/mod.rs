@@ -43,7 +43,7 @@ struct RuntimeState {
 
 #[derive(Default)]
 struct OperationState {
-    error: Option<String>,
+    error: Option<CoreError>,
     failed_attempts: u32,
     retry_after: Option<std::time::Instant>,
 }
@@ -55,7 +55,7 @@ impl OperationState {
     }
 
     fn finish<T>(&mut self, result: &CoreResult<T>) {
-        self.error = result.as_ref().err().map(|error| error.message.clone());
+        self.error = result.as_ref().err().cloned();
         if result.is_ok() {
             self.failed_attempts = 0;
             self.retry_after = None;
@@ -167,7 +167,8 @@ impl SyncService {
                 }
                 .into(),
                 sync: OperationState {
-                    error: config_error,
+                    error: config_error
+                        .map(|message| CoreError::new("INVALID_SYNC_CONFIG", message)),
                     ..OperationState::default()
                 },
                 ..RuntimeState::default()
@@ -246,6 +247,13 @@ impl SyncService {
             .optional()?;
         Ok(SyncStatus {
             configured: !config.bucket.is_empty(),
+            storage_source_health: [&runtime.sync, &runtime.cloud_backup]
+                .into_iter()
+                .find_map(storage_source_operation_error)
+                .map_or_else(
+                    || config.storage_source_verification.clone(),
+                    storage_source_failure,
+                ),
             config,
             device_id,
             phase: runtime.phase.clone(),
@@ -256,9 +264,21 @@ impl SyncService {
             last_sync_issues,
             last_backup_at,
             last_cloud_backup_at,
-            local_backup_error: runtime.local_backup.error.clone(),
-            cloud_backup_error: runtime.cloud_backup.error.clone(),
-            error: runtime.sync.error.clone(),
+            local_backup_error: runtime
+                .local_backup
+                .error
+                .as_ref()
+                .map(|error| error.message.clone()),
+            cloud_backup_error: runtime
+                .cloud_backup
+                .error
+                .as_ref()
+                .map(|error| error.message.clone()),
+            error: runtime
+                .sync
+                .error
+                .as_ref()
+                .map(|error| error.message.clone()),
         })
     }
 
@@ -268,10 +288,30 @@ impl SyncService {
 
     pub(crate) fn configure_settings(
         &self,
-        mut request: ConfigureSync,
+        request: ConfigureSync,
         preserve_backup_settings: bool,
     ) -> CoreResult<SyncStatus> {
         let _guard = self.operation_gate.try_lock().map_err(|_| busy())?;
+        self.save_configuration(request, preserve_backup_settings)?;
+        self.status()
+    }
+
+    pub(crate) async fn configure_and_verify(
+        &self,
+        request: ConfigureSync,
+        preserve_backup_settings: bool,
+    ) -> CoreResult<SyncStatus> {
+        let _guard = self.operation_gate.try_lock().map_err(|_| busy())?;
+        self.save_configuration(request, preserve_backup_settings)?;
+        let _verification = self.verify_saved_connection().await?;
+        self.status()
+    }
+
+    fn save_configuration(
+        &self,
+        mut request: ConfigureSync,
+        preserve_backup_settings: bool,
+    ) -> CoreResult<()> {
         let old = self.current_config()?;
         if preserve_backup_settings {
             request.config.local_backup_enabled = old.local_backup_enabled;
@@ -285,6 +325,25 @@ impl SyncService {
                 "VAULT_KEY_REQUIRED",
                 "同步配置必须与此设备的数据库匹配",
             ));
+        }
+        let remote_changed = old.endpoint != request.config.endpoint
+            || old.bucket != request.config.bucket
+            || old.prefix != request.config.prefix;
+        let connection_changed = remote_changed
+            || old.region != request.config.region
+            || old.path_style != request.config.path_style
+            || request.access_key.is_some();
+        if connection_changed {
+            request.config.storage_source_verification = StorageSourceHealth::Unverified;
+            request.config.storage_source_enabled = false;
+        } else {
+            request.config.storage_source_verification = old.storage_source_verification;
+            if request.config.storage_source_enabled && !request.config.storage_source_verified() {
+                return Err(CoreError::new(
+                    "STORAGE_SOURCE_UNVERIFIED",
+                    "请先验证存储源，再启用",
+                ));
+            }
         }
         match (request.access_key, request.secret_key) {
             (Some(access), Some(secret)) => {
@@ -313,13 +372,7 @@ impl SyncService {
                 ));
             }
         }
-        if (old.endpoint, old.bucket, old.prefix)
-            != (
-                request.config.endpoint.clone(),
-                request.config.bucket.clone(),
-                request.config.prefix.clone(),
-            )
-        {
+        if remote_changed {
             let mut connection = self.db.connection.lock().map_err(|_| poisoned())?;
             let tx = connection.transaction()?;
             Database::reset_sync_remote_state(&tx)?;
@@ -338,8 +391,7 @@ impl SyncService {
         let mut runtime = self.runtime.lock().map_err(|_| poisoned())?;
         runtime.local_backup = OperationState::default();
         runtime.cloud_backup = OperationState::default();
-        drop(runtime);
-        self.status()
+        Ok(())
     }
 
     pub(crate) async fn update_backup_schedule(
@@ -378,11 +430,36 @@ impl SyncService {
 
     pub async fn test_connection(&self) -> CoreResult<ConnectionTest> {
         let _guard = self.operation_gate.try_lock().map_err(|_| busy())?;
-        let config = self.current_config()?;
-        let provider = self.provider(&config).await?;
+        self.verify_saved_connection().await?
+    }
+
+    async fn verify_saved_connection(&self) -> CoreResult<CoreResult<ConnectionTest>> {
+        let mut config = self.current_config()?;
+        let result = self.probe_connection(&config).await;
+        if !config.bucket.is_empty() {
+            config.storage_source_verification = result
+                .as_ref()
+                .map_or_else(storage_source_failure, |_| StorageSourceHealth::Healthy);
+            config.storage_source_enabled &= result.is_ok();
+            self.persist_config(&config)?;
+            *self.config.lock().map_err(|_| poisoned())? = config;
+            let mut runtime = self.runtime.lock().map_err(|_| poisoned())?;
+            if storage_source_operation_error(&runtime.sync).is_some() {
+                runtime.sync = OperationState::default();
+                runtime.phase = "idle".into();
+            }
+            if storage_source_operation_error(&runtime.cloud_backup).is_some() {
+                runtime.cloud_backup = OperationState::default();
+            }
+        }
+        Ok(result)
+    }
+
+    async fn probe_connection(&self, config: &SyncConfig) -> CoreResult<ConnectionTest> {
+        let provider = self.storage_provider(config).await?;
         let object_key = format!(
             "{}/metadata/connection-tests/{}",
-            vault_prefix(&config),
+            vault_prefix(config),
             uuid::Uuid::new_v4()
         );
         let bytes = uuid::Uuid::new_v4().as_bytes().to_vec();
@@ -419,7 +496,7 @@ impl SyncService {
     pub async fn backup_now(&self) -> CoreResult<BackupRecord> {
         let _guard = self.operation_gate.try_lock().map_err(|_| busy())?;
         let config = self.current_config()?;
-        self.backup_to(&config, true, !config.bucket.is_empty())
+        self.backup_to(&config, true, config.storage_source_available())
             .await
     }
 
@@ -767,7 +844,7 @@ impl SyncService {
             return Ok(());
         }
         let status = self.status()?;
-        if status.configured
+        if status.config.storage_source_available()
             && self.recovery_upload_pending()?
             && let Err(error) = self.publish_pending_recovery().await
         {
@@ -777,7 +854,7 @@ impl SyncService {
             log::warn!("Recovery envelope remains unpublished: {}", error.code);
         }
         if status.config.enabled
-            && status.configured
+            && status.config.storage_source_available()
             && schedule_due(
                 status.last_sync_at.as_deref(),
                 i64::from(status.config.sync_interval_minutes),
@@ -803,7 +880,7 @@ impl SyncService {
                 i64::from(config.local_backup_interval_hours) * 60,
             );
         let cloud = config.cloud_backup_enabled
-            && status.configured
+            && config.storage_source_available()
             && cloud_ready
             && schedule_due(
                 status.last_cloud_backup_at.as_deref(),
@@ -818,7 +895,7 @@ impl SyncService {
     fn current_config(&self) -> CoreResult<SyncConfig> {
         Ok(self.config.lock().map_err(|_| poisoned())?.clone())
     }
-    fn set_phase(&self, phase: &str, error: Option<String>) -> CoreResult<()> {
+    fn set_phase(&self, phase: &str, error: Option<CoreError>) -> CoreResult<()> {
         let mut runtime = self.runtime.lock().map_err(|_| poisoned())?;
         runtime.phase = phase.into();
         runtime.sync.error = error;
@@ -852,6 +929,16 @@ impl SyncService {
         }
     }
     async fn provider(&self, config: &SyncConfig) -> CoreResult<provider::S3Provider> {
+        if !config.bucket.is_empty() && !config.storage_source_available() {
+            return Err(CoreError::new(
+                "STORAGE_SOURCE_DISABLED",
+                "存储源已停用，请在存储源设置中验证并启用",
+            ));
+        }
+        self.storage_provider(config).await
+    }
+
+    async fn storage_provider(&self, config: &SyncConfig) -> CoreResult<provider::S3Provider> {
         if config.bucket.is_empty() {
             return Err(CoreError::new("S3_NOT_CONFIGURED", "请先配置对象存储空间"));
         }
@@ -978,7 +1065,12 @@ fn decode_sync_config(mut value: serde_json::Value) -> CoreResult<(SyncConfig, b
             migrated = true;
         }
     }
-    Ok((serde_json::from_value(value)?, migrated))
+    let mut config: SyncConfig = serde_json::from_value(value)?;
+    if config.storage_source_enabled && !config.storage_source_verified() {
+        config.storage_source_enabled = false;
+        migrated = true;
+    }
+    Ok((config, migrated))
 }
 
 fn validate_config(config: &SyncConfig) -> CoreResult<()> {
@@ -1020,6 +1112,24 @@ fn validate_config(config: &SyncConfig) -> CoreResult<()> {
         ));
     }
     Ok(())
+}
+
+fn storage_source_operation_error(operation: &OperationState) -> Option<&CoreError> {
+    operation.error.as_ref().filter(|error| {
+        error.code.starts_with("S3_")
+            || matches!(
+                error.code.as_str(),
+                "CREDENTIALS_REQUIRED" | "INVALID_CREDENTIALS" | "CREDENTIAL_STORE_UNAVAILABLE"
+            )
+    })
+}
+
+fn storage_source_failure(error: &CoreError) -> StorageSourceHealth {
+    let message = error.message.clone();
+    match error.code.as_str() {
+        "S3_REQUEST_FAILED" => StorageSourceHealth::ConnectionFailed { message },
+        _ => StorageSourceHealth::Error { message },
+    }
 }
 
 fn vault_prefix(config: &SyncConfig) -> String {

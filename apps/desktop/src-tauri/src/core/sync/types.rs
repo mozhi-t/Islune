@@ -38,12 +38,32 @@ pub struct SyncConfig {
     pub bucket: String,
     pub prefix: String,
     pub path_style: bool,
+    #[serde(default)]
+    pub storage_source_name: String,
+    #[serde(default)]
+    pub storage_source_enabled: bool,
+    #[serde(default)]
+    pub storage_source_verification: StorageSourceHealth,
     pub enabled: bool,
     pub sync_interval_minutes: u32,
     pub local_backup_enabled: bool,
     pub local_backup_interval_hours: u32,
     pub cloud_backup_enabled: bool,
     pub cloud_backup_interval_hours: u32,
+}
+
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum StorageSourceHealth {
+    #[default]
+    Unverified,
+    Healthy,
+    ConnectionFailed {
+        message: String,
+    },
+    Error {
+        message: String,
+    },
 }
 
 impl Default for SyncConfig {
@@ -55,6 +75,9 @@ impl Default for SyncConfig {
             bucket: String::new(),
             prefix: "islune".into(),
             path_style: true,
+            storage_source_name: String::new(),
+            storage_source_enabled: false,
+            storage_source_verification: StorageSourceHealth::default(),
             enabled: false,
             sync_interval_minutes: 5,
             local_backup_enabled: false,
@@ -62,6 +85,20 @@ impl Default for SyncConfig {
             cloud_backup_enabled: false,
             cloud_backup_interval_hours: 24,
         }
+    }
+}
+
+impl SyncConfig {
+    pub(super) fn storage_source_verified(&self) -> bool {
+        !self.bucket.is_empty()
+            && matches!(
+                self.storage_source_verification,
+                StorageSourceHealth::Healthy
+            )
+    }
+
+    pub(super) fn storage_source_available(&self) -> bool {
+        self.storage_source_enabled && self.storage_source_verified()
     }
 }
 
@@ -95,6 +132,7 @@ pub(crate) enum BackupScheduleChange {
 pub struct SyncStatus {
     pub config: SyncConfig,
     pub configured: bool,
+    pub storage_source_health: StorageSourceHealth,
     pub device_id: String,
     pub phase: String,
     pub pending_changes: usize,

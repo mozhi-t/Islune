@@ -7,7 +7,6 @@ import {
   AccentChoice,
   AlertDialog,
   AnimatedHeadingText,
-  Badge,
   Button,
   PageHeader,
   Slider,
@@ -333,11 +332,6 @@ export default function SettingsPage() {
         )}
         <AnimatedHeadingText title={pageTitle} />
       </h2>
-      {syncPage && (
-        <Badge color={syncStatus.data?.phase === 'idle' ? 'green' : 'gray'}>
-          {syncStatus.data?.phase === 'idle' ? '就绪' : syncStatus.data?.phase || '未连接'}
-        </Badge>
-      )}
     </div>
   );
   return (

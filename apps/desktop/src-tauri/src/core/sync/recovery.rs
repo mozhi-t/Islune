@@ -73,7 +73,7 @@ impl SyncService {
         let config = self.current_config()?;
         let key = self.vault_key(&config.vault_id)?;
         let mut encoded = encryption::export_key(&config.vault_id, &key, Some(&passphrase))?;
-        if !config.bucket.is_empty() {
+        if config.storage_source_available() {
             let provider = self.provider(&config).await?;
             if let Some(existing) = provider
                 .get_optional(&envelope_object(&config), 8192)
@@ -133,7 +133,7 @@ impl SyncService {
         if vault != config.vault_id || identity != encryption::key_identity(&key) {
             return Err(identity_mismatch());
         }
-        if config.bucket.is_empty() {
+        if !config.storage_source_available() {
             return Ok(RecoveryAvailability {
                 vault_id: vault,
                 available_locally: true,
@@ -205,7 +205,7 @@ impl SyncService {
         let _guard = self.operation_gate.try_lock().map_err(|_| busy())?;
         let passphrase = Zeroizing::new(passphrase);
         let config = self.current_config()?;
-        let encoded = if config.bucket.is_empty() {
+        let encoded = if !config.storage_source_available() {
             fs::read_to_string(self.data_dir.join("sync/key-envelope.json")).map_err(|_| {
                 CoreError::new(
                     "RECOVERY_NOT_CONFIGURED",

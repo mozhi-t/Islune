@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
 import { save } from '@tauri-apps/plugin-dialog';
 import { Download, KeyRound, RefreshCw, Upload } from 'lucide-react';
@@ -18,14 +18,16 @@ import { QueryError } from '../../components/QueryState';
 import { flushSave, registerSave } from '../../services/autosave';
 import { call } from '../../services/core';
 import { useAppStore } from '../../stores/app';
+import {
+  StorageSourceSettings,
+  type StorageSourceConfig,
+  type StorageSourceHealth,
+} from './StorageSourceSettings';
 
-interface Config {
+interface Config extends StorageSourceConfig {
   vaultId: string;
-  endpoint: string;
-  region: string;
-  bucket: string;
-  prefix: string;
-  pathStyle: boolean;
+  storageSourceEnabled: boolean;
+  storageSourceVerification: StorageSourceHealth;
   enabled: boolean;
   syncIntervalMinutes: number;
   localBackupEnabled: boolean;
@@ -36,8 +38,8 @@ interface Config {
 interface Status {
   config: Config;
   configured: boolean;
+  storageSourceHealth: StorageSourceHealth;
   deviceId: string;
-  phase: string;
   pendingChanges: number;
   conflicts: number;
   lastSyncAt: string | null;
@@ -100,6 +102,7 @@ function IntervalSetting({
   description,
   max,
   value,
+  disabled,
   onCommit,
 }: {
   id: string;
@@ -107,6 +110,7 @@ function IntervalSetting({
   description: string;
   max: number;
   value: number;
+  disabled?: boolean;
   onCommit: (value: number) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -135,6 +139,7 @@ function IntervalSetting({
         type="number"
         min={1}
         max={max}
+        disabled={disabled}
         value={draft ?? value}
         onChange={(event) => {
           setDraft(event.target.value);
@@ -158,14 +163,16 @@ function IntervalSetting({
 export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStatus> }) {
   const store = useAppStore();
   const client = useQueryClient();
-  const [config, setConfig] = useState<Config | null>(null);
-  const [access, setAccess] = useState('');
-  const [secret, setSecret] = useState('');
+  const config = status.data?.config;
+  const sourceVerified = config?.storageSourceVerification?.state === 'healthy';
+  const sourceAvailable =
+    !!status.data?.configured && !!config?.storageSourceEnabled && sourceVerified;
   const [busy, setBusy] = useState('');
   const [keyOpen, setKeyOpen] = useState(false);
   const [keyText, setKeyText] = useState('');
   const [passphrase, setPassphrase] = useState('');
-  const [remote, setRemote] = useState(false);
+  const [showRemote, setRemote] = useState(false);
+  const remote = showRemote && sourceAvailable;
   const backups = useQuery({
     queryKey: ['backups', remote],
     queryFn: () => call<Backup[]>('backup_list', { remote }),
@@ -200,9 +207,6 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
     });
     void completion.then(unregister, unregister);
   }
-  useEffect(() => {
-    if (status.data && !config) setConfig(status.data.config);
-  }, [status.data, config]);
   async function run<T>(
     id: string,
     action: () => Promise<T>,
@@ -218,133 +222,100 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
       await conflicts.refetch();
     } catch (e) {
       store.notify((e as Error).message, 'error');
-      if (id === 'sync' || id === 'backup') await status.refetch();
+      if (id === 'sync' || id === 'backup' || id === 'test-source') await status.refetch();
       if (id === 'backup') await backups.refetch();
     } finally {
       setBusy('');
     }
   }
-  function patch(values: Partial<Config>) {
-    setConfig((v) => v && { ...v, ...values });
-  }
-  async function saveSync(config: Config) {
+  async function saveSync(
+    config: Config,
+    accessKey = '',
+    secretKey = '',
+    verifyConnection = false,
+  ) {
     await flushSave(backupScheduleSaveId).catch(() => undefined);
-    await call('sync_configure', {
-      request: { config, accessKey: access || null, secretKey: secret || null },
+    const result = await call<Status>('sync_configure', {
+      request: { config, accessKey: accessKey || null, secretKey: secretKey || null },
       preserveBackupSettings: true,
+      verifyConnection,
     });
+    await client.cancelQueries({ queryKey: syncStatusKey });
+    client.setQueryData(syncStatusKey, result);
+    return result;
   }
   const lastSync = status.data?.lastSyncAt || '尚未同步';
   const lastSyncIssues = status.data?.lastSyncIssues;
   return (
     <>
       <section className="settings-panel surface sync-settings">
-        <p>多设备同步与云端备份共用对象存储。本地备份可以离线运行。</p>
         <QueryError error={status.error} retry={status.refetch} />
-        {config && (
+        {status.data && config && (
           <>
-            <SettingGroup title="对象存储" padded>
-              <div className="form-grid">
-                <Field
-                  id="setting-sync-endpoint"
-                  label="Endpoint"
-                  hint="同步与云端备份连接的服务端点。七牛请填写对应区域的 S3 域名。"
-                >
-                  <Input
-                    placeholder="https://s3.example.com"
-                    value={config.endpoint}
-                    onChange={(e) => patch({ endpoint: e.target.value })}
-                  />
-                </Field>
-                <Field id="setting-sync-region" label="Region" hint="填写存储桶所在的区域。">
-                  <Input
-                    value={config.region}
-                    onChange={(e) => patch({ region: e.target.value })}
-                  />
-                </Field>
-                <Field
-                  id="setting-sync-bucket"
-                  label="Bucket"
-                  hint="指定存放数据的存储桶。七牛请填写 S3 空间名。"
-                >
-                  <Input
-                    value={config.bucket}
-                    onChange={(e) => patch({ bucket: e.target.value })}
-                  />
-                </Field>
-                <Field
-                  id="setting-sync-prefix"
-                  label="存储路径前缀"
-                  hint="指定存储桶中用于存放当前数据库数据的路径。"
-                >
-                  <Input
-                    value={config.prefix}
-                    onChange={(e) => patch({ prefix: e.target.value })}
-                  />
-                </Field>
-              </div>
-              <SettingRow
-                id="setting-sync-path-style"
-                title="Path-style 地址"
-                description="将 Bucket 名放在 URL 路径中，适用于 MinIO 等兼容服务。"
-              >
-                <Toggle checked={config.pathStyle} onChange={(v) => patch({ pathStyle: v })} />
-              </SettingRow>
-            </SettingGroup>
-            <SettingGroup title="访问凭据" padded>
-              <div className="form-grid">
-                <Field
-                  id="setting-sync-access-key"
-                  label="Access Key"
-                  hint="用于访问存储桶，仅保存在此设备上。留空会沿用已保存的值。"
-                >
-                  <Input
-                    autoComplete="off"
-                    value={access}
-                    onChange={(e) => setAccess(e.target.value)}
-                  />
-                </Field>
-                <Field id="setting-sync-secret-key" label="Secret Key">
-                  <Input
-                    type="password"
-                    autoComplete="new-password"
-                    value={secret}
-                    onChange={(e) => setSecret(e.target.value)}
-                  />
-                </Field>
-              </div>
-              <div className="form-actions">
-                <Button
-                  id="setting-sync-test"
-                  busy={busy === 'test'}
-                  disabled={!!busy}
-                  onClick={() =>
-                    run(
-                      'test',
-                      async () => {
-                        await saveSync(config);
-                        const result = await call<{ success: boolean; message: string }>(
-                          'sync_test_connection',
-                        );
-                        if (!result.success) throw new Error(result.message);
-                        setAccess('');
-                        setSecret('');
-                      },
-                      '连接测试通过',
-                    )
+            <StorageSourceSettings
+              config={config}
+              configured={status.data.configured}
+              health={status.data.storageSourceHealth ?? { state: 'unverified' }}
+              enabled={sourceAvailable}
+              verified={sourceVerified}
+              busy={busy}
+              onVerify={() =>
+                run('test-source', () => call('sync_test_connection'), '存储源连接验证通过')
+              }
+              onToggle={(enabled) =>
+                run(
+                  'toggle-source',
+                  async () => {
+                    await saveSync({ ...config, storageSourceEnabled: enabled });
+                    if (!enabled) setRemote(false);
+                  },
+                  enabled ? '存储源已启用' : '存储源已停用',
+                )
+              }
+              onSave={async (source, accessKey, secretKey, verify) => {
+                setBusy(verify ? 'verify-source' : 'save-source');
+                try {
+                  const result = await saveSync(
+                    { ...config, ...source },
+                    accessKey,
+                    secretKey,
+                    verify,
+                  );
+                  const health = result.storageSourceHealth;
+                  if (verify && health.state === 'healthy') {
+                    store.notify('存储源已保存，连接验证通过');
+                  } else if (verify && 'message' in health) {
+                    store.notify(`存储源已保存。${health.message}`, 'error');
+                  } else {
+                    store.notify('存储源已保存');
                   }
-                >
-                  测试连接
-                </Button>
-              </div>
-            </SettingGroup>
+                  void client.invalidateQueries({ queryKey: ['backups', true] });
+                } finally {
+                  setBusy('');
+                }
+              }}
+            />
             <SettingGroup title="同步设置">
               <SettingRow
                 id="setting-sync-enabled"
                 title="自动同步"
-                description="定期上传本机的更改，并接收其他设备的更改。"
+                description={
+                  sourceAvailable
+                    ? '定期上传本机的更改，并接收其他设备的更改。'
+                    : '配置并启用存储源后可使用自动同步。'
+                }
               >
-                <Toggle checked={config.enabled} onChange={(v) => patch({ enabled: v })} />
+                <Toggle
+                  checked={config.enabled}
+                  disabled={!!busy || !sourceAvailable}
+                  onChange={(enabled) =>
+                    run(
+                      'sync-schedule',
+                      () => saveSync({ ...config, enabled }),
+                      '自动同步设置已保存',
+                    )
+                  }
+                />
               </SettingRow>
               <IntervalSetting
                 id="setting-sync-interval"
@@ -352,30 +323,16 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
                 description="控制开启自动同步后，系统多久检查一次变更。"
                 max={1440}
                 value={config.syncIntervalMinutes}
-                onCommit={(value) => patch({ syncIntervalMinutes: value })}
-              />
-            </SettingGroup>
-            <div className="settings-config-actions">
-              <Button
-                id="setting-sync-save"
-                variant="primary"
-                busy={busy === 'save'}
-                disabled={!!busy}
-                onClick={() =>
+                disabled={!!busy || !sourceAvailable}
+                onCommit={(syncIntervalMinutes) =>
                   run(
-                    'save',
-                    async () => {
-                      await saveSync(config);
-                      setAccess('');
-                      setSecret('');
-                    },
-                    '同步配置已保存',
+                    'sync-schedule',
+                    () => saveSync({ ...config, syncIntervalMinutes }),
+                    '同步间隔已保存',
                   )
                 }
-              >
-                保存同步配置
-              </Button>
-            </div>
+              />
+            </SettingGroup>
           </>
         )}
         {status.data && (
@@ -394,7 +351,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
             >
               <Button
                 busy={busy === 'sync'}
-                disabled={!!busy || !status.data.configured}
+                disabled={!!busy || !sourceAvailable}
                 onClick={() =>
                   run(
                     'sync',
@@ -484,7 +441,6 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
                   'unlock',
                   async () => {
                     await call('recovery_unlock', { passphrase });
-                    setConfig(null);
                     setPassphrase('');
                   },
                   '已通过恢复口令解锁',
@@ -580,9 +536,9 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
               id="setting-cloud-backup-enabled"
               title="自动云端备份"
               description={
-                status.data?.configured
+                sourceAvailable
                   ? '将加密快照上传到对象存储的 backups 目录，方便换机恢复。'
-                  : '保存对象存储配置后，才能将加密快照上传到云端。'
+                  : '配置并启用存储源后，才会将加密快照上传到云端。'
               }
             >
               <Toggle
@@ -606,7 +562,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
               id="setting-backup-now"
               title="手动备份"
               description={
-                status.data.configured
+                sourceAvailable
                   ? '将加密快照保存到本机，并上传到已配置的对象存储。'
                   : '将加密快照保存到本机。'
               }
@@ -637,7 +593,11 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
           id="setting-backup-history"
           title="历史备份"
           action={
-            <Button variant="ghost" onClick={() => setRemote((value) => !value)}>
+            <Button
+              variant="ghost"
+              disabled={!sourceAvailable}
+              onClick={() => setRemote((value) => !value)}
+            >
               {remote ? '查看本地备份' : '查看云端备份'}
             </Button>
           }
@@ -727,7 +687,6 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
                   });
                   setKeyOpen(false);
                   setKeyText('');
-                  setConfig(null);
                 },
                 '恢复密钥已导入',
               )

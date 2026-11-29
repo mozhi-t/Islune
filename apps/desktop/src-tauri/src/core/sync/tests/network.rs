@@ -1,5 +1,5 @@
 use super::{
-    ConfigureSync, Database, configure_minio, create_note, minio_config, minio_pair, note_record,
+    Database, configure_minio, create_note, minio_config, minio_pair, minio_request, note_record,
     runtime, sync_log_count, vault_prefix, workspace,
 };
 use serde_json::json;
@@ -29,8 +29,7 @@ fn queued_operations(database: &Database) -> Vec<String> {
 fn minio_provider_lists_more_than_one_thousand_objects_without_loss() {
     runtime(async {
         let (_directory, _database, service) = workspace();
-        let config = minio_config(&service);
-        configure_minio(&service, config.clone());
+        let config = configure_minio(&service, minio_config(&service)).await;
         let provider = Arc::new(service.provider(&config).await.unwrap());
         let prefix = format!("{}/pagination/", vault_prefix(&config));
         const OBJECTS: usize = 1_017;
@@ -84,7 +83,7 @@ fn minio_provider_lists_more_than_one_thousand_objects_without_loss() {
 #[ignore = "Requires the isolated loopback MinIO test server and ISLUNE_TEST_S3_* variables"]
 fn minio_credentials_and_offline_endpoint_preserve_queue_until_reconnected() {
     runtime(async {
-        let ((_one, a, service_a), (_two, b, service_b), config) = minio_pair();
+        let ((_one, a, service_a), (_two, b, service_b), config) = minio_pair().await;
         create_note(&a, "online baseline");
         service_a.sync_now().await.unwrap();
         service_b.sync_now().await.unwrap();
@@ -103,11 +102,11 @@ fn minio_credentials_and_offline_endpoint_preserve_queue_until_reconnected() {
         let wrong_access = format!("islune-invalid-{}", uuid::Uuid::new_v4());
         let wrong_secret = "invalid-local-test-secret-only";
         service_a
-            .configure(ConfigureSync {
-                config: config.clone(),
-                access_key: Some(wrong_access.clone()),
-                secret_key: Some(wrong_secret.into()),
-            })
+            .secrets
+            .set(
+                &format!("s3-credentials:{}", config.vault_id),
+                &json!({"access_key": wrong_access, "secret_key": wrong_secret}).to_string(),
+            )
             .unwrap();
         let failure = service_a.sync_now().await.unwrap_err();
         assert_eq!(failure.code, "S3_REQUEST_FAILED");
@@ -132,8 +131,8 @@ fn minio_credentials_and_offline_endpoint_preserve_queue_until_reconnected() {
         assert!(TcpStream::connect_timeout(&unavailable, Duration::from_millis(250)).is_err());
         let mut offline = config.clone();
         offline.endpoint = format!("http://{unavailable}");
-        configure_minio(&service_a, offline);
-        let failure = service_a.sync_now().await.unwrap_err();
+        service_a.configure(minio_request(offline)).unwrap();
+        let failure = service_a.test_connection().await.unwrap_err();
         assert_eq!(failure.code, "S3_REQUEST_FAILED");
         assert_eq!(queued_operations(&a), original_queue);
         assert_eq!(provider.list(&prefix).await.unwrap(), remote_before);
@@ -155,7 +154,7 @@ fn minio_credentials_and_offline_endpoint_preserve_queue_until_reconnected() {
         service_b.sync_now().await.unwrap();
         assert_eq!(note_record(&b, "n1")["title"], "online baseline");
 
-        configure_minio(&service_a, config);
+        configure_minio(&service_a, config).await;
         service_a.sync_now().await.unwrap();
         service_b.sync_now().await.unwrap();
         for database in [&a, &b] {
@@ -377,8 +376,7 @@ fn forward_put(
 fn minio_dropped_successful_put_ack_is_retried_idempotently() {
     runtime(async {
         let (_directory, _database, service) = workspace();
-        let direct_config = minio_config(&service);
-        configure_minio(&service, direct_config.clone());
+        let direct_config = configure_minio(&service, minio_config(&service)).await;
         let direct = service.provider(&direct_config).await.unwrap();
         let authority = direct_config
             .endpoint

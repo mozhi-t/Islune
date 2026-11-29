@@ -1433,13 +1433,179 @@ input.task-check:checked:after {
 .settings-menu-heading h2 {
   margin: 0;
 }
-.settings-config-actions {
-  display: flex;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin: 0 0 16px;
+.storage-source-empty {
+  text-align: center;
 }
+
+.storage-source-empty p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.storage-source-empty p + p {
+  margin-block-start: 4px;
+}
+
+.storage-source-empty .storage-source-link {
+  min-width: 0;
+  min-height: 24px;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--accent);
+  font-size: inherit;
+  line-height: inherit;
+  vertical-align: baseline;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  touch-action: manipulation;
+}
+
+.storage-source-empty .storage-source-link:enabled:is(:hover, [data-pressed='true']) {
+  background: transparent;
+  text-decoration-thickness: 2px;
+}
+
+.storage-source-empty .storage-source-link:focus-visible {
+  outline: none;
+  text-decoration-thickness: 3px;
+}
+
+.storage-source-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.storage-source-empty .storage-source-link,
+.storage-source-actions .islune-button {
+  transform: none;
+}
+
+.storage-source-health {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-end: 4px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.storage-source-dot {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  forced-color-adjust: none;
+}
+
+.storage-source-health[data-state='healthy'] .storage-source-dot {
+  color: var(--success);
+}
+
+.storage-source-health[data-state='connectionFailed'] .storage-source-dot {
+  color: var(--warning);
+}
+
+.storage-source-health[data-state='error'] .storage-source-dot {
+  color: var(--danger);
+}
+
+.islune-sheet-content.storage-source-sheet {
+  height: auto;
+}
+
+.storage-source-sheet .islune-sheet-dialog {
+  --ui-font-heading: 1.375rem;
+  --ui-font-control: 0.9375rem;
+  height: auto;
+  max-height: calc(100dvh - 32px);
+}
+
+.storage-source-sheet .islune-sheet-body {
+  flex-basis: auto;
+  overscroll-behavior: contain;
+}
+
+.storage-source-sheet .islune-sheet-footer {
+  flex-wrap: wrap;
+  padding-block-end: calc(18px + env(safe-area-inset-bottom, 0px));
+}
+
+.storage-source-form-error {
+  flex-basis: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.storage-source-details > div,
+.storage-source-fields {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.storage-source-details > div {
+  padding-block-start: 16px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.reduce-motion) .storage-source-details[data-expand] {
+    interpolate-size: allow-keywords;
+    block-size: auto;
+    overflow: clip;
+    overflow-clip-margin: 4px;
+    transition: block-size 240ms var(--ease-in-out);
+
+    @starting-style {
+      block-size: 0;
+    }
+  }
+}
+
+.storage-source-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+
+.storage-source-form .setting-row {
+  padding-inline: 0;
+}
+
+.storage-source-form .field,
+.storage-source-form .setting-row p {
+  font-size: 0.875rem;
+}
+
+.storage-source-form :is(input, .setting-row strong),
+.storage-source-sheet :is([data-slot='select-trigger'], [data-slot='list-box-item']) {
+  font-size: 1rem;
+}
+
+.storage-source-credentials {
+  display: grid;
+  gap: 12px;
+}
+
+.storage-source-credentials h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.storage-source-form .field small,
+.storage-source-credentials-hint {
+  font-size: 0.8125rem;
+}
+
+.storage-source-credentials-hint {
+  margin: 0;
+  color: var(--muted);
+}
+
 .settings-about-brand {
   display: flex;
   align-items: center;

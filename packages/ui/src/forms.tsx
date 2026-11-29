@@ -19,6 +19,7 @@ import {
 } from 'react';
 import { notifyNativeChange, retargetNativeEvent } from './native-change';
 import { FieldLabelContext, FieldVariantContext } from './field-context';
+import { SheetDialogContext } from './sheet';
 
 export function Textarea({
   className = '',
@@ -90,6 +91,7 @@ export function Select({
   const labelId = useContext(FieldLabelContext);
   const root = useRef<HTMLDivElement>(null);
   const surfaceVariant = useContext(FieldVariantContext);
+  const sheetDialog = useContext(SheetDialogContext);
   const options = optionsOf(children);
   return (
     <HeroSelect
@@ -141,7 +143,8 @@ export function Select({
         <HeroSelect.Value />
         <HeroSelect.Indicator />
       </HeroSelect.Trigger>
-      <HeroSelect.Popover>
+      {/* Keep the listbox interactive inside the sheet's modal boundary. */}
+      <HeroSelect.Popover UNSTABLE_portalContainer={sheetDialog ?? undefined}>
         <ListBox>
           {options.map((option) => (
             <ListBox.Item id={option.value} key={option.value} textValue={option.label}>

@@ -23,10 +23,14 @@ pub async fn sync_configure(
     state: State<'_, AppState>,
     request: ConfigureSync,
     preserve_backup_settings: Option<bool>,
+    verify_connection: Option<bool>,
 ) -> CoreResult<Value> {
-    let result = state
-        .sync
-        .configure_settings(request, preserve_backup_settings.unwrap_or(false))?;
+    let preserve = preserve_backup_settings.unwrap_or(false);
+    let result = if verify_connection.unwrap_or(false) {
+        state.sync.configure_and_verify(request, preserve).await?
+    } else {
+        state.sync.configure_settings(request, preserve)?
+    };
     Ok(serde_json::to_value(result)?)
 }
 #[tauri::command]

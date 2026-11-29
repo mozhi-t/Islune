@@ -988,7 +988,6 @@
         "AnimatedHeadingText",
         "BackupRestoreDialog",
         "PrivacySettings",
-        "Badge",
         "Button",
         "DeveloperSettings",
         "GeneralSettings",
@@ -1090,6 +1089,20 @@
       "styles": "./ui/recipes.css",
       "note": "用 HeroUI 计量条表示占用比例，进入滚动容器可见区时播放填充。"
     },
+    "apps/desktop/src/pages/settings/StorageSourceSettings.tsx#StorageSourceSettings": {
+      "presentation": [
+        "Button",
+        "Field",
+        "Input",
+        "Select",
+        "SettingGroup",
+        "SettingRow",
+        "Sheet",
+        "Toggle"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用 HeroUI 控件和底部 Sheet 管理 S3 配置，状态圆点与文字由设置页的共享样式呈现。"
+    },
     "apps/desktop/src/pages/settings/SyncSettings.tsx#SyncSettings": {
       "presentation": [
         "Button",
@@ -1102,7 +1115,7 @@
         "Toggle"
       ],
       "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
+      "note": "组合存储源、同步频率和备份设置，恢复口令、密钥和备份历史通过桌面 IPC 操作。"
     },
     "apps/desktop/src/pages/subscriptions/Subscriptions.tsx#PaymentForm": {
       "presentation": [
@@ -1401,12 +1414,13 @@
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "843575f1819db2c29fa7b81e5677f19870a72390be9679b3037d3bfa351150ad",
     "apps/desktop/src/pages/settings/BackupRestore.tsx": "ae4e578d5451d0fc65cf64d6a2955fdb9002cab556ed9dbf115ef971411c96f0",
     "apps/desktop/src/pages/settings/DeveloperSettings.tsx": "d899279aa2589314d30f1d9cfdb06d54ac42970577359af62cbed23ece779b35",
-    "apps/desktop/src/pages/settings/Settings.tsx": "4f8fcd49e3f983945b1b4d68f2be2fd7b1085620739b10bdd9f2d48bf851d18e",
+    "apps/desktop/src/pages/settings/Settings.tsx": "ca57f7db4888629ee3983f2b0eb1e2d51de141c4f80e200823816c8d9780b3fa",
     "apps/desktop/src/pages/settings/SettingsContent.tsx": "9bd8b82ebfab025276ccacb8efef94157bff9f43992c6e7812c8cb6d2eade916",
     "apps/desktop/src/pages/settings/SettingsSearch.tsx": "fa1747efe1b33e6ba8617dd5180eb6f4b6ef18968ae163ddeebed622dddd145d",
     "apps/desktop/src/pages/settings/StorageActions.tsx": "30493e0f92608542c5419db493fae8ca5c75ca20764c239c011e9f4af9948ba8",
     "apps/desktop/src/pages/settings/StorageAnalysis.tsx": "7df20c986c566968e48c10820843eb46bdc87870596370971fcfe5d32a9c7526",
-    "apps/desktop/src/pages/settings/SyncSettings.tsx": "239f0c769a4a75e7153199b6fb428a0038277bcb1f0aa483bf3717f2221750d3",
+    "apps/desktop/src/pages/settings/StorageSourceSettings.tsx": "70133b1985c1b99ebbf66281593f6e886968538328589b9f217794f120d0868d",
+    "apps/desktop/src/pages/settings/SyncSettings.tsx": "71e57d87a6231244171a592a0224557fc1f01723567588f3539fab43f1b0ecf9",
     "apps/desktop/src/pages/subscriptions/Subscriptions.tsx": "88c5793bd54e6435a65ebe64d0796abd34486247499b34f098cd45a7c79d786b",
     "apps/desktop/src/pages/whiteboard/Whiteboard.tsx": "ce6181d50c43085909dc150bacfc257e89210e50654db4f47e3818573ab2cc59",
     "apps/desktop/src/shell/CommandPalette.tsx": "a1dee4f20143dc0fcfc0bc8e8fd2ae0667a04a25d292bd416744427772e7caa2",

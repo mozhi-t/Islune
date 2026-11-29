@@ -122,10 +122,6 @@
   border-color: var(--muted);
 }
 
-.sync-settings .setting-group-panel > .form-grid + .setting-row {
-  margin-block-start: 0;
-}
-
 .sync-settings .setting-row:has(.settings-interval-input) {
   flex-wrap: nowrap;
 }
