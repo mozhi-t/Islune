@@ -328,7 +328,7 @@ impl Database {
 
     pub fn sync_conflicts(&self) -> CoreResult<Value> {
         let connection = self.lock()?;
-        let mut statement=connection.prepare("SELECT id,plugin_id,table_name,record_id,payload,created_at FROM core_sync_conflicts WHERE resolved_at IS NULL ORDER BY created_at DESC")?;
+        let mut statement=connection.prepare("SELECT id,plugin_id,table_name,record_id,payload,created_at,coalesce(json_extract(payload,'$.adoptionLocal'),0) FROM core_sync_conflicts WHERE resolved_at IS NULL ORDER BY created_at DESC")?;
         let mut result = Vec::new();
         for item in statement.query_map([], |row| {
             Ok((
@@ -338,9 +338,10 @@ impl Database {
                 row.get::<_, String>(3)?,
                 row.get::<_, String>(4)?,
                 row.get::<_, String>(5)?,
+                row.get::<_, bool>(6)?,
             ))
         })? {
-            let (id, plugin, physical, record, encoded, created) = item?;
+            let (id, plugin, physical, record, encoded, created, adoption_local) = item?;
             let change: crate::core::sync::types::SyncChange = serde_json::from_str(&encoded)?;
             let change =
                 super::task_list::canonical_change(&super::fragments::canonical_change(&change));
@@ -367,7 +368,7 @@ impl Database {
                 .into_iter()
                 .next()
                 .unwrap_or(Value::Null);
-            result.push(json!({"id":id,"pluginId":plugin,"tableName":physical,"recordId":record,"local":local,"remote":change.payload,"createdAt":created}));
+            result.push(json!({"id":id,"pluginId":plugin,"tableName":physical,"recordId":record,"local":local,"remote":change.payload,"createdAt":created,"adoptionLocal":adoption_local}));
         }
         Ok(Value::Array(result))
     }

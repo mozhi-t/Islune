@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+pub(crate) const DEFAULT_STORAGE_PREFIX: &str = "islune";
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SyncChange {
     pub operation_id: String,
@@ -73,7 +75,7 @@ impl Default for SyncConfig {
             endpoint: String::new(),
             region: "us-east-1".into(),
             bucket: String::new(),
-            prefix: "islune".into(),
+            prefix: DEFAULT_STORAGE_PREFIX.into(),
             path_style: true,
             storage_source_name: String::new(),
             storage_source_enabled: false,

@@ -10,6 +10,8 @@ mod recovery;
 #[cfg(test)]
 mod tests;
 pub mod types;
+#[cfg(not(target_os = "android"))]
+pub(crate) mod verification;
 
 use super::{
     database::Database,
@@ -296,6 +298,61 @@ impl SyncService {
         self.status()
     }
 
+    pub(crate) fn configure_storage_source(
+        &self,
+        mut request: ConfigureSync,
+        preserve_backup_settings: bool,
+    ) -> CoreResult<SyncStatus> {
+        let _guard = self.operation_gate.try_lock().map_err(|_| busy())?;
+        let previous = self.current_config()?;
+        request.config.prefix = if !previous.bucket.is_empty()
+            && previous.bucket == request.config.bucket && previous.endpoint == request.config.endpoint
+        {
+            previous.prefix
+        } else {
+            types::DEFAULT_STORAGE_PREFIX.into()
+        };
+        self.save_configuration(request, preserve_backup_settings)?;
+        self.status()
+    }
+
+    pub(crate) fn delete_storage_source(&self) -> CoreResult<SyncStatus> {
+        let _guard = self.operation_gate.try_lock().map_err(|_| busy())?;
+        let config = self.current_config()?;
+        if config.bucket.is_empty() {
+            return self.status();
+        }
+        #[cfg(not(target_os = "android"))]
+        self.require_no_storage_merge()?;
+        let credentials = format!("s3-credentials:{}", config.vault_id);
+        let saved_secret = self.secrets.get(&credentials)?.map(Zeroizing::new);
+        self.secrets.remove(&credentials)?;
+        let defaults = SyncConfig::default();
+        let cleared = SyncConfig {
+            endpoint: defaults.endpoint,
+            region: defaults.region,
+            bucket: defaults.bucket,
+            prefix: defaults.prefix,
+            path_style: defaults.path_style,
+            storage_source_name: defaults.storage_source_name,
+            storage_source_enabled: false,
+            storage_source_verification: StorageSourceHealth::Unverified,
+            enabled: false,
+            ..config
+        };
+        if let Err(error) = self.save_configuration(
+            ConfigureSync { config: cleared, access_key: None, secret_key: None },
+            true,
+        ) {
+            if let Some(secret) = saved_secret {
+                self.secrets.set(&credentials, &secret)?;
+            }
+            return Err(error);
+        }
+        self.status()
+    }
+
+    #[cfg(test)]
     pub(crate) async fn configure_and_verify(
         &self,
         request: ConfigureSync,
@@ -329,6 +386,10 @@ impl SyncService {
         let remote_changed = old.endpoint != request.config.endpoint
             || old.bucket != request.config.bucket
             || old.prefix != request.config.prefix;
+        #[cfg(not(target_os = "android"))]
+        if remote_changed {
+            self.require_no_storage_merge()?;
+        }
         let connection_changed = remote_changed
             || old.region != request.config.region
             || old.path_style != request.config.path_style
@@ -376,6 +437,10 @@ impl SyncService {
             let mut connection = self.db.connection.lock().map_err(|_| poisoned())?;
             let tx = connection.transaction()?;
             Database::reset_sync_remote_state(&tx)?;
+            tx.execute(
+                "DELETE FROM core_meta WHERE key IN ('last_sync_at','sync_inbox_history_repair_v1','sync_storage_seed','sync_storage_namespace')",
+                [],
+            )?;
             super::database::settings::write_app(
                 &tx,
                 "sync.preferences",
@@ -428,33 +493,82 @@ impl SyncService {
         self.status()
     }
 
+    #[cfg(test)]
     pub async fn test_connection(&self) -> CoreResult<ConnectionTest> {
         let _guard = self.operation_gate.try_lock().map_err(|_| busy())?;
         self.verify_saved_connection().await?
     }
 
+    #[cfg(test)]
     async fn verify_saved_connection(&self) -> CoreResult<CoreResult<ConnectionTest>> {
         let mut config = self.current_config()?;
         let result = self.probe_connection(&config).await;
-        if !config.bucket.is_empty() {
-            config.storage_source_verification = result
-                .as_ref()
-                .map_or_else(storage_source_failure, |_| StorageSourceHealth::Healthy);
-            config.storage_source_enabled &= result.is_ok();
-            self.persist_config(&config)?;
-            *self.config.lock().map_err(|_| poisoned())? = config;
-            let mut runtime = self.runtime.lock().map_err(|_| poisoned())?;
-            if storage_source_operation_error(&runtime.sync).is_some() {
-                runtime.sync = OperationState::default();
-                runtime.phase = "idle".into();
-            }
-            if storage_source_operation_error(&runtime.cloud_backup).is_some() {
-                runtime.cloud_backup = OperationState::default();
-            }
-        }
+        let health = result
+            .as_ref()
+            .map_or_else(storage_source_failure, |_| StorageSourceHealth::Healthy);
+        self.record_storage_verification(&mut config, health)?;
         Ok(result)
     }
 
+    #[cfg(any(test, not(target_os = "android")))]
+    fn record_storage_verification(
+        &self,
+        config: &mut SyncConfig,
+        health: StorageSourceHealth,
+    ) -> CoreResult<()> {
+        if config.bucket.is_empty() {
+            return Ok(());
+        }
+        config.storage_source_enabled &= matches!(health, StorageSourceHealth::Healthy);
+        config.storage_source_verification = health;
+        self.persist_config(config)?;
+        *self.config.lock().map_err(|_| poisoned())? = config.clone();
+        let mut runtime = self.runtime.lock().map_err(|_| poisoned())?;
+        if storage_source_operation_error(&runtime.sync).is_some() {
+            runtime.sync = OperationState::default();
+            runtime.phase = "idle".into();
+        }
+        if storage_source_operation_error(&runtime.cloud_backup).is_some() {
+            runtime.cloud_backup = OperationState::default();
+        }
+        Ok(())
+    }
+
+    #[cfg(not(target_os = "android"))]
+    fn enable_verified_storage_source(&self, config: &mut SyncConfig) -> CoreResult<()> {
+        config.storage_source_enabled = true;
+        config.enabled = true;
+        self.record_storage_verification(config, StorageSourceHealth::Healthy)
+    }
+
+    #[cfg(not(target_os = "android"))]
+    fn require_no_storage_merge(&self) -> CoreResult<()> {
+        if self.db.storage_merge_pending()? {
+            Err(CoreError::new(
+                "STORAGE_MERGE_PENDING",
+                "还有本地数据待合并，请继续当前存储源的首次同步后再更换位置",
+            ))
+        } else {
+            Ok(())
+        }
+    }
+
+    #[cfg(not(target_os = "android"))]
+    fn invalidate_rejected_storage_key<T>(
+        &self,
+        config: &SyncConfig,
+        result: &CoreResult<T>,
+    ) -> CoreResult<()> {
+        if config.storage_source_verified()
+            && let Err(error) = result
+            && error.code == "INVALID_KEY_OR_CORRUPT_DATA"
+        {
+            self.record_storage_verification(&mut config.clone(), storage_source_failure(error))?;
+        }
+        Ok(())
+    }
+
+    #[cfg(any(test, not(target_os = "android")))]
     async fn probe_connection(&self, config: &SyncConfig) -> CoreResult<ConnectionTest> {
         let provider = self.storage_provider(config).await?;
         let object_key = format!(

@@ -298,6 +298,19 @@ impl SyncService {
         {
             failures.remember(error);
         }
+        self.upload_attachments(provider, config, key, report, failures)
+            .await
+    }
+
+    pub(super) async fn upload_attachments(
+        &self,
+        provider: &S3Provider,
+        config: &SyncConfig,
+        key: &[u8; 32],
+        report: &mut SyncReport,
+        failures: &mut SyncFailures,
+    ) -> CoreResult<()> {
+        let prefix = format!("{}/attachments", vault_prefix(config));
         let device = self.status()?.device_id;
         let publisher = AttachmentPublisher {
             prefix: &prefix,
@@ -539,7 +552,7 @@ impl SyncService {
         Ok(())
     }
 
-    async fn download_attachments(
+    pub(super) async fn download_attachments(
         &self,
         provider: &S3Provider,
         key: &[u8; 32],

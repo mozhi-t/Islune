@@ -29,6 +29,17 @@ fn remote_error() -> CoreError {
 }
 
 impl S3Provider {
+    #[cfg(test)]
+    pub(super) async fn create_test_bucket(&self) -> CoreResult<()> {
+        self.client
+            .create_bucket()
+            .bucket(&self.bucket)
+            .send()
+            .await
+            .map_err(|_| remote_error())?;
+        Ok(())
+    }
+
     pub async fn get_if_changed(
         &self,
         key: &str,

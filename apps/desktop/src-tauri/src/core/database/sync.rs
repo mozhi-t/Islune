@@ -16,6 +16,9 @@ use crate::core::{
     sync::types::{RemoteApplyOutcome, SyncChange},
 };
 
+#[cfg(not(target_os = "android"))]
+mod adoption;
+
 pub(crate) fn append_change(
     connection: &Connection,
     plugin_id: &str,

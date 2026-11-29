@@ -6,6 +6,7 @@ mod privacy_password;
 mod state;
 mod storage;
 mod storage_maintenance;
+mod storage_verification_exit;
 mod vault_boot;
 mod vault_window;
 mod window_placement;
@@ -26,9 +27,13 @@ use tauri_plugin_notification::NotificationExt;
 
 #[tauri::command]
 fn application_exit(app: tauri::AppHandle) {
-    if !storage_maintenance::block_normal_exit(&app) {
+    if !block_application_exit(&app) {
         app.exit(0);
     }
+}
+
+fn block_application_exit(app: &tauri::AppHandle) -> bool {
+    storage_verification_exit::block_exit(app) || storage_maintenance::block_normal_exit(app)
 }
 
 pub fn run() {
@@ -74,6 +79,7 @@ pub fn run() {
         .plugin(storage::plugin())
         .plugin(window_placement::state_plugin())
         .manage(window_placement::MainPosition::default())
+        .manage(storage_verification_exit::VerificationExit::default())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _, event| {
@@ -137,7 +143,9 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event
-                && storage_maintenance::block_normal_exit(window.app_handle())
+                && (storage_maintenance::block_normal_exit(window.app_handle())
+                    || (matches!(window.label(), "main" | "vault-locked")
+                        && storage_verification_exit::block_exit(window.app_handle())))
             {
                 api.prevent_close();
                 return;
@@ -243,7 +251,11 @@ pub fn run() {
                 commands::plugins::plugin_open_page,
                 commands::sync::sync_status,
                 commands::sync::sync_configure,
-                commands::sync::sync_test_connection,
+                commands::sync::storage_source_delete,
+                commands::sync::storage_verify,
+                commands::sync::storage_adoption_status,
+                commands::sync::storage_adoption_dismiss,
+                commands::sync::retained_databases,
                 commands::sync::sync_now,
                 commands::sync::backup_configure,
                 commands::sync::backup_now,
@@ -283,8 +295,11 @@ pub fn run() {
         .build(context)
         .expect("Islune could not start")
         .run(|app, event| {
-            if let tauri::RunEvent::ExitRequested { api, .. } = event {
-                if storage_maintenance::block_normal_exit(app) {
+            if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
+                if storage_maintenance::block_normal_exit(app)
+                    || (code != Some(tauri::RESTART_EXIT_CODE)
+                        && storage_verification_exit::block_exit(app))
+                {
                     api.prevent_exit();
                 } else {
                     window_placement::save_main_position(app);
@@ -321,7 +336,7 @@ fn setup_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
                 });
             }
             "quit" => {
-                if storage_maintenance::block_normal_exit(app) {
+                if block_application_exit(app) {
                     return;
                 }
                 if !vault_window::ready(app) || privacy_password::is_locked(app) {
@@ -582,12 +597,20 @@ fn start_workers(app: &tauri::AppHandle) {
         }
     });
     let handle = app.clone();
+    let cleanup_workspace = vault_boot::Workspace { root: state.data_dir.clone() };
     tauri::async_runtime::spawn(async move {
+        let mut next_retention_check = std::time::Instant::now();
         loop {
             let Ok(activity) = handle.state::<storage_maintenance::Normal>().activity() else {
                 tokio::time::sleep(Duration::from_secs(5)).await;
                 continue;
             };
+            if std::time::Instant::now() >= next_retention_check {
+                if let Err(error) = cleanup_workspace.retained_databases() {
+                    log::warn!("Retained database cleanup: {}", error.code);
+                }
+                next_retention_check = std::time::Instant::now() + Duration::from_secs(3600);
+            }
             if let Err(error) = sync.run_scheduled().await {
                 if error.code != "SYNC_BUSY" {
                     log::warn!("Background sync: {}", error.code);

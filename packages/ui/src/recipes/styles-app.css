@@ -1485,6 +1485,10 @@ input.task-check:checked:after {
   transform: none;
 }
 
+.storage-source-actions .islune-button[data-danger] {
+  color: var(--danger);
+}
+
 .storage-source-health {
   display: inline-flex;
   align-items: center;
@@ -1597,6 +1601,7 @@ input.task-check:checked:after {
 }
 
 .storage-source-form .field small,
+.storage-source-intro,
 .storage-source-credentials-hint {
   font-size: 0.8125rem;
 }
@@ -1604,6 +1609,79 @@ input.task-check:checked:after {
 .storage-source-credentials-hint {
   margin: 0;
   color: var(--muted);
+}
+
+.dialog-content:has(.storage-verification:not([data-show-footer-divider])) .dialog-footer {
+  border-top: 0;
+}
+
+.dialog-content:has(.storage-verification) .dialog-footer:empty {
+  display: none;
+}
+
+.storage-verification-content {
+  display: grid;
+  gap: 12px;
+  padding-block: 4px;
+}
+
+.storage-verification-content > :is(h3, p) {
+  margin: 0;
+}
+
+.storage-verification-content > h3,
+.storage-verification-message {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.storage-verification-content > p,
+.storage-verification-step {
+  color: var(--muted);
+}
+
+.storage-verification-status {
+  display: grid;
+  gap: 8px;
+}
+
+.storage-verification-message {
+  margin: 8px 0 12px;
+  text-align: center;
+}
+
+.storage-verification-step {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.875rem;
+}
+
+.storage-verification-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.storage-verification-count .storage-digit {
+  --storage-digit-step: 140ms;
+}
+
+.storage-verification-status[data-failed] [data-slot='progress-bar-fill'] {
+  background: var(--danger);
+}
+
+.storage-verification-status[data-failed] [data-slot='progress-bar-track'] {
+  background: color-mix(in srgb, var(--danger) 15%, var(--surface));
+}
+
+.storage-verification-error {
+  margin-top: 4px;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.storage-verification-error p {
+  margin: 4px 0 0;
 }
 
 .settings-about-brand {

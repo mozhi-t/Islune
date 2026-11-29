@@ -6,7 +6,6 @@ export interface StorageSourceConfig {
   endpoint: string;
   region: string;
   bucket: string;
-  prefix: string;
   pathStyle: boolean;
 }
 
@@ -34,7 +33,9 @@ export function StorageSourceSettings({
   enabled,
   verified,
   busy,
+  verifyDisabled,
   onToggle,
+  onDelete,
   onVerify,
   onSave,
 }: {
@@ -44,7 +45,9 @@ export function StorageSourceSettings({
   enabled: boolean;
   verified: boolean;
   busy: string;
+  verifyDisabled: boolean;
   onToggle: (enabled: boolean) => void;
+  onDelete: () => void;
   onVerify: () => void;
   onSave: (
     draft: StorageSourceConfig,
@@ -60,6 +63,15 @@ export function StorageSourceSettings({
   const [error, setError] = useState('');
   const saving = busy === 'save-source' || busy === 'verify-source';
   const sourceName = config.storageSourceName || config.bucket;
+  const needsVerification =
+    !verified ||
+    (!!draft &&
+      (draft.endpoint.trim() !== config.endpoint ||
+        draft.bucket.trim() !== config.bucket ||
+        draft.region.trim() !== config.region ||
+        draft.pathStyle !== config.pathStyle ||
+        !!draft.accessKey ||
+        !!draft.secretKey));
   function open() {
     setError('');
     setDraft({
@@ -68,7 +80,6 @@ export function StorageSourceSettings({
       endpoint: config.endpoint,
       region: config.region,
       bucket: config.bucket,
-      prefix: config.prefix,
       pathStyle: config.pathStyle,
       driver: configured ? 's3' : '',
       accessKey: '',
@@ -100,6 +111,7 @@ export function StorageSourceSettings({
       return;
     }
     const verify = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'verify';
+    if (verify && verifyDisabled) return;
     try {
       await onSave(
         { ...source, storageSourceName: name, bucket, region, endpoint: source.endpoint.trim() },
@@ -108,6 +120,7 @@ export function StorageSourceSettings({
         verify,
       );
       close();
+      if (verify && needsVerification) onVerify();
     } catch (failure) {
       setError((failure as Error).message);
     }
@@ -120,15 +133,15 @@ export function StorageSourceSettings({
           <>
             <SettingRow
               title={sourceName}
-              description={`对象存储（S3） · ${config.bucket} · ${config.region}${enabled ? '' : ' · 已停用'}${verified ? '' : ' · 验证后可启用'}`}
+              description={`对象存储（S3） · ${config.bucket} · ${config.region}${enabled ? '' : ' · 已停用'}${verified ? '' : ' · 首次同步完成后自动启用'}`}
             >
               <div className="storage-source-actions">
                 <span className="storage-source-health" data-state={health.state} role="status">
                   <span className="storage-source-dot" aria-hidden="true" />
                   {healthLabels[health.state]}
                 </span>
-                {(!verified || health.state !== 'healthy') && (
-                  <Button busy={busy === 'test-source'} disabled={!!busy} onClick={onVerify}>
+                {!verified && (
+                  <Button disabled={!!busy || verifyDisabled} onClick={onVerify}>
                     验证
                   </Button>
                 )}
@@ -137,11 +150,23 @@ export function StorageSourceSettings({
                 </Button>
                 <Button
                   variant="ghost"
+                  data-danger={enabled || undefined}
+                  aria-haspopup={enabled ? 'dialog' : undefined}
                   busy={busy === 'toggle-source'}
                   disabled={!!busy || (!enabled && !verified)}
                   onClick={() => onToggle(!enabled)}
                 >
                   {enabled ? '停用' : '启用'}
+                </Button>
+                <Button
+                  variant="ghost"
+                  data-danger
+                  aria-haspopup="dialog"
+                  busy={busy === 'delete-source'}
+                  disabled={!!busy}
+                  onClick={onDelete}
+                >
+                  删除
                 </Button>
               </div>
             </SettingRow>
@@ -192,16 +217,18 @@ export function StorageSourceSettings({
             >
               保存配置
             </Button>
-            <Button
-              form={formId}
-              type="submit"
-              value="verify"
-              variant="primary"
-              busy={busy === 'verify-source'}
-              disabled={!!busy || draft?.driver !== 's3'}
-            >
-              保存并验证配置
-            </Button>
+            {needsVerification && (
+              <Button
+                form={formId}
+                type="submit"
+                value="verify"
+                variant="primary"
+                busy={busy === 'verify-source'}
+                disabled={!!busy || verifyDisabled || draft?.driver !== 's3'}
+              >
+                保存并验证配置
+              </Button>
+            )}
           </>
         }
       >
@@ -222,6 +249,9 @@ export function StorageSourceSettings({
             {draft.driver === 's3' && (
               <div className="storage-source-details" data-expand={!draft.editing || undefined}>
                 <div>
+                  <p className="muted storage-source-intro">
+                    首次配置同步时，请先在对象存储服务商的控制台新建一个空存储桶。如果已有设备在同步，请使用该设备的存储桶。
+                  </p>
                   <Field label="配置名称">
                     <Input
                       required
@@ -260,13 +290,6 @@ export function StorageSourceSettings({
                       />
                     </Field>
                   </div>
-                  <Field label="存储路径前缀" hint="存储桶中用于存放当前数据库数据的路径，可留空。">
-                    <Input
-                      disabled={saving}
-                      value={draft.prefix}
-                      onChange={(e) => patch({ prefix: e.target.value })}
-                    />
-                  </Field>
                   <SettingRow
                     title="Path-style 地址"
                     description="将 Bucket 放在 URL 路径中，适用于 MinIO 等兼容服务。"

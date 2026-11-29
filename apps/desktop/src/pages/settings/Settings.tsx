@@ -29,6 +29,7 @@ import { AttachmentCleanup } from './AttachmentCleanup';
 import { BackupRestoreDialog, useBackupRestore } from './BackupRestore';
 import { StorageAnalysis, storageAnalysisKey } from './StorageAnalysis';
 import { StorageActions } from './StorageActions';
+import { RetainedDatabases } from './RetainedDatabases';
 import { PrivacySettings } from './PrivacySettings';
 import { DeveloperSettings } from './DeveloperSettings';
 import { GeneralSettings } from './GeneralSettings';
@@ -603,6 +604,7 @@ export default function SettingsPage() {
                       disabled={!!dataAction}
                     />
                   </SettingGroup>
+                  <RetainedDatabases />
                   <SettingGroup title="维护与清理">
                     <SettingRow
                       id="setting-integrity"

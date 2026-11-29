@@ -14,7 +14,6 @@ const remoteFields = [
   ['endpoint', 'Endpoint', 'url'],
   ['region', 'Region', 'text'],
   ['bucket', 'Bucket', 'text'],
-  ['prefix', '路径前缀', 'text'],
   ['accessKey', 'Access Key', 'password'],
   ['secretKey', 'Secret Key', 'password'],
 ] as const;
@@ -30,7 +29,6 @@ export function VaultLocked() {
     endpoint: '',
     region: '',
     bucket: '',
-    prefix: 'islune',
     accessKey: '',
     secretKey: '',
     pathStyle: false,
@@ -146,7 +144,7 @@ export function VaultLocked() {
                   <Field key={key} label={label}>
                     <Input
                       type={type}
-                      required={key !== 'prefix'}
+                      required
                       autoComplete="off"
                       value={remote[key]}
                       onChange={(event) => setRemote({ ...remote, [key]: event.target.value })}

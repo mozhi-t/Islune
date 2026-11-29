@@ -86,6 +86,544 @@ fn legacy_backup_preferences_keep_their_destinations_and_interval() {
     }
 }
 
+#[cfg(not(target_os = "android"))]
+#[test]
+fn verified_storage_is_only_invalidated_when_the_remote_key_is_rejected() {
+    let (_directory, _db, service) = workspace();
+    let mut config = SyncConfig {
+        bucket: "verified-bucket".into(),
+        storage_source_enabled: true,
+        ..service.current_config().unwrap()
+    };
+    service.record_storage_verification(&mut config, StorageSourceHealth::Healthy).unwrap();
+    let network_failure = Err::<(), _>(CoreError::new("S3_REQUEST_FAILED", "offline"));
+    service.invalidate_rejected_storage_key(&config, &network_failure).unwrap();
+    assert!(service.current_config().unwrap().storage_source_available());
+    let key_failure = Err::<(), _>(encryption::authentication_error());
+    service.invalidate_rejected_storage_key(&config, &key_failure).unwrap();
+    let config = service.current_config().unwrap();
+    assert!(matches!(config.storage_source_verification, StorageSourceHealth::Error { .. }));
+    assert!(!config.storage_source_enabled);
+}
+
+#[test]
+fn storage_source_saves_use_the_default_prefix_and_preserve_existing_locations() {
+    let (_directory, _db, service) = workspace();
+    let mut config = service.current_config().unwrap();
+    config.bucket = "new-bucket".into();
+    config.prefix = "ignored".into();
+    let save = |config| service.configure_storage_source(ConfigureSync {
+        config, access_key: None, secret_key: None,
+    }, true).unwrap().config;
+    assert_eq!(save(config.clone()).prefix, "islune");
+
+    config.prefix = "old/location".into();
+    service.configure(ConfigureSync {
+        config: config.clone(), access_key: None, secret_key: None,
+    }).unwrap();
+    config.prefix = "ignored-again".into();
+    assert_eq!(save(config.clone()).prefix, "old/location");
+    config.bucket = "another-bucket".into();
+    assert_eq!(save(config).prefix, "islune");
+}
+
+#[test]
+fn deleting_a_storage_source_removes_its_credentials_and_keeps_local_data() {
+    let (directory, db, service) = workspace();
+    create_note(&db, "keep this note");
+    let mut config = service.current_config().unwrap();
+    let vault = config.vault_id.clone();
+    config.bucket = "configured".into();
+    config.storage_source_name = "configured source".into();
+    config.local_backup_enabled = true;
+    config.sync_interval_minutes = 17;
+    service.configure_storage_source(
+        ConfigureSync { config, access_key: Some("test-access".into()), secret_key: Some("test-secret".into()) },
+        false,
+    ).unwrap();
+    let mut config = service.current_config().unwrap();
+    service.record_storage_verification(&mut config, StorageSourceHealth::Healthy).unwrap();
+    let mut config = service.current_config().unwrap();
+    config.storage_source_enabled = true;
+    config.enabled = true;
+    service.configure_storage_source(ConfigureSync { config, access_key: None, secret_key: None }, true).unwrap();
+    let key = service.export_recovery_key(None).unwrap();
+    let pending = db.pending_sync_changes().unwrap();
+
+    let removed = service.delete_storage_source().unwrap();
+    assert!(!removed.configured && !removed.config.enabled);
+    assert!(!removed.config.storage_source_enabled);
+    assert!(removed.config.local_backup_enabled);
+    assert_eq!(removed.config.sync_interval_minutes, 17);
+    assert_eq!(removed.config.vault_id, vault);
+    assert!(service.secrets.get(&format!("s3-credentials:{vault}")).unwrap().is_none());
+    assert_eq!(service.export_recovery_key(None).unwrap(), key);
+    assert_eq!(db.pending_sync_changes().unwrap(), pending);
+    assert_eq!(note_record(&db, "n1")["title"], "keep this note");
+    let reopened = SyncService::with_secrets(directory.path().to_path_buf(), db, service.secrets.clone()).unwrap();
+    assert!(!reopened.status().unwrap().configured);
+}
+
+#[cfg(not(target_os = "android"))]
+#[test]
+#[ignore = "Requires the isolated loopback MinIO test server and ISLUNE_TEST_S3_* variables"]
+fn minio_verification_and_startup_recover_an_existing_legacy_prefix() {
+    use super::verification::VerificationOutcome;
+    runtime(async {
+        let key = Arc::new(crate::core::vault::VaultKey::new(
+            uuid::Uuid::new_v4().to_string(), encryption::random_key(),
+        ).unwrap());
+        let (directory, _, owner) = keyed_workspace(key.clone());
+        let mut config = minio_config(&owner);
+        config.bucket = format!("legacy-{}", uuid::Uuid::new_v4().simple());
+        config.prefix = "old/personal".into();
+        let request = minio_request(config.clone());
+        let provider = provider::S3Provider::new(
+            &config, request.access_key.as_deref().unwrap(), request.secret_key.as_deref().unwrap(),
+        ).await.unwrap();
+        provider.create_test_bucket().await.unwrap();
+        owner.configure(request).unwrap();
+        owner.test_connection().await.unwrap();
+        let mut enabled = owner.current_config().unwrap();
+        enabled.storage_source_enabled = true;
+        owner.configure(ConfigureSync { config: enabled, access_key: None, secret_key: None }).unwrap();
+        owner.sync_now().await.unwrap();
+        owner.set_verified_recovery_passphrase("legacy test recovery phrase".into()).await.unwrap();
+
+        let (_joining_dir, _, joining) = workspace();
+        config.vault_id = joining.current_config().unwrap().vault_id;
+        let mut recovery = minio_request(config.clone());
+        recovery.config.prefix = "islune".into();
+        let envelope = load_recovery_envelope(directory.path(), Some(&mut recovery)).await.unwrap();
+        assert_eq!(recovery.config.prefix, "old/personal");
+        let (id, _) = encryption::import_key(&envelope, Some("legacy test recovery phrase")).unwrap();
+        assert_eq!(id, key.id);
+
+        joining.configure_storage_source(minio_request(config), true).unwrap();
+        assert_eq!(joining.current_config().unwrap().prefix, "islune");
+        assert!(matches!(
+            joining.begin_storage_verification(&|_, _| {}).await.unwrap(),
+            VerificationOutcome::RecoveryKey { vault_id } if vault_id == key.id
+        ));
+        assert_eq!(joining.current_config().unwrap().prefix, "old/personal");
+    });
+}
+
+#[cfg(not(target_os = "android"))]
+#[test]
+#[ignore = "Requires the isolated loopback MinIO test server and ISLUNE_TEST_S3_* variables"]
+fn minio_switching_the_same_vault_to_an_empty_bucket_backfills_saved_data() {
+    use super::verification::VerificationOutcome;
+    use crate::core::{services::CoreServices, vault::VaultKey};
+
+    runtime(async {
+        let key = Arc::new(
+            VaultKey::new(uuid::Uuid::new_v4().to_string(), encryption::random_key()).unwrap(),
+        );
+        let (directory, db, owner) = keyed_workspace(key.clone());
+        let (_peer_directory, peer_db, peer) = keyed_workspace(key.clone());
+        let old = configure_minio(&owner, minio_config(&owner)).await;
+        configure_minio(&peer, old.clone()).await;
+        create_note(&db, "old bucket revision");
+        for index in 0..34 {
+            db.dispatch("official.notes", "update", json!({
+                "table":"documents", "where":{"id":"n1"}, "values":{"title":format!("revision {index}")}
+            })).unwrap();
+        }
+        let layout = json!({"lg":[{"instanceId":"moved-widget","x":1}]});
+        db.save_dashboard("default", layout.clone()).unwrap();
+        let services = CoreServices::new(directory.path().to_path_buf(), db.clone()).unwrap();
+        let attachment = services
+            .import_attachment_bytes("official.notes", "old-attachment.txt", b"old content")
+            .unwrap();
+        owner.sync_now().await.unwrap();
+        peer.sync_now().await.unwrap();
+        assert!(db.pending_sync_changes().unwrap().is_empty());
+        let compacted: bool = db
+            .connection
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM core_sync_changes WHERE payload='null')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(compacted);
+
+        let old_device = owner.status().unwrap().device_id;
+        let peer_old_device = peer.status().unwrap().device_id;
+        db.dispatch("official.notes", "update", json!({
+            "table":"documents", "where":{"id":"n1"}, "values":{"title":"unsent edit from old bucket"}
+        })).unwrap();
+        let before = note_record(&db, "n1");
+        let mut target = old;
+        target.bucket = format!("switch-{}", uuid::Uuid::new_v4().simple());
+        let request = minio_request(target.clone());
+        let provider = provider::S3Provider::new(
+            &target,
+            request.access_key.as_deref().unwrap(),
+            request.secret_key.as_deref().unwrap(),
+        )
+        .await
+        .unwrap();
+        provider.create_test_bucket().await.unwrap();
+        let configure = |service: &SyncService, config: SyncConfig| {
+            service
+                .configure_storage_source(
+                    ConfigureSync {
+                        config,
+                        access_key: None,
+                        secret_key: None,
+                    },
+                    true,
+                )
+                .unwrap()
+        };
+        let saved = configure(&owner, target.clone());
+        assert!(saved.last_sync_at.is_none());
+        assert!(!saved.config.storage_source_enabled);
+        let attachment_path: String = db.connection.lock().unwrap().query_row(
+            "SELECT path FROM core_attachments WHERE id=?1",
+            [attachment["id"].as_str().unwrap()],
+            |row| row.get(0),
+        ).unwrap();
+        let attachment_path = directory.path().join("attachments").join(attachment_path);
+        fs::write(&attachment_path, b"bad").unwrap();
+        let seed_changes = std::sync::Mutex::new(None);
+        let report = |step: &'static str, count: Option<(usize, usize)>| {
+            assert!(!owner.status().unwrap().config.storage_source_enabled);
+            if step == "uploadLocal" && count.is_some_and(|(done, _)| done == 0) {
+                *seed_changes.lock().unwrap() = Some(db.pending_sync_changes().unwrap());
+            }
+        };
+        let failure = owner.begin_storage_verification(&report).await.unwrap_err();
+        assert_eq!(failure.code, "STORAGE_FIRST_SYNC_INCOMPLETE");
+        assert!(!owner.status().unwrap().config.storage_source_available());
+        let seeded_device = owner.status().unwrap().device_id;
+        assert_ne!(old_device, seeded_device);
+        assert_eq!(note_record(&db, "n1"), before);
+        let pending = seed_changes.into_inner().unwrap().unwrap();
+        assert!(
+            pending
+                .iter()
+                .any(|change| change.plugin_id == "core.dashboard")
+        );
+        for (index, change) in pending.iter().enumerate() {
+            assert_eq!(change.device_id, seeded_device);
+            assert_eq!(change.sequence, index as i64 + 1);
+            assert!(change.parent_revision.is_none());
+        }
+        configure(&peer, target.clone());
+        let error = peer
+            .begin_storage_verification(&|_, _| {})
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "STORAGE_INITIALIZATION_PENDING");
+        fs::write(&attachment_path, b"old content").unwrap();
+        assert!(matches!(
+            owner.begin_storage_verification(&|_, _| {}).await.unwrap(),
+            VerificationOutcome::Synced { conflicts: 0 }
+        ));
+        let active = owner.status().unwrap();
+        assert_eq!(active.device_id, seeded_device);
+        assert!(active.config.storage_source_available() && active.config.enabled);
+        assert_eq!(active.pending_changes, 0);
+        assert!(db.storage_seed_device().unwrap().is_none());
+
+        assert!(matches!(
+            peer.begin_storage_verification(&|_, _| {}).await.unwrap(),
+            VerificationOutcome::ConfirmSync {
+                changes_root: false,
+                ..
+            }
+        ));
+        assert_ne!(peer.status().unwrap().device_id, peer_old_device);
+        assert!(!peer.status().unwrap().config.storage_source_enabled);
+        assert_eq!(
+            peer.first_storage_sync(false, &|_, _| {})
+                .await
+                .unwrap()
+                .conflicts,
+            0
+        );
+        assert_eq!(note_record(&peer_db, "n1"), before);
+        assert!(peer.status().unwrap().config.storage_source_enabled);
+        assert!(peer.status().unwrap().config.enabled);
+        assert_eq!(peer_db.load_dashboard("default").unwrap(), layout);
+
+        let (_new_directory, clean_db, clean) = keyed_workspace(key);
+        clean
+            .configure_storage_source(minio_request(target), true)
+            .unwrap();
+        clean.begin_storage_verification(&|_, _| {}).await.unwrap();
+        let received = clean.first_storage_sync(false, &|_, _| {}).await.unwrap();
+        assert_eq!(received.conflicts, 0);
+        assert_eq!(received.attachments_downloaded, 1);
+        assert_eq!(note_record(&clean_db, "n1"), before);
+        assert_eq!(clean_db.load_dashboard("default").unwrap(), layout);
+        assert!(clean_db.pending_sync_changes().unwrap().is_empty());
+
+        db.dispatch("official.notes", "update", json!({
+            "table":"documents", "where":{"id":"n1"}, "values":{"title":"first edit after backfill"}
+        })).unwrap();
+        let next = db.pending_sync_changes().unwrap();
+        assert_eq!(next[0].device_id, seeded_device);
+        assert_eq!(next[0].sequence, pending.len() as i64 + 1);
+        owner.sync_now().await.unwrap();
+        assert_eq!(
+            clean
+                .first_storage_sync(false, &|_, _| {})
+                .await
+                .unwrap()
+                .conflicts,
+            0
+        );
+        assert_eq!(
+            note_record(&clean_db, "n1")["title"],
+            "first edit after backfill"
+        );
+    });
+}
+
+#[cfg(not(target_os = "android"))]
+#[test]
+#[ignore = "Requires the isolated loopback MinIO test server and ISLUNE_TEST_S3_* variables"]
+fn minio_verification_merges_local_data_into_existing_vault_with_fresh_sequences() {
+    use super::verification::VerificationOutcome;
+    use crate::vault_boot::{AdoptionPhase, LocalDataChoice, Unlock, Workspace};
+
+    runtime(async {
+        let owner_dir = tempfile::tempdir().unwrap();
+        let owner_workspace = Workspace {
+            root: owner_dir.path().to_path_buf(),
+        };
+        let owner_secrets = Arc::new(MemorySecretStore::new());
+        let owner_db = Arc::new(
+            owner_workspace
+                .unlock(owner_secrets.as_ref(), Unlock::Initialize)
+                .unwrap(),
+        );
+        owner_db.seed_official_plugins().unwrap();
+        let owner =
+            SyncService::with_secrets(owner_workspace.root, owner_db.clone(), owner_secrets)
+                .unwrap();
+        let mut config = minio_config(&owner);
+        config.bucket = format!("verify-{}", uuid::Uuid::new_v4().simple());
+        let request = minio_request(config.clone());
+        let provider = provider::S3Provider::new(
+            &config,
+            request.access_key.as_deref().unwrap(),
+            request.secret_key.as_deref().unwrap(),
+        )
+        .await
+        .unwrap();
+        provider.create_test_bucket().await.unwrap();
+        owner.configure(request).unwrap();
+        let progress = std::sync::Mutex::new(Vec::new());
+        let report = |step, count| progress.lock().unwrap().push((step, count));
+        assert!(matches!(
+            owner.begin_storage_verification(&report).await.unwrap(),
+            VerificationOutcome::Synced { conflicts: 0 }
+        ));
+        assert!(
+            progress
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|(step, _)| *step == "initialize")
+        );
+        assert!(
+            owner
+                .set_verified_recovery_passphrase("verification test passphrase".into())
+                .await
+                .unwrap()
+                .available_remotely
+        );
+        config = owner.current_config().unwrap();
+        assert_eq!(config.prefix, "islune");
+        config.storage_source_enabled = true;
+        owner
+            .configure(ConfigureSync {
+                config: config.clone(),
+                access_key: None,
+                secret_key: None,
+            })
+            .unwrap();
+        create_note(&owner_db, "cloud note");
+        let insert_identical = |db: &Database| {
+            db.dispatch("official.notes", "insert", json!({
+                "table": "documents", "values": {"id": "identical", "title": "same note", "content": {"type": "doc", "content": []}}
+            })).unwrap();
+        };
+        insert_identical(&owner_db);
+        let cloud_layout = json!({"desktop": [{"id": "cloud-widget", "x": 0}]});
+        owner_db.save_dashboard("default", cloud_layout.clone()).unwrap();
+        owner.sync_now().await.unwrap();
+
+        let joining_dir = tempfile::tempdir().unwrap();
+        let joining_workspace = Workspace {
+            root: joining_dir.path().to_path_buf(),
+        };
+        let joining_secrets = Arc::new(MemorySecretStore::new());
+        let local = Arc::new(
+            joining_workspace
+                .unlock(joining_secrets.as_ref(), Unlock::Initialize)
+                .unwrap(),
+        );
+        local.seed_official_plugins().unwrap();
+        create_note(&local, "local edit of the cloud note");
+        insert_identical(&local);
+        let local_layout = json!({"desktop": [{"id": "local-widget", "x": 0}]});
+        local.save_dashboard("default", local_layout.clone()).unwrap();
+        local
+            .dispatch(
+                "official.notes",
+                "insert",
+                json!({"table":"documents","values":{"id":"local-note","title":"local note"}}),
+            )
+            .unwrap();
+        let old_device = local.pending_sync_changes().unwrap()[0].device_id.clone();
+        let previous_ids = local.pending_sync_changes().unwrap().into_iter().map(|change| change.operation_id).collect::<Vec<_>>();
+        local.mark_sync_uploaded(&previous_ids).unwrap();
+        let joining = SyncService::with_secrets(
+            joining_workspace.root.clone(),
+            local,
+            joining_secrets.clone(),
+        )
+        .unwrap();
+        let remote_id = config.vault_id.clone();
+        config.vault_id = joining.current_config().unwrap().vault_id;
+        joining.configure(minio_request(config)).unwrap();
+        assert!(
+            matches!(joining.begin_storage_verification(&report).await.unwrap(), VerificationOutcome::RecoveryKey { vault_id } if vault_id == remote_id)
+        );
+        assert!(
+            joining
+                .verify_storage_recovery_key(
+                    remote_id.clone(),
+                    "bad-key".into(),
+                    None,
+                    false,
+                    &report
+                )
+                .await
+                .is_err()
+        );
+        assert!(matches!(
+            joining
+                .verify_storage_recovery_key(
+                    remote_id.clone(),
+                    String::new(),
+                    Some("verification test passphrase".into()),
+                    true,
+                    &report
+                )
+                .await
+                .unwrap(),
+            VerificationOutcome::ConfirmSync {
+                changes_root: true,
+                has_local_data: true,
+                ..
+            }
+        ));
+        let job_id = uuid::Uuid::new_v4();
+        assert!(matches!(
+            joining.prepare_storage_adoption(job_id, remote_id.clone(), None, &report).await.unwrap(),
+            VerificationOutcome::ConfirmSync { has_local_data: true, .. }
+        ));
+        assert!(matches!(
+            joining.prepare_storage_adoption(job_id, remote_id.clone(), Some(LocalDataChoice::Merge), &report).await.unwrap(),
+            VerificationOutcome::Restarting
+        ));
+        drop(joining);
+
+        let new_db = Arc::new(
+            joining_workspace
+                .unlock(joining_secrets.as_ref(), Unlock::Retry)
+                .unwrap(),
+        );
+        assert_eq!(
+            joining_workspace.storage_adoption().unwrap().unwrap().phase,
+            AdoptionPhase::Ready
+        );
+        let joined = SyncService::with_secrets(
+            joining_workspace.root.clone(),
+            new_db.clone(),
+            joining_secrets,
+        )
+        .unwrap();
+        let result = joined.first_storage_sync(true, &report).await.unwrap();
+        assert!(joined.current_config().unwrap().storage_source_enabled);
+        assert!(joined.current_config().unwrap().enabled);
+        assert!(result.downloaded > 0);
+        assert!(result.uploaded > 0);
+        assert_eq!(result.conflicts, 2);
+        assert!(result.issues.is_none());
+        assert_ne!(joined.status().unwrap().device_id, old_device);
+        assert_eq!(note_record(&new_db, "n1")["title"], "cloud note");
+        assert_eq!(note_record(&new_db, "local-note")["title"], "local note");
+        assert_eq!(new_db.pending_sync_changes().unwrap().len(), 0);
+        let local_prefix = format!("{}/changes/{}/", vault_prefix(&joined.current_config().unwrap()), joined.status().unwrap().device_id);
+        assert!(provider.list(&local_prefix).await.unwrap().iter().any(|object| object.starts_with(&format!("{local_prefix}{:020}-", 1))));
+        let conflict_list = new_db.sync_conflicts().unwrap();
+        let conflicts = conflict_list.as_array().unwrap();
+        let conflict = conflicts.iter().find(|row| row["pluginId"] == "official.notes").unwrap();
+        let dashboard_conflict = conflicts.iter().find(|row| row["pluginId"] == "core.dashboard").unwrap();
+        assert_eq!(new_db.load_dashboard("default").unwrap(), cloud_layout);
+        assert_eq!(dashboard_conflict["local"]["layouts"], cloud_layout);
+        assert_eq!(dashboard_conflict["remote"]["layouts"], local_layout);
+        assert_eq!(conflict["local"]["title"], "cloud note");
+        assert_eq!(conflict["remote"]["title"], "local edit of the cloud note");
+        assert_eq!(conflict["adoptionLocal"], true);
+        owner.sync_now().await.unwrap();
+        assert_eq!(note_record(&owner_db, "local-note")["title"], "local note");
+        assert_eq!(note_record(&owner_db, "n1")["title"], "cloud note");
+        new_db.resolve_sync_conflict(conflict["id"].as_str().unwrap(), true).unwrap();
+        new_db.resolve_sync_conflict(dashboard_conflict["id"].as_str().unwrap(), true).unwrap();
+        let result = joined.first_storage_sync(true, &report).await.unwrap();
+        assert!(result.issues.is_none());
+        assert_eq!(result.conflicts, 0);
+        owner.sync_now().await.unwrap();
+        assert_eq!(note_record(&owner_db, "n1")["title"], "local edit of the cloud note");
+        assert_eq!(owner_db.load_dashboard("default").unwrap(), local_layout);
+        let revised_layout = json!({"desktop": [{"id": "local-widget", "x": 3}]});
+        new_db.save_dashboard("default", revised_layout.clone()).unwrap();
+        joined.first_storage_sync(true, &report).await.unwrap();
+        owner.sync_now().await.unwrap();
+        assert_eq!(owner_db.load_dashboard("default").unwrap(), revised_layout);
+        assert!(
+            progress
+                .lock()
+                .unwrap()
+                .iter().any(|(step, count)| *step == "uploadLocal" && count.is_some_and(|(processed, total)| processed > 0 && processed == total))
+        );
+        assert!(matches!(
+            joined.begin_storage_verification(&report).await.unwrap(),
+            VerificationOutcome::AlreadyVerified
+        ));
+        let mut joined_config = joined.current_config().unwrap();
+        joined.record_storage_verification(&mut joined_config, StorageSourceHealth::Unverified).unwrap();
+        assert!(matches!(
+            joined.begin_storage_verification(&report).await.unwrap(),
+            VerificationOutcome::ConfirmSync { changes_root: false, has_local_data: false, .. }
+        ));
+        provider
+            .put("unrelated/photo.jpg", b"unrelated".to_vec())
+            .await
+            .unwrap();
+        joined.record_storage_verification(&mut joined_config, StorageSourceHealth::Unverified).unwrap();
+        assert_eq!(
+            joined
+                .begin_storage_verification(&report)
+                .await
+                .unwrap_err()
+                .code,
+            "STORAGE_BUCKET_LAYOUT"
+        );
+    });
+}
+
 #[test]
 #[ignore = "Requires the isolated loopback MinIO test server and ISLUNE_TEST_S3_* variables"]
 fn minio_storage_source_verification_and_pause_survive_restart() {
@@ -811,12 +1349,12 @@ fn minio_two_device_encrypted_sync_and_remote_backup_restore() {
             "from device A"
         );
         // This third device receives no exported recovery key file.
-        let config_c = ConfigureSync {
+        let mut config_c = ConfigureSync {
             config: service_a.status().unwrap().config,
             access_key: Some(std::env::var("ISLUNE_TEST_S3_ACCESS_KEY").unwrap()),
             secret_key: Some(std::env::var("ISLUNE_TEST_S3_SECRET_KEY").unwrap()),
         };
-        let envelope = load_recovery_envelope(_one.path(), Some(&config_c)).await.unwrap();
+        let envelope = load_recovery_envelope(_one.path(), Some(&mut config_c)).await.unwrap();
         let (id, root) = encryption::import_key(&envelope, Some("cloud independent recovery phrase")).unwrap();
         let (_three, c, service_c) = keyed_workspace(Arc::new(VaultKey::new(id, root).unwrap()));
         configure_minio(&service_c, config_c.config).await;

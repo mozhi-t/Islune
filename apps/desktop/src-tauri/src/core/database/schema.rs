@@ -320,6 +320,7 @@ CREATE TABLE IF NOT EXISTS core_sync_devices(id TEXT PRIMARY KEY,name TEXT NOT N
 CREATE TABLE IF NOT EXISTS core_sync_changes(id TEXT PRIMARY KEY,operation_id TEXT NOT NULL UNIQUE,device_id TEXT NOT NULL,sequence INTEGER NOT NULL,plugin_id TEXT NOT NULL,table_name TEXT NOT NULL,record_id TEXT NOT NULL,action TEXT NOT NULL,payload TEXT NOT NULL,base_version INTEGER NOT NULL,version INTEGER NOT NULL,parent_revision TEXT,new_revision TEXT NOT NULL,schema_version INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,synced_at TEXT,UNIQUE(device_id,sequence));
 CREATE INDEX IF NOT EXISTS idx_sync_pending ON core_sync_changes(synced_at,device_id,sequence);
 CREATE TABLE IF NOT EXISTS core_sync_resolutions(operation_id TEXT PRIMARY KEY,resolved_revisions TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_sync_adoption_records(plugin_id TEXT NOT NULL,table_name TEXT NOT NULL,record_id TEXT NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(plugin_id,table_name,record_id));
 CREATE TABLE IF NOT EXISTS core_record_heads(table_name TEXT NOT NULL,record_id TEXT NOT NULL,revision TEXT NOT NULL,tombstone INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(table_name,record_id));
 CREATE INDEX IF NOT EXISTS idx_sync_head_revision ON core_record_heads(revision);
 CREATE TABLE IF NOT EXISTS core_sync_cursors(device_id TEXT PRIMARY KEY,sequence INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL);

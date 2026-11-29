@@ -9,15 +9,30 @@ use zeroize::Zeroizing;
 
 pub(crate) async fn load_recovery_envelope(
     root: &std::path::Path,
-    request: Option<&super::ConfigureSync>,
+    request: Option<&mut super::ConfigureSync>,
 ) -> CoreResult<String> {
     if let Some(request) = request {
         super::validate_config(&request.config)?;
         let access = request.access_key.as_deref().ok_or_else(identity_mismatch)?;
         let secret = request.secret_key.as_deref().ok_or_else(identity_mismatch)?;
         let provider = super::provider::S3Provider::new(&request.config, access, secret).await?;
-        let bytes = provider.get_optional(&envelope_object(&request.config), 8192).await?
-            .ok_or_else(|| CoreError::new("RECOVERY_NOT_CONFIGURED", "此存储路径尚未上传恢复口令"))?;
+        let bytes = provider.get_optional(&envelope_object(&request.config), 8192).await?;
+        #[cfg(not(target_os = "android"))]
+        let bytes = match bytes {
+            Some(bytes) => Some(bytes),
+            None => {
+                let objects = provider.list("").await?;
+                let old_prefix = request.config.prefix.clone();
+                super::verification::discover_bucket_prefix(&mut request.config, &objects)?;
+                if old_prefix == request.config.prefix {
+                    None
+                } else {
+                    provider.get_optional(&envelope_object(&request.config), 8192).await?
+                }
+            }
+        };
+        let bytes = bytes
+            .ok_or_else(|| CoreError::new("RECOVERY_NOT_CONFIGURED", "此存储桶尚未上传恢复口令"))?;
         return String::from_utf8(bytes).map_err(|_| encryption::authentication_error());
     }
     use std::io::Read;
@@ -31,7 +46,7 @@ pub(crate) async fn load_recovery_envelope(
     Ok(value)
 }
 
-fn envelope_object(config: &SyncConfig) -> String {
+pub(super) fn envelope_object(config: &SyncConfig) -> String {
     let prefix = config.prefix.trim_matches('/');
     if prefix.is_empty() {
         "metadata/key-envelope.json".into()
@@ -68,13 +83,36 @@ impl SyncService {
         &self,
         passphrase: String,
     ) -> CoreResult<RecoveryAvailability> {
+        self.set_recovery_passphrase_inner(passphrase, false).await
+    }
+
+    #[cfg(not(target_os = "android"))]
+    pub(crate) async fn set_verified_recovery_passphrase(
+        &self,
+        passphrase: String,
+    ) -> CoreResult<RecoveryAvailability> {
+        self.set_recovery_passphrase_inner(passphrase, true).await
+    }
+
+    async fn set_recovery_passphrase_inner(
+        &self,
+        passphrase: String,
+        during_verification: bool,
+    ) -> CoreResult<RecoveryAvailability> {
         let _guard = self.operation_gate.try_lock().map_err(|_| busy())?;
         let passphrase = Zeroizing::new(passphrase);
         let config = self.current_config()?;
+        if during_verification && (!config.storage_source_verified() || passphrase.chars().count() < 12) {
+            return Err(CoreError::new(
+                "RECOVERY_PASSPHRASE_NOT_READY",
+                "请先验证存储源，并填写至少 12 个字符的恢复口令",
+            ));
+        }
+        let publish = config.storage_source_available() || during_verification;
         let key = self.vault_key(&config.vault_id)?;
         let mut encoded = encryption::export_key(&config.vault_id, &key, Some(&passphrase))?;
-        if config.storage_source_available() {
-            let provider = self.provider(&config).await?;
+        if publish {
+            let provider = self.storage_provider(&config).await?;
             if let Some(existing) = provider
                 .get_optional(&envelope_object(&config), 8192)
                 .await?
@@ -100,7 +138,7 @@ impl SyncService {
         }
         let value: serde_json::Value = serde_json::from_str(&encoded)?;
         write_json_atomic(&self.data_dir.join("sync/key-envelope.json"), &value)?;
-        self.publish_recovery_inner(&config, &encoded).await
+        self.publish_recovery_inner(&config, &encoded, publish).await
     }
 
     pub async fn publish_pending_recovery(&self) -> CoreResult<RecoveryAvailability> {
@@ -120,20 +158,21 @@ impl SyncService {
             });
         }
         let encoded = fs::read_to_string(path)?;
-        self.publish_recovery_inner(&config, &encoded).await
+        self.publish_recovery_inner(&config, &encoded, config.storage_source_available()).await
     }
 
     async fn publish_recovery_inner(
         &self,
         config: &SyncConfig,
         encoded: &str,
+        publish: bool,
     ) -> CoreResult<RecoveryAvailability> {
         let (vault, identity) = encryption::recovery_identity(encoded)?;
         let key = self.vault_key(&config.vault_id)?;
         if vault != config.vault_id || identity != encryption::key_identity(&key) {
             return Err(identity_mismatch());
         }
-        if !config.storage_source_available() {
+        if !publish {
             return Ok(RecoveryAvailability {
                 vault_id: vault,
                 available_locally: true,
@@ -142,7 +181,7 @@ impl SyncService {
                     .into(),
             });
         }
-        let provider = self.provider(config).await?;
+        let provider = self.storage_provider(config).await?;
         let object = envelope_object(config);
         let candidate: serde_json::Value = serde_json::from_str(encoded)?;
         if let Some(existing) = provider.get_optional(&object, 8192).await? {

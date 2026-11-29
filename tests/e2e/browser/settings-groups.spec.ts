@@ -9,13 +9,15 @@ const menus = [
   ['notifications', '通知', ['提醒设置']],
   ['data', '数据管理', ['存储分析', '本地存储', '维护与清理', '导出与恢复']],
   ['privacy', '隐私与数据安全', ['隐私安全', '数据安全']],
-  ['sync', '同步与备份', ['恢复口令', '恢复密钥', '历史备份']],
+  ['sync', '同步与备份', ['恢复密钥', '历史备份']],
   ['plugins', '插件管理', ['插件市场与更新']],
   ['about', '关于', ['应用信息', '技术与生态']],
 ] as const;
 
 async function syncFixture(page: Page, configured = true) {
   await page.addInitScript((configured) => {
+    const previewKey = 'ui.developer.previewTransitions';
+    const storageCalls: string[] = [];
     const original = {
       vaultId: 'preview',
       endpoint: configured ? 'https://s3.example.com' : '',
@@ -53,44 +55,140 @@ async function syncFixture(page: Page, configured = true) {
       sessionStorage.setItem('sync.config', JSON.stringify(config));
       sessionStorage.setItem('sync.health', JSON.stringify(health));
     };
-    const verify = () => {
+    const verify = (activate = false) => {
       health =
         config.endpoint === 'https://offline.example.com'
           ? { state: 'connectionFailed', message: '对象存储请求失败' }
           : { state: 'healthy' };
       if (health.state !== 'healthy') config.storageSourceEnabled = false;
+      else if (activate) {
+        config.storageSourceEnabled = true;
+        config.enabled = true;
+      }
       persist();
+    };
+    const handlers = new Map<number, (event: unknown) => void>();
+    const events = new Map<number, string>();
+    let nextId = 1;
+    const progress = (id: string | undefined, step: string, count?: [number, number]) => {
+      for (const [handler, event] of events) {
+        if (event === 'storage-verification-progress') {
+          handlers.get(handler)?.({ id: handler, event, payload: { id, step, count } });
+        }
+      }
     };
     Object.assign(window, {
       isTauri: true,
+      __storagePreviewCalls: storageCalls,
+      __warnStorageExit: () => {
+        const event = 'storage-verification-exit-blocked';
+        for (const [handler, name] of events) {
+          if (name === event) {
+            handlers.get(handler)?.({
+              id: handler,
+              event,
+              payload: '强制退出会中断迁移或首次同步，请等待当前步骤完成。',
+            });
+          }
+        }
+      },
       __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
       __TAURI_INTERNALS__: {
         metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
-        transformCallback: () => 1,
+        transformCallback: (handler: (event: unknown) => void) => {
+          handlers.set(nextId, handler);
+          return nextId++;
+        },
         async invoke(
           command: string,
           args: {
             key?: string;
-            verifyConnection?: boolean;
-            request?: { change?: { setting: string; value: unknown }; config?: typeof original };
+            value?: unknown;
+            event?: string;
+            handler?: number;
+            eventId?: number;
+            jobId?: string;
+            request?: {
+              action?: string;
+              recoveryKey?: string;
+              change?: { setting: string; value: unknown };
+              config?: typeof original;
+            };
           } = {},
         ) {
+          if (
+            [
+              'sync_configure',
+              'storage_source_delete',
+              'storage_verify',
+              'storage_adoption_dismiss',
+            ].includes(command)
+          ) {
+            storageCalls.push(command);
+          }
           switch (command) {
             case 'plugin:event|listen':
-              return 1;
+              events.set(args.handler!, args.event!);
+              return args.handler;
+            case 'plugin:event|unlisten':
+              events.delete(args.eventId!);
+              handlers.delete(args.eventId!);
+              return null;
             case 'privacy_password_status':
               return { enabled: false, locked: false };
             case 'setting_get':
+              if (args.key === previewKey) return sessionStorage.getItem(previewKey) === 'true';
               return args.key === 'onboarding.completed' ? true : null;
+            case 'setting_set':
+              if (args.key === previewKey) sessionStorage.setItem(previewKey, String(args.value));
+              return null;
             case 'plugin_list':
             case 'backup_list':
               return [];
             case 'sync_status':
               return status();
-            case 'sync_test_connection':
+            case 'storage_adoption_status':
+              return { id: 'resume-job', phase: 'ready', message: null };
+            case 'retained_databases':
+              return [
+                {
+                  id: 'retained-db',
+                  createdAt: new Date(Date.now() - 86_400_000).toISOString(),
+                  expiresAt: new Date(Date.now() + 5.5 * 86_400_000).toISOString(),
+                },
+              ];
+            case 'storage_verify':
+              if (args.request?.action === 'setPassphrase') {
+                progress(args.jobId, 'passphrase');
+                return { state: 'ready' };
+              }
+              if (args.request?.action === 'recoveryKey') {
+                progress(args.jobId, 'key');
+                if (args.request.recoveryKey !== 'test-recovery-key') {
+                  throw { message: '恢复密钥不匹配' };
+                }
+                verify();
+                return { state: 'confirmSync', vaultId: 'preview', changesRoot: false };
+              }
+              if (args.request?.action === 'confirmSync' || args.request?.action === 'resume') {
+                progress(args.jobId, 'firstSync', [52, 1123]);
+                await new Promise((resolve) => setTimeout(resolve, 550));
+                verify(true);
+                return { state: 'ready' };
+              }
+              progress(args.jobId, 'connection');
+              await new Promise((resolve) => setTimeout(resolve, 550));
+              if (config.endpoint === 'https://existing.example.com') {
+                progress(args.jobId, 'bucket');
+                return { state: 'recoveryKey', vaultId: 'preview' };
+              }
               verify();
               if (health.state !== 'healthy') throw { message: health.message };
-              return { success: true };
+              progress(args.jobId, 'initialize');
+              progress(args.jobId, 'firstSync', [0, 2]);
+              await new Promise((resolve) => setTimeout(resolve, 450));
+              verify(true);
+              return { state: 'synced', conflicts: 0 };
             case 'sync_configure': {
               const next = args.request!.config!;
               if (config.endpoint !== next.endpoint || config.bucket !== next.bucket) {
@@ -100,10 +198,24 @@ async function syncFixture(page: Page, configured = true) {
                 throw { message: '请先验证存储源，再启用' };
               }
               config = next;
-              if (args.verifyConnection) verify();
-              else persist();
+              persist();
               return status();
             }
+            case 'storage_source_delete':
+              config = {
+                ...config,
+                endpoint: '',
+                bucket: '',
+                region: 'us-east-1',
+                prefix: 'islune',
+                pathStyle: true,
+                storageSourceName: '',
+                storageSourceEnabled: false,
+                enabled: false,
+              };
+              health = { state: 'unverified' };
+              persist();
+              return status();
             case 'backup_configure': {
               const { setting, value } = args.request!.change!;
               config = { ...config, [setting]: value };
@@ -444,7 +556,6 @@ test('sync settings and conflicts appear before backup settings and history', as
     '同步设置',
     '同步状态',
     '需要你决定的冲突',
-    '恢复口令',
     '恢复密钥',
     '备份设置',
     '备份状态',
@@ -543,7 +654,9 @@ test('sync settings and conflicts appear before backup settings and history', as
   await page.screenshot({ path: 'test-results/settings-groups/backup-compact.png' });
 });
 
-test('storage source can be added, verified, disabled and enabled', async ({ page }, testInfo) => {
+test('storage source can be added, verified, disabled, enabled and deleted', async ({
+  page,
+}, testInfo) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await syncFixture(page, false);
   await page.goto('/settings');
@@ -570,9 +683,11 @@ test('storage source can be added, verified, disabled and enabled', async ({ pag
   await page.mouse.up();
   await waitForStorageSheet(page);
   const add = page.getByRole('dialog', { name: '添加存储源' });
+  const bucketNotice = add.getByText(/^首次配置同步时/);
   await expect(add.getByRole('button', { name: '取消', exact: true })).toBeInViewport({ ratio: 1 });
   await expect(add.getByRole('button', { name: '保存配置', exact: true })).toBeDisabled();
   await expect(add.getByRole('textbox', { name: '配置名称' })).toHaveCount(0);
+  await expect(bucketNotice).toHaveCount(0);
   const driverOnlyHeight = (await add.boundingBox())!.height;
   await expect(add.locator('.islune-sheet-body')).toHaveJSProperty(
     'scrollHeight',
@@ -584,8 +699,17 @@ test('storage source can be added, verified, disabled and enabled', async ({ pag
   const objectStorage = page.getByRole('option', { name: '对象存储（S3）' });
   await expect(objectStorage).toBeInViewport({ ratio: 1 });
   await objectStorage.click();
-  await add.getByRole('textbox', { name: '配置名称' }).fill('我的云备份');
-  await add.getByRole('textbox', { name: 'Bucket', exact: true }).fill('personal-backups');
+  const sourceName = add.getByRole('textbox', { name: '配置名称' });
+  const bucket = add.getByRole('textbox', { name: 'Bucket', exact: true });
+  await expect(bucketNotice).toBeVisible();
+  await expect(bucketNotice).toHaveCSS('font-size', '13px');
+  await expect(
+    add.getByRole('group', { name: 'Bucket', exact: true }).getByText('存放数据的存储桶名称。'),
+  ).toBeVisible();
+  expect((await bucketNotice.boundingBox())!.y).toBeLessThan((await sourceName.boundingBox())!.y);
+  await sourceName.fill('我的云备份');
+  await bucket.fill('personal-backups');
+  await expect(add.getByLabel('存储路径前缀')).toHaveCount(0);
   const credentials = add.getByRole('region', { name: '对象存储服务商凭据' });
   const accessKey = credentials.getByRole('textbox', { name: 'Access Key', exact: true });
   await expect(accessKey).toHaveCSS('font-size', '16px');
@@ -601,24 +725,51 @@ test('storage source can be added, verified, disabled and enabled', async ({ pag
   await expect(group.getByRole('status')).toHaveText('未验证');
   const verifySource = group.getByRole('button', { name: '验证', exact: true });
   const enableSource = group.getByRole('button', { name: '启用', exact: true });
+  const disableSource = group.getByRole('button', { name: '停用', exact: true });
+  const autoSync = page.getByRole('switch', { name: '自动同步', exact: true });
   await expect(group.getByText(/已停用/)).toBeVisible();
+  await expect(group.getByText(/首次同步完成后自动启用/)).toBeVisible();
   await expect(enableSource).toBeDisabled();
   await expect(sync).toBeDisabled();
   await verifySource.click();
+  const flow = page.getByRole('dialog', { name: '验证存储源' });
+  await expect(flow.getByText('正在验证配置，请稍候')).toBeVisible();
+  await expect(flow.locator('.dialog-footer')).toBeHidden();
+  await expect(flow.getByRole('progressbar', { name: '验证连接' })).not.toHaveAttribute(
+    'aria-valuenow',
+  );
+  await expect(flow.getByRole('progressbar', { name: '同步云端数据' })).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => JSON.parse(sessionStorage.getItem('sync.config')!).storageSourceEnabled,
+    ),
+  ).toBe(false);
+  await expect(flow.getByRole('heading', { name: '首次同步完成' })).toBeVisible();
+  await expect(flow.locator('.dialog-footer')).toHaveCSS('border-top-width', '1px');
+  await flow.getByRole('button', { name: '设置恢复口令' }).click();
+  await flow.getByLabel('恢复口令').locator('input').fill('test recovery phrase');
+  await flow.getByRole('button', { name: '保存恢复口令' }).click();
+  await expect(flow.getByRole('heading', { name: '云端恢复口令已设置' })).toBeVisible();
+  await flow.getByRole('button', { name: '完成', exact: true }).click();
   await expect(group.getByRole('status')).toHaveText('正常');
-  await expect(sync).toBeDisabled();
-  await enableSource.click();
+  await expect(verifySource).toHaveCount(0);
   await expect(sync).toBeEnabled();
+  await expect(autoSync).toBeChecked();
 
   const edit = page.getByRole('dialog', { name: '编辑存储源' });
   const verify = edit.getByRole('button', { name: '保存并验证配置' });
   await group.getByRole('button', { name: '编辑配置' }).click();
   await waitForStorageSheet(page);
-  await expect(verify).toBeInViewport({ ratio: 1 });
+  await expect(verify).toHaveCount(0);
   await expect(edit.getByLabel('Secret Key').locator('input')).toHaveValue('');
   await edit.getByRole('textbox', { name: /^Endpoint/ }).fill('https://offline.example.com');
+  await expect(verify).toBeInViewport({ ratio: 1 });
   await verify.click();
   await expect(edit).toHaveCount(0);
+  await expect(flow.getByRole('alert')).toContainText('对象存储请求失败');
+  await expect(flow.locator('.dialog-footer')).toHaveCSS('border-top-width', '1px');
+  await expect(flow.getByRole('progressbar', { name: '验证连接' })).toBeVisible();
+  await flow.getByRole('button', { name: '关闭', exact: true }).last().click();
   await expect(group.getByRole('status')).toHaveText('连接失败');
   await expect(group.getByText('对象存储请求失败')).toBeVisible();
   await expect(enableSource).toBeDisabled();
@@ -629,19 +780,28 @@ test('storage source can be added, verified, disabled and enabled', async ({ pag
   await expect(verify).toBeInViewport({ ratio: 1 });
   await edit.getByRole('textbox', { name: /^Endpoint/ }).fill('https://s3.example.com');
   await verify.click();
+  await expect(flow.getByRole('heading', { name: '首次同步完成' })).toBeVisible();
+  await flow.getByRole('button', { name: '完成', exact: true }).click();
   await expect(group.getByRole('status')).toHaveText('正常');
   await expect(page.locator('.storage-source-sheet')).toHaveCount(0);
-  await expect(sync).toBeDisabled();
-  await enableSource.click();
   await expect(sync).toBeEnabled();
+  await expect(autoSync).toBeChecked();
   await page.screenshot({
     path: testInfo.outputPath('configured-compact.png'),
     animations: 'disabled',
   });
 
-  await group.getByRole('button', { name: '停用', exact: true }).click();
+  await expect(disableSource).toHaveCSS('color', 'rgb(200, 70, 80)');
+  await disableSource.click();
+  const pause = page.getByRole('dialog', { name: '停用存储源？' });
+  await expect(pause.getByText(/暂停同步和云端备份/)).toBeVisible();
+  await pause.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(sync).toBeEnabled();
+  await disableSource.click();
+  await pause.getByRole('button', { name: '确认停用', exact: true }).click();
   await expect(group.getByText(/已停用/)).toBeVisible();
   await expect(sync).toBeDisabled();
+  await expect(autoSync).not.toBeChecked();
   await expect(history).toBeDisabled();
   await expect(page.getByRole('button', { name: '立即备份' })).toBeEnabled();
   await page.reload();
@@ -650,6 +810,136 @@ test('storage source can be added, verified, disabled and enabled', async ({ pag
   await enableSource.click();
   await expect(sync).toBeEnabled();
   await expect(history).toBeEnabled();
+  await expect(autoSync).toBeChecked();
+
+  const deleteSource = group.getByRole('button', { name: '删除', exact: true });
+  const remove = page.getByRole('dialog', { name: '删除存储源？' });
+  await deleteSource.click();
+  await expect(remove.getByText(/配置和凭据/)).toBeVisible();
+  await remove.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(group.getByText('我的云备份')).toBeVisible();
+  await deleteSource.click();
+  await remove.getByRole('button', { name: '确认删除', exact: true }).click();
+  await expect(setup).toBeVisible();
+  await expect(autoSync).not.toBeChecked();
+  await expect(sync).toBeDisabled();
+  await expect(page.getByRole('switch', { name: '自动本地备份', exact: true })).toBeChecked();
+  await page.reload();
+  await expect(setup).toBeVisible();
+});
+
+test('existing storage validates the recovery key and syncs in the same dialog', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await syncFixture(page);
+  await page.goto('/settings?section=sync');
+  await page.getByRole('button', { name: '编辑配置' }).click();
+  await waitForStorageSheet(page);
+  const edit = page.getByRole('dialog', { name: '编辑存储源' });
+  await edit.getByRole('textbox', { name: /^Endpoint/ }).fill('https://existing.example.com');
+  await edit.getByRole('button', { name: '保存并验证配置' }).click();
+  const flow = page.getByRole('dialog', { name: '验证存储源' });
+  await expect(flow.getByText(/查看密钥/)).toBeVisible();
+  await expect(flow.getByRole('button', { name: '关闭', exact: true })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(flow).toBeVisible();
+  await expect(flow.locator('.dialog-footer')).toHaveCSS('border-top-width', '0px');
+  await flow.getByRole('textbox', { name: '恢复密钥' }).fill('wrong-key');
+  await flow.getByRole('button', { name: '验证密钥' }).click();
+  await expect(flow.getByRole('alert')).toContainText('恢复密钥不匹配');
+  await flow.getByRole('button', { name: '重试' }).click();
+  await flow.getByRole('textbox', { name: '恢复密钥' }).fill('test-recovery-key');
+  await flow.getByRole('button', { name: '验证密钥' }).click();
+  await expect(flow.getByRole('heading', { name: '恢复密钥已验证。现在同步数据？' })).toBeVisible();
+  await page.evaluate(() =>
+    (window as Window & { __warnStorageExit: () => void }).__warnStorageExit(),
+  );
+  await expect(flow.getByRole('alert')).toContainText('强制退出会中断迁移或首次同步');
+  await expect(flow.locator('.dialog-footer')).toHaveCSS('border-top-width', '0px');
+  await flow.getByRole('button', { name: '立即同步' }).click();
+  await expect(flow.getByRole('status')).toContainText('52/1123');
+  await expect(flow.getByRole('progressbar')).toHaveAttribute('aria-valuemin', '0');
+  await expect(flow.getByRole('heading', { name: '首次同步完成' })).toBeVisible();
+  await expect(flow.getByRole('alert')).toHaveCount(0);
+  await flow.getByRole('button', { name: '完成', exact: true }).click();
+  await expect(page.getByRole('switch', { name: '自动同步', exact: true })).toBeChecked();
+});
+
+test('storage migration resumes the dialog and lists the old database', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await syncFixture(page);
+  await page.addInitScript(() => Object.assign(window, { __ISLUNE_STORAGE_ADOPTION__: true }));
+  await page.goto('/');
+  const flow = page.getByRole('dialog', { name: '验证存储源' });
+  await expect(page).toHaveURL(/\/settings\?section=sync$/);
+  await expect(flow.getByRole('heading', { name: '首次同步完成' })).toBeVisible();
+  await flow.getByRole('button', { name: '完成', exact: true }).click();
+  await expect(page.getByRole('switch', { name: '自动同步', exact: true })).toBeChecked();
+  await page
+    .getByRole('navigation', { name: '设置分类' })
+    .getByRole('button', { name: '数据管理' })
+    .click();
+  await expect(page.getByRole('region', { name: '迁移保留的旧数据库' })).toContainText(
+    '还有 6 天自动删除',
+  );
+});
+
+test('developer mode previews verification without saving or calling storage', async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 780, height: 600 });
+  await syncFixture(page, false);
+  await page.goto('/settings?section=about&page=developer');
+  const launcher = page.getByRole('button', { name: '预演验证', exact: true });
+  await expect(launcher).toBeDisabled();
+  const previewSwitch = page.getByRole('switch', { name: '仅预演设置动效' });
+  await previewSwitch.press('Space');
+  await expect(previewSwitch).toBeChecked();
+  await expect(launcher).toBeEnabled();
+  await launcher.click();
+
+  const flow = page.getByRole('dialog', { name: '验证存储源（预演）' });
+  await flow.getByRole('textbox', { name: '恢复密钥' }).fill('wrong-demo-value');
+  await flow.getByRole('button', { name: '验证密钥' }).click();
+  await expect(flow.getByRole('alert')).toContainText('演示密钥不匹配');
+  await flow.getByRole('button', { name: '重试' }).click();
+  await flow.getByRole('button', { name: '填入演示值' }).click();
+  await flow.getByRole('button', { name: '验证密钥' }).click();
+  await expect(flow.getByRole('heading', { name: '如何处理本地数据？' })).toBeVisible();
+  await expect(flow.getByRole('button', { name: '舍弃本地数据' })).toBeInViewport({ ratio: 1 });
+  await expect(flow.getByRole('button', { name: '合并并同步' })).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath('storage-adoption-choice.png') });
+  await flow.getByRole('button', { name: '合并并同步' }).click();
+  await expect(flow.locator('[role="progressbar"][aria-valuenow]')).toBeVisible();
+  await expect(flow.getByRole('heading', { name: '首次同步完成' })).toBeVisible();
+  await expect(flow.getByText(/还有 2 条记录需要你选择版本/)).toBeVisible();
+  await flow.getByRole('button', { name: '完成', exact: true }).click();
+
+  await page
+    .getByRole('navigation', { name: '设置分类' })
+    .getByRole('button', { name: '同步与备份' })
+    .click();
+  await page.getByRole('button', { name: '点击此处立即配置存储源' }).click();
+  await waitForStorageSheet(page);
+  const add = page.getByRole('dialog', { name: '添加存储源' });
+  await add.getByRole('button', { name: '驱动' }).click();
+  await page.getByRole('option', { name: '对象存储（S3）' }).click();
+  await add.getByRole('textbox', { name: '配置名称' }).fill('预演配置');
+  await add.getByRole('textbox', { name: 'Bucket', exact: true }).fill('demo');
+  const credentials = add.getByRole('region', { name: '对象存储服务商凭据' });
+  await credentials.getByRole('textbox', { name: 'Access Key', exact: true }).fill('demo-access');
+  await credentials.getByLabel('Secret Key').locator('input').fill('demo-secret');
+  await add.getByRole('button', { name: '保存并验证配置' }).click();
+  await expect(flow.getByRole('heading', { name: '验证恢复密钥' })).toBeVisible();
+  await flow.getByRole('button', { name: '结束验证' }).click();
+  await expect(page.getByText(/当前还未添加任何存储源/)).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => (window as Window & { __storagePreviewCalls: string[] }).__storagePreviewCalls,
+    ),
+  ).toEqual([]);
 });
 
 test('sync settings show partial completion separately from a fatal error', async ({

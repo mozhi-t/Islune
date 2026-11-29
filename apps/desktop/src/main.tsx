@@ -22,6 +22,9 @@ const VaultLocked = lazy(() =>
 const PluginMarketplace = lazy(() => import('./pages/plugins/PluginMarketplace'));
 const StorageMaintenance = lazy(() => import('./app/StorageMaintenance'));
 const isStorageMaintenance = isTauri() && getCurrentWindow().label === 'storage-maintenance';
+if ('__ISLUNE_STORAGE_ADOPTION__' in window) {
+  history.replaceState(history.state, '', '/settings?section=sync');
+}
 const isMarketplace = isTauri()
   ? getCurrentWindow().label === 'marketplace'
   : new URLSearchParams(location.search).get('window') === 'marketplace';

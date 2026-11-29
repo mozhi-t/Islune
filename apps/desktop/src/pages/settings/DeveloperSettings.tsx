@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { getVersion } from '@tauri-apps/api/app';
 import { isTauri } from '@tauri-apps/api/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, SettingGroup, SettingRow, Toggle, toast } from '@islune/ui';
 import { Copy } from 'lucide-react';
 import { settings } from '../../services/core';
+import { StorageVerification } from './StorageVerification';
 
 const previewKey = 'ui.developer.previewTransitions';
 
@@ -19,6 +21,7 @@ export function DeveloperSettings() {
   const desktop = isTauri();
   const client = useQueryClient();
   const preference = useDeveloperPreview();
+  const [verificationOpen, setVerificationOpen] = useState(false);
   const savePreview = useMutation({
     mutationFn: (enabled: boolean) => settings.set(previewKey, enabled),
     onSuccess: (_, enabled) => client.setQueryData([previewKey], enabled),
@@ -51,7 +54,26 @@ export function DeveloperSettings() {
             onChange={(enabled) => savePreview.mutate(enabled)}
           />
         </SettingRow>
+        <SettingRow
+          id="setting-preview-storage-verification"
+          title="存储源验证"
+          description={
+            preference.data === true
+              ? '用演示数据查看连接检查、恢复密钥、换钥与首次同步流程。'
+              : '开启「仅预演设置动效」后可体验模拟验证。'
+          }
+        >
+          <Button
+            disabled={preference.data !== true || savePreview.isPending}
+            onClick={() => setVerificationOpen(true)}
+          >
+            预演验证
+          </Button>
+        </SettingRow>
       </SettingGroup>
+      {verificationOpen && (
+        <StorageVerification preview onClose={() => setVerificationOpen(false)} />
+      )}
       <SettingGroup title="运行诊断">
         <SettingRow
           id="setting-copy-runtime"

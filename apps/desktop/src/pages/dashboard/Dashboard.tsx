@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import GridLayout, { useContainerWidth, type Layout } from 'react-grid-layout';
 import {
   CalendarDays,
@@ -93,6 +93,8 @@ export default function Dashboard() {
   const [history, setHistory] = useState<Record<string, Widget[]>[]>([]);
   const [future, setFuture] = useState<Record<string, Widget[]>[]>([]);
   const notify = useAppStore((s) => s.notify);
+  const client = useQueryClient();
+  const dirtyLayout = useRef(false);
   const query = useQuery({
     queryKey: ['dashboard'],
     queryFn: () => call<Record<string, Widget[]>>('dashboard_load'),
@@ -133,7 +135,7 @@ export default function Dashboard() {
   ];
   const defaults = useRef<Widget[]>(makeDefault());
   useEffect(() => {
-    if (query.data) setLayouts(query.data);
+    if (query.data && !dirtyLayout.current) setLayouts(query.data);
   }, [query.data]);
   const widgets =
     layouts[breakpoint] ||
@@ -145,6 +147,7 @@ export default function Dashboard() {
     }));
   function change(next: Widget[]) {
     if (JSON.stringify(next) === JSON.stringify(widgets)) return;
+    dirtyLayout.current = true;
     setHistory((h) => [...h.slice(-29), structuredClone({ ...layouts, [breakpoint]: widgets })]);
     setFuture([]);
     setLayouts({ ...layouts, [breakpoint]: next });
@@ -160,8 +163,12 @@ export default function Dashboard() {
   }
   async function save() {
     setBusy(true);
+    const saved = { ...layouts, [breakpoint]: widgets };
     try {
-      await call('dashboard_save', { layouts: { ...layouts, [breakpoint]: widgets } });
+      await call('dashboard_save', { layouts: saved });
+      await client.cancelQueries({ queryKey: ['dashboard'] });
+      dirtyLayout.current = false;
+      client.setQueryData(['dashboard'], saved);
       setToolsOpen(false);
       notify('主页布局已保存');
     } catch (e) {
@@ -173,6 +180,7 @@ export default function Dashboard() {
   function undo() {
     const last = history.at(-1);
     if (last) {
+      dirtyLayout.current = true;
       setFuture((v) => [...v, layouts]);
       setLayouts(last);
       setHistory((v) => v.slice(0, -1));
@@ -181,6 +189,7 @@ export default function Dashboard() {
   function redo() {
     const last = future.at(-1);
     if (last) {
+      dirtyLayout.current = true;
       setHistory((v) => [...v, layouts]);
       setLayouts(last);
       setFuture((v) => v.slice(0, -1));

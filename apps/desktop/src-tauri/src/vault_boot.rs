@@ -9,6 +9,11 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+#[cfg(not(target_os = "android"))]
+mod adoption;
+#[cfg(not(target_os = "android"))]
+pub(crate) use adoption::{AdoptionPhase, LocalDataChoice, StorageAdoption};
+
 use crate::{
     core::{
         attachment_staging,
@@ -184,6 +189,8 @@ impl Workspace {
 
     pub fn unlock(&self, store: &dyn SecretStore, action: Unlock<'_>) -> CoreResult<Database> {
         let _lock = self.lock()?;
+        #[cfg(not(target_os = "android"))]
+        self.apply_queued_storage_adoption(store)?;
         let active = workspace_database_path(&self.root);
         let binding = self.binding()?;
         metadata(&self.root.join(DATABASE_DIRECTORY))?;
@@ -405,6 +412,10 @@ mod tests {
 
         fn set(&self, _: &str, _: &str) -> CoreResult<()> {
             panic!("unavailable store must stop initialization before writing")
+        }
+
+        fn remove(&self, _: &str) -> CoreResult<()> {
+            Err(CoreError::new("CREDENTIAL_STORE_UNAVAILABLE", "test"))
         }
     }
 

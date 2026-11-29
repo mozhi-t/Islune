@@ -7,7 +7,6 @@ import {
   confirmDialog,
   Dialog,
   DialogFooter,
-  Field,
   Input,
   SettingGroup,
   SettingRow,
@@ -18,6 +17,8 @@ import { QueryError } from '../../components/QueryState';
 import { flushSave, registerSave } from '../../services/autosave';
 import { call } from '../../services/core';
 import { useAppStore } from '../../stores/app';
+import { useDeveloperPreview } from './DeveloperSettings';
+import { StorageVerification } from './StorageVerification';
 import {
   StorageSourceSettings,
   type StorageSourceConfig,
@@ -65,6 +66,7 @@ interface Backup {
 }
 interface Conflict {
   id: string;
+  adoptionLocal?: boolean;
   plugin_id?: string;
   record_id?: string;
   local_payload?: unknown;
@@ -163,6 +165,8 @@ function IntervalSetting({
 export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStatus> }) {
   const store = useAppStore();
   const client = useQueryClient();
+  const previewPreference = useDeveloperPreview();
+  const previewMode = previewPreference.data === true;
   const config = status.data?.config;
   const sourceVerified = config?.storageSourceVerification?.state === 'healthy';
   const sourceAvailable =
@@ -170,7 +174,9 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
   const [busy, setBusy] = useState('');
   const [keyOpen, setKeyOpen] = useState(false);
   const [keyText, setKeyText] = useState('');
-  const [passphrase, setPassphrase] = useState('');
+  const [verification, setVerification] = useState<'new' | 'resume' | 'preview' | null>(
+    '__ISLUNE_STORAGE_ADOPTION__' in window ? 'resume' : null,
+  );
   const [showRemote, setRemote] = useState(false);
   const remote = showRemote && sourceAvailable;
   const backups = useQuery({
@@ -222,27 +228,65 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
       await conflicts.refetch();
     } catch (e) {
       store.notify((e as Error).message, 'error');
-      if (id === 'sync' || id === 'backup' || id === 'test-source') await status.refetch();
+      if (id === 'sync' || id === 'backup') await status.refetch();
       if (id === 'backup') await backups.refetch();
     } finally {
       setBusy('');
     }
   }
-  async function saveSync(
-    config: Config,
-    accessKey = '',
-    secretKey = '',
-    verifyConnection = false,
-  ) {
+  async function saveSync(config: Config, accessKey = '', secretKey = '') {
     await flushSave(backupScheduleSaveId).catch(() => undefined);
     const result = await call<Status>('sync_configure', {
       request: { config, accessKey: accessKey || null, secretKey: secretKey || null },
       preserveBackupSettings: true,
-      verifyConnection,
     });
     await client.cancelQueries({ queryKey: syncStatusKey });
     client.setQueryData(syncStatusKey, result);
     return result;
+  }
+  async function toggleSource(enabled: boolean) {
+    if (!config) return;
+    if (
+      !enabled &&
+      !(await confirmDialog({
+        title: '停用存储源？',
+        description:
+          '停用后，此设备会暂停同步和云端备份。停用期间的更改需要重新启用后才能同步到其他设备。',
+        confirmLabel: '确认停用',
+        variant: 'danger',
+      }))
+    )
+      return;
+    await run(
+      'toggle-source',
+      async () => {
+        await saveSync({ ...config, storageSourceEnabled: enabled });
+        if (!enabled) setRemote(false);
+      },
+      enabled ? '存储源已启用' : '存储源已停用',
+    );
+  }
+
+  async function deleteSource() {
+    if (
+      !(await confirmDialog({
+        title: '删除存储源？',
+        description:
+          '将移除此设备上的存储源配置和凭据，并停止同步和云端备份。重新连接时需要再次填写配置和凭据。',
+        confirmLabel: '确认删除',
+        variant: 'danger',
+      }))
+    )
+      return;
+    await run(
+      'delete-source',
+      async () => {
+        await flushSave(backupScheduleSaveId).catch(() => undefined);
+        await call('storage_source_delete');
+        setRemote(false);
+      },
+      '存储源已删除',
+    );
   }
   const lastSync = status.data?.lastSyncAt || '尚未同步';
   const lastSyncIssues = status.data?.lastSyncIssues;
@@ -250,6 +294,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
     <>
       <section className="settings-panel surface sync-settings">
         <QueryError error={status.error} retry={status.refetch} />
+        <QueryError error={previewPreference.error} retry={previewPreference.refetch} />
         {status.data && config && (
           <>
             <StorageSourceSettings
@@ -259,36 +304,16 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
               enabled={sourceAvailable}
               verified={sourceVerified}
               busy={busy}
-              onVerify={() =>
-                run('test-source', () => call('sync_test_connection'), '存储源连接验证通过')
-              }
-              onToggle={(enabled) =>
-                run(
-                  'toggle-source',
-                  async () => {
-                    await saveSync({ ...config, storageSourceEnabled: enabled });
-                    if (!enabled) setRemote(false);
-                  },
-                  enabled ? '存储源已启用' : '存储源已停用',
-                )
-              }
+              verifyDisabled={!previewPreference.isSuccess}
+              onVerify={() => setVerification(previewMode ? 'preview' : 'new')}
+              onToggle={(enabled) => void toggleSource(enabled)}
+              onDelete={() => void deleteSource()}
               onSave={async (source, accessKey, secretKey, verify) => {
+                if (verify && previewMode) return;
                 setBusy(verify ? 'verify-source' : 'save-source');
                 try {
-                  const result = await saveSync(
-                    { ...config, ...source },
-                    accessKey,
-                    secretKey,
-                    verify,
-                  );
-                  const health = result.storageSourceHealth;
-                  if (verify && health.state === 'healthy') {
-                    store.notify('存储源已保存，连接验证通过');
-                  } else if (verify && 'message' in health) {
-                    store.notify(`存储源已保存。${health.message}`, 'error');
-                  } else {
-                    store.notify('存储源已保存');
-                  }
+                  await saveSync({ ...config, ...source }, accessKey, secretKey);
+                  if (!verify) store.notify('存储源已保存');
                   void client.invalidateQueries({ queryKey: ['backups', true] });
                 } finally {
                   setBusy('');
@@ -306,7 +331,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
                 }
               >
                 <Toggle
-                  checked={config.enabled}
+                  checked={sourceAvailable && config.enabled}
                   disabled={!!busy || !sourceAvailable}
                   onChange={(enabled) =>
                     run(
@@ -381,14 +406,24 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
                 key={c.id}
                 style={{ borderTop: '1px solid var(--border)', paddingTop: 16, marginTop: 16 }}
               >
-                <strong>{String(c.plugin_id || c.pluginId || '数据冲突')}</strong>
+                <strong>
+                  {(c.plugin_id ?? c.pluginId) === 'core.dashboard'
+                    ? '主页布局'
+                    : String(c.plugin_id ?? c.pluginId ?? '数据冲突')}
+                </strong>
                 <div className="form-grid" style={{ marginTop: 10 }}>
-                  <pre style={{ fontSize: 10, overflow: 'auto', maxHeight: 180 }}>
-                    {JSON.stringify(c.local_payload ?? c.localPayload, null, 2)}
-                  </pre>
-                  <pre style={{ fontSize: 10, overflow: 'auto', maxHeight: 180 }}>
-                    {JSON.stringify(c.remote_payload ?? c.remotePayload, null, 2)}
-                  </pre>
+                  <div>
+                    <span>{c.adoptionLocal ? '云端版本' : '当前版本'}</span>
+                    <pre style={{ overflow: 'auto', maxHeight: 180 }}>
+                      {JSON.stringify(c.local_payload ?? c.localPayload ?? c.local, null, 2)}
+                    </pre>
+                  </div>
+                  <div>
+                    <span>{c.adoptionLocal ? '迁移前的本地版本' : '传入版本'}</span>
+                    <pre style={{ overflow: 'auto', maxHeight: 180 }}>
+                      {JSON.stringify(c.remote_payload ?? c.remotePayload ?? c.remote, null, 2)}
+                    </pre>
+                  </div>
                 </div>
                 <div className="form-actions">
                   <Button
@@ -397,11 +432,11 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
                       run(
                         'conflict',
                         () => call('sync_resolve_conflict', { id: c.id, useRemote: false }),
-                        '已保留当前版本',
+                        c.adoptionLocal ? '已保留云端版本' : '已保留当前版本',
                       )
                     }
                   >
-                    保留当前版本
+                    {c.adoptionLocal ? '保留云端版本' : '保留当前版本'}
                   </Button>
                   <Button
                     disabled={!!busy}
@@ -409,67 +444,17 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
                       run(
                         'conflict',
                         () => call('sync_resolve_conflict', { id: c.id, useRemote: true }),
-                        '已采用传入版本',
+                        c.adoptionLocal ? '已保留迁移前的本地版本' : '已采用传入版本',
                       )
                     }
                   >
-                    采用传入版本
+                    {c.adoptionLocal ? '保留本地版本' : '采用传入版本'}
                   </Button>
                 </div>
               </div>
             ))}
           </SettingGroup>
         )}
-        <SettingGroup title="恢复口令" padded>
-          <Field
-            id="setting-recovery-passphrase"
-            label="恢复口令"
-            hint="至少 12 个字符。新设备可在启动页配置同一存储位置后使用口令恢复。口令和随机恢复密钥请至少妥善保存一种。"
-          >
-            <Input
-              type="password"
-              autoComplete="new-password"
-              value={passphrase}
-              onChange={(e) => setPassphrase(e.target.value)}
-            />
-          </Field>
-          <div className="form-actions">
-            <Button
-              disabled={!!busy || passphrase.length < 12}
-              onClick={() =>
-                run(
-                  'unlock',
-                  async () => {
-                    await call('recovery_unlock', { passphrase });
-                    setPassphrase('');
-                  },
-                  '已通过恢复口令解锁',
-                )
-              }
-            >
-              从云端口令解锁
-            </Button>
-            <Button
-              variant="primary"
-              disabled={!!busy || passphrase.length < 12}
-              onClick={() =>
-                run(
-                  'passphrase',
-                  async () => {
-                    const r = await call<{ message: string }>('recovery_set_passphrase', {
-                      passphrase,
-                    });
-                    store.notify(r.message);
-                    setPassphrase('');
-                  },
-                  '恢复口令设置已处理',
-                )
-              }
-            >
-              设置恢复口令
-            </Button>
-          </div>
-        </SettingGroup>
         <SettingGroup title="恢复密钥">
           <SettingRow
             id="setting-export-recovery-key"
@@ -643,6 +628,23 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
           )}
         </SettingGroup>
       </section>
+      {verification && (
+        <StorageVerification
+          resume={verification === 'resume'}
+          preview={verification === 'preview'}
+          onClose={() => {
+            if (verification === 'resume') {
+              Reflect.deleteProperty(window, '__ISLUNE_STORAGE_ADOPTION__');
+            }
+            setVerification(null);
+          }}
+          onRefresh={() => {
+            void status.refetch();
+            void backups.refetch();
+            void conflicts.refetch();
+          }}
+        />
+      )}
       <Dialog
         open={keyOpen}
         onOpenChange={setKeyOpen}
@@ -683,7 +685,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
                 async () => {
                   await call('recovery_import', {
                     recoveryKey: keyText,
-                    passphrase: passphrase || null,
+                    passphrase: null,
                   });
                   setKeyOpen(false);
                   setKeyText('');

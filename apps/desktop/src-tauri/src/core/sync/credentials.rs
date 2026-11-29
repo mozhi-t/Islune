@@ -5,6 +5,7 @@ use super::super::error::CoreResult;
 pub(crate) trait SecretStore: Send + Sync {
     fn get(&self, name: &str) -> CoreResult<Option<String>>;
     fn set(&self, name: &str, value: &str) -> CoreResult<()>;
+    fn remove(&self, name: &str) -> CoreResult<()>;
 }
 
 #[cfg(not(target_os = "android"))]
@@ -26,6 +27,14 @@ impl SecretStore for SystemSecretStore {
             .map_err(|_| credential_error())?
             .set_password(value)
             .map_err(|_| credential_error())
+    }
+
+    fn remove(&self, name: &str) -> CoreResult<()> {
+        let entry = keyring::Entry::new("Islune", name).map_err(|_| credential_error())?;
+        match entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(_) => Err(credential_error()),
+        }
     }
 }
 
@@ -56,6 +65,11 @@ impl SecretStore for MemorySecretStore {
     }
     fn set(&self, name: &str, value: &str) -> CoreResult<()> {
         self.0.lock().unwrap().insert(name.into(), value.into());
+        Ok(())
+    }
+
+    fn remove(&self, name: &str) -> CoreResult<()> {
+        self.0.lock().unwrap().remove(name);
         Ok(())
     }
 }

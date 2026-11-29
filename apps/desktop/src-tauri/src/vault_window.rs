@@ -23,7 +23,7 @@ use crate::{
         vault::VaultKey,
     },
     state::AppState,
-    vault_boot::{Unlock, Workspace},
+    vault_boot::{AdoptionPhase, Unlock, Workspace},
 };
 
 const LOCKED: &str = "vault-locked";
@@ -158,6 +158,13 @@ async fn attempt_locked(app: &AppHandle, action: Action) -> CoreResult<()> {
         return Err(locked_error());
     }
     controller.set_status("starting", "", "正在打开数据库");
+    let exit_lock = app.state::<crate::storage_verification_exit::VerificationExit>();
+    let adoption_id = controller.workspace.storage_adoption().ok().flatten()
+        .filter(|job| matches!(job.phase, AdoptionPhase::Queued | AdoptionPhase::Ready))
+        .map(|job| job.id);
+    if let Some(id) = adoption_id {
+        exit_lock.protect_startup(id);
+    }
     let worker = app.clone();
     let result = crate::commands::blocking(move || {
         if worker.try_state::<AppState>().is_some() {
@@ -206,6 +213,9 @@ async fn attempt_locked(app: &AppHandle, action: Action) -> CoreResult<()> {
         Err(error) => Err(error),
     };
     if let Err(error) = &result {
+        if let Some(id) = adoption_id && let Ok(request) = exit_lock.begin(id, false) {
+            request.set_protected(false);
+        }
         controller.set_status("locked", &error.code, &error.message);
         let handle = app.clone();
         let _ = app.run_on_main_thread(move || show_locked(&handle));
@@ -239,15 +249,16 @@ fn open_main(handle: &AppHandle, state: Option<AppState>) -> CoreResult<()> {
     let config = config.ok_or_else(|| CoreError::new("WINDOW_UNAVAILABLE", "找不到主窗口配置"))?;
     let preferences =
         crate::desktop_preferences::WindowPreferences::read(&handle.state::<AppState>().database);
+    let resume_adoption = controller.workspace.storage_adoption().ok().flatten().is_some();
     controller.ready.store(true, Ordering::Release);
     let window = match WebviewWindowBuilder::from_config(handle, config).and_then(|builder| {
-        crate::window_privacy::build(
-            handle,
+        let builder = builder.focused(false).always_on_top(preferences.always_on_top);
+        let builder = if resume_adoption {
+            builder.initialization_script("window.__ISLUNE_STORAGE_ADOPTION__ = true;")
+        } else {
             builder
-                .focused(false)
-                .always_on_top(preferences.always_on_top),
-            false,
-        )
+        };
+        crate::window_privacy::build(handle, builder, false)
     }) {
         Ok(window) => window,
         Err(error) => {
@@ -299,7 +310,6 @@ pub(crate) struct RemoteRecovery {
     endpoint: String,
     region: String,
     bucket: String,
-    prefix: String,
     path_style: bool,
     access_key: String,
     secret_key: String,
@@ -312,7 +322,6 @@ impl From<RemoteRecovery> for ConfigureSync {
                 endpoint: value.endpoint,
                 region: value.region,
                 bucket: value.bucket,
-                prefix: value.prefix,
                 path_style: value.path_style,
                 ..Default::default()
             },
@@ -365,12 +374,12 @@ pub(crate) async fn vault_recover(
         return Err(locked_error());
     }
     let passphrase = passphrase.map(Zeroizing::new);
-    let remote = remote.map(ConfigureSync::from);
+    let mut remote = remote.map(ConfigureSync::from);
     let envelope = if from_file {
         let path = pick(&app, "星序恢复密钥", &["json", "txt", "islune-recovery"]).await?;
         crate::commands::blocking(move || read_key_file(&path)).await?
     } else {
-        Zeroizing::new(load_recovery_envelope(&controller.workspace.root, remote.as_ref()).await?)
+        Zeroizing::new(load_recovery_envelope(&controller.workspace.root, remote.as_mut()).await?)
     };
     let (id, root) = crate::commands::blocking(move || {
         encryption::import_key(&envelope, passphrase.as_deref().map(String::as_str))

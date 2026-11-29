@@ -964,9 +964,9 @@
       "note": "备份恢复使用全窗模态、共享进度条与密钥输入。"
     },
     "apps/desktop/src/pages/settings/DeveloperSettings.tsx#DeveloperSettings": {
-      "presentation": ["Button", "SettingGroup", "SettingRow", "Toggle"],
+      "presentation": ["Button", "SettingGroup", "SettingRow", "StorageVerification", "Toggle"],
       "styles": "./ui/recipes.css",
-      "note": "开发者选项沿用共享设置行，提供动效预演与运行环境诊断。"
+      "note": "开发者选项提供动效预演、存储源验证预演与运行环境诊断。"
     },
     "apps/desktop/src/pages/settings/PrivacySettings.tsx#PrivacySettings": {
       "presentation": [
@@ -993,6 +993,7 @@
         "GeneralSettings",
         "Link",
         "PageHeader",
+        "RetainedDatabases",
         "SettingsContent",
         "Slider",
         "SettingChildren",
@@ -1103,15 +1104,39 @@
       "styles": "./ui/recipes.css",
       "note": "使用 HeroUI 控件和底部 Sheet 管理 S3 配置，状态圆点与文字由设置页的共享样式呈现。"
     },
-    "apps/desktop/src/pages/settings/SyncSettings.tsx#SyncSettings": {
+    "apps/desktop/src/pages/settings/StorageVerification.tsx#StorageVerification": {
       "presentation": [
         "Button",
         "Dialog",
         "DialogFooter",
         "Field",
         "Input",
+        "ProgressBar",
+        "StorageDigits",
+        "Textarea"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "在同一对话框显示验证进度、迁移选择、同步结果和退出受阻提示。"
+    },
+    "apps/desktop/src/pages/settings/RetainedDatabases.tsx#RetainedDatabases": {
+      "presentation": [
+        "QueryError",
+        "SettingGroup",
+        "SettingRow"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "列出换钥迁移保留的旧数据库及距离自动清理的天数。"
+    },
+    "apps/desktop/src/pages/settings/SyncSettings.tsx#SyncSettings": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "Input",
         "SettingGroup",
         "SettingRow",
+        "StorageSourceSettings",
+        "StorageVerification",
         "Toggle"
       ],
       "styles": "./ui/recipes.css",
@@ -1387,7 +1412,7 @@
     "apps/desktop/src/app/MaintenanceProgress.tsx": "ed472f5975a2c1ed30c985113789729e3dad76dce28fa8c60064969c70df704c",
     "apps/desktop/src/app/StorageExitWarning.tsx": "a9c146bf81bfad5ce18080d46cc2af1927f82e0c108c5b5884b25764ed4cfc81",
     "apps/desktop/src/app/StorageMaintenance.tsx": "982066163366ccfc068a6ad021b1bb374f11d3cf23f53a3a13bc751777ae6678",
-    "apps/desktop/src/app/VaultLocked.tsx": "b80bb92b8a3bdf997ce9347f355997568e1b036323c803ea0cc7e3c0c2506273",
+    "apps/desktop/src/app/VaultLocked.tsx": "0119c766a8311b61eafdbb67f3d29f36e58c25483378f85ca4bf7e00507aa5bd",
     "apps/desktop/src/components/Bookmarks.tsx": "66ea21d5557bf3114ee3620edc62fa28b63cc71c5f2fc963ddc4983a511ac27f",
     "apps/desktop/src/components/DeclarativePlugin.tsx": "6f16a4620f5cee567a742a897276d34931398980160c51ebf99a2b18f684bba9",
     "apps/desktop/src/components/PageActions.tsx": "0e319ea5563101291a2a9db14b631b40bbfa1d232362f5a8c175d3a23c3bc525",
@@ -1413,14 +1438,16 @@
     "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx": "57792aa4e718b644f2869f4071dd65c4cc81993635474bf6a468b55e9afbc8db",
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "843575f1819db2c29fa7b81e5677f19870a72390be9679b3037d3bfa351150ad",
     "apps/desktop/src/pages/settings/BackupRestore.tsx": "ae4e578d5451d0fc65cf64d6a2955fdb9002cab556ed9dbf115ef971411c96f0",
-    "apps/desktop/src/pages/settings/DeveloperSettings.tsx": "d899279aa2589314d30f1d9cfdb06d54ac42970577359af62cbed23ece779b35",
-    "apps/desktop/src/pages/settings/Settings.tsx": "ca57f7db4888629ee3983f2b0eb1e2d51de141c4f80e200823816c8d9780b3fa",
+    "apps/desktop/src/pages/settings/DeveloperSettings.tsx": "55874cff1528fe237dfc681ecca3efebc977fd2fc20ea6a31c0c4de26e561353",
+    "apps/desktop/src/pages/settings/Settings.tsx": "563a814527e8dafa342aff254d3b9b6e24573abe50f558647c261b10acb058db",
     "apps/desktop/src/pages/settings/SettingsContent.tsx": "9bd8b82ebfab025276ccacb8efef94157bff9f43992c6e7812c8cb6d2eade916",
     "apps/desktop/src/pages/settings/SettingsSearch.tsx": "fa1747efe1b33e6ba8617dd5180eb6f4b6ef18968ae163ddeebed622dddd145d",
     "apps/desktop/src/pages/settings/StorageActions.tsx": "30493e0f92608542c5419db493fae8ca5c75ca20764c239c011e9f4af9948ba8",
     "apps/desktop/src/pages/settings/StorageAnalysis.tsx": "7df20c986c566968e48c10820843eb46bdc87870596370971fcfe5d32a9c7526",
-    "apps/desktop/src/pages/settings/StorageSourceSettings.tsx": "70133b1985c1b99ebbf66281593f6e886968538328589b9f217794f120d0868d",
-    "apps/desktop/src/pages/settings/SyncSettings.tsx": "71e57d87a6231244171a592a0224557fc1f01723567588f3539fab43f1b0ecf9",
+    "apps/desktop/src/pages/settings/StorageSourceSettings.tsx": "48429cb56be861664dd264a922cae583d074f2368108fb122c1effd762770c93",
+    "apps/desktop/src/pages/settings/StorageVerification.tsx": "32aabd451527d7bfdcfbfc7c49b51c4e113e1bf1362e1a81dc89b368a7fe9020",
+    "apps/desktop/src/pages/settings/RetainedDatabases.tsx": "8561130d952349a6b879859d045a98f0b1291ae6a6a9f3e9405907fb6ab0ae43",
+    "apps/desktop/src/pages/settings/SyncSettings.tsx": "eb24a632d51bf7c04bd690b7321d1f4a5b5d49f26fd5fb3db41f3258c4b2fdd0",
     "apps/desktop/src/pages/subscriptions/Subscriptions.tsx": "88c5793bd54e6435a65ebe64d0796abd34486247499b34f098cd45a7c79d786b",
     "apps/desktop/src/pages/whiteboard/Whiteboard.tsx": "ce6181d50c43085909dc150bacfc257e89210e50654db4f47e3818573ab2cc59",
     "apps/desktop/src/shell/CommandPalette.tsx": "a1dee4f20143dc0fcfc0bc8e8fd2ae0667a04a25d292bd416744427772e7caa2",

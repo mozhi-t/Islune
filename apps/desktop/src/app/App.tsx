@@ -210,6 +210,7 @@ function DesktopApp() {
     const unlisten = listen('quick-capture', () => useAppStore.getState().setCapture(true));
     const changed = listen('data-changed', () => {
       void client.invalidateQueries({ queryKey: ['records'] });
+      void client.invalidateQueries({ queryKey: ['dashboard'] });
       void client.invalidateQueries({ queryKey: ['plugin-widget'] });
       void client.invalidateQueries({ queryKey: ['notifications'] });
     });
@@ -235,7 +236,7 @@ function DesktopApp() {
   }, [prefs.data]);
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {
-      if (document.querySelector('[data-backup-restore]')) return;
+      if (document.querySelector('[data-backup-restore], .storage-verification')) return;
       const bindings = { ...defaultShortcuts, ...shortcuts.data };
       const match = (id: string) => matchesShortcut(e, bindings[id]);
       if (match('search')) {

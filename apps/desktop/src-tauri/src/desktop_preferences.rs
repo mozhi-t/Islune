@@ -96,6 +96,9 @@ pub(super) async fn application_resolve_close(
     action: CloseAction,
     remember: bool,
 ) -> CoreResult<()> {
+    if crate::storage_verification_exit::block_exit(&app) {
+        return Ok(());
+    }
     if storage_maintenance::block_normal_exit(&app) {
         return Err(CoreError::new("STORAGE_BUSY", "请等待数据维护完成"));
     }

@@ -164,6 +164,7 @@ export function Dialog({
   description,
   children,
   size = 'default',
+  dismissable = true,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -171,6 +172,7 @@ export function Dialog({
   description?: string;
   children?: ReactNode;
   size?: 'default' | 'compact';
+  dismissable?: boolean;
 }) {
   const [footerTarget, setFooterTarget] = useState<HTMLDivElement | null>(null);
   const descriptionId = useId();
@@ -180,7 +182,8 @@ export function Dialog({
         isOpen={open}
         onOpenChange={onOpenChange}
         className="islune-dialog-backdrop"
-        isDismissable
+        isDismissable={dismissable}
+        isKeyboardDismissDisabled={!dismissable}
       >
         <Modal.Container
           placement="center"
@@ -199,6 +202,7 @@ export function Dialog({
                   variant="ghost"
                   className="dialog-close"
                   aria-label="关闭"
+                  disabled={!dismissable}
                   onClick={() => onOpenChange(false)}
                 >
                   <X size={18} />

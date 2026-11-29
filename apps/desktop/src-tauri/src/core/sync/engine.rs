@@ -17,11 +17,26 @@ struct ChangeSource<'a> {
     key: &'a [u8; 32],
 }
 
+#[derive(PartialEq, Eq)]
+enum RemoteKeyEvidence {
+    None,
+    KeyCheck,
+    ExistingCiphertext,
+}
+
 #[derive(Serialize, Deserialize)]
 struct ChangeEnvelope {
     format: u32,
     vault_id: String,
     change: SyncChange,
+}
+
+#[cfg(not(target_os = "android"))]
+#[derive(Clone, Copy)]
+enum FirstSync<'a> {
+    Receive,
+    Merge,
+    Seed(&'a str),
 }
 
 impl SyncService {
@@ -35,6 +50,12 @@ impl SyncService {
 
     async fn sync_inner(&self) -> CoreResult<SyncReport> {
         let config = self.current_config()?;
+        #[cfg(not(target_os = "android"))]
+        if config.storage_source_available() && self.db.storage_merge_pending()? {
+            return self
+                .receive_first_sync_inner(FirstSync::Merge, &|_, _| {})
+                .await;
+        }
         if self.recovery_upload_pending()?
             && let Err(error) = self.publish_pending_recovery_inner().await
         {
@@ -45,6 +66,12 @@ impl SyncService {
         }
         let key = self.vault_key(&config.vault_id)?;
         let provider = self.provider(&config).await?;
+        #[cfg(not(target_os = "android"))]
+        let seed_device = self.db.storage_seed_device()?;
+        #[cfg(not(target_os = "android"))]
+        if let Some(device) = &seed_device {
+            self.check_storage_seed(&provider, &config, device).await?;
+        }
         self.verify_remote_key(&provider, &config, &key).await?;
         self.db.prepare_sync_history_repair()?;
         let prefix = vault_prefix(&config);
@@ -57,53 +84,49 @@ impl SyncService {
             failures.remember(error);
         }
         let changes_prefix = format!("{prefix}/changes/");
-        let mut blocked = BTreeSet::new();
-        let mut checked_packs = BTreeMap::new();
-        for change in self.db.pending_sync_changes()? {
-            if blocked.contains(&change.device_id) {
-                continue;
-            }
-            let result = async {
-                validate_change(&change)?;
-                let directory = format!("{changes_prefix}{}/", change.device_id);
-                let end = pack_end(change.sequence);
-                let object = pack_key(&directory, end);
-                if !checked_packs.contains_key(&object) {
-                    let entries =
-                        read_pack(&provider, &key, &object, &change.device_id, end).await?;
-                    checked_packs.insert(object.clone(), entries);
-                }
-                if let Some(Some(entries)) = checked_packs.get(&object) {
-                    if entries
-                        .iter()
-                        .find(|entry| entry.sequence == change.sequence)
-                        != Some(&change)
+        #[cfg(not(target_os = "android"))]
+        if let Some(device) = &seed_device {
+            loop {
+                let uploaded = report.uploaded;
+                let batch = self
+                    .upload_pending_changes(
+                        &provider,
+                        &config,
+                        &key,
+                        &mut report,
+                        &mut failures,
+                        || {},
+                    )
+                    .await?;
+                if batch == 0 {
+                    if failures.0.is_none()
+                        && let Err(error) = self
+                            .publish_storage_seed(&provider, &config, device)
+                            .await
+                            .and_then(|()| self.db.finish_storage_seed(device))
                     {
-                        return Err(sequence_collision());
+                        failures.remember(error);
                     }
-                    self.db
-                        .mark_sync_uploaded(std::slice::from_ref(&change.operation_id))?;
-                    let _ = fs::remove_file(
-                        self.data_dir
-                            .join("sync/outbox")
-                            .join(format!("{}.enc", change.operation_id)),
-                    );
-                    return Ok(());
+                    break;
                 }
-                self.upload_change(&provider, &config, &key, &changes_prefix, &change)
-                    .await
-            }
-            .await;
-            match result {
-                Ok(()) => report.uploaded += 1,
-                Err(error) => {
-                    if error.code == "S3_REQUEST_FAILED" {
-                        blocked.insert(change.device_id);
-                    }
-                    failures.remember(error);
+                if report.uploaded - uploaded < batch {
+                    break;
                 }
             }
+        } else {
+            self.upload_pending_changes(
+                &provider,
+                &config,
+                &key,
+                &mut report,
+                &mut failures,
+                || {},
+            )
+            .await?;
         }
+        #[cfg(target_os = "android")]
+        self.upload_pending_changes(&provider, &config, &key, &mut report, &mut failures, || {})
+            .await?;
         let remote = ChangeSource {
             provider: &provider,
             vault_id: &config.vault_id,
@@ -142,6 +165,69 @@ impl SyncService {
         Ok(report)
     }
 
+    async fn upload_pending_changes(
+        &self,
+        provider: &S3Provider,
+        config: &super::SyncConfig,
+        key: &[u8; 32],
+        report: &mut SyncReport,
+        failures: &mut SyncFailures,
+        mut progress: impl FnMut() + Send,
+    ) -> CoreResult<usize> {
+        let changes_prefix = format!("{}/changes/", vault_prefix(config));
+        let mut blocked = BTreeSet::new();
+        let mut checked_packs = BTreeMap::new();
+        let pending = self.db.pending_sync_changes()?;
+        let count = pending.len();
+        for change in pending {
+            if blocked.contains(&change.device_id) {
+                continue;
+            }
+            let result = async {
+                validate_change(&change)?;
+                let directory = format!("{changes_prefix}{}/", change.device_id);
+                let end = pack_end(change.sequence);
+                let object = pack_key(&directory, end);
+                if !checked_packs.contains_key(&object) {
+                    let entries = read_pack(provider, key, &object, &change.device_id, end).await?;
+                    checked_packs.insert(object.clone(), entries);
+                }
+                if let Some(Some(entries)) = checked_packs.get(&object) {
+                    if entries
+                        .iter()
+                        .find(|entry| entry.sequence == change.sequence)
+                        != Some(&change)
+                    {
+                        return Err(sequence_collision());
+                    }
+                    self.db
+                        .mark_sync_uploaded(std::slice::from_ref(&change.operation_id))?;
+                    let _ = fs::remove_file(
+                        self.data_dir
+                            .join("sync/outbox")
+                            .join(&config.vault_id)
+                            .join(format!("{}.enc", change.operation_id)),
+                    );
+                    return Ok(());
+                }
+                self.upload_change(provider, config, key, &changes_prefix, &change)
+                    .await
+            }
+            .await;
+            progress();
+            match result {
+                Ok(()) => report.uploaded += 1,
+                Err(error) => {
+                    if error.code == "S3_REQUEST_FAILED" {
+                        blocked.insert(change.device_id);
+                    }
+                    failures.remember(error);
+                }
+            }
+        }
+        Ok(count)
+    }
+
     async fn upload_change(
         &self,
         provider: &S3Provider,
@@ -150,15 +236,13 @@ impl SyncService {
         prefix: &str,
         change: &SyncChange,
     ) -> CoreResult<()> {
-        fs::create_dir_all(self.data_dir.join("sync/outbox"))?;
+        let outbox = self.data_dir.join("sync/outbox").join(&config.vault_id);
+        fs::create_dir_all(&outbox)?;
         let object = format!(
             "{prefix}{}/{:020}-{}.enc",
             change.device_id, change.sequence, change.operation_id
         );
-        let staged = self
-            .data_dir
-            .join("sync/outbox")
-            .join(format!("{}.enc", change.operation_id));
+        let staged = outbox.join(format!("{}.enc", change.operation_id));
         if !staged.exists() {
             let envelope = ChangeEnvelope {
                 format: 1,
@@ -167,7 +251,7 @@ impl SyncService {
             };
             let ciphertext =
                 encryption::seal(key, &serde_json::to_vec(&envelope)?, object.as_bytes())?;
-            let mut temporary = tempfile::NamedTempFile::new_in(self.data_dir.join("sync/outbox"))?;
+            let mut temporary = tempfile::NamedTempFile::new_in(&outbox)?;
             std::io::Write::write_all(&mut temporary, &ciphertext)?;
             temporary.as_file().sync_all()?;
             temporary
@@ -193,7 +277,25 @@ impl SyncService {
         report: &mut SyncReport,
         failures: &mut SyncFailures,
     ) -> CoreResult<i64> {
-        let ChangeSource { provider, key, .. } = *remote;
+        let initial = self.download_cursor(device)?;
+        let objects = remote
+            .provider
+            .list_after(directory, &format!("{directory}{initial:020}-"))
+            .await?;
+        self.apply_download_plan(
+            remote,
+            directory,
+            device,
+            initial,
+            &objects,
+            report,
+            failures,
+            &mut |_| {},
+        )
+        .await
+    }
+
+    fn download_cursor(&self, device: &str) -> CoreResult<i64> {
         let initial: i64 = self
             .db
             .connection
@@ -206,20 +308,34 @@ impl SyncService {
             )
             .optional()?
             .unwrap_or(0);
-        let objects = provider
-            .list_after(directory, &format!("{directory}{initial:020}-"))
-            .await?;
+        Ok(initial)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn apply_download_plan(
+        &self,
+        remote: &ChangeSource<'_>,
+        directory: &str,
+        device: &str,
+        initial: i64,
+        objects: &[String],
+        report: &mut SyncReport,
+        failures: &mut SyncFailures,
+        progress: &mut (impl FnMut(usize) + Send),
+    ) -> CoreResult<i64> {
+        let ChangeSource { provider, key, .. } = *remote;
         let mut segments = BTreeMap::<i64, Segment>::new();
-        for object in &objects {
+        for object in objects {
             if let Some((sequence, operation)) = change_identity(directory, object) {
                 if sequence >= initial {
-                    segments
-                        .entry(pack_end(sequence))
-                        .or_default()
+                    let segment = segments.entry(pack_end(sequence)).or_default();
+                    segment
                         .loose
                         .entry(sequence)
                         .or_default()
                         .push((object, operation));
+                } else {
+                    progress(1);
                 }
             } else if let Some(end) = object
                 .strip_prefix(directory)
@@ -227,15 +343,20 @@ impl SyncService {
                 .and_then(|s| s.parse::<i64>().ok())
                 .filter(|end| *end > initial && *end % PACK_SIZE == 0)
             {
-                segments.entry(end).or_default().archive = Some(object);
+                let segment = segments.entry(end).or_default();
+                segment.archive = Some(object);
+            } else {
+                progress(1);
             }
         }
         for (end, mut segment) in segments {
             if let Some(object) = segment.archive {
+                let mut covered = 1;
                 match read_pack(provider, key, object, device, end).await {
                     Ok(Some(entries)) => {
                         for entry in entries {
                             let files = segment.loose.remove(&entry.sequence);
+                            covered += files.as_ref().map_or(0, Vec::len);
                             if files.is_some_and(|files| {
                                 files
                                     .iter()
@@ -251,9 +372,11 @@ impl SyncService {
                     Ok(None) => failures.remember(missing_pack()),
                     Err(error) => failures.remember(error),
                 }
+                progress(covered);
             }
             for (sequence, files) in segment.loose {
                 if files.len() != 1 {
+                    progress(files.len());
                     failures.remember(sequence_collision());
                     continue;
                 }
@@ -277,6 +400,7 @@ impl SyncService {
                 if let Err(error) = result {
                     failures.remember(error);
                 }
+                progress(1);
             }
         }
         let mut cursor = initial;
@@ -301,6 +425,201 @@ impl SyncService {
         }
         tx.commit()?;
         Ok(cursor)
+    }
+
+    #[cfg(not(target_os = "android"))]
+    pub(super) async fn receive_first_sync(
+        &self,
+        merge_local: bool,
+        progress: &super::verification::Report<'_>,
+    ) -> CoreResult<SyncReport> {
+        let _guard = self.operation_gate.lock().await;
+        let mode = if merge_local {
+            FirstSync::Merge
+        } else {
+            FirstSync::Receive
+        };
+        self.run_first_storage_sync(mode, progress).await
+    }
+
+    #[cfg(not(target_os = "android"))]
+    pub(super) async fn sync_new_storage_source(
+        &self,
+        device: &str,
+        progress: &super::verification::Report<'_>,
+    ) -> CoreResult<SyncReport> {
+        // Verification already owns the operation gate.
+        self.run_first_storage_sync(FirstSync::Seed(device), progress)
+            .await
+    }
+
+    #[cfg(not(target_os = "android"))]
+    async fn run_first_storage_sync(
+        &self,
+        mode: FirstSync<'_>,
+        progress: &super::verification::Report<'_>,
+    ) -> CoreResult<SyncReport> {
+        self.set_phase("syncing", None)?;
+        let result = self
+            .receive_first_sync_inner(mode, progress)
+            .await
+            .and_then(|report| {
+                if report.issues.is_none() {
+                    self.enable_verified_storage_source(&mut self.current_config()?)?;
+                    if let FirstSync::Seed(device) = mode
+                        && let Err(error) = self.db.finish_storage_seed(device)
+                    {
+                        log::warn!("Storage seed cleanup deferred: {}", error.code);
+                    }
+                }
+                Ok(report)
+            });
+        self.finish(&result)?;
+        result
+    }
+
+    #[cfg(not(target_os = "android"))]
+    async fn receive_first_sync_inner(
+        &self,
+        mode: FirstSync<'_>,
+        progress: &super::verification::Report<'_>,
+    ) -> CoreResult<SyncReport> {
+        progress("syncPlan", None);
+        let config = self.current_config()?;
+        if !config.storage_source_verified() && !matches!(mode, FirstSync::Seed(_)) {
+            return Err(CoreError::new(
+                "STORAGE_SOURCE_UNVERIFIED",
+                "请先完成存储源验证",
+            ));
+        }
+        let provider = self.storage_provider(&config).await?;
+        if let FirstSync::Seed(device) = mode {
+            self.check_storage_seed(&provider, &config, device).await?;
+        }
+        let key = self.vault_key(&config.vault_id)?;
+        let verified = match self.authenticate_remote_key(&provider, &config, &key).await {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(encryption::authentication_error()),
+            Err(error) => Err(error),
+        };
+        self.invalidate_rejected_storage_key(&config, &verified)?;
+        verified?;
+        let prefix = vault_prefix(&config);
+        let changes = format!("{prefix}/changes/");
+        let mut work = Vec::new();
+        let mut total = 0;
+        for directory in provider.directories(&changes).await? {
+            let Some(device) = directory
+                .strip_prefix(&changes)
+                .and_then(|value| value.strip_suffix('/'))
+            else {
+                continue;
+            };
+            if uuid::Uuid::parse_str(device).is_err() {
+                continue;
+            }
+            let initial = self.download_cursor(device)?;
+            let objects = provider
+                .list_after(&directory, &format!("{directory}{initial:020}-"))
+                .await?;
+            total += objects.len();
+            work.push((device.to_owned(), directory, initial, objects));
+        }
+        let mut report = SyncReport::default();
+        let mut failures = SyncFailures::default();
+        let mut attachment_failures = SyncFailures::default();
+        progress("syncAttachments", None);
+        if let Err(error) = self
+            .download_attachments(
+                &provider,
+                &key,
+                &format!("{prefix}/attachments"),
+                &mut report,
+                &mut attachment_failures,
+            )
+            .await
+        {
+            attachment_failures.remember(error);
+        }
+        let remote = ChangeSource {
+            provider: &provider,
+            vault_id: &config.vault_id,
+            key: &key,
+        };
+        let mut processed = 0;
+        progress("firstSync", Some((processed, total)));
+        for (device, directory, initial, objects) in work {
+            self.apply_download_plan(
+                &remote,
+                &directory,
+                &device,
+                initial,
+                &objects,
+                &mut report,
+                &mut failures,
+                &mut |count| {
+                    processed += count;
+                    progress("firstSync", Some((processed, total)));
+                },
+            )
+            .await?;
+        }
+        self.replay_inbox(&mut report, &mut failures)?;
+        if !matches!(mode, FirstSync::Receive) && failures.0.is_none() {
+            if matches!(mode, FirstSync::Merge) {
+                progress("mergeLocal", None);
+                self.db.merge_storage_adoption()?;
+            }
+            if attachment_failures.0.is_none() {
+                progress("uploadAttachments", None);
+                if let Err(error) = self
+                    .upload_attachments(
+                        &provider,
+                        &config,
+                        &key,
+                        &mut report,
+                        &mut attachment_failures,
+                    )
+                    .await
+                {
+                    attachment_failures.remember(error);
+                }
+            }
+            let total = self.status()?.pending_changes;
+            let mut processed = 0;
+            if total > 0 {
+                progress("uploadLocal", Some((processed, total)));
+            }
+            while processed < total && failures.0.is_none() {
+                let count = self
+                    .upload_pending_changes(
+                        &provider,
+                        &config,
+                        &key,
+                        &mut report,
+                        &mut failures,
+                        || {
+                            processed += 1;
+                            progress("uploadLocal", Some((processed.min(total), total)));
+                        },
+                    )
+                    .await?;
+                if count == 0 {
+                    break;
+                }
+            }
+        }
+        report.conflicts = self.status()?.conflicts;
+        failures.combine(attachment_failures);
+        if failures.0.is_none()
+            && let FirstSync::Seed(device) = mode
+        {
+            self.publish_storage_seed(&provider, &config, device)
+                .await?;
+        }
+        report.issues = failures.0;
+        self.record_sync_completion(report.issues.as_ref())?;
+        Ok(report)
     }
 
     fn already_received(&self, device: &str, sequence: i64, operation: &str) -> CoreResult<bool> {
@@ -541,6 +860,41 @@ impl SyncService {
         config: &super::SyncConfig,
         key: &[u8; 32],
     ) -> CoreResult<()> {
+        let evidence = self.remote_key_evidence(provider, config, key).await;
+        #[cfg(not(target_os = "android"))]
+        self.invalidate_rejected_storage_key(config, &evidence)?;
+        if evidence? == RemoteKeyEvidence::KeyCheck {
+            return Ok(());
+        }
+        let prefix = super::vault_prefix(config);
+        let expected = format!("islune-vault-v1:{}", config.vault_id);
+        let device = self.status()?.device_id;
+        let object = format!("{prefix}/metadata/key-checks/{device}.enc");
+        provider
+            .put(
+                &object,
+                encryption::seal(key, expected.as_bytes(), object.as_bytes())?,
+            )
+            .await?;
+        Ok(())
+    }
+
+    #[cfg(not(target_os = "android"))]
+    pub(super) async fn authenticate_remote_key(
+        &self,
+        provider: &S3Provider,
+        config: &super::SyncConfig,
+        key: &[u8; 32],
+    ) -> CoreResult<bool> {
+        Ok(self.remote_key_evidence(provider, config, key).await? != RemoteKeyEvidence::None)
+    }
+
+    async fn remote_key_evidence(
+        &self,
+        provider: &S3Provider,
+        config: &super::SyncConfig,
+        key: &[u8; 32],
+    ) -> CoreResult<RemoteKeyEvidence> {
         let prefix = super::vault_prefix(config);
         let checks = provider
             .list_range(&format!("{prefix}/metadata/key-checks/"), "", 1)
@@ -551,7 +905,7 @@ impl SyncService {
             if encryption::open(key, &bytes, object.as_bytes())? != expected.as_bytes() {
                 return Err(encryption::authentication_error());
             }
-            return Ok(());
+            return Ok(RemoteKeyEvidence::KeyCheck);
         }
         // Older vaults may predate key-check objects. Authenticate existing content before
         // uploading anything, so a new device with the wrong key cannot introduce mixed-key logs.
@@ -569,18 +923,10 @@ impl SyncService {
             {
                 let bytes = provider.get(&object, MAX_PACK_BYTES).await?;
                 encryption::open(key, &bytes, object.as_bytes())?;
-                break;
+                return Ok(RemoteKeyEvidence::ExistingCiphertext);
             }
         }
-        let device = self.status()?.device_id;
-        let object = format!("{prefix}/metadata/key-checks/{device}.enc");
-        provider
-            .put(
-                &object,
-                encryption::seal(key, expected.as_bytes(), object.as_bytes())?,
-            )
-            .await?;
-        Ok(())
+        Ok(RemoteKeyEvidence::None)
     }
 }
 
@@ -594,6 +940,16 @@ struct Segment<'a> {
 pub(super) struct SyncFailures(Option<SyncIssueSummary>);
 
 impl SyncFailures {
+    #[cfg(not(target_os = "android"))]
+    fn combine(&mut self, other: Self) {
+        if let Some(other) = other.0 {
+            match &mut self.0 {
+                Some(summary) => summary.count += other.count,
+                None => self.0 = Some(other),
+            }
+        }
+    }
+
     pub(super) fn remember(&mut self, error: CoreError) {
         log::warn!("Sync item failed: {}", error.code);
         match &mut self.0 {
