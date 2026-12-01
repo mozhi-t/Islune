@@ -57,7 +57,15 @@ import {
   usePrivacyPasswordStatus,
   type PrivacyPasswordStatus,
 } from '../services/privacy-password';
-import { defaultShortcuts, matchesShortcut } from '../services/shortcuts';
+import {
+  captureShortcutValue,
+  formatShortcut,
+  matchesShortcut,
+  shortcutsQueryKey,
+  shortcutValue,
+  type ShortcutId,
+  type StoredShortcuts,
+} from '../services/shortcuts';
 import { PluginWidget } from '../components/DeclarativePlugin';
 import { BookmarksSidebar } from '../components/Bookmarks';
 import { WindowChrome } from '../shell/WindowChrome';
@@ -186,8 +194,8 @@ function DesktopApp() {
   });
   const startupReady = useStartupPage(navigation, installed);
   const shortcuts = useQuery({
-    queryKey: ['shortcuts'],
-    queryFn: () => settings.get<Record<string, string>>('ui.shortcuts'),
+    queryKey: shortcutsQueryKey,
+    queryFn: () => settings.get<StoredShortcuts>('ui.shortcuts'),
   });
   const contributions = useQuery({
     queryKey: ['plugin-contributions'],
@@ -236,34 +244,41 @@ function DesktopApp() {
   }, [prefs.data]);
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {
-      if (document.querySelector('[data-backup-restore], .storage-verification')) return;
-      const bindings = { ...defaultShortcuts, ...shortcuts.data };
-      const match = (id: string) => matchesShortcut(e, bindings[id]);
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        e.repeat ||
+        document.querySelector('[data-backup-restore], .storage-verification')
+      )
+        return;
+      const match = (id: ShortcutId) => matchesShortcut(e, shortcutValue(id, shortcuts.data));
       if (match('search')) {
         e.preventDefault();
         store.setCommand(!useAppStore.getState().commandOpen);
-      }
-      if (match('new') || match('capture')) {
+      } else if (!isTauri() && matchesShortcut(e, captureShortcutValue(shortcuts.data))) {
         e.preventDefault();
         store.setCapture(true);
-      }
-      if (match('settings')) {
+      } else if (match('home')) {
+        e.preventDefault();
+        navigate('/');
+      } else if (match('settings')) {
         e.preventDefault();
         navigate('/settings');
-      }
-      if (match('close')) {
+      } else if (match('close')) {
         e.preventDefault();
         closeTab(location.pathname);
-      }
-      if (match('restore')) {
+      } else if (match('restore')) {
         e.preventDefault();
         const tab = store.restoreTab();
         if (tab) navigate(tab.path);
+      } else if (match('notifications')) {
+        e.preventDefault();
+        setNotificationsOpen(true);
       }
     };
     window.addEventListener('keydown', handle);
     return () => window.removeEventListener('keydown', handle);
-  }, [location.pathname, shortcuts.data]);
+  }, [location.pathname, shortcuts.data, store.tabs]);
   function closeTab(id: string) {
     const index = store.tabs.findIndex((t) => t.id === id);
     const remaining = store.tabs.filter((t) => t.id !== id);
@@ -346,7 +361,7 @@ function DesktopApp() {
           <NavigationItem
             className="rail-button"
             aria-label="搜索与命令"
-            title="搜索与命令 · Ctrl K"
+            title={`搜索与命令 · ${formatShortcut(shortcutValue('search', shortcuts.data))}`}
             onClick={() => store.setCommand(true)}
           >
             <Search size={20} />

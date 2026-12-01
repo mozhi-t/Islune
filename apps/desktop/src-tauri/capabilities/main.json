@@ -93,6 +93,7 @@
     "allow-recovery-unlock",
     "allow-note-export",
     "allow-shortcut-set",
+    "allow-shortcut-recording",
     "allow-attachment-cleanup",
     "allow-open-data-directory",
     "allow-cache-clear",

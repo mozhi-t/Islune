@@ -23,7 +23,7 @@ test('browser preview makes its storage boundary explicit and offers one persona
 test('command palette and quick capture work from the keyboard', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: '主页', exact: true })).toBeVisible();
-  await page.keyboard.press('Control+k');
+  await page.keyboard.press('Control+Shift+f');
   const palette = page.getByRole('dialog', { name: '搜索与命令' });
   await expect(palette).toBeVisible();
   const rows = await palette.locator('.command-result').evaluateAll((elements) =>

@@ -43,6 +43,7 @@ fn main() {
             "recovery_unlock",
             "note_export",
             "shortcut_set",
+            "shortcut_recording",
             "attachment_cleanup",
             "open_data_directory",
             "cache_clear",

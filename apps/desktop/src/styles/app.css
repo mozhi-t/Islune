@@ -79,6 +79,78 @@
   line-height: 1.5;
 }
 
+[data-settings-heading]:has(> .settings-shortcuts-description) {
+  display: block;
+}
+
+.settings-shortcuts-description {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.settings-page .shortcut-setting-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.shortcut-setting-label > svg {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.setting-group-panel .shortcut-row > :first-child {
+  flex-basis: 0;
+}
+
+.setting-group-panel .shortcut-row > .shortcut-control {
+  flex: 0 1 auto;
+}
+
+.shortcut-control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  margin-inline-start: auto;
+}
+
+.shortcut-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-inline-size: 100%;
+}
+
+.shortcut-button.islune-button {
+  inline-size: 13rem;
+  min-inline-size: 0;
+  padding-inline: 12px;
+  white-space: normal;
+}
+
+.shortcut-reset.islune-button {
+  flex: 0 0 5rem;
+  padding-inline: 8px;
+}
+
+.shortcut-actions .islune-button[data-conflict],
+.shortcut-status {
+  color: color-mix(in srgb, var(--danger) 90%, var(--text));
+}
+
+.shortcut-status {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  text-align: end;
+}
+
+.shortcut-status:not(:empty) {
+  margin-block-start: 4px;
+}
+
 .setting-row .general-setting-select {
   width: min(10rem, 55%);
 }

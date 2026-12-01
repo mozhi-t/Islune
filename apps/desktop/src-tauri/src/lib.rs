@@ -12,6 +12,7 @@ mod vault_window;
 mod window_placement;
 mod window_privacy;
 
+use commands::application::ShortcutRecording;
 use core::{database::Database, plugin::PluginManager, services::CoreServices, sync::SyncService};
 use serde_json::json;
 use state::AppState;
@@ -80,13 +81,14 @@ pub fn run() {
         .plugin(window_placement::state_plugin())
         .manage(window_placement::MainPosition::default())
         .manage(storage_verification_exit::VerificationExit::default())
+        .manage(ShortcutRecording::default())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _, event| {
                     if event.state == ShortcutState::Pressed {
                         let app = app.clone();
                         tauri::async_runtime::spawn(async move {
-                            if let Err(error) = show_capture(&app).await {
+                            if let Err(error) = handle_capture_shortcut(&app).await {
                                 log::warn!("Quick capture unavailable: {error}");
                             }
                         });
@@ -142,6 +144,14 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() == "main"
+                && matches!(
+                    event,
+                    tauri::WindowEvent::Focused(false) | tauri::WindowEvent::Destroyed
+                )
+            {
+                window.state::<ShortcutRecording>().set(false);
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event
                 && (storage_maintenance::block_normal_exit(window.app_handle())
                     || (matches!(window.label(), "main" | "vault-locked")
@@ -206,6 +216,7 @@ pub fn run() {
                 privacy_password::privacy_password_unlock,
                 privacy_password::privacy_password_activity,
                 commands::application::shortcut_set,
+                commands::application::shortcut_recording,
                 commands::application::attachment_cleanup,
                 commands::application::open_data_directory,
                 commands::application::cache_clear,
@@ -359,6 +370,20 @@ fn setup_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
 async fn show_capture(app: &tauri::AppHandle) -> Result<(), tauri::Error> {
     let handle = app.clone();
     window_privacy::on_main(app, move || open_capture_window(&handle)).await?
+}
+
+async fn handle_capture_shortcut(app: &tauri::AppHandle) -> Result<(), tauri::Error> {
+    let handle = app.clone();
+    window_privacy::on_main(app, move || {
+        if handle.state::<ShortcutRecording>().active()
+            && let Some(window) = handle.get_webview_window("main")
+            && window.is_focused()?
+        {
+            return handle.emit_to("main", "record-global-shortcut", ());
+        }
+        open_capture_window(&handle)
+    })
+    .await?
 }
 
 fn open_capture_window(app: &tauri::AppHandle) -> Result<(), tauri::Error> {

@@ -1,5 +1,5 @@
 import { settingsSections, type SettingsSection } from '../../services/settings-sections';
-import { shortcutLabels } from '../../services/shortcuts';
+import { shortcutDefinitions, shortcutIds } from '../../services/shortcuts';
 
 export const navigationTools = [
   ['/notes', '笔记'],
@@ -41,14 +41,11 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
     [`show-${path.slice(1)}`, `显示${title}`, '隐藏 侧边栏 左侧导航栏 导航入口'],
     [`order-${path.slice(1)}`, `调整${title}顺序`, '排列 上移 下移 侧边栏 左侧导航栏 导航入口'],
   ]),
-  shortcuts: [
-    ...Object.entries(shortcutLabels).map(([id, label]): SearchEntry => [
-      `shortcut-${id}`,
-      label,
-      '快捷键 修改 热键',
-    ]),
-    ['undo-redo', '撤销 / 重做', '快捷键 编辑 Ctrl Z'],
-  ],
+  shortcuts: shortcutIds.map((id): SearchEntry => [
+    `shortcut-${id}`,
+    shortcutDefinitions[id].label,
+    shortcutDefinitions[id].global ? '快捷键 修改 热键 全局 后台' : '快捷键 修改 热键',
+  ]),
   notifications: [
     ['system-notifications', '系统通知', '提醒 消息 推送 日程 订阅 插件'],
     ['do-not-disturb', '勿扰模式', '静音 暂缓 提醒 通知'],

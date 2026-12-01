@@ -5,7 +5,7 @@ const menus = [
   ['general', '通用', ['语言与地区', '启动与退出', '窗口', '性能']],
   ['appearance', '外观', ['界面主题', '界面与材质', '辅助功能']],
   ['home-navigation', '首页与导航', ['导航入口', '排列顺序']],
-  ['shortcuts', '快捷键', ['应用内操作', '全局收集', '编辑操作']],
+  ['shortcuts', '快捷键', ['搜索', '页面导航', '通知']],
   ['notifications', '通知', ['提醒设置']],
   ['data', '数据管理', ['存储分析', '本地存储', '维护与清理', '导出与恢复']],
   ['privacy', '隐私与数据安全', ['隐私安全', '数据安全']],
@@ -70,6 +70,7 @@ async function syncFixture(page: Page, configured = true) {
     const handlers = new Map<number, (event: unknown) => void>();
     const events = new Map<number, string>();
     let nextId = 1;
+    let recordingShortcut = false;
     const progress = (id: string | undefined, step: string, count?: [number, number]) => {
       for (const [handler, event] of events) {
         if (event === 'storage-verification-progress') {
@@ -80,6 +81,12 @@ async function syncFixture(page: Page, configured = true) {
     Object.assign(window, {
       isTauri: true,
       __storagePreviewCalls: storageCalls,
+      __pressRegisteredShortcut: () => {
+        if (!recordingShortcut) return;
+        for (const [handler, event] of events) {
+          if (event === 'record-global-shortcut') handlers.get(handler)?.({ id: handler, event });
+        }
+      },
       __warnStorageExit: () => {
         const event = 'storage-verification-exit-blocked';
         for (const [handler, name] of events) {
@@ -104,6 +111,10 @@ async function syncFixture(page: Page, configured = true) {
           args: {
             key?: string;
             value?: unknown;
+            id?: string;
+            accelerator?: string | null;
+            active?: boolean;
+            target?: { label?: string };
             event?: string;
             handler?: number;
             eventId?: number;
@@ -128,7 +139,9 @@ async function syncFixture(page: Page, configured = true) {
           }
           switch (command) {
             case 'plugin:event|listen':
-              events.set(args.handler!, args.event!);
+              if (args.event !== 'record-global-shortcut' || args.target?.label === 'main') {
+                events.set(args.handler!, args.event!);
+              }
               return args.handler;
             case 'plugin:event|unlisten':
               events.delete(args.eventId!);
@@ -138,10 +151,30 @@ async function syncFixture(page: Page, configured = true) {
               return { enabled: false, locked: false };
             case 'setting_get':
               if (args.key === previewKey) return sessionStorage.getItem(previewKey) === 'true';
+              if (args.key === 'ui.shortcuts')
+                return JSON.parse(sessionStorage.getItem(args.key) ?? 'null');
               return args.key === 'onboarding.completed' ? true : null;
             case 'setting_set':
               if (args.key === previewKey) sessionStorage.setItem(previewKey, String(args.value));
               return null;
+            case 'shortcut_recording':
+              recordingShortcut = !!args.active;
+              return null;
+            case 'shortcut_set': {
+              if (args.accelerator === 'CommandOrControl+Shift+F10') {
+                throw { code: 'SHORTCUT_UNAVAILABLE', message: '快捷键服务暂不可用' };
+              }
+              const shortcuts = JSON.parse(sessionStorage.getItem('ui.shortcuts') ?? '{}');
+              shortcuts.desktop ??= {};
+              if (args.accelerator === null) {
+                delete shortcuts[args.id!];
+                delete shortcuts.desktop[args.id!];
+              } else {
+                shortcuts.desktop[args.id!] = args.accelerator;
+              }
+              sessionStorage.setItem('ui.shortcuts', JSON.stringify(shortcuts));
+              return shortcuts;
+            }
             case 'plugin_list':
             case 'backup_list':
               return [];
@@ -492,13 +525,15 @@ test('groups keep the settings controls labeled and fit a compact desktop window
   await expect(moveDown).toHaveCSS('border-top-width', '1px');
   await expect(moveDown).not.toHaveCSS('box-shadow', 'none');
   await page.getByRole('button', { name: '快捷键', exact: true }).click();
-  await page.getByRole('region', { name: '应用内操作' }).getByRole('button').first().click();
-  const shortcutDialog = page.getByRole('dialog', { name: '修改搜索与命令快捷键' });
-  await expect(shortcutDialog).toBeVisible();
-  const cancel = shortcutDialog.getByRole('button', { name: '取消', exact: true });
-  await expect(cancel).toHaveCSS('border-top-width', '1px');
-  await expect(cancel).not.toHaveCSS('box-shadow', 'none');
+  const shortcut = page
+    .locator('#setting-shortcut-search')
+    .getByRole('button', { name: /^搜索与命令，/ });
+  await shortcut.click();
+  await expect(shortcut).toHaveText('请按下快捷键');
+  await expect(shortcut).toBeFocused();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.keyboard.press('Escape');
+  await expect(shortcut).toHaveText('Ctrl / ⌘ + Shift + F');
   for (const [, menu] of menus) {
     await page
       .getByRole('navigation', { name: '设置分类' })
@@ -531,6 +566,98 @@ test('groups keep the settings controls labeled and fit a compact desktop window
   await expect(page.getByRole('heading', { name: '外观', exact: true })).toBeVisible();
   await mkdir('test-results/settings-groups', { recursive: true });
   await page.screenshot({ path: 'test-results/settings-groups/appearance-compact.png' });
+});
+
+test('shortcuts record in place, preserve conflicting bindings and activate saved actions', async ({
+  page,
+}) => {
+  await syncFixture(page);
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('ui.shortcuts')) {
+      sessionStorage.setItem(
+        'ui.shortcuts',
+        JSON.stringify({
+          search: 'CommandOrControl+K',
+          close: 'CommandOrControl+Alt+Q',
+          capture: 'CommandOrControl+Shift+F9',
+        }),
+      );
+    }
+  });
+  await page.goto('/settings?section=shortcuts');
+  const shortcuts = page.getByRole('region', { name: '快捷键内容' });
+  await expect(shortcuts.getByText('点击按键可修改应用快捷键。')).toBeVisible();
+  await expect(shortcuts.getByRole('img', { name: '全局快捷键' })).toHaveCount(0);
+  await expect(shortcuts.getByText('快速收集', { exact: true })).toHaveCount(0);
+  await expect(shortcuts.getByText('撤销 / 重做', { exact: true })).toHaveCount(0);
+
+  const notificationRow = shortcuts.locator('#setting-shortcut-notifications');
+  const notification = notificationRow.getByRole('button', { name: /^打开通知中心，/ });
+  await expect(notification).toHaveText('Ctrl / ⌘ + Alt + D');
+  await notification.focus();
+  await page.keyboard.press('Enter');
+  await expect(notification).toHaveText('请按下快捷键');
+  await expect(async () => {
+    await page.evaluate(() => {
+      (
+        window as typeof window & { __pressRegisteredShortcut: () => void }
+      ).__pressRegisteredShortcut();
+    });
+    await expect(notificationRow.getByText('已用于「快速收集」')).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await expect(notification).toHaveText('Ctrl / ⌘ + Shift + F9');
+  await page.keyboard.press('Control+Shift+f');
+  await expect(notificationRow.getByText('已用于「搜索与命令」')).toBeVisible();
+  await expect(notification.locator('svg')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect(notificationRow.getByText('已用于「撤销 / 重做」')).toBeVisible();
+  await page.keyboard.press('Control+Shift+F10');
+  await expect(notificationRow.getByText('快捷键服务暂不可用')).toBeVisible();
+  await page.keyboard.press('Control+Shift+8');
+  await expect(notification).toHaveText('Ctrl / ⌘ + Shift + 8');
+  await expect(page.getByText('快捷键设置成功', { exact: true })).toBeVisible();
+  await page.keyboard.press('Control+Shift+8');
+  const panel = page.getByRole('dialog', { name: '通知中心' });
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  const home = shortcuts.getByRole('button', { name: /^返回主页，/ });
+  await home.click();
+  await page.keyboard.press('Tab');
+  await expect(home).toHaveText('Ctrl / ⌘ + Alt + A');
+  await page.keyboard.press('Control+Alt+a');
+  await expect(page.getByRole('heading', { name: '主页', exact: true })).toBeVisible();
+
+  await page.keyboard.press('Control+Alt+s');
+  await expect(page.getByRole('heading', { name: '设置', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '快捷键', exact: true }).click();
+  await expect(notification).toHaveText('Ctrl / ⌘ + Shift + 8');
+  await page.reload();
+  await expect(notification).toHaveText('Ctrl / ⌘ + Shift + 8');
+
+  const close = shortcuts.getByRole('button', { name: /^关闭当前页面，/ });
+  await expect(close).toHaveText('Ctrl / ⌘ + Alt + Q');
+  await close.click();
+  await page.keyboard.press('Control+Alt+d');
+  await expect(close).toHaveText('Ctrl / ⌘ + Alt + D');
+  const resetNotification = notificationRow.getByRole('button', {
+    name: '重置打开通知中心快捷键',
+  });
+  await resetNotification.click();
+  await expect(notificationRow.getByText('默认快捷键已用于「关闭当前页面」')).toBeVisible();
+  await expect(notification).toHaveText('Ctrl / ⌘ + Shift + 8');
+
+  await shortcuts.getByRole('button', { name: '重置关闭当前页面快捷键' }).click();
+  await expect(close).toHaveText('Ctrl / ⌘ + W');
+  await resetNotification.focus();
+  await page.keyboard.press('Enter');
+  await expect(notification).toHaveText('Ctrl / ⌘ + Alt + D');
+  await page.reload();
+  await expect(close).toHaveText('Ctrl / ⌘ + W');
+  await expect(notification).toHaveText('Ctrl / ⌘ + Alt + D');
+  await page.keyboard.press('Control+Alt+d');
+  await expect(panel).toBeVisible();
 });
 
 test('legacy settings links still open their groups in the merged pages', async ({ page }) => {
