@@ -245,7 +245,7 @@ export function PrivacySettings() {
           {(preferences.error as Error).message}
         </p>
       )}
-      <AlertDialog key={stage}>
+      <AlertDialog>
         <AlertDialog.Backdrop
           isOpen={!!stage}
           isKeyboardDismissDisabled={busy}
@@ -290,7 +290,7 @@ export function PrivacySettings() {
                 )}
               </AlertDialog.Body>
               <AlertDialog.Footer>
-                <Button autoFocus disabled={busy} onClick={dismiss}>
+                <Button key={stage} autoFocus disabled={busy} onClick={dismiss}>
                   取消
                 </Button>
                 <Button

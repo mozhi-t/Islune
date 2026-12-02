@@ -95,6 +95,16 @@ async function mockNative(
                   captureSupported: true,
                   captureProtected: localStorage.getItem('privacy.capture') === 'true',
                 };
+              case 'privacy_password_status':
+                return {
+                  enabled: false,
+                  locked: false,
+                  retrySeconds: 0,
+                  attemptsRemaining: null,
+                  idleMinutes: null,
+                  verifyPluginInstall: false,
+                  requireOnStartup: false,
+                };
               case 'privacy_set_capture_protection':
                 if (localStorage.getItem(previewKey) === 'true') return true;
                 localStorage.setItem('privacy.capture', String(args.enabled));
@@ -332,8 +342,8 @@ test('privacy toggles reflect native state and decryption requires two confirmat
   await page.goto('/settings?section=privacy');
   const capture = page.getByRole('switch', { name: '防截屏模式' });
   const encryption = page.getByRole('switch', { name: '本地数据库加密' });
-  await expect(page.getByText('开启后，保护本软件所有窗口不被截屏。')).toBeVisible();
-  await expect(page.getByText('加密本地数据库，保护其中的数据。')).toBeVisible();
+  await expect(page.getByText('阻止系统截屏捕获星序窗口')).toBeVisible();
+  await expect(page.getByText('加密本机数据库，防止直接读取其中的记录')).toBeVisible();
   await expect(capture).toBeEnabled();
   await expect(capture).not.toBeChecked();
   await capture.press('Space');
@@ -353,6 +363,7 @@ test('privacy toggles reflect native state and decryption requires two confirmat
   const final = page.getByRole('alertdialog', { name: '最后确认' });
   const decrypt = final.getByRole('button', { name: /^解密数据库/ });
   await expect(final).toBeVisible();
+  await expect(final.getByRole('button', { name: '取消' })).toBeFocused();
   await expect(decrypt).toBeDisabled();
   await page.clock.fastForward(5_100);
   await expect(decrypt).toBeEnabled();

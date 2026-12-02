@@ -745,12 +745,19 @@ test('the schedule time picker wraps, accepts keyboard input and rolls to the cu
   });
   await expect(hours).toHaveAttribute('aria-valuenow', '8');
   await expect(minutes.locator('[data-center]')).toHaveText('41');
+  const overnightHint = editor.getByText('结束时间为次日 07:00。');
+  await expect(overnightHint).toBeVisible();
+  const expandedHeight = await editor.evaluate((element: HTMLElement) => element.offsetHeight);
 
   await hours.press('End');
   await hours.hover();
   await page.mouse.wheel(0, 30);
   await expect(hours).toHaveAttribute('aria-valuenow', '0');
   await expect(hours.locator('[data-center]')).toHaveText('00');
+  await expect(overnightHint).toHaveCount(0);
+  await expect
+    .poll(() => editor.evaluate((element: HTMLElement) => element.offsetHeight))
+    .toBeLessThan(expandedHeight);
 
   const bounds = (await hours.boundingBox())!;
   const x = bounds.x + bounds.width / 2;

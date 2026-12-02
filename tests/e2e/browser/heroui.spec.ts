@@ -112,6 +112,52 @@ test('modal forms validate, submit real FormData and restore trigger focus', asy
   await expect(trigger).toBeFocused();
 });
 
+test('modal width and height animate and reverse from their current size', async ({ page }) => {
+  await page.getByRole('button', { name: '打开表单' }).click();
+  const dialog = page.getByRole('dialog', { name: '编辑记录', exact: true });
+  const sizes = await dialog.evaluate(async (element: HTMLElement) => {
+    const measure = () => ({ width: element.offsetWidth, height: element.offsetHeight });
+    const nextFrame = () => new Promise(requestAnimationFrame);
+    async function resizeAnimation(previous?: Animation) {
+      for (let frame = 0; frame < 12; frame++) {
+        const animation = element.getAnimations().find((item) => item !== previous);
+        if (animation) return animation;
+        await nextFrame();
+      }
+      throw new Error('Expected a dialog size animation');
+    }
+    await nextFrame();
+    await nextFrame();
+    const initial = measure();
+    const detail = document.createElement('p');
+    detail.style.height = '80px';
+    element.querySelector('.dialog-body')!.append(detail);
+    element.style.maxWidth = '420px';
+
+    const shrink = await resizeAnimation();
+    shrink.pause();
+    shrink.currentTime = 100;
+    const halfway = measure();
+
+    detail.remove();
+    element.style.maxWidth = '';
+    const reverse = await resizeAnimation(shrink);
+    reverse.pause();
+    reverse.currentTime = 0;
+    const restart = measure();
+    reverse.finish();
+    await reverse.finished;
+    const settled = measure();
+    return { initial, halfway, restart, settled };
+  });
+  expect(sizes.halfway.width).toBeLessThan(sizes.initial.width);
+  expect(sizes.halfway.width).toBeGreaterThan(420);
+  expect(sizes.halfway.height).toBeGreaterThan(sizes.initial.height);
+  expect(sizes.halfway.height).toBeLessThan(sizes.initial.height + 80);
+  expect(sizes.restart).toEqual(sizes.halfway);
+  expect(sizes.settled).toEqual(sizes.initial);
+});
+
 test('Escape closes the topmost layer and confirmation initially focuses cancel', async ({
   page,
 }) => {
@@ -159,6 +205,11 @@ test('compact dialogs keep footer actions visible under reduced motion', async (
   await expect(dialog.getByRole('button', { name: '保存记录' })).toBeInViewport();
   await expect(dialog).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   expect(await dialog.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+  await dialog.evaluate((element: HTMLElement) => {
+    element.style.maxWidth = '360px';
+  });
+  await expect(dialog).toHaveCSS('width', '360px');
+  expect(await dialog.evaluate((element) => element.getAnimations().length)).toBe(0);
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 });

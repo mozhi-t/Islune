@@ -1,5 +1,5 @@
 /// <reference path="./styles.d.ts" />
-import { Chip, Input as HeroInput, Modal, Surface as HeroSurface } from '@heroui/react';
+import { Chip, Input as HeroInput, Surface as HeroSurface } from '@heroui/react';
 import { X, Sparkles } from 'lucide-react';
 import type { ComponentPropsWithRef, ReactNode } from 'react';
 import {
@@ -16,6 +16,7 @@ import { createPortal } from 'react-dom';
 import { dialogRequests } from './dialog-requests';
 import { Button, FooterForm } from './button';
 import { FieldLabelContext, FieldVariantContext } from './field-context';
+import { Modal } from './modal';
 export { Button, type ButtonProps } from './button';
 export { IconButton, type IconButtonProps } from './icon-button';
 export { AnimatedHeadingText, AnimatedPageHeading } from './animated-page-heading';
@@ -37,6 +38,7 @@ export {
 } from './floating-menu';
 export { confirmDialog, type ConfirmDialogOptions } from './dialog-requests';
 export { Sheet } from './sheet';
+export { AlertDialog, Modal } from './modal';
 export {
   Calendar,
   Breadcrumbs,
@@ -47,8 +49,6 @@ export {
   Label,
   Description,
   Skeleton,
-  AlertDialog,
-  Modal,
   Meter,
   ProgressBar,
   ProgressCircle,

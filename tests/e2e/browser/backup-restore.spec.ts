@@ -65,6 +65,16 @@ test('restoring a backup blocks the window and accepts a corrected recovery key'
               return 'C:/Islune/saved.islune-backup';
             case 'setting_get':
               return args.key === 'onboarding.completed' ? true : null;
+            case 'privacy_password_status':
+              return {
+                enabled: false,
+                locked: false,
+                retrySeconds: 0,
+                attemptsRemaining: null,
+                idleMinutes: null,
+                verifyPluginInstall: false,
+                requireOnStartup: false,
+              };
             case 'plugin_list':
               return [];
             case 'data_info':
