@@ -65,7 +65,7 @@ fn retained_state_flags() -> StateFlags {
 pub(super) fn state_plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
     tauri_plugin_window_state::Builder::default()
         .with_state_flags(retained_state_flags())
-        .with_denylist(&["vault-locked"])
+        .with_denylist(&["vault-locked", crate::desktop_notifications::WINDOW])
         // Restore main manually: size -> primary monitor center -> maximized.
         // Restoring a previous position first can maximize on a stale monitor.
         .skip_initial_state("main")

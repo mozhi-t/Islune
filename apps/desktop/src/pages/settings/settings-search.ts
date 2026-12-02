@@ -47,8 +47,11 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
     shortcutDefinitions[id].global ? '快捷键 修改 热键 全局 后台' : '快捷键 修改 热键',
   ]),
   notifications: [
-    ['system-notifications', '系统通知', '提醒 消息 推送 日程 订阅 插件'],
+    ['system-notifications', '通知提醒', '系统通知 提醒 消息 推送 日程 订阅 插件'],
+    ['notification-channel', '通知渠道', '应用样式 Windows 通知 右下角 桌面提醒'],
     ['do-not-disturb', '勿扰模式', '静音 暂缓 提醒 通知'],
+    ['notification-pause', '临时静音', '暂停所有通知 暂停提醒 自定义 时长 倒计时 恢复'],
+    ['automatic-disturb', '按时段开启', '自动勿扰 工作日 重复星期 开始时间 结束时间'],
   ],
   data: [
     ['storage-analysis', '存储分析', '总体存储 空间 文件大小 缓存 目录 附件 图表'],

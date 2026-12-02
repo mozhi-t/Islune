@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "notification-popup",
+  "description": "Allow the desktop reminder window to read and act on its visible reminders.",
+  "windows": ["notification-popup"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-notification-popup-snapshot",
+    "allow-notification-popup-action"
+  ]
+}

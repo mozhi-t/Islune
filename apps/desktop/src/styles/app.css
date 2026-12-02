@@ -155,6 +155,165 @@
   width: min(10rem, 55%);
 }
 
+.setting-row .notification-setting-select {
+  inline-size: 10rem;
+  max-inline-size: 100%;
+}
+
+.notification-pause-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.notification-pause-display {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-block-size: 39px;
+  padding-inline: 12px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
+  background: var(--default);
+  font-size: var(--ui-font-control, 13px);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.notification-pause-display > span {
+  color: var(--muted);
+}
+
+.notification-pause-end.islune-button,
+.disturb-schedule-delete.islune-button {
+  color: color-mix(in srgb, var(--danger) 90%, var(--text));
+}
+
+.disturb-schedule-actions,
+.disturb-weekdays {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.disturb-schedule-actions {
+  justify-content: flex-end;
+}
+
+.disturb-weekdays {
+  gap: 8px 12px;
+}
+
+.disturb-weekdays > .islune-checkbox {
+  font-size: var(--ui-font-control, 13px);
+}
+
+.disturb-weekdays [data-slot='checkbox-control'] {
+  border-width: 1px;
+  border-radius: 4px;
+}
+
+.disturb-weekdays [data-slot='checkbox-control']::before {
+  border-radius: inherit;
+}
+
+.disturb-weekdays .islune-checkbox:not([data-selected='true']) [data-slot='checkbox-control'] {
+  border-color: var(--muted);
+}
+
+.disturb-schedule-times {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.disturb-schedule-form.form-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.disturb-next-day {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+:root[data-notification-popup],
+:root[data-notification-popup] body {
+  background: transparent;
+  overflow: hidden;
+}
+
+.notification-popup-list {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+
+.notification-popup-card.ui-surface {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(20px, auto) minmax(0, 1fr) auto;
+  align-content: start;
+  gap: 4px;
+  block-size: 116px;
+  min-inline-size: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 3px 10px rgb(0 0 0 / 16%);
+}
+
+.notification-popup-card h1 {
+  overflow: hidden;
+  margin: 0;
+  padding-inline-end: 30px;
+  color: var(--text);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notification-popup-card p {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.notification-popup-close.icon-button.islune-button {
+  position: absolute;
+  inset-block-start: 5px;
+  inset-inline-end: 7px;
+  inline-size: 30px;
+  min-inline-size: 0;
+  block-size: 30px;
+  min-block-size: 0;
+  padding: 0;
+}
+
+.notification-popup-close.icon-button.islune-button > svg {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.notification-popup-action.islune-button {
+  grid-row: 3;
+  justify-self: start;
+  min-block-size: 26px;
+  padding-inline: 8px;
+}
+
 .dialog-compact:has(.window-close-actions) {
   max-width: 23.5rem;
 }

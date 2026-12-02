@@ -385,9 +385,14 @@ fn notify_locked(app: &AppHandle, status: Status, reveal: bool) -> CoreResult<()
             return;
         }
         let _ = handle.emit_to("main", "privacy-password-locked", status);
+        crate::desktop_notifications::clear(&handle);
         let mut reveal = reveal;
         for (label, window) in handle.webview_windows() {
-            if label == "capture" || label == "marketplace" || label.starts_with("plugin-") {
+            if label == "capture"
+                || label == "marketplace"
+                || label == crate::desktop_notifications::WINDOW
+                || label.starts_with("plugin-")
+            {
                 reveal |= window.is_focused().unwrap_or(false);
                 let _ = window.hide();
                 let _ = window.destroy();

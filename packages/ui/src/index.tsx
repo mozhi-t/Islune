@@ -20,6 +20,7 @@ export { Button, type ButtonProps } from './button';
 export { IconButton, type IconButtonProps } from './icon-button';
 export { AnimatedHeadingText, AnimatedPageHeading } from './animated-page-heading';
 export { useReducedUiMotion } from './reduced-motion';
+export { TimePicker, type TimePickerProps, type TimePickerUnit } from './time-picker';
 export { NavigationItem, type NavigationItemProps } from './navigation-item';
 export {
   SegmentedControl,

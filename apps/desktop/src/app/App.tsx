@@ -72,7 +72,6 @@ import { WindowChrome } from '../shell/WindowChrome';
 import { useDesktopPreferences } from '../shell/appearance';
 import { useStartupPage } from '../shell/useStartupPage';
 import { z } from 'zod';
-import { NotificationToasts } from '../components/NotificationToasts';
 import { pluginManagementPath, usePluginChangeEvents } from '../pages/plugins/plugin-management';
 
 const Dashboard = lazy(() => import('../pages/dashboard/Dashboard'));
@@ -183,6 +182,17 @@ function DesktopApp() {
   const client = useQueryClient();
   const location = useLocation();
   const navigate = useNavigate();
+  useEffect(() => {
+    if (!isTauri()) return;
+    const listener = listen<string>(
+      'notification-open-task',
+      ({ payload }) => navigate(`/task-list?id=${encodeURIComponent(payload)}`),
+      { target: 'main' },
+    );
+    return () => {
+      void listener.then((unlisten) => unlisten()).catch(console.error);
+    };
+  }, [navigate]);
   const [ready, setReady] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const privacyPassword = usePrivacyPasswordStatus();
@@ -448,7 +458,6 @@ function DesktopApp() {
       <CommandPalette />
       <QuickCapture />
       <Onboarding ready={ready} />
-      <NotificationToasts />
       <div className="toasts" aria-live="polite">
         {store.toasts.map((t) => (
           <Toast

@@ -11,7 +11,7 @@ CoreServices 操作包括 `resources.query/create/convert`、`calendar.complete/
 
 主窗口 IPC 根据 Tauri capability 访问可信应用命令；第三方 WASM HostBridge 独立验证调用者和操作白名单。HostBridge 的 caller 来自运行实例，不能使用请求内的 pluginId 替代身份。路径式附件导入、全局通知中心和数据诊断不向第三方开放。
 
-后台分工：`due_plugin_jobs` 原子领取定时器/事件回调，由宿主经 PluginManager.invoke 执行并 mark_plugin_job 确认；`due_notifications` 创建通知中心记录并交原生通知插件投递，成功/失败分别确认；`run_scheduled` 根据用户配置执行云同步与备份。应用完全退出后这些循环停止。
+后台分工：`due_plugin_jobs` 原子领取定时器/事件回调，由宿主经 PluginManager.invoke 执行并 mark_plugin_job 确认；`due_notifications` 创建通知中心记录并交原生通知插件投递，成功/失败分别确认；`run_scheduled` 根据用户配置执行云同步与备份。
 
 业务复杂写入与变更日志同事务。Fragments 转换创建目标、更新原记录和资源引用；calendar.complete 完成任务、根据原系列 anchor 派生下一实例并创建提醒。前端不能组合原生 SQL，也不能直接更新 Core 同步游标。
 

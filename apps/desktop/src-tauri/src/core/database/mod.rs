@@ -503,6 +503,22 @@ impl Database {
         settings::read_app(&*self.lock()?, key)
     }
 
+    pub(crate) fn update_notification_preferences(
+        &self,
+        update: impl FnOnce(Value) -> CoreResult<Value>,
+    ) -> CoreResult<Value> {
+        let key = "notifications.preferences";
+        let mut connection = self.lock()?;
+        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let preferences = update(settings::read_app(&tx, key)?)?;
+        if serde_json::to_vec(&preferences)?.len() > 1024 * 1024 {
+            return Err(CoreError::new("PAYLOAD_TOO_LARGE", "设置内容超过大小限制"));
+        }
+        settings::write_app(&tx, key, &preferences, &now())?;
+        tx.commit()?;
+        Ok(preferences)
+    }
+
     pub(crate) fn set_general_preference(&self, field: &str, value: Value) -> CoreResult<Value> {
         let key = "general.preferences";
         let mut connection = self.lock()?;

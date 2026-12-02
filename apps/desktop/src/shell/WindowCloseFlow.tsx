@@ -73,7 +73,6 @@ export function WindowCloseFlow() {
         setError('');
       }}
       title="关闭星序"
-      description="隐藏到托盘后，星序会继续接收提醒和执行同步。"
       size="compact"
     >
       <div className="window-close-actions">

@@ -47,6 +47,8 @@
     "allow-notification-list",
     "allow-notification-read",
     "allow-notification-delete",
+    "allow-notification-settings-get",
+    "allow-notification-settings-update",
     "allow-data-info",
     "allow-data-storage-analysis",
     "allow-data-integrity",

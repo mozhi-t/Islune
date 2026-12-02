@@ -6,7 +6,7 @@ const menus = [
   ['appearance', '外观', ['界面主题', '界面与材质', '辅助功能']],
   ['home-navigation', '首页与导航', ['导航入口', '排列顺序']],
   ['shortcuts', '快捷键', ['搜索', '页面导航', '通知']],
-  ['notifications', '通知', ['提醒设置']],
+  ['notifications', '通知', ['接收与显示', '暂停与勿扰', '自动勿扰']],
   ['data', '数据管理', ['存储分析', '本地存储', '维护与清理', '导出与恢复']],
   ['privacy', '隐私与数据安全', ['隐私安全', '数据安全']],
   ['sync', '同步与备份', ['恢复密钥', '历史备份']],
@@ -111,6 +111,7 @@ async function syncFixture(page: Page, configured = true) {
           args: {
             key?: string;
             value?: unknown;
+            patch?: Record<string, unknown>;
             id?: string;
             accelerator?: string | null;
             active?: boolean;
@@ -157,6 +158,18 @@ async function syncFixture(page: Page, configured = true) {
             case 'setting_set':
               if (args.key === previewKey) sessionStorage.setItem(previewKey, String(args.value));
               return null;
+            case 'notification_settings_get':
+            case 'notification_settings_update': {
+              const key = 'notifications.preferences';
+              const preferences = {
+                ...JSON.parse(sessionStorage.getItem(key) ?? '{}'),
+                ...args.patch,
+              };
+              if (command === 'notification_settings_update') {
+                sessionStorage.setItem(key, JSON.stringify(preferences));
+              }
+              return { preferences, disturb: preferences.doNotDisturb ? 'manual' : 'off' };
+            }
             case 'shortcut_recording':
               recordingShortcut = !!args.active;
               return null;
@@ -556,8 +569,11 @@ test('groups keep the settings controls labeled and fit a compact desktop window
   }
   await page.getByRole('button', { name: '通知', exact: true }).click();
   await expect(page).toHaveURL(/\/settings\?section=notifications$/);
-  const notificationSettings = page.getByRole('region', { name: '提醒设置', exact: true });
-  for (const label of ['系统通知', '勿扰模式']) {
+  for (const [group, label] of [
+    ['接收与显示', '通知提醒'],
+    ['暂停与勿扰', '勿扰模式'],
+  ]) {
+    const notificationSettings = page.getByRole('region', { name: group, exact: true });
     await expect(
       notificationSettings.getByRole('switch', { name: label, exact: true }),
     ).toBeEnabled();
@@ -566,6 +582,199 @@ test('groups keep the settings controls labeled and fit a compact desktop window
   await expect(page.getByRole('heading', { name: '外观', exact: true })).toBeVisible();
   await mkdir('test-results/settings-groups', { recursive: true });
   await page.screenshot({ path: 'test-results/settings-groups/appearance-compact.png' });
+});
+
+test('notification settings save the channel, count down, resume, and accept a custom pause', async ({
+  page,
+}) => {
+  await syncFixture(page);
+  await page.clock.install({ time: new Date(2026, 11, 2, 19) });
+  await page.goto('/settings?section=notifications');
+  const channel = page.locator('#setting-notification-channel').getByRole('button');
+  const duration = page.getByRole('button', { name: /暂停时长/ });
+  await expect(channel).toHaveText('Windows 通知');
+  await channel.click();
+  await page.getByRole('option', { name: '应用样式' }).click();
+  await expect(channel).toHaveText('应用样式');
+
+  await expect(duration).toHaveText('选择时长');
+  await duration.click();
+  const listbox = page.getByRole('listbox');
+  await expect(listbox.getByRole('option')).toHaveText([
+    '1 小时',
+    '3 小时',
+    '6 小时',
+    '12 小时',
+    '今天',
+    '自定义时长',
+  ]);
+  await listbox.getByRole('option', { name: '3 小时' }).click();
+  const timer = page.getByRole('timer');
+  const end = page.getByRole('button', { name: '结束', exact: true });
+  await expect(timer).toHaveText(/剩余\s*(03:00:00|02:59:\d{2})/);
+  await expect(duration).toHaveCount(0);
+  await expect(end).toBeFocused();
+  await page.reload();
+  await expect(channel).toHaveText('应用样式');
+  await expect(timer).toHaveText(/剩余\s*(03:00:00|02:59:\d{2})/);
+  await page.clock.fastForward(60 * 60_000 + 5000);
+  await expect(timer).toHaveText(/剩余\s*01:59:\d{2}/);
+
+  await end.click();
+  await expect(timer).toHaveCount(0);
+  await expect(duration).toBeFocused();
+  await duration.click();
+  await listbox.getByRole('option', { name: '今天' }).click();
+  await expect(timer).toHaveText(/剩余\s*03:59:\d{2}/);
+  await end.click();
+  await expect(timer).toHaveCount(0);
+
+  await duration.click();
+  await listbox.getByRole('option', { name: '自定义时长' }).click();
+  const dialog = page.getByRole('dialog', { name: '自定义暂停时长' });
+  const minutes = dialog.getByRole('spinbutton', { name: '暂停时长（分钟）' });
+  await expect(minutes).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(duration).toHaveText('选择时长');
+  await duration.click();
+  await listbox.getByRole('option', { name: '自定义时长' }).click();
+  await minutes.fill('7');
+  await dialog.getByRole('button', { name: '暂停', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(timer).toHaveText(/剩余\s*(00:07:00|00:06:\d{2})/);
+  const manual = page.getByRole('switch', { name: '勿扰模式', exact: true });
+  await manual.press('Space');
+  await expect(end).toBeDisabled();
+  await page.clock.fastForward(2 * 60_000 + 5000);
+  await expect(timer).toHaveText(/剩余\s*00:04:\d{2}/);
+  await page.clock.fastForward(5 * 60_000);
+  await expect(timer).toHaveCount(0);
+  await expect(duration).toBeDisabled();
+  await manual.press('Space');
+  await expect(duration).toBeEnabled();
+});
+
+test('automatic do-not-disturb schedules can be added, edited and enabled independently', async ({
+  page,
+}) => {
+  await syncFixture(page);
+  await page.goto('/settings?section=notifications');
+  const group = page.getByRole('region', { name: '自动勿扰', exact: true });
+  const automatic = group.getByRole('switch', { name: '按时段开启' });
+  await automatic.press('Space');
+  await expect(automatic).toBeChecked();
+  const add = group.getByRole('button', { name: '添加时段' });
+  for (const name of ['夜间时段', '工作日时段']) {
+    await add.click();
+    const dialog = page.getByRole('dialog', { name: '添加勿扰时段' });
+    await dialog.getByRole('textbox', { name: '名称' }).fill(name);
+    await expect(dialog.getByRole('button', { name: '选择开始时间，22:00' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: '选择结束时间，07:00' })).toBeVisible();
+    await expect(dialog.locator('[data-slot="checkbox-control"]').first()).toHaveCSS(
+      'border-radius',
+      '4px',
+    );
+    await expect(dialog.getByText('结束时间为次日 07:00。')).toBeVisible();
+    if (name === '工作日时段') {
+      await dialog.getByRole('checkbox', { name: '周六' }).press('Space');
+      await dialog.getByRole('checkbox', { name: '周日' }).press('Space');
+    }
+    await dialog.getByRole('button', { name: '保存' }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+  await page.reload();
+  await expect(automatic).toBeChecked();
+  await expect(group.getByRole('switch', { name: '夜间时段' })).toBeChecked();
+  await expect(group.getByText('周一、周二、周三、周四、周五 · 22:00–次日 07:00')).toBeVisible();
+  await group.getByRole('switch', { name: '夜间时段' }).press('Space');
+  await expect(group.getByRole('switch', { name: '夜间时段' })).not.toBeChecked();
+  await group.getByRole('button', { name: '编辑工作日时段' }).click();
+  const edit = page.getByRole('dialog', { name: '编辑勿扰时段' });
+  await edit.getByRole('textbox', { name: '名称' }).fill('工作日休息');
+  await edit.getByRole('button', { name: '保存' }).click();
+  await expect(group.getByRole('switch', { name: '工作日休息' })).toBeChecked();
+  const deleteSchedule = group.getByRole('button', { name: '删除工作日休息' });
+  await deleteSchedule.click();
+  await expect(group.getByRole('switch', { name: '工作日休息' })).toHaveCount(0);
+});
+
+test('the schedule time picker wraps, accepts keyboard input and rolls to the current time', async ({
+  page,
+}) => {
+  await syncFixture(page);
+  await page.clock.setFixedTime(new Date(2026, 11, 3, 13, 10, 15));
+  await page.goto('/settings?section=notifications');
+  await page.getByRole('button', { name: '添加时段' }).click();
+  const editor = page.getByRole('dialog', { name: '添加勿扰时段' });
+  await editor.getByRole('textbox', { name: '名称' }).fill('工作结束');
+  const trigger = editor.getByRole('button', { name: /^选择开始时间/ });
+  const input = editor.locator('.time-picker').first();
+  const hourInput = input.locator('[data-type="hour"]');
+  const minuteInput = input.locator('[data-type="minute"]');
+  await hourInput.click();
+  await page.keyboard.type('08');
+  await minuteInput.click();
+  await page.keyboard.type('42');
+  await expect(trigger).toHaveAccessibleName('选择开始时间，08:42');
+  const inlineParts = await input.locator('.time-picker-input').evaluate((field) =>
+    Array.from(field.children)
+      .sort((left, right) => left.getBoundingClientRect().left - right.getBoundingClientRect().left)
+      .map((part) => part.textContent),
+  );
+  expect(inlineParts).toEqual(['08', ':', '42']);
+  const picker = page.getByRole('dialog', { name: '选择开始时间' });
+  await expect(picker).toHaveCount(0);
+
+  const clockBounds = (await trigger.boundingBox())!;
+  await page.mouse.move(
+    clockBounds.x + clockBounds.width / 2,
+    clockBounds.y + clockBounds.height / 2,
+  );
+  await page.mouse.down();
+  await expect(trigger).toHaveCSS('transform', 'none');
+  await expect(trigger).toHaveCSS('scale', 'none');
+  await page.mouse.up();
+  const hours = picker.getByRole('spinbutton', { name: '小时' });
+  const minutes = picker.getByRole('spinbutton', { name: '分钟' });
+  await expect(picker.getByRole('spinbutton')).toHaveCount(2);
+  await picker.getByRole('spinbutton').evaluateAll(([hour, minute]) => {
+    hour.dispatchEvent(new WheelEvent('wheel', { deltaY: 30, cancelable: true }));
+    minute.dispatchEvent(new WheelEvent('wheel', { deltaY: -30, cancelable: true }));
+    hour.dispatchEvent(new WheelEvent('wheel', { deltaY: -30, cancelable: true }));
+  });
+  await expect(hours).toHaveAttribute('aria-valuenow', '8');
+  await expect(minutes.locator('[data-center]')).toHaveText('41');
+
+  await hours.press('End');
+  await hours.hover();
+  await page.mouse.wheel(0, 30);
+  await expect(hours).toHaveAttribute('aria-valuenow', '0');
+  await expect(hours.locator('[data-center]')).toHaveText('00');
+
+  const bounds = (await hours.boundingBox())!;
+  const x = bounds.x + bounds.width / 2;
+  const y = bounds.y + bounds.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 30, { steps: 5 });
+  await expect(hours.locator('[data-center]')).toHaveText('23');
+  await page.waitForTimeout(120);
+  await page.mouse.up();
+  await expect(hours).toHaveAttribute('aria-valuenow', '23');
+
+  await minutes.press('5');
+  await minutes.press('9');
+  await expect(minutes).toHaveAttribute('aria-valuenow', '59');
+  await picker.getByRole('button', { name: '现在' }).click();
+  await expect(hours).toHaveAttribute('aria-valuenow', '13');
+  await expect(minutes.locator('[data-center]')).toHaveText('10');
+  await page.keyboard.press('Escape');
+  await expect(picker).toHaveCount(0);
+  await expect(editor).toBeVisible();
+  await expect(trigger).toHaveAccessibleName('选择开始时间，13:10');
+  await editor.getByRole('button', { name: '保存' }).click();
+  await expect(page.getByText('每天 · 13:10–次日 07:00')).toBeVisible();
 });
 
 test('shortcuts record in place, preserve conflicting bindings and activate saved actions', async ({

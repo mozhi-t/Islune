@@ -1,6 +1,8 @@
 mod commands;
 pub mod core;
+mod desktop_notifications;
 mod desktop_preferences;
+mod notification_disturb;
 mod plugin_webview;
 mod privacy_password;
 mod state;
@@ -24,7 +26,6 @@ use std::{
 use tauri::{Emitter, Manager};
 use tauri_plugin_global_shortcut::ShortcutState;
 use tauri_plugin_log::{Target, TargetKind};
-use tauri_plugin_notification::NotificationExt;
 
 #[tauri::command]
 fn application_exit(app: tauri::AppHandle) {
@@ -82,6 +83,7 @@ pub fn run() {
         .manage(window_placement::MainPosition::default())
         .manage(storage_verification_exit::VerificationExit::default())
         .manage(ShortcutRecording::default())
+        .manage(desktop_notifications::Popups::default())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _, event| {
@@ -238,6 +240,10 @@ pub fn run() {
                 commands::data::notification_list,
                 commands::data::notification_read,
                 commands::data::notification_delete,
+                desktop_notifications::notification_popup_snapshot,
+                desktop_notifications::notification_popup_action,
+                notification_disturb::notification_settings_get,
+                notification_disturb::notification_settings_update,
                 commands::data::data_info,
                 commands::data::data_storage_analysis,
                 commands::data::data_integrity,
@@ -456,6 +462,7 @@ fn build_state(
 }
 
 fn start_workers(app: &tauri::AppHandle) {
+    desktop_notifications::monitor_visible_popups(app);
     privacy_password::start_worker(app);
     let state = app.state::<AppState>();
     let plugins = state.plugins.clone();
@@ -585,38 +592,7 @@ fn start_workers(app: &tauri::AppHandle) {
                 }
                 Err(error) => log::warn!("Plugin scheduler failed: {}", error.code),
             }
-            let preferences = state
-                .database
-                .get_setting("notifications.preferences")
-                .unwrap_or(json!({}));
-            match services.due_notifications() {
-                Ok(notifications) => {
-                    for notification in notifications {
-                        if privacy_password::is_locked(&handle) {
-                            break;
-                        }
-                        let id = notification["id"].as_str().unwrap_or_default();
-                        if preferences["enabled"] == false || preferences["doNotDisturb"] == true {
-                            let _ = services.mark_notification_delivered(id);
-                            continue;
-                        }
-                        let result = handle
-                            .notification()
-                            .builder()
-                            .title(notification["title"].as_str().unwrap_or("星序提醒"))
-                            .body(notification["body"].as_str().unwrap_or_default())
-                            .show();
-                        let _ = handle.emit("notification-presented", &notification);
-                        let _ = handle.emit("data-changed", ());
-                        if result.is_ok() {
-                            let _ = services.mark_notification_delivered(id);
-                        } else {
-                            let _ = services.mark_notification_failed(id);
-                        }
-                    }
-                }
-                Err(error) => log::warn!("Notification scheduler failed: {}", error.code),
-            }
+            desktop_notifications::deliver_due(&handle, &state).await;
             drop(activity);
             tokio::time::sleep(Duration::from_secs(15)).await;
         }

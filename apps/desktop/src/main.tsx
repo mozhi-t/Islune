@@ -21,12 +21,16 @@ const VaultLocked = lazy(() =>
 );
 const PluginMarketplace = lazy(() => import('./pages/plugins/PluginMarketplace'));
 const StorageMaintenance = lazy(() => import('./app/StorageMaintenance'));
-const isStorageMaintenance = isTauri() && getCurrentWindow().label === 'storage-maintenance';
+const NotificationPopup = lazy(() => import('./components/NotificationPopup'));
+const windowLabel = isTauri() ? getCurrentWindow().label : undefined;
+const isNotificationPopup = windowLabel === 'notification-popup';
+if (isNotificationPopup) document.documentElement.dataset.notificationPopup = '';
+const isStorageMaintenance = windowLabel === 'storage-maintenance';
 if ('__ISLUNE_STORAGE_ADOPTION__' in window) {
   history.replaceState(history.state, '', '/settings?section=sync');
 }
 const isMarketplace = isTauri()
-  ? getCurrentWindow().label === 'marketplace'
+  ? windowLabel === 'marketplace'
   : new URLSearchParams(location.search).get('window') === 'marketplace';
 
 export const queryClient = new QueryClient({
@@ -65,7 +69,11 @@ function Workspace() {
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    {isStorageMaintenance ? (
+    {isNotificationPopup ? (
+      <Suspense>
+        <NotificationPopup />
+      </Suspense>
+    ) : isStorageMaintenance ? (
       <Suspense>
         <StorageMaintenance />
       </Suspense>

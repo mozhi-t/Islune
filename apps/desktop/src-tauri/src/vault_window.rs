@@ -91,6 +91,12 @@ pub(crate) fn allows(invoke: &Invoke<tauri::Wry>) -> bool {
     let webview = invoke.message.webview();
     let command = invoke.message.command();
     if ready(webview.app_handle()) {
+        if webview.label() == crate::desktop_notifications::WINDOW {
+            return matches!(
+                command,
+                "notification_popup_snapshot" | "notification_popup_action"
+            );
+        }
         if webview.label() == crate::commands::plugins::MARKET_WINDOW {
             return matches!(
                 command,

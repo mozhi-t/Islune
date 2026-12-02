@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { ArrowDown, ArrowUp, ChevronRight, Download, FolderOpen, Upload } from 'lucide-react';
 import {
@@ -19,6 +19,11 @@ import {
   useReducedUiMotion,
 } from '@islune/ui';
 import { call, settings } from '../../services/core';
+import {
+  notificationQueryKey,
+  type NotificationPreferences,
+  type NotificationSettingsSnapshot,
+} from '../../services/notification-preferences';
 import { resolveSettingsSection, settingsSections } from '../../services/settings-sections';
 import { shortcutDefinitions, shortcutIds } from '../../services/shortcuts';
 import { useAppStore } from '../../stores/app';
@@ -34,6 +39,7 @@ import { RetainedDatabases } from './RetainedDatabases';
 import { PrivacySettings } from './PrivacySettings';
 import { DeveloperSettings } from './DeveloperSettings';
 import { GeneralSettings } from './GeneralSettings';
+import { NotificationSettings } from './NotificationSettings';
 import { ShortcutSettings } from '../../components/ShortcutSettings';
 import Plugins from '../plugins/Plugins';
 import { useDesktopPreferences, type DesktopPreferences } from '../../shell/appearance';
@@ -70,6 +76,14 @@ export default function SettingsPage() {
       : settingsSections.findIndex(([id]) => id === section);
   const syncPage = !resultsPage && section === 'sync';
   const syncStatus = useSyncStatus(syncPage);
+  const notificationsPage = !resultsPage && section === 'notifications';
+  const notifications = useQuery({
+    queryKey: [notificationQueryKey],
+    queryFn: () => call<NotificationSettingsSnapshot>('notification_settings_get'),
+    enabled: notificationsPage,
+    refetchInterval: 1000,
+  });
+  const notificationControlsPending = notificationsPage && notifications.isPending;
   const reduceMotion = useReducedUiMotion();
   const [suggestionQuery, setSuggestionQuery] = useState('');
   const query = params.get('q') ?? suggestionQuery;
@@ -78,6 +92,24 @@ export default function SettingsPage() {
   const developerHeading = useRef<HTMLHeadingElement>(null);
   const client = useQueryClient();
   const store = useAppStore();
+  const notificationMutation = useMutation({
+    mutationFn: (patch: NotificationPreferences) =>
+      call<NotificationSettingsSnapshot>('notification_settings_update', { patch }),
+    onMutate: () => client.cancelQueries({ queryKey: [notificationQueryKey] }),
+    onSuccess: async (snapshot) => {
+      await client.cancelQueries({ queryKey: [notificationQueryKey] });
+      client.setQueryData([notificationQueryKey], snapshot);
+    },
+  });
+  async function setNotificationPreference(patch: NotificationPreferences) {
+    try {
+      await notificationMutation.mutateAsync(patch);
+      return true;
+    } catch (error) {
+      store.notify((error as Error).message, 'error');
+      return false;
+    }
+  }
   const backupRestore = useBackupRestore();
   const [restorePath, setRestorePath] = useState<string | null>(null);
   const restoreDescriptionId = useId();
@@ -103,7 +135,7 @@ export default function SettingsPage() {
   }, [developerPage, targetId]);
   useLayoutEffect(() => {
     const content = contentRef.current;
-    if (!targetId || resultsPage || !content) return;
+    if (!targetId || resultsPage || !content || notificationControlsPending) return;
     let highlighted: HTMLElement | undefined;
     let jumpFocus: HTMLElement | undefined;
     let frame: number | undefined;
@@ -189,7 +221,7 @@ export default function SettingsPage() {
         highlighted = undefined;
       }
     };
-  }, [location.key, resultsPage, targetId]);
+  }, [location.key, resultsPage, targetId, notificationControlsPending]);
   useEffect(() => {
     setAnimateMica(false);
     setWaitForMaterial(false);
@@ -207,10 +239,6 @@ export default function SettingsPage() {
     previewWindowsTint(next);
   }
 
-  const notifications = useQuery({
-    queryKey: ['notification.preferences'],
-    queryFn: () => settings.get<Record<string, unknown>>('notifications.preferences'),
-  });
   const info = useQuery({
     queryKey: ['data.info'],
     queryFn: () => call<{ dataDirectory: string }>('data_info'),
@@ -553,39 +581,13 @@ export default function SettingsPage() {
               {section === 'plugins' && <Plugins />}
               {section === 'shortcuts' && <ShortcutSettings />}
               {section === 'notifications' && (
-                <SettingGroup
-                  title="提醒设置"
-                  footer="完全退出程序后将停止提醒，下一次启动时会检查错过的通知。"
-                >
-                  <SettingRow
-                    id="setting-system-notifications"
-                    title="系统通知"
-                    description="向操作系统发送日程、订阅和插件提醒"
-                  >
-                    <Toggle
-                      checked={notifications.data?.enabled !== false}
-                      onChange={(enabled) =>
-                        writeSetting('notifications.preferences', 'notification.preferences', {
-                          enabled,
-                        })
-                      }
-                    />
-                  </SettingRow>
-                  <SettingRow
-                    id="setting-do-not-disturb"
-                    title="勿扰模式"
-                    description="暂缓系统通知，应用内通知仍会保留"
-                  >
-                    <Toggle
-                      checked={!!notifications.data?.doNotDisturb}
-                      onChange={(doNotDisturb) =>
-                        writeSetting('notifications.preferences', 'notification.preferences', {
-                          doNotDisturb,
-                        })
-                      }
-                    />
-                  </SettingRow>
-                </SettingGroup>
+                <NotificationSettings
+                  value={notifications.data?.preferences}
+                  disturb={notifications.data?.disturb ?? 'off'}
+                  pending={notificationControlsPending}
+                  saving={notificationMutation.isPending}
+                  onChange={setNotificationPreference}
+                />
               )}
               {section === 'data' && (
                 <>

@@ -109,9 +109,13 @@ pub async fn setting_set(
     }
     let db = state.database.clone();
     let plugin_preferences = key == "ui.pluginPreferences";
+    let notification_preferences = key == "notifications.preferences";
     super::blocking(move || db.set_setting(&key, value)).await?;
     if plugin_preferences {
         let _ = app.emit("plugin-preferences-changed", ());
+    }
+    if notification_preferences {
+        crate::desktop_notifications::preferences_changed(&app).await;
     }
     Ok(())
 }

@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { completeOnboarding, invoke, navigate } from './helpers.mjs';
+import { invoke, navigate, switchToOtherWindow, waitForMain } from './helpers.mjs';
 const pluginId = 'official.task-list';
 const service = (op, payload = {}) =>
   invoke('service_request', { pluginId, operation: `taskList.${op}`, payload });
@@ -12,10 +11,7 @@ const rows = () =>
 
 describe('Task List real native storage and notification delivery', () => {
   before(async () => {
-    await browser.waitUntil(
-      async () => browser.execute(() => !!window.__TAURI_INTERNALS__?.invoke),
-      { timeout: 30000 },
-    );
+    await waitForMain();
     await mkdir('test-results/native', { recursive: true });
     await browser.saveScreenshot('test-results/native/task-list-initial.png');
     await invoke('setting_set', { key: 'onboarding.completed', value: true });
@@ -23,7 +19,7 @@ describe('Task List real native storage and notification delivery', () => {
     await $('.sidebar').waitForDisplayed();
     await invoke('setting_set', {
       key: 'notifications.preferences',
-      value: { enabled: true, doNotDisturb: false },
+      value: { enabled: true, doNotDisturb: false, channel: 'application' },
     });
     await navigate('/task-list');
   });
@@ -57,7 +53,7 @@ describe('Task List real native storage and notification delivery', () => {
     assert.equal((await $$('.task-list-row.is-focused')).length, 0);
     await browser.saveScreenshot(join('test-results/native', 'task-list-native.png'));
   });
-  it('delivers a due reminder while the main window is minimized and shows one persistent Toast', async () => {
+  it('shows a persistent desktop reminder while the main window is minimized', async () => {
     const now = new Date();
     const date = now.toISOString().slice(0, 10),
       time = now.toISOString().slice(11, 16);
@@ -71,6 +67,7 @@ describe('Task List real native storage and notification delivery', () => {
         reminder_offsets: [0],
       },
     });
+    const main = await browser.getWindowHandle();
     await browser.minimizeWindow();
     let notification;
     try {
@@ -83,32 +80,27 @@ describe('Task List real native storage and notification delivery', () => {
         },
         { timeout: 40000, interval: 500 },
       );
+      await switchToOtherWindow(
+        main,
+        () => window.__TAURI_INTERNALS__?.metadata?.currentWindow?.label === 'notification-popup',
+      );
+      const reminder = $('.notification-popup-card');
+      await reminder.waitForDisplayed();
+      assert.match(await reminder.getText(), /任务清单测试提醒/);
+      await browser.pause(7500);
+      assert.equal(await reminder.isDisplayed(), true);
+      await browser.saveScreenshot(join('test-results/native', 'task-list-native-reminder.png'));
+      await button('查看任务').click();
     } finally {
+      await browser.switchToWindow(main);
       await browser.maximizeWindow();
     }
     assert.equal(notification.persistentInApp, true);
-    const info = await invoke('data_info');
-    assert.match(info.databasePath, /[\\/]\.test-runtime[\\/]native-/);
-    const status = execFileSync(
-      'python',
-      [
-        '-c',
-        'import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); print(c.execute("select status from core_notification_jobs where id=?",(sys.argv[2],)).fetchone()[0])',
-        info.databasePath,
-        notification.id,
-      ],
-      { encoding: 'utf8' },
-    ).trim();
-    assert.equal(status, 'delivered');
-    await $('//*[contains(text(),"任务即将到期：任务清单测试提醒")]').waitForDisplayed();
-    await browser.pause(5500);
+    await browser.waitUntil(async () => (await browser.getUrl()).includes(`id=${task.id}`));
     assert.equal(
-      await $('//*[contains(text(),"任务即将到期：任务清单测试提醒")]').isDisplayed(),
+      (await invoke('notification_list')).find((n) => n.id === notification.id)?.read,
       true,
     );
-    await mkdir('test-results/native', { recursive: true });
-    await browser.saveScreenshot(join('test-results/native', 'task-list-native-reminder.png'));
-    await invoke('notification_read', { id: notification.id });
     await service('complete', { id: task.id, completed: true });
   });
 });
