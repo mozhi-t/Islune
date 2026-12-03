@@ -36,20 +36,22 @@ test('storage analysis sweeps into view, shows plugin usage, and refreshes local
           return null;
         case 'data_storage_analysis': {
           document.documentElement.dataset.storageCalculations = String(++calculations);
+          const logBytes = calculations === 3 ? 5_000 : 0;
+          const databaseBytes = logBytes ? 739_265_000 : 1_000_000;
           const report = {
-            totalBytes: 1_000_000 + cachedBytes,
+            totalBytes: databaseBytes + cachedBytes + logBytes,
             skippedEntries: 0,
             scannedAt: '2026-11-21T00:00:00.000Z',
             categories: [
               {
                 id: 'database',
-                bytes: 1_000_000,
+                bytes: databaseBytes,
                 fileCount: 1,
                 entries: [
                   {
                     path: 'user_data\\workspace.db',
                     directory: false,
-                    bytes: 1_000_000,
+                    bytes: databaseBytes,
                     fileCount: 1,
                   },
                 ],
@@ -60,6 +62,14 @@ test('storage analysis sweeps into view, shows plugin usage, and refreshes local
                 fileCount: cachedBytes ? 4 : 0,
                 entries: cachedBytes
                   ? [{ path: 'cache\\images', directory: true, bytes: cachedBytes, fileCount: 4 }]
+                  : [],
+              },
+              {
+                id: 'logs',
+                bytes: logBytes,
+                fileCount: logBytes ? 1 : 0,
+                entries: logBytes
+                  ? [{ path: 'app.log', directory: false, bytes: logBytes, fileCount: 1 }]
                   : [],
               },
             ],
@@ -242,6 +252,12 @@ test('storage analysis sweeps into view, shows plugin usage, and refreshes local
   await finishCalculation();
   await expect(cacheSlice).toHaveCount(0);
   await expect(analysis.locator('.storage-overview-total .sr-only')).toHaveText('1.00 MB');
+  await expect(analysis.getByRole('list', { name: '目录空间占比' })).toContainText('100%');
+  expect(
+    await databaseSlice.evaluate((slice: SVGGeometryElement) =>
+      [new DOMPoint(56, 12), new DOMPoint(56, 100)].every((point) => slice.isPointInStroke(point)),
+    ),
+  ).toBe(true);
   await expect(overviewDigits).toHaveAttribute('data-rolls', '1');
   await expect(overviewDigits.locator('.storage-digit-glyph')).toHaveCount(3);
   await expect(overviewDigits).toHaveAttribute('data-rolls', '1');
@@ -265,6 +281,28 @@ test('storage analysis sweeps into view, shows plugin usage, and refreshes local
     'none',
   );
   await expect(tableMeter.locator('.meter__fill')).toHaveCSS('animation-name', 'none');
+  const logLegend = analysis.locator('.storage-legend [data-category="logs"]');
+  const logSlice = analysis.locator('.storage-donut-slice[data-category="logs"]');
+  await expect(logLegend).toContainText('< 0.1%');
+  await logLegend.hover();
+  await expect(logSlice).toHaveCSS('opacity', '1');
+  await expect(databaseSlice).toHaveCSS('opacity', '0.24');
+  const logBounds = await logSlice.evaluate((slice: SVGGraphicsElement) => {
+    const { x, y, width, height } = slice.getBBox();
+    return { x, y, width, height };
+  });
+  expect(logBounds.x + logBounds.width).toBeCloseTo(56, 2);
+  expect(logBounds.y).toBeCloseTo(3.5, 2);
+  expect(logBounds.width).toBeGreaterThan(3);
+  expect(logBounds.width).toBeLessThan(3.5);
+  expect(logBounds.height).toBeCloseTo(17, 0);
+  await analysis.getByRole('heading', { name: '总体存储' }).hover();
+  const updatedRing = (await analysis.locator('.storage-donut').boundingBox())!;
+  await page.mouse.move(
+    updatedRing.x + (55 / 112) * updatedRing.width,
+    updatedRing.y + (12 / 112) * updatedRing.height,
+  );
+  await expect(logLegend).toHaveAttribute('data-active', '');
   expect(await analysis.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
   await page.screenshot({ path: '.test-runtime/ui/storage-780.png', animations: 'disabled' });
 });

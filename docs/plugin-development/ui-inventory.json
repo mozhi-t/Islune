@@ -1059,7 +1059,7 @@
         "svg"
       ],
       "styles": "./ui/recipes.css",
-      "note": "以 SVG 圆弧绘制真实目录占比，支持扇区高亮及扫入动画。"
+      "note": "以 SVG 扇区路径绘制目录占比，为极小的非零扇区保留可见角度，支持扇区高亮及扫入动画。"
     },
     "apps/desktop/src/pages/settings/StorageAnalysis.tsx#FolderBreakdown": {
       "presentation": [
@@ -1480,7 +1480,7 @@
     "apps/desktop/src/pages/settings/SettingsContent.tsx": "9bd8b82ebfab025276ccacb8efef94157bff9f43992c6e7812c8cb6d2eade916",
     "apps/desktop/src/pages/settings/SettingsSearch.tsx": "fa1747efe1b33e6ba8617dd5180eb6f4b6ef18968ae163ddeebed622dddd145d",
     "apps/desktop/src/pages/settings/StorageActions.tsx": "30493e0f92608542c5419db493fae8ca5c75ca20764c239c011e9f4af9948ba8",
-    "apps/desktop/src/pages/settings/StorageAnalysis.tsx": "7df20c986c566968e48c10820843eb46bdc87870596370971fcfe5d32a9c7526",
+    "apps/desktop/src/pages/settings/StorageAnalysis.tsx": "41248baed8127c92f12e5d4bb523340fb45ff92a7bebba90a182dee3603f4edd",
     "apps/desktop/src/pages/settings/StorageSourceSettings.tsx": "48429cb56be861664dd264a922cae583d074f2368108fb122c1effd762770c93",
     "apps/desktop/src/pages/settings/StorageVerification.tsx": "32aabd451527d7bfdcfbfc7c49b51c4e113e1bf1362e1a81dc89b368a7fe9020",
     "apps/desktop/src/pages/settings/RetainedDatabases.tsx": "8561130d952349a6b879859d045a98f0b1291ae6a6a9f3e9405907fb6ab0ae43",

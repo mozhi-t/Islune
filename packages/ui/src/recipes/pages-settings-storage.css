@@ -101,7 +101,6 @@
 }
 
 .storage-donut-slice {
-  stroke: var(--storage-color);
   transition: opacity 150ms var(--ease-out);
 }
 

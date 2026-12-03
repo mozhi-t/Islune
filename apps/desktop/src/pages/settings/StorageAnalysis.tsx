@@ -1,4 +1,12 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+} from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { File, Folder, RefreshCw } from 'lucide-react';
 import {
@@ -147,6 +155,29 @@ function RollingSize({ value }: { value: number }) {
   );
 }
 
+const donutCenter = 56;
+const donutRadius = 44;
+const donutWidth = 17;
+const minimumDonutShare = 0.01;
+
+function donutSlicePath(start: number, end: number) {
+  const outer = donutRadius + donutWidth / 2;
+  const inner = donutRadius - donutWidth / 2;
+  const point = (radius: number, turn: number) => {
+    const angle = turn * 2 * Math.PI;
+    return `${donutCenter + radius * Math.sin(angle)} ${donutCenter - radius * Math.cos(angle)}`;
+  };
+  const largeArc = end - start > 0.5 ? 1 : 0;
+
+  return [
+    `M ${point(outer, start)}`,
+    `A ${outer} ${outer} 0 ${largeArc} 1 ${point(outer, end)}`,
+    `L ${point(inner, end)}`,
+    `A ${inner} ${inner} 0 ${largeArc} 0 ${point(inner, start)}`,
+    'Z',
+  ].join(' ');
+}
+
 function Donut({
   categories,
   total,
@@ -160,7 +191,12 @@ function Donut({
 }) {
   const reveal = useRevealInView<SVGSVGElement>();
   const mask = useId();
-  let offset = 0;
+  // Give small categories a visible arc, then normalize the weights to one turn.
+  const slices = categories
+    .filter(({ bytes }) => bytes > 0)
+    .map((category) => ({ category, weight: Math.max(category.bytes, total * minimumDonutShare) }));
+  const totalWeight = slices.reduce((sum, { weight }) => sum + weight, 0);
+  let usedWeight = 0;
   return (
     <svg
       className="storage-donut"
@@ -173,9 +209,9 @@ function Donut({
         <mask id={mask}>
           <circle
             className="storage-donut-sweep"
-            cx="56"
-            cy="56"
-            r="44"
+            cx={donutCenter}
+            cy={donutCenter}
+            r={donutRadius}
             pathLength="1"
             fill="none"
             stroke="white"
@@ -185,36 +221,51 @@ function Donut({
           />
         </mask>
       </defs>
-      <circle className="storage-donut-track" cx="56" cy="56" r="44" fill="none" strokeWidth="17" />
+      <circle
+        className="storage-donut-track"
+        cx={donutCenter}
+        cy={donutCenter}
+        r={donutRadius}
+        fill="none"
+        strokeWidth={donutWidth}
+      />
       <g mask={`url(#${mask})`}>
-        {categories
-          .filter(({ bytes }) => bytes > 0)
-          .map((category) => {
-            const share = fraction(category.bytes, total);
-            const start = offset;
-            offset += share;
+        {slices.map(({ category, weight }) => {
+          const start = fraction(usedWeight, totalWeight);
+          usedWeight += weight;
+          const end = fraction(usedWeight, totalWeight);
+          const sliceProps = {
+            className: 'storage-donut-slice',
+            'data-category': category.id,
+            'data-dimmed': active !== null && active !== category.id ? '' : undefined,
+            onPointerEnter: (event: PointerEvent<SVGElement>) => {
+              if (event.pointerType !== 'touch') onHover(category.id);
+            },
+            onPointerLeave: () => onHover(null),
+          };
+          if (slices.length === 1) {
             return (
               <circle
                 key={category.id}
-                className="storage-donut-slice"
-                data-category={category.id}
-                data-dimmed={active !== null && active !== category.id ? '' : undefined}
-                cx="56"
-                cy="56"
-                r="44"
-                pathLength="1"
+                {...sliceProps}
+                cx={donutCenter}
+                cy={donutCenter}
+                r={donutRadius}
                 fill="none"
-                strokeWidth="17"
-                transform="rotate(-90 56 56)"
-                strokeDasharray={`${share} ${1 - share}`}
-                strokeDashoffset={-start}
-                onPointerEnter={(event) => {
-                  if (event.pointerType !== 'touch') onHover(category.id);
-                }}
-                onPointerLeave={() => onHover(null)}
+                stroke="var(--storage-color)"
+                strokeWidth={donutWidth}
               />
             );
-          })}
+          }
+          return (
+            <path
+              key={category.id}
+              {...sliceProps}
+              d={donutSlicePath(start, end)}
+              fill="var(--storage-color)"
+            />
+          );
+        })}
       </g>
     </svg>
   );
