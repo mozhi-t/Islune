@@ -952,6 +952,31 @@
       "styles": "./ui/recipes.css",
       "note": "使用共享表单组件渲染设置类型。"
     },
+    "apps/desktop/src/pages/settings/AboutSettings.tsx#AboutCardLine": {
+      "presentation": [],
+      "styles": "./ui/recipes.css",
+      "note": "单行保留实际文字，溢出时由共享 CSS 淡出末尾，悬停和键盘聚焦时滚动。重复文本对辅助技术隐藏。"
+    },
+    "apps/desktop/src/pages/settings/AboutSettings.tsx#AboutLicenseCard": {
+      "presentation": ["AboutLink"],
+      "styles": "./ui/recipes.css",
+      "note": "字体许可和开源依赖使用同一外链卡片，按资源类型选择来源图标。"
+    },
+    "apps/desktop/src/pages/settings/AboutSettings.tsx#AboutLink": {
+      "presentation": [],
+      "styles": "./ui/recipes.css",
+      "note": "外链保留原生链接语义，桌面宿主通过系统浏览器打开。"
+    },
+    "apps/desktop/src/pages/settings/AboutSettings.tsx#AboutSettings": {
+      "presentation": ["Button", "SettingGroup", "AboutLink", "AboutLicenseCard", "DeveloperAvatar"],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享设置分组和按钮，项目与社区提供源码及许可证外链。CSS 编排品牌入场动画，本地图像展示应用图标。"
+    },
+    "apps/desktop/src/pages/settings/AboutSettings.tsx#DeveloperAvatar": {
+      "presentation": ["Avatar"],
+      "styles": "./ui/recipes.css",
+      "note": "优先读取应用缓存，并定期获取 GitHub 开发者头像。没有可用头像时显示小人图标。"
+    },
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx#AttachmentCleanup": {
       "presentation": [
         "Button",
@@ -1473,10 +1498,11 @@
     "apps/desktop/src/pages/plugins/PluginInstall.tsx": "74fae931013a356d66909b34fa03a20ddd6b15019501e13550118134777b02d9",
     "apps/desktop/src/pages/plugins/PluginMarketplace.tsx": "d6162e394b013007c2ef4b446439c1364e6e21de7689d97329b24a0202c5b26b",
     "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx": "f99adb2f0bb12fb5b5f45b39dcf6a0fce4ace1454ed4b196d4fda69feef63b33",
+    "apps/desktop/src/pages/settings/AboutSettings.tsx": "84783d19861a8e88d736edd21f310660dcc58d9a1ccfc9bd3db2950cac084526",
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "843575f1819db2c29fa7b81e5677f19870a72390be9679b3037d3bfa351150ad",
     "apps/desktop/src/pages/settings/BackupRestore.tsx": "ae4e578d5451d0fc65cf64d6a2955fdb9002cab556ed9dbf115ef971411c96f0",
     "apps/desktop/src/pages/settings/DeveloperSettings.tsx": "55874cff1528fe237dfc681ecca3efebc977fd2fc20ea6a31c0c4de26e561353",
-    "apps/desktop/src/pages/settings/Settings.tsx": "563a814527e8dafa342aff254d3b9b6e24573abe50f558647c261b10acb058db",
+    "apps/desktop/src/pages/settings/Settings.tsx": "05b5f0bab2e91e5d7c520156b3706a6a017a951d2b75ae6965ea58540c5d0342",
     "apps/desktop/src/pages/settings/SettingsContent.tsx": "9bd8b82ebfab025276ccacb8efef94157bff9f43992c6e7812c8cb6d2eade916",
     "apps/desktop/src/pages/settings/SettingsSearch.tsx": "fa1747efe1b33e6ba8617dd5180eb6f4b6ef18968ae163ddeebed622dddd145d",
     "apps/desktop/src/pages/settings/StorageActions.tsx": "30493e0f92608542c5419db493fae8ca5c75ca20764c239c011e9f4af9948ba8",

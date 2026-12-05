@@ -18,7 +18,6 @@ import {
   Toggle,
   useReducedUiMotion,
 } from '@islune/ui';
-import brandIcon from '../../brand.svg';
 import { call, settings } from '../../services/core';
 import {
   notificationQueryKey,
@@ -39,6 +38,7 @@ import { StorageActions } from './StorageActions';
 import { RetainedDatabases } from './RetainedDatabases';
 import { PrivacySettings } from './PrivacySettings';
 import { DeveloperSettings } from './DeveloperSettings';
+import { AboutSettings, developerAvatarQueryKey } from './AboutSettings';
 import { GeneralSettings } from './GeneralSettings';
 import { NotificationSettings } from './NotificationSettings';
 import { ShortcutSettings } from '../../components/ShortcutSettings';
@@ -655,6 +655,7 @@ export default function SettingsPage() {
                         onClick={async () => {
                           try {
                             await call('cache_clear');
+                            client.removeQueries({ queryKey: developerAvatarQueryKey });
                             void client.invalidateQueries({ queryKey: storageAnalysisKey });
                             store.notify('缓存已清理');
                           } catch (error) {
@@ -703,32 +704,7 @@ export default function SettingsPage() {
               {developerPage && <DeveloperSettings />}
               {section === 'about' && !developerPage && (
                 <>
-                  <SettingGroup id="setting-app-info" title="应用信息" padded>
-                    <div className="brand settings-about-brand">
-                      <img className="brand-symbol" src={brandIcon} alt="" width={36} height={36} />
-                      <div className="brand-name">
-                        Islune - 星序<small>0.1.0 · LOCAL FIRST</small>
-                      </div>
-                    </div>
-                    <p className="muted">一个属于自己的、有序而自由的个人桌面工具。</p>
-                  </SettingGroup>
-                  <SettingGroup title="技术与生态">
-                    <SettingRow
-                      id="setting-tech-stack"
-                      title="技术栈"
-                      description="Tauri 2 · React · Rust · SQLite"
-                    />
-                    <SettingRow
-                      id="setting-font"
-                      title="界面字体"
-                      description="HarmonyOS Sans · 华为终端有限公司"
-                    />
-                    <SettingRow
-                      id="setting-plugin-ecosystem"
-                      title="插件生态"
-                      description="官方功能可自由启用，第三方插件通过受控 API 扩展"
-                    />
-                  </SettingGroup>
+                  <AboutSettings />
                   <SettingGroup title="高级">
                     <SettingRow
                       id="setting-developer-options"

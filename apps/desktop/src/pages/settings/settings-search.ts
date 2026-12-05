@@ -99,9 +99,11 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
   ],
   about: [
     ['app-info', '应用信息', '版本 Islune 星序'],
-    ['tech-stack', '技术栈', 'React Rust Tauri SQLite'],
+    ['about-developer', '开发者', 'MoZhi GitHub 作者 网站'],
+    ['about-project', '项目与社区', '源码 仓库 GitHub'],
+    ['about-licenses', '开源许可', '项目 许可证 Apache License 2.0 Apache-2.0'],
+    ['about-dependencies', '使用的项目', '开源 第三方 依赖 许可证'],
     ['font', '界面字体', 'HarmonyOS Sans 华为'],
-    ['plugin-ecosystem', '插件生态', '第三方 官方 插件 API'],
     ['developer-options', '开发者选项', '开发 调试 测试'],
     [
       'preview-transitions',

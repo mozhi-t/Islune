@@ -4,8 +4,8 @@ use crate::{
 };
 use serde_json::{Value, json};
 use std::{
-    io,
-    path::Path,
+    fs, io,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -258,18 +258,9 @@ pub async fn cache_clear(
 ) -> CoreResult<Value> {
     let data = state.data_dir.clone();
     super::blocking(move || {
-        let base = data.canonicalize()?;
-        let cache = base.join("cache");
-        if !cache.exists() {
+        let Some(cache) = cache_directory(&data)? else {
             return Ok(json!({"removed":0}));
-        }
-        if std::fs::symlink_metadata(&cache)?.file_type().is_symlink() {
-            return Err(CoreError::new("INVALID_PATH", "缓存目录不能为符号链接"));
-        }
-        let cache = cache.canonicalize()?;
-        if !cache.starts_with(&base) || cache == base {
-            return Err(CoreError::new("INVALID_PATH", "缓存位置无效"));
-        }
+        };
         let mut removed = 0;
         for item in std::fs::read_dir(&cache)? {
             let path = item?.path();
@@ -291,4 +282,22 @@ pub async fn cache_clear(
         Ok(json!({"removed":removed}))
     })
     .await
+}
+
+pub(super) fn cache_directory(data: &Path) -> CoreResult<Option<PathBuf>> {
+    let base = data.canonicalize()?;
+    let cache = base.join("cache");
+    let metadata = match fs::symlink_metadata(&cache) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        return Err(CoreError::new("INVALID_PATH", "缓存目录无效"));
+    }
+    let cache = cache.canonicalize()?;
+    if !cache.starts_with(&base) || cache == base {
+        return Err(CoreError::new("INVALID_PATH", "缓存位置无效"));
+    }
+    Ok(Some(cache))
 }

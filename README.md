@@ -63,3 +63,9 @@ docs/                需求、架构与使用指南
 通用 UI 组件统一使用 [HeroUI v3](docs/design-system/heroui.md)，由 `packages/ui` 向主程序和插件 SDK 提供共享实现。新增或修改 UI 组件前，必须使用 HeroUI React MCP 查阅对应版本的官方文档和示例，具体要求见 [开发说明](DEVELOPMENT.md#ui-组件开发)。视觉规则见 [DESIGN.md](DESIGN.md)，主题变量来自 `packages/ui/src/theme.css`、`@heroui/styles` 及共享 recipes。
 
 根`.gitignore`排除依赖、工具、构建产物、运行数据库、附件和凭据，保留锁文件、迁移、源码与必要夹具。沿用现有dev分支；仅在用户要求时创建本地提交，不自动推送Git。
+
+## 开源许可
+
+Copyright © 2026 MoZhi.
+
+Islune（星序）采用 Apache License 2.0，完整条款见 [LICENSE](LICENSE)。

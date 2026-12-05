@@ -222,6 +222,7 @@ pub fn run() {
                 commands::application::attachment_cleanup,
                 commands::application::open_data_directory,
                 commands::application::cache_clear,
+                commands::developer_avatar::developer_avatar,
                 commands::application::external_open,
                 commands::data::database_request,
                 commands::data::setting_get,

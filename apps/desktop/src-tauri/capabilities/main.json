@@ -99,6 +99,7 @@
     "allow-attachment-cleanup",
     "allow-open-data-directory",
     "allow-cache-clear",
+    "allow-developer-avatar",
     "allow-external-open",
     "allow-search-all"
   ]

@@ -47,6 +47,7 @@ fn main() {
             "attachment_cleanup",
             "open_data_directory",
             "cache_clear",
+            "developer_avatar",
             "external_open",
             "database_request",
             "setting_get",

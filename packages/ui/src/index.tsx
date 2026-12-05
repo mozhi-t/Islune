@@ -40,6 +40,7 @@ export { confirmDialog, type ConfirmDialogOptions } from './dialog-requests';
 export { Sheet } from './sheet';
 export { AlertDialog, Modal } from './modal';
 export {
+  Avatar,
   Calendar,
   Breadcrumbs,
   DateField,

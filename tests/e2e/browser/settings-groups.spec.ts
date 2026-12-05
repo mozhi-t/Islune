@@ -11,7 +11,7 @@ const menus = [
   ['privacy', '隐私与数据安全', ['隐私安全', '数据安全']],
   ['sync', '同步与备份', ['恢复密钥', '历史备份']],
   ['plugins', '插件管理', ['插件市场与更新']],
-  ['about', '关于', ['应用信息', '技术与生态']],
+  ['about', '关于', ['应用信息', '开发者', '项目与社区', '使用的项目']],
 ] as const;
 
 async function syncFixture(page: Page, configured = true) {
@@ -486,6 +486,68 @@ test('every settings menu groups its existing functions into labeled white panel
     );
   }
   expect(errors).toEqual([]);
+});
+
+test('about details stay fully visible in the outgoing settings snapshot', async ({ page }) => {
+  await page.goto('/settings?section=about');
+  await expect(page.locator('.about-version')).toHaveCSS('opacity', '1');
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const outgoing = document.querySelector('[data-settings-outgoing] .about-hero');
+      if (!outgoing) return;
+      document.documentElement.dataset.aboutOutgoing = JSON.stringify(
+        [...outgoing.querySelectorAll('[data-settings-snapshot-motion]')].map((item) => {
+          const style = getComputedStyle(item);
+          return [style.opacity, style.animationName];
+        }),
+      );
+      observer.disconnect();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+  await page
+    .getByRole('navigation', { name: '设置分类' })
+    .getByRole('button', { name: '通用' })
+    .click();
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-about-outgoing',
+    JSON.stringify(Array.from({ length: 4 }, () => ['1', 'none'])),
+  );
+});
+
+test('overflowing about project labels fade and loop when hovered', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/settings?section=about');
+  const font = page.getByRole('link', { name: 'HarmonyOS Sans 界面字体 · 华为字体许可' });
+  await expect(font).toHaveAttribute(
+    'href',
+    'https://developer.huawei.com/consumer/cn/doc/doccenter-ux-design/font-0000001828772001',
+  );
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const title = font.locator('strong .about-card-line');
+  const license = font.locator('small .about-card-line');
+  const track = license.locator('.about-card-track');
+  await expect(title).toHaveCSS('mask-image', 'none');
+  await expect(license).toHaveCSS('white-space', 'nowrap');
+  await expect(license).toHaveCSS('mask-image', /^linear-gradient/);
+  expect(await license.evaluate((line) => getComputedStyle(line, '::after').backdropFilter)).toBe(
+    'blur(2px)',
+  );
+  await expect(track).toHaveCSS('animation-name', 'none');
+
+  await font.hover();
+  await expect(track).toHaveCSS('animation-iteration-count', 'infinite');
+  await expect
+    .poll(() => track.evaluate((element) => new DOMMatrix(getComputedStyle(element).transform).m41))
+    .toBeLessThan(-8);
+  await page.mouse.move(0, 0);
+  await expect(track).toHaveCSS('transform', 'none');
+
+  await font.hover();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(track).toHaveCSS('animation-name', 'none');
+  await expect(license).toHaveCSS('mask-image', /^linear-gradient/);
 });
 
 test('groups keep the settings controls labeled and fit a compact desktop window', async ({

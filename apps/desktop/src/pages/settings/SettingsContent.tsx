@@ -63,6 +63,12 @@ export class SettingsContent extends Component<Props, object, Snapshot | null> {
       node.removeAttribute('form');
       node.removeAttribute('autofocus');
     }
+    const moving = viewport.querySelectorAll<HTMLElement>('[data-settings-snapshot-motion]');
+    copy.querySelectorAll<HTMLElement>('[data-settings-snapshot-motion]').forEach((node, index) => {
+      const visible = getComputedStyle(moving[index]!);
+      node.style.transform = visible.transform;
+      node.style.opacity = visible.opacity;
+    });
     return { scrollTop, outgoing: { copy, height } };
   }
 
