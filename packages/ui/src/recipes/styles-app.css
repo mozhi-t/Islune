@@ -1691,7 +1691,7 @@ input.task-check:checked:after {
   padding-bottom: 16px;
 }
 .settings-about-brand .brand-symbol {
-  font-size: 26px;
+  flex: none;
 }
 .settings-about-brand .brand-name {
   font-size: 15px;

@@ -18,6 +18,7 @@ import {
   Toggle,
   useReducedUiMotion,
 } from '@islune/ui';
+import brandIcon from '../../brand.svg';
 import { call, settings } from '../../services/core';
 import {
   notificationQueryKey,
@@ -704,7 +705,7 @@ export default function SettingsPage() {
                 <>
                   <SettingGroup id="setting-app-info" title="应用信息" padded>
                     <div className="brand settings-about-brand">
-                      <div className="brand-symbol">✦</div>
+                      <img className="brand-symbol" src={brandIcon} alt="" width={36} height={36} />
                       <div className="brand-name">
                         Islune - 星序<small>0.1.0 · LOCAL FIRST</small>
                       </div>
