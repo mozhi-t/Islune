@@ -13,7 +13,7 @@
 - 单一SQLite：表所有权、声明式CRUD/迁移、资源授权、版本历史、中文搜索、附件与同事务同步日志。
 - 加密备份同步：Online Backup、S3增量日志、冲突保留、独立附件传输、系统keyring、恢复口令与恢复密钥。遗留附件支持保守扫描与确认清理。
 
-应用只管理当前用户的一份数据，没有工作空间创建、选择或切换。内部`workspace.db`文件名、pnpm workspace和`.workspace-plugin`包格式均不是产品工作空间。
+应用只管理当前用户的一份数据，没有工作空间创建、选择或切换。内部`workspace.db`文件名、pnpm workspace和`.islune-plugin`包格式均不是产品工作空间。
 
 ## 安装与运行
 

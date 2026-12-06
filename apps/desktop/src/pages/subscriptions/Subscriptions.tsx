@@ -31,7 +31,7 @@ import {
   parseMinor,
   type Payment,
   type Service,
-} from '../../../../../plugins/official/subscriptions/src/calculations';
+} from '../../../../../tests/fixtures/legacy-official/subscriptions/src/calculations';
 
 const cycleLabels: Record<string, string> = { month: '月', year: '年', week: '周', day: '天' };
 const today = () => new Date().toLocaleDateString('en-CA');

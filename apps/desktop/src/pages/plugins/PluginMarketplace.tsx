@@ -101,7 +101,13 @@ export default function PluginMarketplace() {
                 const current = installed.find((entry) => entry.id === plugin.id);
                 return (
                   <li key={plugin.id}>
-                    <PluginIdentity plugin={plugin} />
+                    <PluginIdentity
+                      plugin={{
+                        ...plugin,
+                        official: true,
+                        version: current?.version ?? plugin.version,
+                      }}
+                    />
                     {current?.enabled ? (
                       <Badge color="gray">已启用</Badge>
                     ) : native ? (

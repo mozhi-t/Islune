@@ -5,7 +5,7 @@ import {
   groupsOf,
   newDraft,
   overdue,
-} from '../../../apps/desktop/src/pages/task-list/task-model';
+} from '../../../../apps/desktop/src/pages/task-list/task-model';
 describe('task list dates and groups', () => {
   const now = Date.parse('2026-11-05T14:30:00Z');
   it('defaults to no date with independent notification and repeat switches', () => {

@@ -82,7 +82,9 @@ fn serve(
     if crate::privacy_password::is_locked(app) {
         return Err(crate::privacy_password::locked_error());
     }
-    let state = app.try_state::<AppState>().ok_or_else(crate::vault_window::locked_error)?;
+    let state = app
+        .try_state::<AppState>()
+        .ok_or_else(crate::vault_window::locked_error)?;
     let id = state
         .plugin_windows
         .lock()
@@ -109,6 +111,47 @@ fn serve(
                 .invoke_bound(label, &input.token, &input.entrypoint, input.payload)?;
         return Ok(("application/json", serde_json::to_vec(&value)?));
     }
+    assets(state.plugins.as_ref(), &id, request)
+}
+
+pub fn official_embed(app: &tauri::AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
+    let result = (|| {
+        let state = app
+            .try_state::<AppState>()
+            .ok_or_else(crate::vault_window::locked_error)?;
+        let host = request.uri().host().unwrap_or_default();
+        let host = host.strip_prefix("islune-official.").unwrap_or(host);
+        let id = host.strip_suffix(".localhost").unwrap_or(host);
+        if !crate::core::plugin::official::IDENTITIES
+            .iter()
+            .any(|(known, _)| *known == id)
+            || !state
+                .database
+                .plugin_install_record(id)?
+                .is_some_and(|record| record.official && record.packaged && record.installed)
+        {
+            return Err(CoreError::new(
+                "PERMISSION_DENIED",
+                "此页面只允许已安装的官方插件",
+            ));
+        }
+        assets(state.plugins.as_ref(), id, &request)
+    })();
+    match result {
+        Ok((mime, bytes)) => response(StatusCode::OK, mime, bytes),
+        Err(error) => response(
+            StatusCode::FORBIDDEN,
+            "application/json",
+            serde_json::to_vec(&error).unwrap_or_default(),
+        ),
+    }
+}
+
+fn assets(
+    plugins: &crate::core::plugin::PluginManager,
+    id: &str,
+    request: &Request<Vec<u8>>,
+) -> CoreResult<(&'static str, Vec<u8>)> {
     if request.method() != tauri::http::Method::GET {
         return Err(CoreError::new("PERMISSION_DENIED", "不允许此资源操作"));
     }
@@ -116,7 +159,7 @@ fn serve(
         .decode_utf8()
         .map_err(|_| CoreError::new("INVALID_PATH", "插件资源路径编码无效"))?;
     let relative = format!("ui/{}", decoded.trim_start_matches('/'));
-    let path = state.plugins.ui_asset(&id, &relative)?;
+    let path = plugins.ui_asset(id, &relative)?;
     if fs::metadata(&path)?.len() > 16 * 1024 * 1024 {
         return Err(CoreError::new("LIMIT_EXCEEDED", "插件资源文件过大"));
     }
@@ -131,10 +174,13 @@ fn serve(
         "webp" => "image/webp",
         "woff2" => "font/woff2",
         "woff" => "font/woff",
+        "wasm" => "application/wasm",
+        "gif" => "image/gif",
+        "avif" => "image/avif",
         _ => return Err(CoreError::new("PERMISSION_DENIED", "此资源类型不允许访问")),
     };
     Ok((mime, fs::read(path)?))
 }
 fn response(status: StatusCode, mime: &str, bytes: Vec<u8>) -> Response<Vec<u8>> {
-    Response::builder().status(status).header("Content-Type",mime).header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'").header("X-Content-Type-Options","nosniff").header("Cache-Control","no-store").body(bytes).expect("Static response headers are valid")
+    Response::builder().status(status).header("Content-Type",mime).header("Content-Security-Policy","default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'").header("X-Content-Type-Options","nosniff").header("Cache-Control","no-store").body(bytes).expect("Static response headers are valid")
 }

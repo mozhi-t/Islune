@@ -28,8 +28,14 @@ it('gates every application IPC command through the Tauri ACL', () => {
   expect(marketplaceOnly.every((name) => marketplace.permissions.includes(permission(name)))).toBe(
     true,
   );
+  const popupOnly = ['notification_popup_snapshot', 'notification_popup_action'];
+  const popup = JSON.parse(read('capabilities/notification-popup.json'));
+  expect(popup.windows).toEqual(['notification-popup']);
+  expect(popup.permissions.filter((name: string) => name.startsWith('allow-')).sort()).toEqual(
+    popupOnly.map(permission).sort(),
+  );
   expect(registered.filter((name) => !main.permissions.includes(permission(name))).sort()).toEqual(
-    [...lockedOnly, ...marketplaceOnly].sort(),
+    [...lockedOnly, ...marketplaceOnly, ...popupOnly].sort(),
   );
   const maintenance = JSON.parse(read('capabilities/storage-maintenance.json'));
   expect(maintenance.windows).toEqual(['storage-maintenance']);

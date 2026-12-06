@@ -72,14 +72,35 @@ import { WindowChrome } from '../shell/WindowChrome';
 import { useDesktopPreferences } from '../shell/appearance';
 import { useStartupPage } from '../shell/useStartupPage';
 import { z } from 'zod';
-import { pluginManagementPath, usePluginChangeEvents } from '../pages/plugins/plugin-management';
+import {
+  legacyPluginPreview,
+  pluginManagementPath,
+  usePluginChangeEvents,
+} from '../pages/plugins/plugin-management';
+import { OfficialPluginUpdateController } from '../pages/plugins/OfficialPluginUpdates';
+import { OfficialPluginSurface, packagedOfficialUi } from '../pages/plugins/OfficialPluginSurface';
 
 const Dashboard = lazy(() => import('../pages/dashboard/Dashboard'));
-const Notes = lazy(() => import('../pages/notes/Notes'));
-const TaskList = lazy(() => import('../pages/task-list/TaskList'));
-const Fragments = lazy(() => import('../pages/fragments/Fragments'));
-const Subscriptions = lazy(() => import('../pages/subscriptions/Subscriptions'));
-const Whiteboard = lazy(() => import('../pages/whiteboard/Whiteboard'));
+const Notes =
+  import.meta.env.DEV || import.meta.env.VITE_ISLUNE_LEGACY_PLUGIN_PREVIEW === '1'
+    ? lazy(() => import('../pages/notes/Notes'))
+    : null;
+const TaskList =
+  import.meta.env.DEV || import.meta.env.VITE_ISLUNE_LEGACY_PLUGIN_PREVIEW === '1'
+    ? lazy(() => import('../pages/task-list/TaskList'))
+    : null;
+const Fragments =
+  import.meta.env.DEV || import.meta.env.VITE_ISLUNE_LEGACY_PLUGIN_PREVIEW === '1'
+    ? lazy(() => import('../pages/fragments/Fragments'))
+    : null;
+const Subscriptions =
+  import.meta.env.DEV || import.meta.env.VITE_ISLUNE_LEGACY_PLUGIN_PREVIEW === '1'
+    ? lazy(() => import('../pages/subscriptions/Subscriptions'))
+    : null;
+const Whiteboard =
+  import.meta.env.DEV || import.meta.env.VITE_ISLUNE_LEGACY_PLUGIN_PREVIEW === '1'
+    ? lazy(() => import('../pages/whiteboard/Whiteboard'))
+    : null;
 const SettingsPage = lazy(() => import('../pages/settings/Settings'));
 
 export const navigation = [
@@ -216,7 +237,12 @@ function DesktopApp() {
     navigation.some(({ path, plugin }) => plugin && matchPath(path, location.pathname)) ||
     Boolean(matchPath('/plugin/:pluginId/:pageId', location.pathname));
   const activePlugin = installed.data?.find((p) => p.id === activePage.plugin);
-  const unavailable = Boolean(activePage.plugin && installed.isSuccess && !activePlugin?.enabled);
+  const officialUi = packagedOfficialUi(activePlugin);
+  const unavailable = Boolean(
+    activePage.plugin &&
+    installed.isSuccess &&
+    (!activePlugin?.enabled || (!legacyPluginPreview && !officialUi)),
+  );
   useEffect(() => {
     if (prefs.isSuccess && !ready) {
       store.setCollapsed(prefs.data?.collapsed ?? false);
@@ -400,9 +426,13 @@ function DesktopApp() {
             浏览器正在显示界面预览。使用 pnpm dev 启动桌面应用，即可使用真实本地数据。
           </div>
         )}
-        <main className="content">
+        <main
+          className="content"
+          data-official-plugin={Boolean(officialUi && !unavailable) || undefined}
+        >
           <PageBoundary key={location.pathname}>
-            {!startupReady && location.pathname === '/' ? (
+            {(!startupReady && location.pathname === '/') ||
+            (!legacyPluginPreview && activePage.plugin && installed.isPending) ? (
               <Loading />
             ) : unavailable ? (
               <Empty
@@ -410,25 +440,32 @@ function DesktopApp() {
                 description="安装并启用后即可继续访问原有数据。"
                 action={<Button onClick={() => navigate(pluginManagementPath)}>管理插件</Button>}
               />
+            ) : officialUi && activePlugin ? (
+              <OfficialPluginSurface
+                key={activePlugin.id + activePlugin.version}
+                id={activePlugin.id}
+                entry={officialUi}
+                version={activePlugin.version}
+              />
             ) : (
               <Suspense fallback={<Loading />}>
                 <Routes>
                   <Route path="/" element={<Dashboard />} />
-                  <Route path="/notes" element={<Notes />} />
-                  <Route path="/task-list" element={<TaskList />} />
+                  {Notes && <Route path="/notes" element={<Notes />} />}
+                  {TaskList && <Route path="/task-list" element={<TaskList />} />}
                   <Route
                     path="/calendar"
                     element={
                       <Navigate to={`/task-list${location.search}${location.hash}`} replace />
                     }
                   />
-                  <Route path="/fragments" element={<Fragments />} />
+                  {Fragments && <Route path="/fragments" element={<Fragments />} />}
                   <Route
                     path="/ideas"
                     element={<Navigate to={`/fragments${location.search}`} replace />}
                   />
-                  <Route path="/subscriptions" element={<Subscriptions />} />
-                  <Route path="/whiteboard" element={<Whiteboard />} />
+                  {Subscriptions && <Route path="/subscriptions" element={<Subscriptions />} />}
+                  {Whiteboard && <Route path="/whiteboard" element={<Whiteboard />} />}
                   <Route path="/plugins" element={<Navigate to={pluginManagementPath} replace />} />
                   <Route path="/settings" element={<SettingsPage />} />
                   <Route path="/plugin/:pluginId/:pageId" element={<PluginPage />} />
@@ -458,6 +495,7 @@ function DesktopApp() {
       <CommandPalette />
       <QuickCapture />
       <Onboarding ready={ready} />
+      <OfficialPluginUpdateController />
       <div className="toasts" aria-live="polite">
         {store.toasts.map((t) => (
           <Toast

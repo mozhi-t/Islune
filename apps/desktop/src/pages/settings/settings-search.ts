@@ -95,6 +95,7 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
     ['plugin-market', '插件市场', '浏览 官方插件 第三方插件'],
     ['third-party-plugins', '允许安装第三方插件', '授权 导入'],
     ['plugin-update-check', '自动检测插件更新', '检查 版本'],
+    ['official-plugin-updates', '官方插件更新', '检查更新 发布 版本'],
     ['installed-plugins', '已安装插件', '插件设置 权限 授权 管理 卸载'],
   ],
   about: [
@@ -120,6 +121,13 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
       'developer',
     ],
     ['copy-runtime', '运行环境', '开发者选项 诊断 版本 WebView', false, 'developer'],
+    [
+      'preview-plugin-updates',
+      '预演插件更新',
+      '开发者选项 模拟 下载 安装 重启',
+      false,
+      'developer',
+    ],
   ],
 };
 

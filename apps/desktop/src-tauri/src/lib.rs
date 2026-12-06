@@ -3,6 +3,7 @@ pub mod core;
 mod desktop_notifications;
 mod desktop_preferences;
 mod notification_disturb;
+mod official_plugin_updates;
 mod plugin_webview;
 mod privacy_password;
 mod state;
@@ -35,7 +36,9 @@ fn application_exit(app: tauri::AppHandle) {
 }
 
 fn block_application_exit(app: &tauri::AppHandle) -> bool {
-    storage_verification_exit::block_exit(app) || storage_maintenance::block_normal_exit(app)
+    official_plugin_updates::block_exit(app)
+        || storage_verification_exit::block_exit(app)
+        || storage_maintenance::block_normal_exit(app)
 }
 
 pub fn run() {
@@ -126,6 +129,27 @@ pub fn run() {
                 });
             },
         )
+        .register_asynchronous_uri_scheme_protocol(
+            "islune-official",
+            |context, request, responder| {
+                let app = context.app_handle().clone();
+                if context.webview_label() != "main"
+                    || !vault_window::ready(&app)
+                    || privacy_password::is_locked(&app)
+                {
+                    responder.respond(plugin_webview::locked());
+                    return;
+                }
+                let Ok(activity) = app.state::<storage_maintenance::Normal>().activity() else {
+                    responder.respond(plugin_webview::locked());
+                    return;
+                };
+                tauri::async_runtime::spawn_blocking(move || {
+                    let _activity = activity;
+                    responder.respond(plugin_webview::official_embed(&app, request));
+                });
+            },
+        )
         .setup(|app| {
             let logger = tauri_plugin_log::Builder::new().level(log::LevelFilter::Info);
             if let Err(error) = app.handle().plugin(logger.build()) {
@@ -155,7 +179,8 @@ pub fn run() {
                 window.state::<ShortcutRecording>().set(false);
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event
-                && (storage_maintenance::block_normal_exit(window.app_handle())
+                && (official_plugin_updates::block_exit(window.app_handle())
+                    || storage_maintenance::block_normal_exit(window.app_handle())
                     || (matches!(window.label(), "main" | "vault-locked")
                         && storage_verification_exit::block_exit(window.app_handle())))
             {
@@ -267,6 +292,11 @@ pub fn run() {
                 commands::plugins::plugin_invoke,
                 commands::plugins::plugin_contributions,
                 commands::plugins::plugin_open_page,
+                official_plugin_updates::official_plugin_updates_check,
+                official_plugin_updates::official_plugin_update_status,
+                official_plugin_updates::official_plugin_update_start,
+                official_plugin_updates::official_plugin_update_clear,
+                official_plugin_updates::official_plugin_update_restart,
                 commands::sync::sync_status,
                 commands::sync::sync_configure,
                 commands::sync::storage_source_delete,
@@ -316,7 +346,8 @@ pub fn run() {
             if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
                 if storage_maintenance::block_normal_exit(app)
                     || (code != Some(tauri::RESTART_EXIT_CODE)
-                        && storage_verification_exit::block_exit(app))
+                        && (official_plugin_updates::block_exit(app)
+                            || storage_verification_exit::block_exit(app)))
                 {
                     api.prevent_exit();
                 } else {
@@ -429,6 +460,7 @@ fn open_capture_window(app: &tauri::AppHandle) -> Result<(), tauri::Error> {
 }
 
 fn build_state(
+    app: &tauri::AppHandle,
     data_dir: std::path::PathBuf,
     database: Database,
 ) -> core::error::CoreResult<AppState> {
@@ -439,6 +471,7 @@ fn build_state(
         data_dir.join("plugins"),
         database.clone(),
     )?);
+    official_plugin_updates::install_bundled(app, &data_dir, &database, &plugins)?;
     let dispatcher = services.clone();
     plugins.set_service_dispatcher(Arc::new(move |caller, operation, payload| {
         if operation == "attachments.import" {
@@ -454,6 +487,7 @@ fn build_state(
     Ok(AppState {
         database,
         plugins,
+        official_updates: official_plugin_updates::OfficialUpdates::default(),
         services,
         sync,
         data_dir,
@@ -599,7 +633,9 @@ fn start_workers(app: &tauri::AppHandle) {
         }
     });
     let handle = app.clone();
-    let cleanup_workspace = vault_boot::Workspace { root: state.data_dir.clone() };
+    let cleanup_workspace = vault_boot::Workspace {
+        root: state.data_dir.clone(),
+    };
     tauri::async_runtime::spawn(async move {
         let mut next_retention_check = std::time::Instant::now();
         loop {

@@ -8,6 +8,8 @@ use std::collections::HashSet;
 pub struct Entrypoints {
     pub wasm: String,
     pub ui: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub actions: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -151,6 +153,7 @@ impl PluginManifest {
 
     pub fn permits_entrypoint(&self, name: &str) -> bool {
         matches!(name, "activate" | "deactivate" | "handle_event")
+            || self.entrypoints.actions.iter().any(|action| action == name)
             || self.contributes.as_object().is_some_and(|groups| {
                 groups
                     .values()

@@ -135,7 +135,7 @@ pnpm plugin build plugins/examples/my-plugin
 pnpm plugin pack plugins/examples/my-plugin
 ```
 
-`--ui` 创建 React 入口 `src/ui.tsx` 和 `ui/index.html`，并声明 `entrypoints.ui` 与插件页面。CLI 在编译 WASM 后，将浏览器入口和依赖打包为 `ui/plugin-ui.js` 与 `ui/plugin-ui.css`，图片和字体等导入资源输出到 `ui/assets/`，随 `.workspace-plugin` 离线分发。HTML 需要引用这两个文件；位于子目录的 HTML 应相应调整相对路径。`dev` 会监听 `src/`，因此页面代码和自定义 CSS 放在该目录中。
+`--ui` 创建 React 入口 `src/ui.tsx` 和 `ui/index.html`，并声明 `entrypoints.ui` 与插件页面。CLI 在编译 WASM 后，将浏览器入口和依赖打包为 `ui/plugin-ui.js` 与 `ui/plugin-ui.css`，图片和字体等导入资源输出到 `ui/assets/`，随 `.islune-plugin` 离线分发。HTML 需要引用这两个文件；位于子目录的 HTML 应相应调整相对路径。`dev` 会监听 `src/`，因此页面代码和自定义 CSS 放在该目录中。
 
 已有纯 HTML 页面继续直接打包；只有存在 `src/ui.tsx` 时才启用内置 React 构建。使用其他构建工具时，将最终 HTML、JS、CSS 与资源放入 `ui/`，再执行 `pack`。第三方组件及资源应打入插件包，不依赖远程 CDN。
 

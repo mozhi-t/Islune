@@ -90,11 +90,11 @@ pub fn official_schemas() -> Vec<(String, Value)> {
 
 pub fn official_manifests() -> Vec<Value> {
     [
-        include_str!("../../../../../../plugins/official/notes/manifest.json"),
-        include_str!("../../../../../../plugins/official/task-list/manifest.json"),
-        include_str!("../../../../../../plugins/official/fragments/manifest.json"),
-        include_str!("../../../../../../plugins/official/subscriptions/manifest.json"),
-        include_str!("../../../../../../plugins/official/whiteboard/manifest.json"),
+        include_str!("../../../../../../tests/fixtures/legacy-official/notes/manifest.json"),
+        include_str!("../../../../../../tests/fixtures/legacy-official/task-list/manifest.json"),
+        include_str!("../../../../../../tests/fixtures/legacy-official/fragments/manifest.json"),
+        include_str!("../../../../../../tests/fixtures/legacy-official/subscriptions/manifest.json"),
+        include_str!("../../../../../../tests/fixtures/legacy-official/whiteboard/manifest.json"),
     ]
     .into_iter()
     .map(|source| {
@@ -106,20 +106,20 @@ pub fn official_manifests() -> Vec<Value> {
 pub(super) fn settings(id: &str) -> crate::core::error::CoreResult<Option<Value>> {
     let source = match id {
         "official.notes" => {
-            include_bytes!("../../../../../../plugins/official/notes/settings.json").as_slice()
+            include_bytes!("../../../../../../tests/fixtures/legacy-official/notes/settings.json").as_slice()
         }
         "official.task-list" => {
-            include_bytes!("../../../../../../plugins/official/task-list/settings.json").as_slice()
+            include_bytes!("../../../../../../tests/fixtures/legacy-official/task-list/settings.json").as_slice()
         }
         "official.fragments" => {
-            include_bytes!("../../../../../../plugins/official/fragments/settings.json").as_slice()
+            include_bytes!("../../../../../../tests/fixtures/legacy-official/fragments/settings.json").as_slice()
         }
         "official.subscriptions" => {
-            include_bytes!("../../../../../../plugins/official/subscriptions/settings.json")
+            include_bytes!("../../../../../../tests/fixtures/legacy-official/subscriptions/settings.json")
                 .as_slice()
         }
         "official.whiteboard" => {
-            include_bytes!("../../../../../../plugins/official/whiteboard/settings.json").as_slice()
+            include_bytes!("../../../../../../tests/fixtures/legacy-official/whiteboard/settings.json").as_slice()
         }
         _ => return Ok(None),
     };

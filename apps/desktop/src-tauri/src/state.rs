@@ -10,6 +10,7 @@ use std::{
 pub struct AppState {
     pub database: Arc<Database>,
     pub plugins: Arc<PluginManager>,
+    pub official_updates: crate::official_plugin_updates::OfficialUpdates,
     pub sync: Arc<SyncService>,
     pub services: Arc<CoreServices>,
     pub data_dir: PathBuf,

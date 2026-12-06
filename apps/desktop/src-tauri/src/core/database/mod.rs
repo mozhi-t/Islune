@@ -11,10 +11,10 @@ pub(crate) mod records;
 mod schema;
 pub(crate) mod settings;
 mod sync;
-pub(crate) mod trash;
 pub(crate) mod task_list;
 #[cfg(test)]
 mod task_list_tests;
+pub(crate) mod trash;
 
 #[cfg(test)]
 mod note_format_tests;
@@ -57,6 +57,13 @@ pub struct Database {
     pub(crate) vault: Option<Arc<VaultKey>>,
     pub(crate) encrypted: bool,
     attachment_publication: Mutex<()>,
+}
+
+pub(crate) struct PluginInstallRecord {
+    pub version: String,
+    pub installed: bool,
+    pub official: bool,
+    pub packaged: bool,
 }
 
 pub(crate) fn now() -> String {
@@ -192,7 +199,11 @@ impl Database {
         let schemas = official_schemas();
         for manifest in official_manifests() {
             let id = manifest["id"].as_str().unwrap_or_default();
-            if let Some((_, schema)) = schemas.iter().find(|(key, _)| key == id) {
+            if !self
+                .plugin_install_record(id)?
+                .is_some_and(|row| row.packaged)
+                && let Some((_, schema)) = schemas.iter().find(|(key, _)| key == id)
+            {
                 self.register_plugin(&manifest, schema)?;
             }
         }
@@ -200,7 +211,7 @@ impl Database {
     }
 
     pub fn register_plugin(&self, manifest: &Value, schema: &Value) -> CoreResult<()> {
-        self.register_inner(manifest, schema, None, None)
+        self.register_inner(manifest, schema, None, None, false)
     }
 
     pub fn register_plugin_with_grants(
@@ -210,7 +221,33 @@ impl Database {
         permissions: &[String],
         settings: Option<&Value>,
     ) -> CoreResult<()> {
-        self.register_inner(manifest, schema, Some(permissions), settings)
+        self.register_inner(manifest, schema, Some(permissions), settings, false)
+    }
+
+    pub(crate) fn register_official_package(
+        &self,
+        manifest: &Value,
+        schema: &Value,
+        permissions: &[String],
+        settings: Option<&Value>,
+    ) -> CoreResult<()> {
+        self.register_inner(manifest, schema, Some(permissions), settings, true)
+    }
+
+    pub(crate) fn plugin_install_record(
+        &self,
+        id: &str,
+    ) -> CoreResult<Option<PluginInstallRecord>> {
+        Ok(self.lock()?.query_row(
+            "SELECT version, installed, official, json_type(manifest, '$.entrypoints.wasm')='text' FROM core_plugins WHERE id=?1",
+            [id],
+            |row| Ok(PluginInstallRecord {
+                version: row.get(0)?,
+                installed: row.get(1)?,
+                official: row.get(2)?,
+                packaged: row.get::<_, Option<bool>>(3)?.unwrap_or(false),
+            }),
+        ).optional()?)
     }
 
     fn register_inner(
@@ -219,6 +256,7 @@ impl Database {
         raw_schema: &Value,
         grants: Option<&[String]>,
         package_settings: Option<&Value>,
+        packaged_official: bool,
     ) -> CoreResult<()> {
         let id = manifest["id"]
             .as_str()
@@ -238,7 +276,11 @@ impl Database {
         if ["core", "sqlite", "main", "temp"].contains(&namespace) {
             return Err(schema::invalid("数据库命名空间被保留"));
         }
-        let official = official_manifests().iter().any(|known| known == manifest);
+        if packaged_official && !crate::core::plugin::official::matches(id, namespace) {
+            return Err(CoreError::new("PERMISSION_DENIED", "官方插件身份不匹配"));
+        }
+        let official =
+            packaged_official || official_manifests().iter().any(|known| known == manifest);
         if [
             "notes",
             "calendar",
@@ -332,7 +374,7 @@ impl Database {
         let time = now();
         transaction.execute("INSERT INTO core_plugins(id,name,version,api_version,db_namespace,manifest,schema_json,schema_version,official,installed_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?10) ON CONFLICT(id) DO UPDATE SET name=excluded.name,version=excluded.version,api_version=excluded.api_version,manifest=excluded.manifest,schema_json=excluded.schema_json,schema_version=excluded.schema_version,enabled=CASE WHEN excluded.official=0 AND core_plugins.installed=0 THEN 1 ELSE core_plugins.enabled END,installed=CASE WHEN excluded.official=1 THEN core_plugins.installed ELSE 1 END,updated_at=excluded.updated_at", params![id,name,version,api,namespace,serde_json::to_string(manifest)?,encoded,schema.schema_version,official,time])?;
         schema::install_schema(&transaction, id, namespace, &schema, previous.as_ref())?;
-        let bundled = if official {
+        let bundled = if official && !packaged_official {
             official::settings(id)?
         } else {
             None
@@ -386,8 +428,12 @@ impl Database {
             set_grants(&transaction, id, grants, &time)?;
         }
         if installed
-            && (existing.as_ref().is_none_or(|(_, _, installed)| *installed == 0)
-                || previous.as_ref().is_some_and(|old| old.schema_version != schema.schema_version))
+            && (existing
+                .as_ref()
+                .is_none_or(|(_, _, installed)| *installed == 0)
+                || previous
+                    .as_ref()
+                    .is_some_and(|old| old.schema_version != schema.schema_version))
         {
             sync::wake_plugin_inbox(&transaction, Some(id))?;
         }
@@ -603,7 +649,8 @@ impl Database {
                     return note_history::inventory(&connection, &payload);
                 }
                 "notes.historyClear" | "notes.resetTypography" => {
-                    let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+                    let tx =
+                        connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
                     settings::definition(&tx, plugin_id)?;
                     let result = if operation == "notes.historyClear" {
                         note_history::clear_snapshots(&tx, &payload)?

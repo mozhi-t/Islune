@@ -42,6 +42,91 @@ fn setup() -> (tempfile::TempDir, Arc<Database>, PluginManager) {
 }
 
 #[test]
+#[ignore = "requires the independently built signed v1.0.0 packages"]
+fn signed_official_packages_migrate_legacy_rows_and_keep_uninstalled_plugins() {
+    let (_temp, db, manager) = setup();
+    db.seed_official_plugins().unwrap();
+    db.set_plugin_enabled("official.notes", false).unwrap();
+    manager.uninstall("official.whiteboard", false).unwrap();
+    let root = PathBuf::from(std::env::var_os("ISLUNE_TEST_OFFICIAL_PLUGIN_PACKAGES").unwrap());
+    for (id, _) in super::official::IDENTITIES {
+        let path = root.join(format!("{id}-1.0.0.islune-plugin"));
+        assert!(manager.inspect(&path).unwrap().official, "{id}");
+        let expected = *id != "official.whiteboard";
+        assert_eq!(
+            manager
+                .install_official_package(&path, id, "1.0.0", None, |_| {})
+                .unwrap_or_else(|error| panic!("{id}: {error}")),
+            expected
+        );
+        assert!(
+            !manager
+                .install_official_package(&path, id, "1.0.0", None, |_| {})
+                .unwrap()
+        );
+    }
+    db.seed_official_plugins().unwrap();
+    let plugins = manager.list().unwrap();
+    let items = plugins.as_array().unwrap();
+    assert_eq!(items.len(), 4);
+    assert!(items.iter().all(|item| item["version"] == "1.0.0"));
+    assert_eq!(
+        items
+            .iter()
+            .find(|item| item["id"] == "official.notes")
+            .unwrap()["enabled"],
+        false
+    );
+    assert!(
+        db.plugin_install_record("official.task-list")
+            .unwrap()
+            .unwrap()
+            .packaged
+    );
+    assert!(
+        db.plugin_install_record("official.fragments")
+            .unwrap()
+            .unwrap()
+            .packaged
+    );
+    if let Some(update) = std::env::var_os("ISLUNE_TEST_OFFICIAL_PLUGIN_UPDATE") {
+        let id = "official.notes";
+        let update = PathBuf::from(update);
+        db.set_plugin_permissions(id, &[]).unwrap();
+        assert!(
+            manager
+                .install_official_package(&update, id, "1.0.1", Some("wrong digest"), |_| {})
+                .is_err()
+        );
+        assert_eq!(
+            db.plugin_install_record(id).unwrap().unwrap().version,
+            "1.0.0"
+        );
+        assert!(
+            manager
+                .install_official_package(&update, id, "1.0.1", None, |_| {})
+                .unwrap()
+        );
+        assert!(
+            !manager
+                .install_official_package(
+                    &root.join("official.notes-1.0.0.islune-plugin"),
+                    id,
+                    "1.0.0",
+                    None,
+                    |_| {}
+                )
+                .unwrap()
+        );
+        assert_eq!(
+            db.plugin_install_record(id).unwrap().unwrap().version,
+            "1.0.1"
+        );
+        assert!(db.plugin_permissions(id).unwrap().is_empty());
+    }
+}
+
+#[test]
 fn market_uses_valid_local_packages_and_detects_newer_versions() {
     let (temp, db, manager) = setup();
     assert_eq!(manager.market_catalog().unwrap()["allowThirdParty"], false);

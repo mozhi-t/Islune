@@ -111,7 +111,7 @@ export function PluginSearch({
 export function PluginIdentity({
   plugin,
 }: {
-  plugin: Pick<InstalledPlugin, 'id' | 'name' | 'version' | 'author' | 'description'>;
+  plugin: Pick<InstalledPlugin, 'id' | 'name' | 'version' | 'author' | 'description' | 'official'>;
 }) {
   return (
     <div className="plugin-identity">
@@ -121,6 +121,9 @@ export function PluginIdentity({
           <strong>{plugin.name}</strong>
           <small>
             v{plugin.version}
+            <span className="plugin-origin-badge" data-official={plugin.official === true}>
+              {plugin.official ? '官方' : '第三方'}
+            </span>
             {plugin.author ? ' · ' + plugin.author : ''}
           </small>
         </div>

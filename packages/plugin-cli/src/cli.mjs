@@ -71,7 +71,7 @@ async function validate(dir, requireWasm = true) {
   if (settings) {
     if (settings.length > 128 * 1024) throw new Error('Settings declaration exceeds 128 KiB.');
     if (manifest.settingsOptions) throw new Error('Use settings.json or manifest.settingsOptions.');
-    parsePluginSettings(JSON.parse(settings.toString('utf8')));
+    parsePluginSettings(JSON.parse(settings.toString('utf8')), manifest.id.startsWith('official.'));
   }
   if (requireWasm) {
     const wasm = await readFile(join(dir, manifest.entrypoints.wasm));
@@ -199,6 +199,8 @@ async function pack(dir) {
   }
   if (expanded > 128 * 1024 * 1024) throw new Error('Package exceeds 128 MiB.');
   const privateKeyPath = option('sign-key');
+  if (manifest.id.startsWith('official.') && !privateKeyPath)
+    throw new Error('Official plugin packages require a release signing key.');
   if (privateKeyPath) {
     const keyId = option('key-id');
     if (!keyId) throw new Error('--key-id is required for signed packages.');
@@ -220,7 +222,8 @@ async function pack(dir) {
   }
   const output = option('out')
     ? resolve(invocationRoot, option('out'))
-    : join(dir, 'dist', `${manifest.id}-${manifest.version}.workspace-plugin`);
+    : join(dir, 'dist', `${manifest.id}-${manifest.version}.islune-plugin`);
+  if (!output.endsWith('.islune-plugin')) throw new Error('Use the .islune-plugin extension.');
   await mkdir(dirname(output), { recursive: true });
   await writeFile(output, zipSync(files, { level: 6 }));
   console.log(`Packed ${output}`);
@@ -238,6 +241,7 @@ async function create(dir) {
     if (error.code !== 'ENOENT') throw error;
   }
   const id = option('id') ?? 'com.example.myplugin';
+  if (id.startsWith('official.')) throw new Error('Choose a third-party plugin ID.');
   const withUi = args.includes('--ui');
   const dbNamespace = id.split('.').at(-1).replaceAll('-', '_').slice(0, 32).padEnd(2, '_');
   const manifest = {

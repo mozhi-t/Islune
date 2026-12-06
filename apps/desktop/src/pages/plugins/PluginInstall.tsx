@@ -42,7 +42,7 @@ export function usePluginInstall(
         (await open({
           title: '选择星序插件安装包',
           multiple: false,
-          filters: [{ name: 'Islune 插件', extensions: ['workspace-plugin'] }],
+          filters: [{ name: 'Islune 插件', extensions: ['islune-plugin', 'workspace-plugin'] }],
         }));
       if (typeof selected !== 'string') return;
       const result = await call<Inspection>('plugin_inspect', { path: selected });

@@ -30,6 +30,10 @@ export function assertExportContract(exports, declaration, manifest) {
       `WASM export contract mismatch. Missing in src/plugin.d.ts: ${missingInterface.join(', ') || '(none)'}. Missing in src/index.ts: ${missingSource.join(', ') || '(none)'}. Export only callable entrypoints and declare every one.`,
     );
   }
+  for (const action of manifest.entrypoints?.actions ?? []) {
+    if (!actual.has(action))
+      throw new Error(`Manifest action is not exported by the plugin: ${action}`);
+  }
   for (const group of Object.values(manifest.contributes ?? {})) {
     if (!Array.isArray(group)) continue;
     for (const contribution of group) {

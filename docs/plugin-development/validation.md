@@ -7,7 +7,7 @@
 | plugin-protocol、plugin-sdk、plugin-cli、focus-timer TypeScript 类型检查 | 通过                                                                                    |
 | 协议与 SDK Vitest                                                        | 2 个测试文件，6 项测试通过                                                              |
 | Focus Timer esbuild → Extism JS PDK 编译                                 | 通过，生成真实 2,492,617 字节 WASM                                                      |
-| CLI validate、pack                                                       | 通过，输出 `plugins/examples/focus-timer/dist/com.example.focus-1.0.0.workspace-plugin` |
+| CLI validate、pack                                                       | 通过，输出 `plugins/examples/focus-timer/dist/com.example.focus-1.0.0.islune-plugin` |
 | CLI create → build → validate → pack                                     | 在隔离测试目录通过；重复 create 拒绝覆盖已有目录                                        |
 | Playwright 浏览器 UI                                                     | 5 项通过，含真实前端 Dashboard 删除/撤销/重做；没有模拟数据库                           |
 | Rustfmt 对插件模块语法检查与格式化                                       | 通过                                                                                    |

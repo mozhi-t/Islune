@@ -165,7 +165,11 @@ async fn attempt_locked(app: &AppHandle, action: Action) -> CoreResult<()> {
     }
     controller.set_status("starting", "", "正在打开数据库");
     let exit_lock = app.state::<crate::storage_verification_exit::VerificationExit>();
-    let adoption_id = controller.workspace.storage_adoption().ok().flatten()
+    let adoption_id = controller
+        .workspace
+        .storage_adoption()
+        .ok()
+        .flatten()
         .filter(|job| matches!(job.phase, AdoptionPhase::Queued | AdoptionPhase::Ready))
         .map(|job| job.id);
     if let Some(id) = adoption_id {
@@ -200,7 +204,7 @@ async fn attempt_locked(app: &AppHandle, action: Action) -> CoreResult<()> {
             ),
         };
         let db = controller.workspace.unlock(&SystemSecretStore, unlock)?;
-        let state = crate::build_state(controller.workspace.root.clone(), db)?;
+        let state = crate::build_state(&worker, controller.workspace.root.clone(), db)?;
         if let Some(mut remote) = remote {
             remote.config.vault_id = state
                 .database
@@ -219,7 +223,9 @@ async fn attempt_locked(app: &AppHandle, action: Action) -> CoreResult<()> {
         Err(error) => Err(error),
     };
     if let Err(error) = &result {
-        if let Some(id) = adoption_id && let Ok(request) = exit_lock.begin(id, false) {
+        if let Some(id) = adoption_id
+            && let Ok(request) = exit_lock.begin(id, false)
+        {
             request.set_protected(false);
         }
         controller.set_status("locked", &error.code, &error.message);
@@ -255,10 +261,17 @@ fn open_main(handle: &AppHandle, state: Option<AppState>) -> CoreResult<()> {
     let config = config.ok_or_else(|| CoreError::new("WINDOW_UNAVAILABLE", "找不到主窗口配置"))?;
     let preferences =
         crate::desktop_preferences::WindowPreferences::read(&handle.state::<AppState>().database);
-    let resume_adoption = controller.workspace.storage_adoption().ok().flatten().is_some();
+    let resume_adoption = controller
+        .workspace
+        .storage_adoption()
+        .ok()
+        .flatten()
+        .is_some();
     controller.ready.store(true, Ordering::Release);
     let window = match WebviewWindowBuilder::from_config(handle, config).and_then(|builder| {
-        let builder = builder.focused(false).always_on_top(preferences.always_on_top);
+        let builder = builder
+            .focused(false)
+            .always_on_top(preferences.always_on_top);
         let builder = if resume_adoption {
             builder.initialization_script("window.__ISLUNE_STORAGE_ADOPTION__ = true;")
         } else {

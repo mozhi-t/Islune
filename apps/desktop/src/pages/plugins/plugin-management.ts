@@ -4,14 +4,16 @@ import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PluginManifest, PluginSettings } from '@workspace/plugin-protocol';
 import { call, type PluginInfo } from '../../services/core';
-import notes from '../../../../../plugins/official/notes/manifest.json';
-import tasks from '../../../../../plugins/official/task-list/manifest.json';
-import fragments from '../../../../../plugins/official/fragments/manifest.json';
-import subscriptions from '../../../../../plugins/official/subscriptions/manifest.json';
-import whiteboard from '../../../../../plugins/official/whiteboard/manifest.json';
+import notes from '../../../../../tests/fixtures/legacy-official/notes/manifest.json';
+import tasks from '../../../../../tests/fixtures/legacy-official/task-list/manifest.json';
+import fragments from '../../../../../tests/fixtures/legacy-official/fragments/manifest.json';
+import subscriptions from '../../../../../tests/fixtures/legacy-official/subscriptions/manifest.json';
+import whiteboard from '../../../../../tests/fixtures/legacy-official/whiteboard/manifest.json';
 
 export const pluginManagementPath = '/settings?section=plugins';
 export const pluginPreferencesKey = 'ui.pluginPreferences';
+export const legacyPluginPreview =
+  import.meta.env.DEV || import.meta.env.VITE_ISLUNE_LEGACY_PLUGIN_PREVIEW === '1';
 
 export interface PluginPreferences {
   allowThirdParty?: boolean;
@@ -43,14 +45,14 @@ export interface PluginCatalog {
 export type PluginUpdates = Record<string, { version: string; path: string }>;
 
 const bundledSettings = import.meta.glob<PluginSettings>(
-  '../../../../../plugins/official/*/settings.json',
+  '../../../../../tests/fixtures/legacy-official/*/settings.json',
   { eager: true, import: 'default' },
 );
 
 export function bundledPluginSettings(id: string): PluginSettings {
   return (
     bundledSettings[
-      '../../../../../plugins/official/' + id.replace('official.', '') + '/settings.json'
+      '../../../../../tests/fixtures/legacy-official/' + id.replace('official.', '') + '/settings.json'
     ] ?? { schemaVersion: 1, groups: [] }
   );
 }
@@ -81,10 +83,10 @@ export const bundledPlugins: InstalledPlugin[] = [
   fragments,
   subscriptions,
   whiteboard,
-].map(({ id, name, version, author, description, permissions }) => ({
+].map(({ id, name, author, description, permissions }) => ({
   id,
   name,
-  version,
+  version: '1.0.0',
   author,
   description,
   permissions,

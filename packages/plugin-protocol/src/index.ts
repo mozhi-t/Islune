@@ -14,7 +14,7 @@ export const permissions = [
 export const PermissionSchema = z.enum(permissions);
 const identity = z
   .string()
-  .regex(/^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9-]*){2,}$/)
+  .regex(/^(?:official\.[a-z][a-z0-9-]*|[a-z][a-z0-9]*(?:\.[a-z][a-z0-9-]*){2,})$/)
   .max(128);
 const relativePath = z
   .string()
@@ -142,6 +142,7 @@ export const ManifestSchema = z
         ui: relativePath
           .refine((p) => p.startsWith('ui/'), 'UI assets must be inside ui/')
           .optional(),
+        actions: z.array(entrypoint).max(32).optional(),
       })
       .strict(),
     permissions: z.array(PermissionSchema).max(8),

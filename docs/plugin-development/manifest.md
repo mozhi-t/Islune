@@ -1,6 +1,6 @@
 # Manifest 与插件安装包
 
-`.workspace-plugin` 是 ZIP，根目录必须包含 `manifest.json` 和逻辑入口 WASM。可包含 `database/schema.json`、`ui/`、图标和 README。共享契约在 `@workspace/plugin-protocol`，原生宿主使用同包 JSON Schema 再检查路径、命名空间及扩展引用。
+`.islune-plugin` 是 ZIP（宿主也可导入旧版 `.workspace-plugin`），根目录必须包含 `manifest.json` 和逻辑入口 WASM。可包含 `database/schema.json`、`ui/`、图标和 README。共享契约在 `@workspace/plugin-protocol`，原生宿主使用同包 JSON Schema 再检查路径、命名空间及扩展引用。
 
 Manifest 必填：`id`（反向域名）、`name`、`version`（SemVer）、`apiVersion: "1.x"`、`dbNamespace`、`entrypoints.wasm`、`permissions`、`contributes`。扩展组包括 pages、sidebar、widgets、commands、settings、search、resources、events。可执行扩展声明 WASM 导出的 `entrypoint`。Widget 声明 `defaultSize: {w,h}`。
 

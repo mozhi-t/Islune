@@ -6,6 +6,7 @@ import { Button, SettingGroup, SettingRow, Toggle, toast } from '@islune/ui';
 import { Copy } from 'lucide-react';
 import { settings } from '../../services/core';
 import { StorageVerification } from './StorageVerification';
+import { OfficialPluginUpdatePreview, type PreviewOutcome } from '../plugins/OfficialPluginUpdates';
 
 const previewKey = 'ui.developer.previewTransitions';
 
@@ -22,6 +23,7 @@ export function DeveloperSettings() {
   const client = useQueryClient();
   const preference = useDeveloperPreview();
   const [verificationOpen, setVerificationOpen] = useState(false);
+  const [pluginPreview, setPluginPreview] = useState<PreviewOutcome>();
   const savePreview = useMutation({
     mutationFn: (enabled: boolean) => settings.set(previewKey, enabled),
     onSuccess: (_, enabled) => client.setQueryData([previewKey], enabled),
@@ -55,6 +57,33 @@ export function DeveloperSettings() {
           />
         </SettingRow>
         <SettingRow
+          id="setting-preview-plugin-updates"
+          title="预演插件更新"
+          description="使用演示数据查看下载、安装、重试和重启提示。"
+        >
+          <Button
+            variant="outline"
+            disabled={preference.data !== true}
+            onClick={() => setPluginPreview('success')}
+          >
+            成功
+          </Button>
+          <Button
+            variant="outline"
+            disabled={preference.data !== true}
+            onClick={() => setPluginPreview('partial')}
+          >
+            部分失败
+          </Button>
+          <Button
+            variant="outline"
+            disabled={preference.data !== true}
+            onClick={() => setPluginPreview('failure')}
+          >
+            全部失败
+          </Button>
+        </SettingRow>
+        <SettingRow
           id="setting-preview-storage-verification"
           title="存储源验证"
           description={
@@ -74,6 +103,12 @@ export function DeveloperSettings() {
       </SettingGroup>
       {verificationOpen && (
         <StorageVerification preview onClose={() => setVerificationOpen(false)} />
+      )}
+      {pluginPreview && (
+        <OfficialPluginUpdatePreview
+          outcome={pluginPreview}
+          close={() => setPluginPreview(undefined)}
+        />
       )}
       <SettingGroup title="运行诊断">
         <SettingRow

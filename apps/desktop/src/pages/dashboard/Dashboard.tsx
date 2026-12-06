@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import GridLayout, { useContainerWidth, type Layout } from 'react-grid-layout';
@@ -30,12 +30,18 @@ import { call, number, text, type PluginInfo, type Row } from '../../services/co
 import { useAppStore } from '../../stores/app';
 import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
-import {
-  officialWidgetDefinitions,
-  OfficialWidget,
-  OfficialWidgetSettings,
-} from './OfficialWidget';
+import { officialWidgetDefinitions } from './official-widget-catalog';
 import { PluginWidget } from '../../components/DeclarativePlugin';
+import { OfficialPluginSurface, packagedOfficialUi } from '../plugins/OfficialPluginSurface';
+
+const LegacyWidget =
+  import.meta.env.DEV || import.meta.env.VITE_ISLUNE_LEGACY_PLUGIN_PREVIEW === '1'
+    ? lazy(() => import('./OfficialWidget').then((m) => ({ default: m.OfficialWidget })))
+    : null;
+const LegacyWidgetSettings =
+  import.meta.env.DEV || import.meta.env.VITE_ISLUNE_LEGACY_PLUGIN_PREVIEW === '1'
+    ? lazy(() => import('./OfficialWidget').then((m) => ({ default: m.OfficialWidgetSettings })))
+    : null;
 
 interface Widget {
   instanceId: string;
@@ -133,6 +139,9 @@ export default function Dashboard() {
         entrypoint: d.entrypoint || 'render',
       })),
   ];
+  const configuredPlugin =
+    configured && plugins.data?.find((plugin) => plugin.id === configured.pluginId);
+  const configuredEntry = packagedOfficialUi(configuredPlugin || undefined);
   const defaults = useRef<Widget[]>(makeDefault());
   useEffect(() => {
     if (query.data && !dirtyLayout.current) setLayouts(query.data);
@@ -351,7 +360,27 @@ export default function Dashboard() {
                   <div className="widget-body">
                     {enabled ? (
                       w.pluginId.startsWith('official.') ? (
-                        <OfficialWidget widget={w} />
+                        (() => {
+                          const installed = plugins.data?.find(
+                            (plugin) => plugin.id === w.pluginId,
+                          );
+                          const entry = packagedOfficialUi(installed);
+                          return entry && installed ? (
+                            <OfficialPluginSurface
+                              key={w.instanceId + installed.version}
+                              id={w.pluginId}
+                              entry={entry}
+                              version={installed.version}
+                              widget={w}
+                            />
+                          ) : LegacyWidget ? (
+                            <Suspense>
+                              <LegacyWidget widget={w} />
+                            </Suspense>
+                          ) : (
+                            <div className="widget-empty">插件不可用</div>
+                          );
+                        })()
                       ) : (
                         <PluginWidget
                           pluginId={w.pluginId}
@@ -437,11 +466,25 @@ export default function Dashboard() {
         }}
         title="组件设置"
       >
-        {configured && (
-          <OfficialWidgetSettings
+        {configured && configuredEntry && configuredPlugin ? (
+          <OfficialPluginSurface
+            id={configured.pluginId}
+            entry={configuredEntry}
+            version={configuredPlugin.version}
             widget={configured}
-            onChange={(settings) => setConfigured({ ...configured, settings })}
+            configureWidget
+            onWidgetSettings={(settings) => setConfigured((item) => item && { ...item, settings })}
           />
+        ) : (
+          configured &&
+          LegacyWidgetSettings && (
+            <Suspense>
+              <LegacyWidgetSettings
+                widget={configured}
+                onChange={(settings) => setConfigured({ ...configured, settings })}
+              />
+            </Suspense>
+          )
         )}
         <DialogFooter>
           <Button

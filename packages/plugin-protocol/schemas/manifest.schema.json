@@ -5,7 +5,7 @@
     "id": {
       "type": "string",
       "maxLength": 128,
-      "pattern": "^[a-z][a-z0-9]*(?:\\.[a-z][a-z0-9-]*){2,}$"
+      "pattern": "^(?:official\\.[a-z][a-z0-9-]*|[a-z][a-z0-9]*(?:\\.[a-z][a-z0-9-]*){2,})$"
     },
     "name": {
       "type": "string",
@@ -44,6 +44,14 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 240
+        },
+        "actions": {
+          "maxItems": 32,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"
+          }
         }
       },
       "required": [

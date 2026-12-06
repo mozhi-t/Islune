@@ -1,7 +1,6 @@
 packages:
   - apps/*
   - packages/*
-  - plugins/official/*
   - plugins/examples/*
 allowBuilds:
   esbuild: true

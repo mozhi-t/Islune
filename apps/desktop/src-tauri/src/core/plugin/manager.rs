@@ -1,7 +1,7 @@
 use super::{
     installer::{self, InstallJournal, PackageInspection},
     manifest::{PluginManifest, invalid, safe_relative_path},
-    permissions,
+    official, permissions,
     registry::{ContributionRegistry, validate_ui},
     runtime::{ExtismHost, HostBridge, ServiceDispatcher},
 };
@@ -78,7 +78,7 @@ impl PluginManager {
     }
 
     pub fn trust_signer(&self, key_id: String, base64_public_key: String) -> CoreResult<()> {
-        if key_id.is_empty() || key_id.len() > 128 {
+        if key_id.is_empty() || key_id.len() > 128 || key_id == official::KEY_ID {
             return Err(invalid("签名者 ID 无效"));
         }
         use base64::Engine;
@@ -125,7 +125,10 @@ impl PluginManager {
                 let entry = entry?;
                 let path = entry.path();
                 if !entry.file_type()?.is_file()
-                    || path.extension().and_then(|value| value.to_str()) != Some("workspace-plugin")
+                    || !matches!(
+                        path.extension().and_then(|value| value.to_str()),
+                        Some("islune-plugin" | "workspace-plugin")
+                    )
                 {
                     continue;
                 }
@@ -147,9 +150,30 @@ impl PluginManager {
                 }
             }
         }
+        let official = crate::core::database::official_manifests()
+            .into_iter()
+            .map(|mut manifest| {
+                if let Some(id) = manifest["id"].as_str()
+                    && self
+                        .database
+                        .plugin_install_record(id)
+                        .ok()
+                        .flatten()
+                        .is_some_and(|record| record.packaged)
+                    && let Ok(installed) = self.read_manifest(id)
+                    && let Ok(value) = serde_json::to_value(installed)
+                {
+                    manifest = value;
+                } else {
+                    manifest["version"] = serde_json::json!("1.0.0");
+                }
+                manifest["official"] = serde_json::json!(true);
+                manifest
+            })
+            .collect::<Vec<_>>();
         Ok(serde_json::json!({
             "allowThirdParty": allow_third_party,
-            "official": crate::core::database::official_manifests(),
+            "official": official,
             "thirdParty": third_party.into_values().map(|(_, package)| package).collect::<Vec<_>>(),
         }))
     }
@@ -198,6 +222,9 @@ impl PluginManager {
             &*self.trusted_keys.read().map_err(lock_error)?,
         )?;
         let manifest = &package.inspection.manifest;
+        if package.inspection.official {
+            return Err(invalid("请通过官方插件管理安装此插件"));
+        }
         if package.inspection.signature == "unsigned" && !allow_unsigned {
             return Err(CoreError::new(
                 "UNSIGNED_PLUGIN",
@@ -230,12 +257,75 @@ impl PluginManager {
                 }
             }
         }
-        // A real runtime compilation rejects malformed WASM before touching installed files or data.
+        self.commit_package(&package, granted_permissions, |_| {})
+    }
+
+    pub fn install_official_package(
+        &self,
+        package_path: &Path,
+        expected_id: &str,
+        expected_version: &str,
+        expected_digest: Option<&str>,
+        progress: impl Fn(u8),
+    ) -> CoreResult<bool> {
+        let _guard = self.lifecycle.lock().map_err(lock_error)?;
+        let record = self.database.plugin_install_record(expected_id)?;
+        self.recover_installations()?;
+        progress(10);
+        let package =
+            installer::prepare(package_path, &self.root.join(".staging"), &BTreeMap::new())?;
+        let manifest = &package.inspection.manifest;
+        if !package.inspection.official
+            || manifest.id != expected_id
+            || manifest.version != expected_version
+            || expected_digest.is_some_and(|digest| digest != package.inspection.sha256)
+        {
+            return Err(invalid("插件安装包与官方发布清单不符"));
+        }
+        if let Some(old) = &record {
+            if !old.official {
+                return Err(invalid("官方插件身份不匹配"));
+            }
+            if !old.installed {
+                return Ok(false);
+            }
+            let next =
+                semver::Version::parse(expected_version).map_err(|_| invalid("插件版本无效"))?;
+            let previous =
+                semver::Version::parse(&old.version).map_err(|_| invalid("已安装版本无效"))?;
+            let present = self.root.join(expected_id).join("manifest.json").is_file();
+            if old.packaged && (next < previous || (present && next == previous)) {
+                return Ok(false);
+            }
+            if !old.packaged && next < semver::Version::new(1, 0, 0) {
+                return Err(invalid("独立官方插件版本必须为 v1.0.0 或更高"));
+            }
+        }
+        let mut grants = match record {
+            Some(_) => self.database.plugin_permissions(expected_id)?,
+            None => manifest.permissions.clone(),
+        };
+        grants.retain(|grant| manifest.permissions.contains(grant));
+        self.commit_package(&package, &grants, progress)?;
+        Ok(true)
+    }
+
+    fn commit_package(
+        &self,
+        package: &installer::PreparedPackage,
+        granted_permissions: &[String],
+        progress: impl Fn(u8),
+    ) -> CoreResult<PluginManifest> {
+        let manifest = &package.inspection.manifest;
+        let manifest_json: Value =
+            serde_json::from_slice(&fs::read(package.staging.path().join("manifest.json"))?)?;
+        progress(45);
         let instance = ExtismHost::load(
             fs::read(package.staging.path().join(&manifest.entrypoints.wasm))?,
             manifest.id.clone(),
             self.bridge.clone(),
         )?;
+        progress(75);
         let destination = self.root.join(&manifest.id);
         let rollback_name = format!("{}-{}", manifest.id, uuid::Uuid::new_v4());
         let rollback = self.root.join(".rollback").join(&rollback_name);
@@ -248,7 +338,12 @@ impl PluginManager {
             version: manifest.version.clone(),
             old_exists: destination.exists(),
             rollback_name,
-            operation: "install".into(),
+            operation: if package.inspection.official {
+                "official-install"
+            } else {
+                "install"
+            }
+            .into(),
         };
         installer::write_journal(&journal_path, &journal)?;
         if journal.old_exists {
@@ -261,14 +356,22 @@ impl PluginManager {
             fs::remove_file(&journal_path)?;
             return Err(error.into());
         }
-        let manifest_json: Value =
-            serde_json::from_slice(&fs::read(destination.join("manifest.json"))?)?;
-        if let Err(error) = self.database.register_plugin_with_grants(
-            &manifest_json,
-            &package.schema,
-            granted_permissions,
-            package.settings.as_ref(),
-        ) {
+        let registration = if package.inspection.official {
+            self.database.register_official_package(
+                &manifest_json,
+                &package.schema,
+                granted_permissions,
+                package.settings.as_ref(),
+            )
+        } else {
+            self.database.register_plugin_with_grants(
+                &manifest_json,
+                &package.schema,
+                granted_permissions,
+                package.settings.as_ref(),
+            )
+        };
+        if let Err(error) = registration {
             installer::safe_remove_directory(&self.root, &destination)?;
             if journal.old_exists {
                 fs::rename(&rollback, &destination)?;
@@ -292,6 +395,7 @@ impl PluginManager {
         }) {
             log::warn!("Plugin install cleanup deferred: {error}");
         }
+        progress(100);
         Ok(manifest.clone())
     }
 
@@ -568,7 +672,9 @@ impl PluginManager {
                     && plugin["installed"].as_bool().unwrap_or(true)
                     && let Some(id) = plugin["id"].as_str()
                 {
-                    if plugin["official"].as_bool() == Some(true) {
+                    if plugin["official"].as_bool() == Some(true)
+                        && plugin["entrypoints"]["wasm"].is_null()
+                    {
                         let mut trusted = plugin.clone();
                         trusted["entrypoints"] = serde_json::json!({"wasm":""});
                         if let Ok(manifest) = serde_json::from_value::<PluginManifest>(trusted) {
@@ -613,7 +719,12 @@ impl PluginManager {
             let committed = if journal.operation == "uninstall" {
                 !installed
             } else {
-                installed && database_plugin.is_some_and(|p| p["version"] == journal.version)
+                installed
+                    && database_plugin.is_some_and(|p| {
+                        p["version"] == journal.version
+                            && (journal.operation != "official-install"
+                                || p["entrypoints"]["wasm"].is_string())
+                    })
             };
             if committed {
                 installer::safe_remove_directory(&self.root, &old)?;

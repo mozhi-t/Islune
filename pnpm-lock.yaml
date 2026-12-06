@@ -567,36 +567,6 @@ importers:
         specifier: workspace:*
         version: link:../../../packages/plugin-cli
 
-  plugins/official/fragments:
-    dependencies:
-      '@workspace/plugin-sdk':
-        specifier: workspace:*
-        version: link:../../../packages/plugin-sdk
-
-  plugins/official/notes:
-    dependencies:
-      '@workspace/plugin-sdk':
-        specifier: workspace:*
-        version: link:../../../packages/plugin-sdk
-
-  plugins/official/subscriptions:
-    dependencies:
-      '@workspace/plugin-sdk':
-        specifier: workspace:*
-        version: link:../../../packages/plugin-sdk
-
-  plugins/official/task-list:
-    dependencies:
-      '@workspace/plugin-sdk':
-        specifier: workspace:*
-        version: link:../../../packages/plugin-sdk
-
-  plugins/official/whiteboard:
-    dependencies:
-      '@workspace/plugin-sdk':
-        specifier: workspace:*
-        version: link:../../../packages/plugin-sdk
-
 packages:
 
   '@adobe/react-spectrum-ui@1.2.1':

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 import { isTauri } from '@tauri-apps/api/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -24,9 +24,12 @@ import { call, settings } from '../../services/core';
 import { useAppStore } from '../../stores/app';
 import { PermissionChoices, PluginIdentity, PluginSearch } from './PluginControls';
 import { usePluginInstall } from './PluginInstall';
-import { TaskSettings } from '../task-list/TaskSettings';
-import { NoteSettings } from '../notes/NoteSettings';
 import { PluginSettingsPanel } from './PluginSettingsPanel';
+import {
+  CheckOfficialPluginUpdatesButton,
+  useOfficialPluginUpdates,
+} from './OfficialPluginUpdates';
+import { OfficialPluginSurface, packagedOfficialUi } from './OfficialPluginSurface';
 import {
   bundledPlugins,
   matchesPlugin,
@@ -36,6 +39,15 @@ import {
   type PluginUpdates,
 } from './plugin-management';
 import './plugins.css';
+
+const NoteSettings =
+  import.meta.env.DEV || import.meta.env.VITE_ISLUNE_LEGACY_PLUGIN_PREVIEW === '1'
+    ? lazy(() => import('../notes/NoteSettings').then((m) => ({ default: m.NoteSettings })))
+    : null;
+const TaskSettings =
+  import.meta.env.DEV || import.meta.env.VITE_ISLUNE_LEGACY_PLUGIN_PREVIEW === '1'
+    ? lazy(() => import('../task-list/TaskSettings').then((m) => ({ default: m.TaskSettings })))
+    : null;
 
 type ManagementAction = 'settings' | 'permissions' | 'uninstall';
 
@@ -56,6 +68,7 @@ export default function Plugins() {
   });
   const allowThirdParty = preferences.data?.allowThirdParty === true;
   const autoCheckUpdates = preferences.data?.autoCheckUpdates !== false;
+  const officialUpdates = useOfficialPluginUpdates();
   const updates = useQuery({
     queryKey: ['plugin-updates'],
     queryFn: () => call<PluginUpdates>('plugin_updates'),
@@ -128,10 +141,13 @@ export default function Plugins() {
   };
   const title = current && `${current.name}${current.name.endsWith('插件') ? '' : '插件'}`;
   const settingsPlugin = list.find((plugin) => plugin.id === settingsId);
+  const officialSettingsEntry = settingsPlugin?.enabled
+    ? packagedOfficialUi(settingsPlugin)
+    : undefined;
   const SettingsPanel =
-    settingsId === 'official.notes'
+    settingsId === 'official.notes' && NoteSettings
       ? NoteSettings
-      : settingsId === 'official.task-list'
+      : settingsId === 'official.task-list' && TaskSettings
         ? TaskSettings
         : PluginSettingsPanel;
 
@@ -162,13 +178,16 @@ export default function Plugins() {
         <SettingRow
           id="setting-plugin-update-check"
           title="自动检测插件更新"
-          description="定期检查市场目录中的新版本"
+          description="定期检查官方插件发布和本地市场目录中的新版本"
         >
           <Toggle
             checked={autoCheckUpdates}
             disabled={!native || preferences.isPending || disabled}
             onChange={(value) => updatePreference({ autoCheckUpdates: value })}
           />
+        </SettingRow>
+        <SettingRow id="setting-official-plugin-updates" title="官方插件更新">
+          <CheckOfficialPluginUpdatesButton />
         </SettingRow>
       </SettingGroup>
       <section
@@ -225,11 +244,15 @@ export default function Plugins() {
                   >
                     {filtered.map((plugin) => {
                       const update = allowThirdParty ? updates.data?.[plugin.id] : undefined;
+                      const officialUpdate = officialUpdates.data?.find(
+                        ({ id }) => id === plugin.id,
+                      );
                       return (
                         <Table.Row id={plugin.id} key={plugin.id}>
                           <Table.Cell>
                             <PluginIdentity plugin={plugin} />
                             {update && <Badge>可更新至 v{update.version}</Badge>}
+                            {officialUpdate && <Badge>可更新至 v{officialUpdate.version}</Badge>}
                             {plugin.runtimeError && (
                               <p className="plugin-runtime-error" role="status">
                                 {plugin.runtimeError.message}
@@ -256,14 +279,36 @@ export default function Plugins() {
           )}
         </div>
       </section>
-      {settingsPlugin && (
-        <SettingsPanel
-          key={settingsPlugin.id}
-          plugin={settingsPlugin}
-          title={`${settingsPlugin.name}${settingsPlugin.name.endsWith('插件') ? '' : '插件'}-设置项`}
-          open={panel?.action === 'settings' && panel.id === settingsPlugin.id}
-          onClose={() => setPanel(null)}
-        />
+      {settingsPlugin &&
+        officialSettingsEntry &&
+        panel?.action === 'settings' &&
+        panel.id === settingsPlugin.id && (
+          <Dialog
+            open
+            title={`${settingsPlugin.name}插件设置`}
+            onOpenChange={(value) => {
+              if (!value) setPanel(null);
+            }}
+          >
+            <OfficialPluginSurface
+              id={settingsPlugin.id}
+              entry={officialSettingsEntry}
+              version={settingsPlugin.version}
+              pluginSettings={{ plugin: settingsPlugin, title: `${settingsPlugin.name}插件设置` }}
+              onSettingsClose={() => setPanel(null)}
+            />
+          </Dialog>
+        )}
+      {settingsPlugin && !officialSettingsEntry && (
+        <Suspense>
+          <SettingsPanel
+            key={settingsPlugin.id}
+            plugin={settingsPlugin}
+            title={`${settingsPlugin.name}${settingsPlugin.name.endsWith('插件') ? '' : '插件'}-设置项`}
+            open={panel?.action === 'settings' && panel.id === settingsPlugin.id}
+            onClose={() => setPanel(null)}
+          />
+        </Suspense>
       )}
       <Sheet
         closeButtonVariant="outline"

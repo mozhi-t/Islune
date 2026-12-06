@@ -81,7 +81,7 @@ pub(super) async fn plugin_inspect(
     state: State<'_, AppState>,
     host: State<'_, AndroidHost>,
 ) -> CoreResult<Option<Value>> {
-    let file = temp_file(&state.root, ".workspace-plugin")?;
+    let file = temp_file(&state.root, ".islune-plugin")?;
     if !pick_import(&host, &file, MAX_ARCHIVE_BYTES).await? {
         return Ok(None);
     }

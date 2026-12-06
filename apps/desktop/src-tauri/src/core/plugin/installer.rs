@@ -1,4 +1,7 @@
-use super::manifest::{PluginManifest, invalid, safe_relative_path};
+use super::{
+    manifest::{PluginManifest, invalid, safe_relative_path},
+    official,
+};
 use crate::core::error::{CoreError, CoreResult};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signature, VerifyingKey};
@@ -22,6 +25,7 @@ pub struct PackageInspection {
     pub manifest: PluginManifest,
     pub sha256: String,
     pub signature: String,
+    pub official: bool,
     pub files: usize,
     pub expanded_bytes: u64,
     pub warnings: Vec<String>,
@@ -158,6 +162,7 @@ fn prepare_bytes(
             }
         }
     }
+    let official_identity = official::matches(&manifest.id, &manifest.db_namespace);
     let settings_path = staging.path().join("settings.json");
     let settings = if settings_path.exists() {
         let metadata = fs::metadata(&settings_path)?;
@@ -167,7 +172,7 @@ fn prepare_bytes(
         }
         Some(crate::core::database::settings::declaration(
             &fs::read(&settings_path)?,
-            false,
+            official_identity,
         )?)
     } else {
         None
@@ -192,9 +197,14 @@ fn prepare_bytes(
         if signed.files != checksums {
             return Err(invalid("插件签名文件清单不匹配"));
         }
-        let encoded = trusted_keys
-            .get(&signed.key_id)
-            .ok_or_else(|| CoreError::new("UNTRUSTED_SIGNER", "插件签名者尚未被信任"))?;
+        let encoded = if signed.key_id == official::KEY_ID {
+            official::PUBLIC_KEY.trim()
+        } else {
+            trusted_keys
+                .get(&signed.key_id)
+                .map(String::as_str)
+                .ok_or_else(|| CoreError::new("UNTRUSTED_SIGNER", "插件签名者尚未被信任"))?
+        };
         let key_bytes: [u8; 32] = STANDARD
             .decode(encoded)
             .map_err(|_| invalid("签名公钥格式无效"))?
@@ -214,11 +224,16 @@ fn prepare_bytes(
         warnings.push("此插件未签名；仅安装您信任来源的插件".into());
         "unsigned".into()
     };
+    let official = official_identity && signature == format!("verified:{}", official::KEY_ID);
+    if manifest.id.starts_with("official.") && !official {
+        return Err(invalid("官方插件必须使用官方发布密钥签名"));
+    }
     Ok(PreparedPackage {
         inspection: PackageInspection {
             manifest,
             sha256: checksum,
             signature,
+            official,
             files: checksums.len(),
             expanded_bytes: expanded,
             warnings,

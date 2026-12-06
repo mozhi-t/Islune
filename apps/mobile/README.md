@@ -76,7 +76,7 @@ pnpm --filter @islune/mobile exec tauri android dev --host 127.0.0.1
 ```powershell
 pnpm --filter com.example.mobileui build
 pnpm --filter com.example.mobileui run pack
-$Sample = 'plugins/examples/mobile-ui/dist/com.example.mobileui-1.0.0.workspace-plugin'
+$Sample = 'plugins/examples/mobile-ui/dist/com.example.mobileui-1.0.0.islune-plugin'
 & 'D:\Android\Sdk\platform-tools\adb.exe' push $Sample /sdcard/Download/
 ```
 

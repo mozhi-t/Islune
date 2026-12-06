@@ -1386,6 +1386,28 @@ test('storage migration resumes the dialog and lists the old database', async ({
   );
 });
 
+test('developer mode previews partial plugin update, retry, and restart', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await syncFixture(page, false);
+  await page.goto('/settings?section=about&page=developer');
+  await page.getByRole('switch', { name: '仅预演设置动效' }).press('Space');
+  await page.getByRole('button', { name: '部分失败', exact: true }).click();
+  const pending = page.getByRole('dialog', { name: '官方插件需要更新' });
+  await pending.getByText('更新日志').first().click();
+  await expect(pending.getByRole('heading', { name: '新增', exact: true }).first()).toBeVisible();
+  await pending.getByRole('button', { name: '立即更新' }).click();
+  await expect(page.getByRole('progressbar').first()).toBeVisible();
+  const failed = page.getByRole('dialog', { name: '部分插件更新失败' });
+  await failed.getByRole('button', { name: '重试失败项' }).click();
+  await expect(failed).toBeVisible({ timeout: 12_000 });
+  await failed.getByRole('button', { name: '继续' }).click();
+  const finished = page.getByRole('dialog', { name: '部分插件更新成功' });
+  await expect(finished).toContainText('自动重启');
+  await expect(finished).toContainText('白板');
+  await finished.getByRole('button', { name: '立即重启' }).click();
+  await expect(page.getByRole('dialog', { name: '重启预演完成' })).toBeVisible();
+});
+
 test('developer mode previews verification without saving or calling storage', async ({
   page,
 }, testInfo) => {
