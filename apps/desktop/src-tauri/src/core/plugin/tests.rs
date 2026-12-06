@@ -46,6 +46,17 @@ fn setup() -> (tempfile::TempDir, Arc<Database>, PluginManager) {
 fn signed_official_packages_migrate_legacy_rows_and_keep_uninstalled_plugins() {
     let (_temp, db, manager) = setup();
     db.seed_official_plugins().unwrap();
+    db.dispatch(
+        "official.notes",
+        "settings.set",
+        json!({"key":"historyEnabled","value":true}),
+    )
+    .unwrap();
+    db.seed_official_plugins().unwrap();
+    assert_eq!(
+        db.plugin_setting_options("official.notes", None).unwrap(),
+        json!({})
+    );
     db.set_plugin_enabled("official.notes", false).unwrap();
     manager.uninstall("official.whiteboard", false).unwrap();
     let root = PathBuf::from(std::env::var_os("ISLUNE_TEST_OFFICIAL_PLUGIN_PACKAGES").unwrap());
@@ -70,6 +81,13 @@ fn signed_official_packages_migrate_legacy_rows_and_keep_uninstalled_plugins() {
     let items = plugins.as_array().unwrap();
     assert_eq!(items.len(), 4);
     assert!(items.iter().all(|item| item["version"] == "1.0.0"));
+    let note_settings = db.plugin_setting_options("official.notes", None).unwrap();
+    assert_eq!(note_settings["historyEnabled"], true);
+    assert_eq!(note_settings["typography.title"], 36);
+    let contributions = manager.contributions().unwrap();
+    assert!(contributions["pages"].as_array().unwrap().iter().any(|page| {
+        page["pluginId"] == "official.task-list" && page["id"] == "task-list"
+    }));
     assert_eq!(
         items
             .iter()

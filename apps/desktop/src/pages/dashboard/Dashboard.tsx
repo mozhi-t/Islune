@@ -1,16 +1,16 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { isTauri } from '@tauri-apps/api/core';
 import GridLayout, { useContainerWidth, type Layout } from 'react-grid-layout';
 import {
-  CalendarDays,
-  CheckCheck,
   ChevronRight,
   Copy,
   FileText,
   GripVertical,
   LayoutGrid,
   Lightbulb,
+  ListTodo,
   Pencil,
   Plus,
   Redo2,
@@ -25,23 +25,20 @@ import {
 import { Button, Dialog, DialogFooter, Input } from '@islune/ui';
 import { PageHeader } from '../../components/PageHeader';
 import { QueryError } from '../../components/QueryState';
-import { useRecords } from '../../hooks/useRecords';
-import { call, number, text, type PluginInfo, type Row } from '../../services/core';
+import { call, type PluginInfo } from '../../services/core';
 import { useAppStore } from '../../stores/app';
 import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
-import { officialWidgetDefinitions } from './official-widget-catalog';
 import { PluginWidget } from '../../components/DeclarativePlugin';
 import { OfficialPluginSurface, packagedOfficialUi } from '../plugins/OfficialPluginSurface';
 
-const LegacyWidget =
-  import.meta.env.DEV || import.meta.env.VITE_ISLUNE_LEGACY_PLUGIN_PREVIEW === '1'
-    ? lazy(() => import('./OfficialWidget').then((m) => ({ default: m.OfficialWidget })))
-    : null;
-const LegacyWidgetSettings =
-  import.meta.env.DEV || import.meta.env.VITE_ISLUNE_LEGACY_PLUGIN_PREVIEW === '1'
-    ? lazy(() => import('./OfficialWidget').then((m) => ({ default: m.OfficialWidgetSettings })))
-    : null;
+const widgetIcons: Record<string, typeof FileText> = {
+  'official.notes': FileText,
+  'official.task-list': ListTodo,
+  'official.fragments': Lightbulb,
+  'official.subscriptions': Wallet,
+  'official.whiteboard': Shapes,
+};
 
 interface Widget {
   instanceId: string;
@@ -65,25 +62,22 @@ interface Definition {
 }
 const makeDefault = (): Widget[] =>
   [
-    'seven-day-tasks',
-    'today-tasks',
-    'recent-notes',
-    'recent-fragments',
-    'monthly-cost',
-    'recent-boards',
-  ].map((id, i) => {
-    const d = officialWidgetDefinitions.find((d) => d.id === id)!;
-    return {
-      instanceId: crypto.randomUUID(),
-      widgetId: d.id,
-      pluginId: d.pluginId,
-      x: (i % 3) * 4,
-      y: Math.floor(i / 3) * 6,
-      w: 4,
-      h: i < 3 ? 6 : 5,
-      settings: {},
-    };
-  });
+    ['official.task-list', 'seven-day-tasks'],
+    ['official.task-list', 'today-tasks'],
+    ['official.notes', 'recent-notes'],
+    ['official.fragments', 'recent-fragments'],
+    ['official.subscriptions', 'monthly-cost'],
+    ['official.whiteboard', 'recent-boards'],
+  ].map(([pluginId, widgetId], i) => ({
+    instanceId: crypto.randomUUID(),
+    widgetId,
+    pluginId,
+    x: (i % 3) * 4,
+    y: Math.floor(i / 3) * 6,
+    w: 4,
+    h: i < 3 ? 6 : 5,
+    settings: {},
+  }));
 export default function Dashboard() {
   const { width, containerRef, mounted } = useContainerWidth({ measureBeforeMount: true });
   const breakpoint = width >= 1200 ? 'lg' : width >= 900 ? 'md' : width >= 600 ? 'sm' : 'xs';
@@ -108,6 +102,7 @@ export default function Dashboard() {
   const plugins = useQuery({
     queryKey: ['plugins'],
     queryFn: () => call<PluginInfo[]>('plugin_list'),
+    enabled: isTauri(),
   });
   const contributions = useQuery({
     queryKey: ['plugin-contributions'],
@@ -123,22 +118,18 @@ export default function Dashboard() {
           defaultSize?: { w: number; h: number };
         }[];
       }>('plugin_contributions'),
+    enabled: isTauri(),
   });
-  const definitions: Definition[] = [
-    ...officialWidgetDefinitions,
-    ...(contributions.data?.widgets || [])
-      .filter((d) => !d.pluginId.startsWith('official.'))
-      .map((d) => ({
-        id: d.id,
-        pluginId: d.pluginId,
-        title: d.name || d.title || d.id,
-        description: d.description || '第三方插件小组件',
-        icon: LayoutGrid,
-        w: d.defaultSize?.w || 4,
-        h: d.defaultSize?.h || 4,
-        entrypoint: d.entrypoint || 'render',
-      })),
-  ];
+  const definitions: Definition[] = (contributions.data?.widgets ?? []).map((d) => ({
+    id: d.id,
+    pluginId: d.pluginId,
+    title: d.name || d.title || d.id,
+    description: d.description ?? '',
+    icon: widgetIcons[d.pluginId] ?? LayoutGrid,
+    w: d.defaultSize?.w || 4,
+    h: d.defaultSize?.h || 4,
+    entrypoint: d.entrypoint || 'render',
+  }));
   const configuredPlugin =
     configured && plugins.data?.find((plugin) => plugin.id === configured.pluginId);
   const configuredEntry = packagedOfficialUi(configuredPlugin || undefined);
@@ -307,10 +298,11 @@ export default function Dashboard() {
             onResizeStop={updateLayout}
           >
             {widgets.map((w) => {
-              const d = definitions.find((d) => d.id === w.widgetId);
-              const enabled =
-                !plugins.isSuccess || plugins.data.some((p) => p.id === w.pluginId && p.enabled);
-              const Icon = d?.icon || LayoutGrid;
+              const d = definitions.find((d) => d.pluginId === w.pluginId && d.id === w.widgetId);
+              const installed = plugins.data?.find((p) => p.id === w.pluginId && p.enabled);
+              const official = w.pluginId.startsWith('official.');
+              const entry = official ? packagedOfficialUi(installed) : undefined;
+              const Icon = d?.icon ?? widgetIcons[w.pluginId] ?? LayoutGrid;
               return (
                 <section key={w.instanceId} className="widget">
                   <header className={`widget-heading ${editing ? 'widget-drag' : ''}`}>
@@ -337,6 +329,7 @@ export default function Dashboard() {
                         <Button
                           variant="ghost"
                           aria-label="组件设置"
+                          disabled={!entry}
                           onClick={() => setConfigured(w)}
                         >
                           <Settings2 size={12} />
@@ -358,35 +351,16 @@ export default function Dashboard() {
                     )}
                   </header>
                   <div className="widget-body">
-                    {enabled ? (
-                      w.pluginId.startsWith('official.') ? (
-                        (() => {
-                          const installed = plugins.data?.find(
-                            (plugin) => plugin.id === w.pluginId,
-                          );
-                          const entry = packagedOfficialUi(installed);
-                          return entry && installed ? (
-                            <OfficialPluginSurface
-                              key={w.instanceId + installed.version}
-                              id={w.pluginId}
-                              entry={entry}
-                              version={installed.version}
-                              widget={w}
-                            />
-                          ) : LegacyWidget ? (
-                            <Suspense>
-                              <LegacyWidget widget={w} />
-                            </Suspense>
-                          ) : (
-                            <div className="widget-empty">插件不可用</div>
-                          );
-                        })()
-                      ) : (
-                        <PluginWidget
-                          pluginId={w.pluginId}
-                          entrypoint={d?.entrypoint || 'render'}
-                        />
-                      )
+                    {entry && installed ? (
+                      <OfficialPluginSurface
+                        key={w.instanceId + installed.version}
+                        id={w.pluginId}
+                        entry={entry}
+                        version={installed.version}
+                        widget={w}
+                      />
+                    ) : installed && !official ? (
+                      <PluginWidget pluginId={w.pluginId} entrypoint={d?.entrypoint || 'render'} />
                     ) : (
                       <div className="widget-empty">
                         插件不可用<Link to="/settings?section=plugins">前往插件管理</Link>
@@ -475,17 +449,7 @@ export default function Dashboard() {
             configureWidget
             onWidgetSettings={(settings) => setConfigured((item) => item && { ...item, settings })}
           />
-        ) : (
-          configured &&
-          LegacyWidgetSettings && (
-            <Suspense>
-              <LegacyWidgetSettings
-                widget={configured}
-                onChange={(settings) => setConfigured({ ...configured, settings })}
-              />
-            </Suspense>
-          )
-        )}
+        ) : null}
         <DialogFooter>
           <Button
             variant="primary"

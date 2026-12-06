@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { listen } from '@tauri-apps/api/event';
+import { isTauri } from '@tauri-apps/api/core';
 import {
   open,
   save,
@@ -235,10 +236,11 @@ export function OfficialPluginSurface({
     }
 
     window.addEventListener('message', receive);
-    const unlisten = listen('plugin-preferences-changed', () =>
-      send({ type: 'islune-plugin-refresh' }),
-    );
-    const changed = listen('data-changed', () => send({ type: 'islune-plugin-refresh' }));
+    const listeners = isTauri()
+      ? ['plugin-preferences-changed', 'data-changed'].map((event) =>
+          listen(event, () => send({ type: 'islune-plugin-refresh' })),
+        )
+      : [];
     const unregister =
       widget || pluginSettings
         ? () => {}
@@ -270,8 +272,7 @@ export function OfficialPluginSurface({
       window.removeEventListener('message', receive);
       unregister();
       for (const pending of flushes.values()) pending.resolve();
-      void unlisten.then((stop) => stop()).catch(() => {});
-      void changed.then((stop) => stop()).catch(() => {});
+      for (const listener of listeners) void listener.then((stop) => stop()).catch(() => {});
     };
   }, [id, navigate, origin, widget?.instanceId, configureWidget, Boolean(pluginSettings)]);
 

@@ -22,10 +22,11 @@ if (mode === 'dev') env.ISLUNE_SUPERVISE_DEV = '1';
 const officialDirectory = resolve(
   process.env.ISLUNE_OFFICIAL_PLUGIN_DIR || join(desktop, '../../dist/official-plugins'),
 );
-if (mode === 'dev' || args.includes('--debug')) {
-  if (existsSync(join(officialDirectory, 'manifest.json')))
-    env.ISLUNE_OFFICIAL_PLUGIN_DIR = officialDirectory;
-  else env.VITE_ISLUNE_LEGACY_PLUGIN_PREVIEW = '1';
+if (
+  (mode === 'dev' || args.includes('--debug')) &&
+  existsSync(join(officialDirectory, 'manifest.json'))
+) {
+  env.ISLUNE_OFFICIAL_PLUGIN_DIR = officialDirectory;
 }
 if (
   !help &&

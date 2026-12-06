@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { seedPluginCache } from '../fixtures/plugin-cache';
 
 async function visualSnapshot(page: import('@playwright/test').Page, name: string) {
   const directory = new URL('../../../.test-runtime/ui/', import.meta.url);
@@ -83,6 +84,16 @@ test('plugin management uses the settings route and opens a searchable marketpla
   await page.getByRole('button', { name: '浏览', exact: true }).click();
   const market = await opened;
   await expect(market.getByRole('heading', { name: '插件市场' })).toBeVisible();
+  await seedPluginCache(market, {
+    'plugin-catalog': {
+      allowThirdParty: false,
+      thirdParty: [],
+      official: [
+        { id: 'official.whiteboard', name: '白板', official: true, version: '1.0.0' },
+        { id: 'official.task-list', name: '任务清单', official: true, version: '1.0.0' },
+      ],
+    },
+  });
   await market.getByRole('searchbox', { name: '搜索插件' }).fill('白板');
   await expect(market.getByRole('tabpanel').getByText('白板', { exact: true })).toBeVisible();
   await expect(market.getByRole('tabpanel').getByText('任务清单', { exact: true })).toHaveCount(0);
@@ -94,13 +105,34 @@ test('installed plugins use the inline controls, right sheets and a compact acti
   page,
 }) => {
   await page.goto('/settings?section=plugins');
+  await seedPluginCache(page, {
+    plugins: [
+      {
+        id: 'test.example',
+        name: '示例',
+        version: '1.0.0',
+        enabled: true,
+        permissions: ['storage.own'],
+        settings: {
+          schemaVersion: 1,
+          groups: [
+            {
+              id: 'preferences',
+              title: '偏好设置',
+              options: [{ key: 'saveHistory', type: 'boolean', label: '记录历史', default: true }],
+            },
+          ],
+        },
+      },
+    ],
+  });
   const installed = page.getByRole('region', { name: '已安装插件' });
-  const settings = installed.getByRole('button', { name: '笔记 · 设置', exact: true });
+  const settings = installed.getByRole('button', { name: '示例 · 设置', exact: true });
   await expect(settings).toBeVisible();
-  await expect(installed.getByRole('button', { name: '笔记 · 卸载', exact: true })).toBeDisabled();
+  await expect(installed.getByRole('button', { name: '示例 · 卸载', exact: true })).toBeDisabled();
   await settings.click();
-  const options = page.getByRole('dialog', { name: '笔记插件-设置项' });
-  await expect(options.getByRole('switch', { name: '记录笔记历史' })).toBeVisible();
+  const options = page.getByRole('dialog', { name: '示例插件-设置项' });
+  await expect(options.getByRole('switch', { name: '记录历史' })).toBeVisible();
   const closePanel = options.getByRole('button', { name: '关闭面板' });
   await expect(closePanel).toHaveClass(/button--outline/);
   await expect(closePanel).toHaveCSS('border-top-width', '1px');
@@ -119,9 +151,9 @@ test('installed plugins use the inline controls, right sheets and a compact acti
 
   await page.setViewportSize({ width: 780, height: 600 });
   await expect(settings).toBeHidden();
-  await installed.getByRole('button', { name: '笔记 · 更多选项', exact: true }).click();
+  await installed.getByRole('button', { name: '示例 · 更多选项', exact: true }).click();
   await page.getByRole('menuitem', { name: '权限' }).click();
-  const permissions = page.getByRole('dialog', { name: '笔记插件-权限管理' });
+  const permissions = page.getByRole('dialog', { name: '示例插件-权限管理' });
   await expect(permissions.getByText('保存自身数据')).toBeVisible();
 });
 

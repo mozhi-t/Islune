@@ -4,7 +4,12 @@ use tempfile::TempDir;
 fn seeded(path: &std::path::Path) -> Database {
     let db = Database::open(path).unwrap();
     db.seed_official_plugins().unwrap();
-    db.plugin_setting_options("official.notes", Some(("historyEnabled".into(), json!(true)))).unwrap();
+    db.dispatch(
+        "official.notes",
+        "settings.set",
+        json!({"key":"historyEnabled","value":true}),
+    )
+    .unwrap();
     db
 }
 
@@ -168,11 +173,10 @@ fn notes_schema_upgrade_keeps_legacy_content_and_adds_history_and_lock_defaults(
         .as_array_mut()
         .unwrap()
         .retain(|column| column["name"] != "locked");
-    let manifest = super::official_manifests()
-        .into_iter()
+    let manifest = super::legacy_official_registrations()
         .find(|manifest| manifest["id"] == "official.notes")
         .unwrap();
-    db.register_plugin(&manifest, &schema).unwrap();
+    db.register_legacy_official(&manifest, &schema).unwrap();
     let content = json!({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"升级前正文"}]}]});
     db.connection.lock().unwrap().execute("INSERT INTO notes_documents(id,title,content,plain_text,created_at,updated_at) VALUES('old','旧笔记',?1,'升级前正文','before','before')", [content.to_string()]).unwrap();
     db.seed_official_plugins().unwrap();

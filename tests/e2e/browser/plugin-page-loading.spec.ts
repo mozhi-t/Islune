@@ -1,25 +1,37 @@
 import { expect, test } from '@playwright/test';
+import { seedPluginCache } from '../fixtures/plugin-cache';
 
-test('a failed lazy import can be reloaded and the built-in plugin pages open', async ({
-  page,
-}) => {
-  await page.route(
-    '**/src/pages/notes/Notes.tsx*',
-    (route) => route.fulfill({ status: 504, body: 'Outdated Optimize Dep' }),
-    { times: 1 },
-  );
-  await page.goto('/');
-  const navigation = page.getByRole('navigation', { name: '主要导航' });
-  await navigation.getByRole('link', { name: '笔记', exact: true }).click();
-  await expect(page.getByText('页面暂时无法显示')).toBeVisible();
-  await expect(page.getByText(/Failed to fetch dynamically imported module/)).toBeVisible();
-  await page.getByRole('button', { name: '重新加载' }).click();
-  await expect(page.getByRole('complementary', { name: '笔记侧栏' })).toBeVisible();
-
-  await navigation.getByRole('link', { name: '任务清单' }).click();
-  await expect(page.locator('.task-list-page')).toBeVisible();
-  for (const title of ['碎片笔记', '订阅与开销', '白板']) {
-    await navigation.getByRole('link', { name: title, exact: true }).click();
-    await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
-  }
+test('a packaged plugin page can be retried after failing to load', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'platform', { value: 'Win32' });
+  });
+  await page.clock.install();
+  await page.route('http://islune-official.official.notes.localhost/index.html?*', async (route) => {
+    const attempt = new URL(route.request().url()).searchParams.get('attempt');
+    if (attempt === '0') return route.fulfill({ status: 504 });
+    await route.fulfill({
+      contentType: 'text/html; charset=utf-8',
+      body: '<h1>笔记</h1><script>parent.postMessage({type:"islune-plugin-ready"}, "*")</script>',
+    });
+  });
+  await page.goto('/notes?id=example');
+  await seedPluginCache(page, {
+    plugins: [
+      {
+        id: 'official.notes',
+        name: '笔记',
+        version: '1.0.0',
+        official: true,
+        enabled: true,
+        manifest: { entrypoints: { ui: 'ui/index.html' } },
+      },
+    ],
+  });
+  const iframe = page.locator('iframe[title="笔记"]');
+  await expect(iframe).toHaveAttribute('src', /route=%2Fnotes%3Fid%3Dexample/);
+  await page.clock.fastForward(11_000);
+  await expect(page.getByText('插件页面加载失败')).toBeVisible();
+  await page.getByRole('button', { name: '重试', exact: true }).click();
+  await expect(iframe).toHaveAttribute('data-ready', 'true');
+  await expect(iframe.contentFrame().getByRole('heading', { name: '笔记' })).toBeVisible();
 });

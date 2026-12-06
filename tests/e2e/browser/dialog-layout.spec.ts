@@ -98,36 +98,3 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(page.getByRole('button', { name: '收藏入口', exact: true })).toBeFocused();
   });
 }
-
-test('a long subscription form scrolls inside the dialog while its heading and close control stay reachable', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 780, height: 600 });
-  await page.goto('/subscriptions');
-  await page
-    .getByRole('toolbar', { name: '订阅与开销操作', exact: true })
-    .getByRole('button', { name: '添加订阅', exact: true })
-    .click();
-  const dialog = page.getByRole('dialog', { name: '添加订阅', exact: true });
-  await expectSingleScrollSurface(dialog);
-  const header = (await dialog.locator('.dialog-header').boundingBox())!;
-  const body = dialog.locator('.dialog-body');
-  const footer = dialog.locator('.dialog-footer');
-  await expect(footer).toBeVisible();
-  // Form actions belong to the fixed dialog shell, outside the one scrollable
-  // body. Keep them actionable even when the final form fields are offscreen.
-  const footerBefore = (await footer.boundingBox())!;
-  await expect(dialog.getByRole('button', { name: '保存订阅', exact: true })).toBeVisible();
-  expect(
-    await body.evaluate((element) => element.scrollHeight - element.clientHeight),
-  ).toBeGreaterThan(10);
-  await body.evaluate((element) => {
-    element.scrollTop = element.scrollHeight;
-  });
-  await expect(dialog.getByRole('button', { name: '保存订阅', exact: true })).toBeVisible();
-  expect((await dialog.locator('.dialog-header').boundingBox())!.y).toBeCloseTo(header.y, 1);
-  expect((await footer.boundingBox())!.y).toBeCloseTo(footerBefore.y, 1);
-  await expectSingleScrollSurface(dialog);
-  await dialog.getByRole('button', { name: '关闭', exact: true }).click();
-  await expect(dialog).toBeHidden();
-});

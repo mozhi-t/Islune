@@ -1,5 +1,7 @@
 use serde_json::{Value, json};
 
+use crate::core::plugin::official::IDENTITIES;
+
 fn columns(fields: &[(&str, &str, Value)]) -> Vec<Value> {
     fields
         .iter()
@@ -34,6 +36,7 @@ fn object(name: &'static str) -> (&'static str, &'static str, Value) {
     (name, "JSON", json!({}))
 }
 
+/// Schemas from before signed plugin packages, used to upgrade and restore older vaults.
 pub fn official_schemas() -> Vec<(String, Value)> {
     vec![
         (
@@ -88,40 +91,57 @@ pub fn official_schemas() -> Vec<(String, Value)> {
     ]
 }
 
-pub fn official_manifests() -> Vec<Value> {
-    [
-        include_str!("../../../../../../tests/fixtures/legacy-official/notes/manifest.json"),
-        include_str!("../../../../../../tests/fixtures/legacy-official/task-list/manifest.json"),
-        include_str!("../../../../../../tests/fixtures/legacy-official/fragments/manifest.json"),
-        include_str!("../../../../../../tests/fixtures/legacy-official/subscriptions/manifest.json"),
-        include_str!("../../../../../../tests/fixtures/legacy-official/whiteboard/manifest.json"),
-    ]
-    .into_iter()
-    .map(|source| {
-        serde_json::from_str(source).expect("bundled official manifest must be valid JSON")
+/// Database registrations for restoring data created before signed packages were introduced.
+pub(crate) fn legacy_official_registrations() -> impl Iterator<Item = Value> {
+    IDENTITIES.iter().filter_map(|&(id, namespace)| {
+        let (name, version, writable, readable, notifications): (
+            &str,
+            &str,
+            &[&str],
+            &[&str],
+            bool,
+        ) = match id {
+            "official.notes" => ("笔记", "1.0.0", &["documents", "tags"], &[], false),
+            "official.task-list" => (
+                "任务清单",
+                "2.0.0",
+                &["events", "tasks", "categories"],
+                &[],
+                true,
+            ),
+            "official.fragments" => ("碎片笔记", "2.0.0", &["items"], &["tags"], false),
+            "official.subscriptions" => (
+                "订阅与开销",
+                "1.0.0",
+                &["services", "payments", "categories"],
+                &[],
+                true,
+            ),
+            "official.whiteboard" => ("白板", "1.0.0", &["boards"], &[], false),
+            _ => return None,
+        };
+        let mut permissions = vec!["storage.own", "resources.read", "resources.write"];
+        if notifications {
+            permissions.push("notifications.send");
+        }
+        let resources = writable
+            .iter()
+            .map(|table| json!({"type":table,"table":table,"actions":["read","create"]}))
+            .chain(
+                readable
+                    .iter()
+                    .map(|table| json!({"type":table,"table":table,"actions":["read"]})),
+            )
+            .collect::<Vec<_>>();
+        Some(json!({
+            "id": id,
+            "name": name,
+            "version": version,
+            "apiVersion": "1.x",
+            "dbNamespace": namespace,
+            "author": "Islune",
+            "permissions": permissions,
+            "contributes": {"resources": resources},
+        }))
     })
-    .collect()
-}
-
-pub(super) fn settings(id: &str) -> crate::core::error::CoreResult<Option<Value>> {
-    let source = match id {
-        "official.notes" => {
-            include_bytes!("../../../../../../tests/fixtures/legacy-official/notes/settings.json").as_slice()
-        }
-        "official.task-list" => {
-            include_bytes!("../../../../../../tests/fixtures/legacy-official/task-list/settings.json").as_slice()
-        }
-        "official.fragments" => {
-            include_bytes!("../../../../../../tests/fixtures/legacy-official/fragments/settings.json").as_slice()
-        }
-        "official.subscriptions" => {
-            include_bytes!("../../../../../../tests/fixtures/legacy-official/subscriptions/settings.json")
-                .as_slice()
-        }
-        "official.whiteboard" => {
-            include_bytes!("../../../../../../tests/fixtures/legacy-official/whiteboard/settings.json").as_slice()
-        }
-        _ => return Ok(None),
-    };
-    super::settings::declaration(source, true).map(Some)
 }

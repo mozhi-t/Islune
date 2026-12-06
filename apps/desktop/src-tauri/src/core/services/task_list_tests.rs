@@ -257,7 +257,10 @@ fn completed_limit_can_trash_or_purge_oldest_without_touching_active_tasks() {
         })).unwrap();
     }
     let at = chrono::Utc::now();
-    let set = |key: &str, value| db.plugin_setting_options(PLUGIN, Some((key.into(),value))).unwrap();
+    let set = |key: &str, value| {
+        db.dispatch(PLUGIN, "settings.set", json!({"key":key,"value":value}))
+            .unwrap()
+    };
     set("completedLimit", json!(1));
     assert_eq!(services.cleanup_completed_tasks(at).unwrap(),0);
     set("completedCleanup", json!(true));

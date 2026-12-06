@@ -47,7 +47,7 @@ import {
   Toast,
   ToastViewport,
 } from '@islune/ui';
-import { call, db, settings, type PluginInfo } from '../services/core';
+import { call, settings, type PluginInfo } from '../services/core';
 import { useAppStore } from '../stores/app';
 import { Loading } from '../components/QueryState';
 import { CommandPalette, QuickCapture } from '../shell/CommandPalette';
@@ -72,35 +72,11 @@ import { WindowChrome } from '../shell/WindowChrome';
 import { useDesktopPreferences } from '../shell/appearance';
 import { useStartupPage } from '../shell/useStartupPage';
 import { z } from 'zod';
-import {
-  legacyPluginPreview,
-  pluginManagementPath,
-  usePluginChangeEvents,
-} from '../pages/plugins/plugin-management';
+import { pluginManagementPath, usePluginChangeEvents } from '../pages/plugins/plugin-management';
 import { OfficialPluginUpdateController } from '../pages/plugins/OfficialPluginUpdates';
 import { OfficialPluginSurface, packagedOfficialUi } from '../pages/plugins/OfficialPluginSurface';
 
 const Dashboard = lazy(() => import('../pages/dashboard/Dashboard'));
-const Notes =
-  import.meta.env.DEV || import.meta.env.VITE_ISLUNE_LEGACY_PLUGIN_PREVIEW === '1'
-    ? lazy(() => import('../pages/notes/Notes'))
-    : null;
-const TaskList =
-  import.meta.env.DEV || import.meta.env.VITE_ISLUNE_LEGACY_PLUGIN_PREVIEW === '1'
-    ? lazy(() => import('../pages/task-list/TaskList'))
-    : null;
-const Fragments =
-  import.meta.env.DEV || import.meta.env.VITE_ISLUNE_LEGACY_PLUGIN_PREVIEW === '1'
-    ? lazy(() => import('../pages/fragments/Fragments'))
-    : null;
-const Subscriptions =
-  import.meta.env.DEV || import.meta.env.VITE_ISLUNE_LEGACY_PLUGIN_PREVIEW === '1'
-    ? lazy(() => import('../pages/subscriptions/Subscriptions'))
-    : null;
-const Whiteboard =
-  import.meta.env.DEV || import.meta.env.VITE_ISLUNE_LEGACY_PLUGIN_PREVIEW === '1'
-    ? lazy(() => import('../pages/whiteboard/Whiteboard'))
-    : null;
 const SettingsPage = lazy(() => import('../pages/settings/Settings'));
 
 export const navigation = [
@@ -222,6 +198,7 @@ function DesktopApp() {
   const installed = useQuery({
     queryKey: ['plugins'],
     queryFn: () => call<PluginInfo[]>('plugin_list'),
+    enabled: isTauri(),
   });
   const startupReady = useStartupPage(navigation, installed);
   const shortcuts = useQuery({
@@ -238,11 +215,7 @@ function DesktopApp() {
     Boolean(matchPath('/plugin/:pluginId/:pageId', location.pathname));
   const activePlugin = installed.data?.find((p) => p.id === activePage.plugin);
   const officialUi = packagedOfficialUi(activePlugin);
-  const unavailable = Boolean(
-    activePage.plugin &&
-    installed.isSuccess &&
-    (!activePlugin?.enabled || (!legacyPluginPreview && !officialUi)),
-  );
+  const unavailable = Boolean(activePage.plugin && (!activePlugin?.enabled || !officialUi));
   useEffect(() => {
     if (prefs.isSuccess && !ready) {
       store.setCollapsed(prefs.data?.collapsed ?? false);
@@ -432,12 +405,16 @@ function DesktopApp() {
         >
           <PageBoundary key={location.pathname}>
             {(!startupReady && location.pathname === '/') ||
-            (!legacyPluginPreview && activePage.plugin && installed.isPending) ? (
+            (isTauri() && activePage.plugin && installed.isPending) ? (
               <Loading />
             ) : unavailable ? (
               <Empty
                 title="这个插件不可用"
-                description="安装并启用后即可继续访问原有数据。"
+                description={
+                  isTauri()
+                    ? '安装并启用后即可继续访问原有数据。'
+                    : '请在 Islune 桌面应用中打开已安装的插件。'
+                }
                 action={<Button onClick={() => navigate(pluginManagementPath)}>管理插件</Button>}
               />
             ) : officialUi && activePlugin ? (
@@ -451,21 +428,16 @@ function DesktopApp() {
               <Suspense fallback={<Loading />}>
                 <Routes>
                   <Route path="/" element={<Dashboard />} />
-                  {Notes && <Route path="/notes" element={<Notes />} />}
-                  {TaskList && <Route path="/task-list" element={<TaskList />} />}
                   <Route
                     path="/calendar"
                     element={
                       <Navigate to={`/task-list${location.search}${location.hash}`} replace />
                     }
                   />
-                  {Fragments && <Route path="/fragments" element={<Fragments />} />}
                   <Route
                     path="/ideas"
                     element={<Navigate to={`/fragments${location.search}`} replace />}
                   />
-                  {Subscriptions && <Route path="/subscriptions" element={<Subscriptions />} />}
-                  {Whiteboard && <Route path="/whiteboard" element={<Whiteboard />} />}
                   <Route path="/plugins" element={<Navigate to={pluginManagementPath} replace />} />
                   <Route path="/settings" element={<SettingsPage />} />
                   <Route path="/plugin/:pluginId/:pageId" element={<PluginPage />} />

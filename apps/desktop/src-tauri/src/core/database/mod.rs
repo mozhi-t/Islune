@@ -42,7 +42,8 @@ use crate::core::{
     vault::VaultKey,
 };
 
-pub use official::{official_manifests, official_schemas};
+pub(crate) use official::legacy_official_registrations;
+pub use official::official_schemas;
 
 pub(crate) const DATABASE_DIRECTORY: &str = "user_data";
 pub(crate) const DATABASE_FILENAME: &str = "workspace.db";
@@ -64,6 +65,13 @@ pub(crate) struct PluginInstallRecord {
     pub installed: bool,
     pub official: bool,
     pub packaged: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PluginRegistration {
+    ThirdParty,
+    LegacyOfficial,
+    SignedOfficial,
 }
 
 pub(crate) fn now() -> String {
@@ -197,21 +205,32 @@ impl Database {
             }
         }
         let schemas = official_schemas();
-        for manifest in official_manifests() {
+        for manifest in legacy_official_registrations() {
             let id = manifest["id"].as_str().unwrap_or_default();
             if !self
                 .plugin_install_record(id)?
                 .is_some_and(|row| row.packaged)
                 && let Some((_, schema)) = schemas.iter().find(|(key, _)| key == id)
             {
-                self.register_plugin(&manifest, schema)?;
+                self.register_legacy_official(&manifest, schema)?;
             }
         }
         Ok(())
     }
 
+    fn register_legacy_official(&self, manifest: &Value, schema: &Value) -> CoreResult<()> {
+        self.register_inner(
+            manifest,
+            schema,
+            None,
+            None,
+            PluginRegistration::LegacyOfficial,
+        )
+    }
+
+    #[cfg(test)]
     pub fn register_plugin(&self, manifest: &Value, schema: &Value) -> CoreResult<()> {
-        self.register_inner(manifest, schema, None, None, false)
+        self.register_inner(manifest, schema, None, None, PluginRegistration::ThirdParty)
     }
 
     pub fn register_plugin_with_grants(
@@ -221,7 +240,13 @@ impl Database {
         permissions: &[String],
         settings: Option<&Value>,
     ) -> CoreResult<()> {
-        self.register_inner(manifest, schema, Some(permissions), settings, false)
+        self.register_inner(
+            manifest,
+            schema,
+            Some(permissions),
+            settings,
+            PluginRegistration::ThirdParty,
+        )
     }
 
     pub(crate) fn register_official_package(
@@ -231,7 +256,13 @@ impl Database {
         permissions: &[String],
         settings: Option<&Value>,
     ) -> CoreResult<()> {
-        self.register_inner(manifest, schema, Some(permissions), settings, true)
+        self.register_inner(
+            manifest,
+            schema,
+            Some(permissions),
+            settings,
+            PluginRegistration::SignedOfficial,
+        )
     }
 
     pub(crate) fn plugin_install_record(
@@ -256,7 +287,7 @@ impl Database {
         raw_schema: &Value,
         grants: Option<&[String]>,
         package_settings: Option<&Value>,
-        packaged_official: bool,
+        registration: PluginRegistration,
     ) -> CoreResult<()> {
         let id = manifest["id"]
             .as_str()
@@ -276,11 +307,10 @@ impl Database {
         if ["core", "sqlite", "main", "temp"].contains(&namespace) {
             return Err(schema::invalid("数据库命名空间被保留"));
         }
-        if packaged_official && !crate::core::plugin::official::matches(id, namespace) {
+        let official = registration != PluginRegistration::ThirdParty;
+        if official && !crate::core::plugin::official::matches(id, namespace) {
             return Err(CoreError::new("PERMISSION_DENIED", "官方插件身份不匹配"));
         }
-        let official =
-            packaged_official || official_manifests().iter().any(|known| known == manifest);
         if [
             "notes",
             "calendar",
@@ -374,13 +404,7 @@ impl Database {
         let time = now();
         transaction.execute("INSERT INTO core_plugins(id,name,version,api_version,db_namespace,manifest,schema_json,schema_version,official,installed_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?10) ON CONFLICT(id) DO UPDATE SET name=excluded.name,version=excluded.version,api_version=excluded.api_version,manifest=excluded.manifest,schema_json=excluded.schema_json,schema_version=excluded.schema_version,enabled=CASE WHEN excluded.official=0 AND core_plugins.installed=0 THEN 1 ELSE core_plugins.enabled END,installed=CASE WHEN excluded.official=1 THEN core_plugins.installed ELSE 1 END,updated_at=excluded.updated_at", params![id,name,version,api,namespace,serde_json::to_string(manifest)?,encoded,schema.schema_version,official,time])?;
         schema::install_schema(&transaction, id, namespace, &schema, previous.as_ref())?;
-        let bundled = if official && !packaged_official {
-            official::settings(id)?
-        } else {
-            None
-        };
-        let definition = bundled.as_ref().or(package_settings);
-        let encoded_settings = definition.map(serde_json::to_string).transpose()?;
+        let encoded_settings = package_settings.map(serde_json::to_string).transpose()?;
         transaction.execute(
             "UPDATE core_plugins SET settings_json=?2 WHERE id=?1",
             params![id, encoded_settings],
@@ -390,13 +414,14 @@ impl Database {
             [id],
             |row| row.get(0),
         )?;
-        if installed {
+        // Legacy official registrations preserve saved values until a signed package supplies its declaration.
+        if installed && registration != PluginRegistration::LegacyOfficial {
             let legacy = settings::legacy(manifest);
             settings::reconcile(
                 &transaction,
                 id,
-                definition.unwrap_or(&legacy),
-                definition.is_some(),
+                package_settings.unwrap_or(&legacy),
+                package_settings.is_some(),
             )?;
         }
         if id == fragments::PLUGIN {

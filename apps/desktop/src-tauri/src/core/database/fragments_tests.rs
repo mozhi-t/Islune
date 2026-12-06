@@ -154,8 +154,7 @@ fn legacy_database(path: &std::path::Path) -> Database {
 
 fn add_empty_placeholder(db: &Database, schema_version: i64) {
     let (manifest, mut raw) = (
-        super::official_manifests()
-            .into_iter()
+        super::legacy_official_registrations()
             .find(|value| value["id"] == fragments::PLUGIN)
             .unwrap(),
         super::official_schemas()
@@ -664,7 +663,7 @@ fn fragment_expiry_is_stamped_at_trash_time_and_oldest_cursor_is_stable() {
     let second = call("fragments.list",json!({"sort":"oldest","limit":1,"cursor":first["nextCursor"]}));
     assert_eq!(second["items"][0]["id"],"b");
     let older = call("delete",json!({"table":"items","where":{"id":"a"}}));
-    db.plugin_setting_options(fragments::PLUGIN,Some(("trashRetentionDays".into(),json!(1)))).unwrap();
+    call("settings.set", json!({"key":"trashRetentionDays","value":1}));
     let later = call("delete",json!({"table":"items","where":{"id":"b"}}));
     let difference = |row: Value| {
         let parse = |key: &str| chrono::DateTime::parse_from_rfc3339(row[key].as_str().unwrap()).unwrap();

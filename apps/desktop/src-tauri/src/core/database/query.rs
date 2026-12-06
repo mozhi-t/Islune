@@ -1018,7 +1018,11 @@ mod search_index_tests {
         let directory = tempfile::tempdir().unwrap();
         let database = seeded(&directory.path().join("rollback.db"));
         database
-            .plugin_setting_options("official.notes", Some(("historyEnabled".into(), json!(true))))
+            .dispatch(
+                "official.notes",
+                "settings.set",
+                json!({"key":"historyEnabled","value":true}),
+            )
             .unwrap();
         let before = insert_note(&database, "rollback-note", "应当保留的标题");
         let index_before = document_index_rows(&database, "rollback-note");

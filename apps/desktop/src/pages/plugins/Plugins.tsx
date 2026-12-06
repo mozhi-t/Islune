@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 import { isTauri } from '@tauri-apps/api/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -31,7 +31,6 @@ import {
 } from './OfficialPluginUpdates';
 import { OfficialPluginSurface, packagedOfficialUi } from './OfficialPluginSurface';
 import {
-  bundledPlugins,
   matchesPlugin,
   pluginPreferencesKey,
   type InstalledPlugin,
@@ -39,15 +38,6 @@ import {
   type PluginUpdates,
 } from './plugin-management';
 import './plugins.css';
-
-const NoteSettings =
-  import.meta.env.DEV || import.meta.env.VITE_ISLUNE_LEGACY_PLUGIN_PREVIEW === '1'
-    ? lazy(() => import('../notes/NoteSettings').then((m) => ({ default: m.NoteSettings })))
-    : null;
-const TaskSettings =
-  import.meta.env.DEV || import.meta.env.VITE_ISLUNE_LEGACY_PLUGIN_PREVIEW === '1'
-    ? lazy(() => import('../task-list/TaskSettings').then((m) => ({ default: m.TaskSettings })))
-    : null;
 
 type ManagementAction = 'settings' | 'permissions' | 'uninstall';
 
@@ -76,7 +66,7 @@ export default function Plugins() {
     refetchOnWindowFocus: autoCheckUpdates,
     staleTime: 60_000,
   });
-  const list = native ? (plugins.data ?? []) : bundledPlugins;
+  const list = plugins.data ?? [];
   const {
     choosePackage,
     dialog,
@@ -144,13 +134,6 @@ export default function Plugins() {
   const officialSettingsEntry = settingsPlugin?.enabled
     ? packagedOfficialUi(settingsPlugin)
     : undefined;
-  const SettingsPanel =
-    settingsId === 'official.notes' && NoteSettings
-      ? NoteSettings
-      : settingsId === 'official.task-list' && TaskSettings
-        ? TaskSettings
-        : PluginSettingsPanel;
-
   return (
     <>
       <QueryError retryVariant="outline" error={preferences.error} retry={preferences.refetch} />
@@ -300,15 +283,13 @@ export default function Plugins() {
           </Dialog>
         )}
       {settingsPlugin && !officialSettingsEntry && (
-        <Suspense>
-          <SettingsPanel
-            key={settingsPlugin.id}
-            plugin={settingsPlugin}
-            title={`${settingsPlugin.name}${settingsPlugin.name.endsWith('插件') ? '' : '插件'}-设置项`}
-            open={panel?.action === 'settings' && panel.id === settingsPlugin.id}
-            onClose={() => setPanel(null)}
-          />
-        </Suspense>
+        <PluginSettingsPanel
+          key={settingsPlugin.id}
+          plugin={settingsPlugin}
+          title={`${settingsPlugin.name}${settingsPlugin.name.endsWith('插件') ? '' : '插件'}-设置项`}
+          open={panel?.action === 'settings' && panel.id === settingsPlugin.id}
+          onClose={() => setPanel(null)}
+        />
       )}
       <Sheet
         closeButtonVariant="outline"

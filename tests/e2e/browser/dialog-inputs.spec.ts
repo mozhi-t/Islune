@@ -1,5 +1,4 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { mkdir } from 'node:fs/promises';
 
 async function expectFocusRingFitsDialog(field: Locator) {
   await expect(field).toBeFocused();
@@ -27,67 +26,6 @@ test('HeroUI dialog inputs retain keyboard capture, labels and visible focus', a
   await expect(capture.getByRole('button', { name: '保存', exact: true })).toBeEnabled();
   await page.keyboard.press('Escape');
   await expect(capture).toBeHidden();
-  await page.goto('/subscriptions');
-  await page
-    .getByRole('toolbar', { name: '订阅与开销操作', exact: true })
-    .getByRole('button', { name: '添加订阅', exact: true })
-    .click();
-  const dialog = page.getByRole('dialog', { name: '添加订阅', exact: true });
-  const name = dialog.getByRole('textbox', { name: '服务名称', exact: true });
-  await dialog.getByRole('textbox', { name: '分类', exact: true }).focus();
-  await dialog
-    .locator('label')
-    .filter({ hasText: /^服务名称$/ })
-    .click();
-  await expect(name).toBeFocused();
-  await name.fill('共享输入框');
-  await expect(name).toHaveValue('共享输入框');
-  await expect(name).toHaveAttribute('data-slot', 'input');
-  await expect(name).toHaveClass(/input--secondary/);
-  await expect(name).toHaveCSS('border-radius', '12px');
-  await mkdir('.test-runtime/ui', { recursive: true });
-  await page.screenshot({
-    path: '.test-runtime/ui/unified-subscription-form.png',
-    animations: 'disabled',
-  });
-  await page.emulateMedia({ forcedColors: 'active' });
-  await expect(dialog).toHaveCSS('border-top-width', '1px');
-});
-
-test('subscription steppers enforce cycle bounds and match the currency precision', async ({
-  page,
-}) => {
-  await page.goto('/subscriptions');
-  await page
-    .getByRole('toolbar', { name: '订阅与开销操作' })
-    .getByRole('button', { name: '添加订阅' })
-    .click();
-  const dialog = page.getByRole('dialog', { name: '添加订阅' });
-  const amount = page.getByRole('textbox', { name: '费用', exact: true });
-  const amountField = dialog.locator('[data-slot="number-field"]').filter({ has: amount });
-  const increment = amountField.locator('[slot="increment"]');
-  const decrement = amountField.locator('[slot="decrement"]');
-  await expect(decrement).toBeDisabled();
-  await increment.click();
-  await expect(amount).toHaveValue('0.01');
-  await dialog.getByRole('button', { name: '币种' }).click();
-  await page.getByRole('option', { name: 'KWD', exact: true }).click();
-  await increment.click();
-  await expect(amount).toHaveValue('0.011');
-
-  const interval = page.getByRole('textbox', { name: '每隔几个周期' });
-  await interval.fill('121');
-  await interval.press('Tab');
-  await expect
-    .poll(() => interval.evaluate((input: HTMLInputElement) => input.validity.valid))
-    .toBe(false);
-  await interval.fill('120');
-  await interval.press('Tab');
-  await expect
-    .poll(() => interval.evaluate((input: HTMLInputElement) => input.validity.valid))
-    .toBe(true);
-  const intervalField = dialog.locator('[data-slot="number-field"]').filter({ has: interval });
-  await expect(intervalField.locator('[slot="increment"]')).toBeDisabled();
 });
 
 test('the command palette shows an inset focus state in a compact window', async ({ page }) => {

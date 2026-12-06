@@ -1,6 +1,6 @@
 # 笔记私有块格式与段落修订
 
-正文类型为 `NoteDocument`，块为 `NoteBlock`，行内文字为 `InlineRun`。定义及 Tiptap 适配器在 `apps/desktop/src/pages/notes/note-format.ts`，入库归一化与修订事务在 `apps/desktop/src-tauri/src/core/database/note_format.rs`。
+正文类型为 `NoteDocument`，块为 `NoteBlock`，行内文字为 `InlineRun`。定义及 Tiptap 适配器在 `Islune-plugins/plugins/official/notes/src/desktop/note-format.ts`，入库归一化与修订事务在 `apps/desktop/src-tauri/src/core/database/note_format.rs`。
 
 ## 实际存储
 

@@ -1,10 +1,21 @@
 import { expect, test } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
+import { seedPluginCache } from '../fixtures/plugin-cache';
 
 test('widget choices fill equal columns and bookmark icon actions stay square', async ({
   page,
 }) => {
   await page.goto('/');
+  const pluginId = 'test.widgets';
+  await seedPluginCache(page, {
+    plugins: [{ id: pluginId, enabled: true }],
+    'plugin-contributions': {
+      widgets: [
+        { pluginId, id: 'short', name: '计时' },
+        { pluginId, id: 'long', name: '带有较长标题的主页小组件' },
+      ],
+    },
+  });
   await page.getByRole('button', { name: '编辑主页', exact: true }).click();
   await page.getByRole('button', { name: '添加组件', exact: true }).click();
   const choices = page.locator('.widget-option');

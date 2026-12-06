@@ -1,11 +1,6 @@
 {
   "schemaVersion": 1,
   "compositions": {
-    "apps/desktop/src/pages/task-list/TaskSettings.tsx#TaskSettings": {
-      "presentation": ["PluginSettingsPanel"],
-      "styles": "./ui/recipes.css",
-      "note": "在永久清理前确认影响范围。"
-    },
     "apps/desktop/src/app/App.tsx#App": {
       "presentation": [
         "Button",
@@ -567,290 +562,6 @@
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
-    "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#BoardPreview": {
-      "presentation": [
-        "Button",
-        "Field",
-        "Input"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
-    },
-    "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#FragmentsWidget": {
-      "presentation": [
-        "Button",
-        "Field",
-        "Input"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
-    },
-    "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#NotesWidget": {
-      "presentation": [
-        "Button",
-        "Field",
-        "Input"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
-    },
-    "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#OfficialWidget": {
-      "presentation": [
-        "Button",
-        "Field",
-        "Input"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
-    },
-    "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#OfficialWidgetSettings": {
-      "presentation": [
-        "Button",
-        "Field",
-        "Input",
-        "NumberStepper"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
-    },
-    "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#RecordList": {
-      "presentation": [
-        "Button",
-        "Field",
-        "Input"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
-    },
-    "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#SubscriptionsWidget": {
-      "presentation": [
-        "Button",
-        "Field",
-        "Input"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
-    },
-    "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#WhiteboardWidget": {
-      "presentation": [
-        "Button",
-        "Field",
-        "Input"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
-    },
-    "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#WidgetEmpty": {
-      "presentation": [
-        "Button",
-        "Field",
-        "Input"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
-    },
-    "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#WidgetError": {
-      "presentation": [
-        "Button",
-        "Field",
-        "Input"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
-    },
-    "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#WidgetFooter": {
-      "presentation": [
-        "Button",
-        "Field",
-        "Input"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
-    },
-    "apps/desktop/src/pages/fragments/FragmentEditor.tsx#FragmentEditor": {
-      "presentation": [
-        "Button",
-        "Dialog",
-        "DialogFooter",
-        "FloatingMenu",
-        "FloatingMenuItem",
-        "Input"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "呈现复用共享组件与便携样式；宿主负责业务数据、编辑器和操作回调。"
-    },
-    "apps/desktop/src/pages/fragments/FragmentEditor.tsx#FragmentImage": {
-      "presentation": [
-        "Button",
-        "Dialog",
-        "DialogFooter",
-        "FloatingMenu",
-        "FloatingMenuItem",
-        "Input"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "呈现复用共享组件与便携样式；宿主负责业务数据、编辑器和操作回调。"
-    },
-    "apps/desktop/src/pages/fragments/FragmentEditor.tsx#FragmentImages": {
-      "presentation": [
-        "Button",
-        "Dialog",
-        "DialogFooter",
-        "FloatingMenu",
-        "FloatingMenuItem",
-        "Input"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "呈现复用共享组件与便携样式；宿主负责业务数据、编辑器和操作回调。"
-    },
-    "apps/desktop/src/pages/fragments/Fragments.tsx#FragmentBody": {
-      "presentation": [
-        "Button",
-        "Empty",
-        "FloatingMenu",
-        "FloatingMenuItem",
-        "FloatingMenuSeparator"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "呈现复用共享组件与便携样式；宿主负责业务数据、编辑器和操作回调。"
-    },
-    "apps/desktop/src/pages/fragments/Fragments.tsx#Fragments": {
-      "presentation": [
-        "Badge",
-        "Button",
-        "Dialog",
-        "Empty",
-        "Input"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
-    },
-    "apps/desktop/src/pages/notes/AttachmentImage.tsx#AttachmentImageView": {
-      "presentation": [
-        "ImagePreview"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "图片加载/错误/重试/成功呈现使用共享 ImagePreview；附件读取与编辑器节点协议由调用方提供。"
-    },
-    "apps/desktop/src/pages/notes/NoteHistory.tsx#NoteHistory": {
-      "presentation": [
-        "Button",
-        "Empty",
-        "Switch",
-        "Input"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "历史查看由宿主提供数据和还原回调；只读编辑器、控件、动画运行时及全部便携样式通过共享 UI 和插件 SDK 开放。"
-    },
-    "apps/desktop/src/pages/notes/NoteMenus.tsx#ColorDisclosure": {
-      "presentation": [
-        "motion.div"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "保留色板实例，使用 transform 与 opacity 展开；隐藏时移出交互和可访问树。"
-    },
-    "apps/desktop/src/pages/notes/NoteMenus.tsx#ColorPalette": {
-      "presentation": [
-        "FloatingMenu",
-        "FloatingMenuItem",
-        "FloatingMenuSeparator"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "宿主编排笔记及插件状态，浮层和全部便携样式通过共享UI及插件SDK开放。"
-    },
-    "apps/desktop/src/pages/notes/NoteMenus.tsx#NoteMenuBackdrop": {
-      "presentation": [
-        "FloatingMenu"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "编辑器色板背景使用共享浮层 backdrop 插槽，通过一次尺寸测量和 WAAPI transform 过渡，避免逐帧布局。"
-    },
-    "apps/desktop/src/pages/notes/NoteMenus.tsx#NoteMenus": {
-      "presentation": [
-        "FloatingMenu",
-        "FloatingMenuItem",
-        "FloatingMenuSeparator"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "宿主编排笔记及插件状态，浮层和全部便携样式通过共享UI及插件SDK开放。"
-    },
-    "apps/desktop/src/pages/notes/NoteOutline.tsx#NoteOutline": {
-      "presentation": [
-        "Button"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "宿主根据笔记标题生成层级大纲、定位段落并跟随滚动；通用样式通过共享 UI 与 SDK 开放。"
-    },
-    "apps/desktop/src/pages/notes/NoteOutline.tsx#OutlineRow": {
-      "presentation": [
-        "Button"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "呈现复用共享组件与便携样式；宿主负责业务数据、编辑器和操作回调。"
-    },
-    "apps/desktop/src/pages/notes/NoteResources.tsx#NoteResources": {
-      "presentation": [
-        "Button",
-        "Dialog",
-        "Empty",
-        "ResourceRow",
-        "ResourceSection",
-        "SearchField"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "资源行、分区和表单呈现已开放；跨插件查询和授权仍通过插件服务执行。"
-    },
-    "apps/desktop/src/pages/notes/Notes.tsx#NoteEditor": {
-      "presentation": [
-        "Button",
-        "Dialog",
-        "DialogFooter",
-        "Empty",
-        "Input"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
-    },
-    "apps/desktop/src/pages/notes/NotesSidebar.tsx#NotesSidebar": {
-      "presentation": [
-        "Button",
-        "Dialog",
-        "DialogFooter",
-        "FloatingMenu",
-        "FloatingMenuItem",
-        "Input",
-        "SearchField",
-        "SegmentedControl"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "宿主编排笔记及插件状态，浮层和全部便携样式通过共享UI及插件SDK开放。"
-    },
-    "apps/desktop/src/pages/notes/NotesSidebar.tsx#TreeRow": {
-      "presentation": [
-        "Button",
-        "Dialog",
-        "DialogFooter",
-        "FloatingMenu",
-        "FloatingMenuItem",
-        "FloatingMenuSeparator",
-        "Input"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "文档树手势、行编辑与分层反馈由宿主编排；材质与全部便携样式通过共享UI及SDK开放。"
-    },
-    "apps/desktop/src/pages/notes/NotesTreeViewport.tsx#NotesTreeViewport": {
-      "presentation": [],
-      "styles": "./ui/recipes.css",
-      "note": "呈现复用共享组件与便携样式；宿主负责业务数据、编辑器和操作回调。"
-    },
-    "apps/desktop/src/pages/notes/NotesWorkspace.tsx#NotesWorkspace": {
-      "presentation": [
-        "Button",
-        "Empty"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "宿主编排笔记及插件状态，浮层和全部便携样式通过共享UI及插件SDK开放。"
-    },
     "apps/desktop/src/pages/plugins/PluginControls.tsx#PermissionChoices": {
       "presentation": [
         "Checkbox"
@@ -920,21 +631,6 @@
       ],
       "styles": "./ui/recipes.css",
       "note": "窄窗将管理动作收进 HeroUI Dropdown。"
-    },
-    "apps/desktop/src/pages/notes/NoteSettings.tsx#NoteSettings": {
-      "presentation": ["Button", "PluginSettingsPanel", "Sheet"],
-      "styles": "./ui/recipes.css",
-      "note": "在设置中管理笔记快照与排版。"
-    },
-    "apps/desktop/src/pages/notes/NoteSettings.tsx#NoteSnapshotManager": {
-      "presentation": ["Button", "Checkbox", "Loading", "QueryError", "Sheet", "Table"],
-      "styles": "./ui/recipes.css",
-      "note": "在设置中管理笔记快照与排版。"
-    },
-    "apps/desktop/src/pages/notes/NoteSettings.tsx#ButtonGroupNavigation": {
-      "presentation": ["Button"],
-      "styles": "./ui/recipes.css",
-      "note": "在设置中管理笔记快照与排版。"
     },
     "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx#PluginSettingsPanel": {
       "presentation": ["Sheet", "Button", "SettingGroup", "SettingRow", "Loading", "QueryError"],
@@ -1180,72 +876,6 @@
       "styles": "./ui/recipes.css",
       "note": "组合存储源、同步频率和备份设置，恢复口令、密钥和备份历史通过桌面 IPC 操作。"
     },
-    "apps/desktop/src/pages/subscriptions/Subscriptions.tsx#PaymentForm": {
-      "presentation": [
-        "Badge",
-        "Button",
-        "Dialog",
-        "DialogFooter",
-        "Empty",
-        "Field",
-        "Switch",
-        "AmountField"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
-    },
-    "apps/desktop/src/pages/subscriptions/Subscriptions.tsx#ServiceForm": {
-      "presentation": [
-        "Badge",
-        "Button",
-        "Dialog",
-        "DialogFooter",
-        "Empty",
-        "Field",
-        "Switch",
-        "Input",
-        "AmountField"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
-    },
-    "apps/desktop/src/pages/subscriptions/Subscriptions.tsx#Subscriptions": {
-      "presentation": [
-        "Badge",
-        "Button",
-        "Dialog",
-        "DialogFooter",
-        "Empty",
-        "Field",
-        "Switch",
-        "Input"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
-    },
-    "apps/desktop/src/pages/whiteboard/Whiteboard.tsx#BoardEditor": {
-      "presentation": [
-        "Button",
-        "Dialog",
-        "DialogFooter",
-        "Empty",
-        "Input"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
-    },
-    "apps/desktop/src/pages/whiteboard/Whiteboard.tsx#Whiteboard": {
-      "presentation": [
-        "Button",
-        "Dialog",
-        "DialogFooter",
-        "Empty",
-        "Input",
-        "SearchField"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
-    },
     "apps/desktop/src/shell/CommandPalette.tsx#CommandGroup": {
       "presentation": [],
       "styles": "./ui/recipes.css",
@@ -1276,104 +906,6 @@
       "presentation": [
         "WindowTitleBar"
       ]
-    },
-    "apps/desktop/src/pages/dashboard/OfficialWidget.tsx#TaskListWidget": {
-      "presentation": [
-        "Button",
-        "Checkbox",
-        "Field",
-        "Input",
-        "Select",
-        "Textarea"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "任务清单与主页业务编排使用共享HeroUI组件；单次状态、焦点和持久化由宿主管理。"
-    },
-    "apps/desktop/src/pages/task-list/TaskForm.tsx#RepeatFields": {
-      "presentation": [
-        "Button",
-        "Checkbox",
-        "Field",
-        "Input",
-        "Select",
-        "Switch",
-        "Textarea",
-        "NumberStepper"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "任务清单与主页业务编排使用共享HeroUI组件；单次状态、焦点和持久化由宿主管理。"
-    },
-    "apps/desktop/src/pages/task-list/TaskForm.tsx#TaskForm": {
-      "presentation": [
-        "Button",
-        "Checkbox",
-        "Field",
-        "Input",
-        "Select",
-        "Switch",
-        "Textarea"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "任务清单与主页业务编排使用共享HeroUI组件；单次状态、焦点和持久化由宿主管理。"
-    },
-    "apps/desktop/src/pages/task-list/TaskList.tsx#TaskList": {
-      "presentation": [
-        "Button",
-        "Checkbox",
-        "Empty",
-        "Field",
-        "FloatingMenu",
-        "FloatingMenuItem",
-        "FloatingMenuSeparator",
-        "Input",
-        "Sheet"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "任务清单与主页业务编排使用共享HeroUI组件；单次状态、焦点和持久化由宿主管理。"
-    },
-    "apps/desktop/src/pages/task-list/TaskDateFields.tsx#TaskDatePicker": {
-      "presentation": [
-        "Button",
-        "Calendar",
-        "DatePicker",
-        "Description",
-        "Label",
-        "TimeField"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "任务清单业务编排采用共享HeroUI组件，数据和状态由宿主管理。"
-    },
-    "apps/desktop/src/pages/task-list/TaskDateFields.tsx#TaskTimeField": {
-      "presentation": [
-        "Button",
-        "Calendar",
-        "DatePicker",
-        "Description",
-        "Label",
-        "TimeField"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "任务清单业务编排采用共享HeroUI组件，数据和状态由宿主管理。"
-    },
-    "apps/desktop/src/pages/task-list/TaskMenus.tsx#CategoryMenu": {
-      "presentation": [
-        "Button",
-        "Dropdown",
-        "Label",
-        "Separator"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "任务清单业务编排采用共享HeroUI组件，数据和状态由宿主管理。"
-    },
-    "apps/desktop/src/pages/task-list/TaskMenus.tsx#TaskMenu": {
-      "presentation": [
-        "Button",
-        "Dropdown",
-        "Label",
-        "Separator"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "任务清单业务编排采用共享HeroUI组件，数据和状态由宿主管理。"
     },
     "apps/desktop/src/app/PrivacyGate.tsx#PrivacyGate": {
       "presentation": [
@@ -1453,16 +985,6 @@
       "styles": "./ui/recipes.css",
       "note": "上下箭头共用 HeroUI 步进、键盘、禁用和校验行为。"
     },
-    "apps/desktop/src/pages/notes/NoteImageResize.tsx#NoteImageResize": {
-      "presentation": [
-        "NumberStepper",
-        "Popover",
-        "Checkbox",
-        "Button"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "以像素步进调整图片宽高，沿用现有比例和尺寸限制。"
-    },
     "apps/desktop/src/pages/settings/SyncSettings.tsx#IntervalSetting": {
       "presentation": [
         "NumberStepper",
@@ -1470,19 +992,11 @@
       ],
       "styles": "./ui/recipes.css",
       "note": "校验整数范围，步进、回车或失焦后保存有效的同步和备份间隔。"
-    },
-    "apps/desktop/src/pages/subscriptions/Subscriptions.tsx#AmountField": {
-      "presentation": [
-        "NumberStepper"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "按币种的最小货币单位步进和校验。"
     }
   },
   "presentations": {
     "apps/desktop/src/shell/WindowCloseFlow.tsx": "fd049d3a05ff37860f735c304cf34984c7c2b6f7daf294aeaca6f7d2d1f874d7",
     "apps/desktop/src/pages/settings/GeneralSettings.tsx": "bd308f21c7cf9fb95633013fb539dbbfd8134569b713fb211b01b6fb46d034da",
-    "apps/desktop/src/pages/notes/NoteSettings.tsx": "4fc9ad34ab1ea89564c77d24f72cc8211ee380bf4ad72cdc6cd05faab1e91188",
     "apps/desktop/src/app/App.tsx": "2627ec423b78ae00b21a072796b49ff1875cf0c8b957302fe75bbafc173b801c",
     "apps/desktop/src/app/DatabaseMaintenanceSteps.tsx": "2a2be3896d39bdd98c925ac5ff52df3118ae33054868f76f28fc92f88eb7d155",
     "apps/desktop/src/pages/settings/PrivacySettings.tsx": "03c445b933acc7390d82e2f6d6abfbb649d9ebf59f1c4e50130df7c7b3511c8d",
@@ -1498,16 +1012,6 @@
     "apps/desktop/src/components/ShortcutSettings.tsx": "9bef2088668e2f51b477f830a9f714275c2b3245592b960aae0767687fde59af",
     "apps/desktop/src/components/StorageDigits.tsx": "9c380bae6b3118ed516c2895b996abf231f05ecfa9e9ce9bbec909476c04c0ea",
     "apps/desktop/src/pages/dashboard/Dashboard.tsx": "1b556a98f37af2f38ee1e7f162fd95c9cc65a8872dfd1050c97374e20270321a",
-    "apps/desktop/src/pages/dashboard/OfficialWidget.tsx": "d53b852e1d314e3c3035db6842aa13b14fadd5a9a30a62cae12a75ab4c3adaf3",
-    "apps/desktop/src/pages/fragments/Fragments.tsx": "7271577274cbfe0199810de9313aa2797aede10fba64bfedb592627875c10c1a",
-    "apps/desktop/src/pages/notes/AttachmentImage.tsx": "b3904b21bd1eb0fe964cacc0d3808336833f3b9cc4dd2bea7f78919bec42b438",
-    "apps/desktop/src/pages/notes/NoteHistory.tsx": "74af1b2aa382a7439a09db57071a73106262a2657cc8a59faf1359124ba769ca",
-    "apps/desktop/src/pages/notes/NoteMenus.tsx": "58f5b7620df5873e7f840e9168cba8ea65348fc3e7772c00c3cb258fb0ab3086",
-    "apps/desktop/src/pages/notes/NoteOutline.tsx": "09e90d8c03607ddca4b8c8b02187aa2f115f3a6d9a8ce08a7604edb415d96d41",
-    "apps/desktop/src/pages/notes/NoteResources.tsx": "fc4dc752ae9c8c7291c95afc56a32570f1431bb69602ec8a8de18e3658ee28e7",
-    "apps/desktop/src/pages/notes/Notes.tsx": "172696fdf369a57ffa75ef28f5132d2ef4bb0f34248b4b3b0de9ec6cd9a8c8d9",
-    "apps/desktop/src/pages/notes/NotesSidebar.tsx": "ade4776adfceb821fbd8ac75ea03c4171e12e0d19c0a152ecfa2f0f225e29b08",
-    "apps/desktop/src/pages/notes/NotesWorkspace.tsx": "e885ad47923b44f1d5bcc04c503c74ab3ca8a2833d14219b1339f7663ae8bed6",
     "apps/desktop/src/pages/plugins/Plugins.tsx": "a79b8cfa06506372a45e18b7a1b4d002e14f50662b37d2005a76113297c1b12b",
     "apps/desktop/src/pages/plugins/PluginControls.tsx": "398d95df8008947369d268fcb71c677da7f6354ca289ea84f12ad293371b8e1f",
     "apps/desktop/src/pages/plugins/PluginInstall.tsx": "b0ed7bfe91656d479f42a83c8803363446626c56f283b9af9ecd2c4526784cd3",
@@ -1528,23 +1032,14 @@
     "apps/desktop/src/pages/settings/StorageVerification.tsx": "d846733a5722a9077504fa73f7c50c602f63032931b7ab1b2958999df315d22c",
     "apps/desktop/src/pages/settings/RetainedDatabases.tsx": "5686d8300a257f5a5eba8ba7026f804f2590894f5428fc30a57923f94d2cd9fc",
     "apps/desktop/src/pages/settings/SyncSettings.tsx": "21e879ac800708b82f39450c3f47af2634501db759a6a6de6b839b0ceb4185cd",
-    "apps/desktop/src/pages/subscriptions/Subscriptions.tsx": "e423af0f7926693fa72e2f0b125318a9743738d59cf0017c0847f97f2ac81414",
-    "apps/desktop/src/pages/whiteboard/Whiteboard.tsx": "ce6181d50c43085909dc150bacfc257e89210e50654db4f47e3818573ab2cc59",
     "apps/desktop/src/shell/CommandPalette.tsx": "6ee2c6c9eec7a1127ceb3eb771587c20c7bb5c860d27344f479b322c651f0b9b",
     "apps/desktop/src/shell/WindowChrome.tsx": "404d7b244a23ff457a50760ed28146ce87161d0d7d2e510e82c0476084031638",
-    "apps/desktop/src/pages/fragments/FragmentEditor.tsx": "22c96ce5f576d85d3403c6fa8288779e9a83d5998f0e02e8cb4d42b4c88750cc",
-    "apps/desktop/src/pages/notes/NotesTreeViewport.tsx": "39cae32abd65fc6a88223b07162d89bacef8a04c75ccf656093e8bc9e86c15c8",
-    "apps/desktop/src/pages/task-list/TaskForm.tsx": "a6742359fdaedaa16feb0f26a6d13c6a15176f834f1f816aad9da25e57934d60",
-    "apps/desktop/src/pages/task-list/TaskList.tsx": "069821daced8c9d101e1e86cde3bd013c825cbd8a180bbb508b49dfe55fcfc31",
-    "apps/desktop/src/pages/task-list/TaskDateFields.tsx": "b7b11d22fe25a858d8602830dccefa64ad44102f8ff6598c80bd8fb28b343e4d",
-    "apps/desktop/src/pages/task-list/TaskMenus.tsx": "dc7c316fa43b65ed447614e8d9bdb1e78775fc877c74913addd3877906e59ecb",
     "apps/desktop/src/app/PrivacyGate.tsx": "9c6a8cbf7deb19de931035495ea8440158c6b8b9045fa2db9c4e180360106748",
     "apps/desktop/src/components/PrivacyPasswordInput.tsx": "8d24f5a221397e82b5b8ae4d15d5d58499a1d0d32e2431d472cc61ebb58d6d4f",
     "apps/desktop/src/main.tsx": "bd98d22c391743d98e0590c2cf8800f777e3d8e2d4386695a6472d90ed064c85",
     "apps/desktop/src/pages/plugins/usePluginInstallProtection.tsx": "ab8de3538c67b04ab43481f04e475e582ec73e0e5bbe8675446e2e5974ed0583",
     "apps/desktop/src/pages/settings/PrivacyPasswordSettings.tsx": "3bf2c6cd97c73ee5a1c8864ea3c9afd5cf6c40b2aec62981439bfa3d2a85224c",
-    "apps/desktop/src/components/NumberStepper.tsx": "07336ac43da128175998acf1d2aa5d545cc6360f94717446a81681774d8ff5de",
-    "apps/desktop/src/pages/notes/NoteImageResize.tsx": "5652a2f962776df575d471bfa2d648b640451724d45f1adb3d7d600bcc169192"
+    "apps/desktop/src/components/NumberStepper.tsx": "07336ac43da128175998acf1d2aa5d545cc6360f94717446a81681774d8ff5de"
   },
   "dependencies": {
     "lucide-react": {

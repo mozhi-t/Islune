@@ -150,8 +150,7 @@ impl PluginManager {
                 }
             }
         }
-        let official = crate::core::database::official_manifests()
-            .into_iter()
+        let official = crate::core::database::legacy_official_registrations()
             .map(|mut manifest| {
                 if let Some(id) = manifest["id"].as_str()
                     && self
@@ -457,9 +456,9 @@ impl PluginManager {
     pub fn uninstall(&self, id: &str, purge: bool) -> CoreResult<()> {
         let _guard = self.lifecycle.lock().map_err(lock_error)?;
         self.recover_installations()?;
-        if crate::core::database::official_manifests()
+        if official::IDENTITIES
             .iter()
-            .any(|manifest| manifest["id"] == id)
+            .any(|(official_id, _)| *official_id == id)
         {
             self.database.remove_plugin(id, purge)?;
             return self.refresh_registry();

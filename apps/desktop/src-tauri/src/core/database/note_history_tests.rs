@@ -5,7 +5,12 @@ fn setup() -> (tempfile::TempDir, Database, Value) {
     let dir = tempfile::TempDir::new().unwrap();
     let db = Database::open(&dir.path().join("workspace.db")).unwrap();
     db.seed_official_plugins().unwrap();
-    db.plugin_setting_options("official.notes", Some(("historyEnabled".into(), json!(true)))).unwrap();
+    db.dispatch(
+        "official.notes",
+        "settings.set",
+        json!({"key":"historyEnabled","value":true}),
+    )
+    .unwrap();
     let row = db.dispatch("official.notes","insert",json!({"table":"documents","values":{"id":"n","title":"当前标题","tags":["保留"],"favorite":1,"content":{"format":"islune.note","blocks":[block("a","原文"),block("b","不变")]}}})).unwrap();
     (dir, db, row)
 }
@@ -274,11 +279,10 @@ fn history_schema_three_upgrade_keeps_old_snapshots_and_backup_keeps_restore_eve
             });
         }
     }
-    let manifest = super::official_manifests()
-        .into_iter()
+    let manifest = super::legacy_official_registrations()
         .find(|m| m["id"] == "official.notes")
         .unwrap();
-    db.register_plugin(&manifest, &schema).unwrap();
+    db.register_legacy_official(&manifest, &schema).unwrap();
     let content = json!({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"旧快照"}]}]});
     {
         let connection = db.connection.lock().unwrap();
@@ -286,7 +290,12 @@ fn history_schema_three_upgrade_keeps_old_snapshots_and_backup_keeps_restore_eve
         connection.execute("INSERT INTO notes_revisions(id,document_id,content,created_at,updated_at) VALUES('old','n',?1,'2020-01-01T01:00:00.000Z','2020-01-01T01:00:00.000Z')",[content.to_string()]).unwrap();
     }
     db.seed_official_plugins().unwrap();
-    db.plugin_setting_options("official.notes", Some(("historyEnabled".into(), json!(true)))).unwrap();
+    db.dispatch(
+        "official.notes",
+        "settings.set",
+        json!({"key":"historyEnabled","value":true}),
+    )
+    .unwrap();
     let old = list(&db)[0].clone();
     assert_eq!(old["operation"], "");
     let detail = db
@@ -328,7 +337,7 @@ fn disabled_history_writes_no_snapshots_and_batch_clear_preserves_document() {
     assert!(list(&db).is_empty());
     assert_eq!(request("select",json!({"table":"block_revisions"})), json!([]));
 
-    db.plugin_setting_options("official.notes",Some(("historyEnabled".into(),json!(true)))).unwrap();
+    request("settings.set", json!({"key":"historyEnabled","value":true}));
     let mut content = row["content"].clone();
     content["blocks"][0]["inlines"][0]["text"] = json!("编辑");
     row = edit(&db,&row,json!({"content":content}));

@@ -3,13 +3,19 @@ use std::path::Path;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use super::{Database, official_manifests, official_schemas};
+use super::{Database, legacy_official_registrations, official_schemas};
 use crate::core::sync::types::RemoteApplyOutcome;
 
 fn seeded(path: &Path) -> Database {
     let database = Database::open(path).unwrap();
     database.seed_official_plugins().unwrap();
-    database.plugin_setting_options("official.notes", Some(("historyEnabled".into(), json!(true)))).unwrap();
+    database
+        .dispatch(
+            "official.notes",
+            "settings.set",
+            json!({"key":"historyEnabled","value":true}),
+        )
+        .unwrap();
     database
 }
 fn note(database: &Database, id: &str, title: &str) -> Value {
@@ -760,8 +766,16 @@ fn resource_api_checks_grants_and_exported_fields() {
 fn all_official_schema_tables_are_registered() {
     let temp = TempDir::new().unwrap();
     let database = seeded(&temp.path().join("db"));
-    assert_eq!(official_manifests().len(), 5);
+    assert_eq!(database.plugin_list().unwrap().as_array().unwrap().len(), 5);
     for (plugin, schema) in official_schemas() {
+        let legacy = legacy_official_registrations()
+            .find(|manifest| manifest["id"] == plugin)
+            .unwrap();
+        assert_eq!(
+            database.register_plugin(&legacy, &schema).unwrap_err().code,
+            "PERMISSION_DENIED",
+        );
+        assert!(legacy["contributes"]["pages"].is_null());
         for table in schema["tables"].as_array().unwrap() {
             assert!(
                 database
@@ -996,23 +1010,23 @@ fn whiteboard_history_preference_and_uninstall_modes_preserve_the_expected_data(
     let plugin = "official.whiteboard";
     let request = |operation, payload| database.dispatch(plugin, operation, payload).unwrap();
     let revision_count = || request("count", json!({"table":"revisions"}))["count"].as_u64().unwrap();
-    let set_history = |enabled| database.plugin_setting_options(plugin, Some(("historyEnabled".into(),json!(enabled)))).unwrap();
+    let history = || request("settings.get", json!({"key":"historyEnabled"}));
 
     request("insert",json!({"table":"boards","values":{"id":"board","title":"原白板"}}));
     request("update",json!({"table":"boards","where":{"id":"board"},"values":{"title":"更新"}}));
     assert_eq!(revision_count(),1);
-    set_history(false);
+    request("settings.set", json!({"key":"historyEnabled","value":false}));
     request("update",json!({"table":"boards","where":{"id":"board"},"values":{"title":"停用后更新"}}));
     assert_eq!(revision_count(),1);
 
     database.remove_plugin(plugin,false).unwrap();
     database.install_official_plugin(plugin).unwrap();
-    assert_eq!(database.plugin_setting_options(plugin,None).unwrap()["historyEnabled"],false);
+    assert_eq!(history(), false);
     assert_eq!(request("select",json!({"table":"boards"}))[0]["title"],"停用后更新");
 
     database.remove_plugin(plugin,true).unwrap();
     database.install_official_plugin(plugin).unwrap();
-    assert_eq!(database.plugin_setting_options(plugin,None).unwrap()["historyEnabled"],true);
+    assert_eq!(history(), Value::Null);
     assert_eq!(request("select",json!({"table":"boards"})),json!([]));
     assert_eq!(revision_count(),0);
 }

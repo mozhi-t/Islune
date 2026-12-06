@@ -9,7 +9,6 @@ import { PluginIdentity, PluginSearch } from './PluginControls';
 import { usePluginInstall } from './PluginInstall';
 import { usePluginInstallProtection } from './usePluginInstallProtection';
 import {
-  bundledPlugins,
   matchesPlugin,
   usePluginChangeEvents,
   type InstalledPlugin,
@@ -34,7 +33,7 @@ export default function PluginMarketplace() {
     queryFn: () => call<InstalledPlugin[]>('plugin_list'),
     enabled: native,
   });
-  const installed = native ? (plugins.data ?? []) : bundledPlugins;
+  const installed = plugins.data ?? [];
   const allowed = catalog.data?.allowThirdParty === true;
   const refreshing = catalog.isFetching || plugins.isFetching;
   const {
@@ -42,7 +41,7 @@ export default function PluginMarketplace() {
     dialog,
     busy: installing,
   } = usePluginInstall(installed, allowed && plugins.isSuccess);
-  const official = (catalog.data?.official ?? bundledPlugins).filter((plugin) =>
+  const official = (catalog.data?.official ?? []).filter((plugin) =>
     matchesPlugin(plugin, search),
   );
   const thirdParty = (catalog.data?.thirdParty ?? []).filter((item) =>
