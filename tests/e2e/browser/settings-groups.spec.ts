@@ -1392,19 +1392,140 @@ test('developer mode previews partial plugin update, retry, and restart', async 
   await page.goto('/settings?section=about&page=developer');
   await page.getByRole('switch', { name: '仅预演设置动效' }).press('Space');
   await page.getByRole('button', { name: '部分失败', exact: true }).click();
-  const pending = page.getByRole('dialog', { name: '官方插件需要更新' });
-  await pending.getByText('更新日志').first().click();
-  await expect(pending.getByRole('heading', { name: '新增', exact: true }).first()).toBeVisible();
-  await pending.getByRole('button', { name: '立即更新' }).click();
-  await expect(page.getByRole('progressbar').first()).toBeVisible();
+  const pending = page.getByRole('dialog', { name: '插件需要更新', exact: true });
+  await expect(pending.getByText('更新后需要重启星序，可展开查看更新日志。')).toBeVisible();
+  const notesLog = pending.locator('details').filter({ hasText: '笔记' });
+  const opener = notesLog.getByText('更新日志', { exact: true });
+  const arrow = opener.locator('svg');
+  await expect(opener).toHaveCSS('text-decoration-line', 'none');
+  await expect(arrow).toHaveCSS('transform', 'none');
+  await opener.click();
+  await expect(arrow).toHaveCSS('transform', /^matrix\(-1,/);
+  await expect(notesLog.getByRole('heading', { name: '新增', exact: true })).toBeVisible();
+  const labelColor = await opener.evaluate((label) => getComputedStyle(label).color);
+  const logStyle = await notesLog.evaluate((details) => {
+    const heading = details.querySelector('h4')!;
+    const listItem = details.querySelector('li')!;
+    const text = document.createRange();
+    text.selectNodeContents(heading);
+    const headingTextStart = text.getBoundingClientRect().left;
+    text.selectNodeContents(listItem);
+    return {
+      marker: getComputedStyle(listItem, '::marker').color,
+      groupIndent: heading.getBoundingClientRect().left - details.getBoundingClientRect().left,
+      itemIndent: text.getBoundingClientRect().left - headingTextStart,
+    };
+  });
+  expect(logStyle.marker).toBe(labelColor);
+  expect(logStyle.groupIndent).toBeGreaterThanOrEqual(24);
+  expect(logStyle.itemIndent).toBeGreaterThanOrEqual(23);
+  await expect(notesLog.getByRole('heading', { name: '其他', exact: true })).toHaveCount(0);
+  const whiteboardLog = pending.locator('details').filter({ hasText: '白板' });
+  await whiteboardLog.getByText('更新日志', { exact: true }).click();
+  await expect(whiteboardLog.getByRole('heading', { name: '修复', exact: true })).toBeVisible();
+  await expect(whiteboardLog.getByRole('heading', { name: '新增', exact: true })).toHaveCount(0);
+  await expect(pending.getByText('无', { exact: true })).toHaveCount(0);
+  const update = pending.getByRole('button', { name: '立即更新' });
+  await expect(update).toHaveClass(/button--outline/);
+  await expect(update).toHaveAttribute('data-outline-tone', 'accent');
+  await expect(pending.getByRole('button', { name: '稍后更新' })).toHaveClass(/button--outline/);
+  await update.click();
+  const working = page.getByRole('dialog', { name: '正在更新插件' });
+  const download = working.getByRole('progressbar', { name: '笔记 · 正在下载' });
+  await expect(download).toBeVisible();
+  const headingColor = await working
+    .getByRole('heading')
+    .evaluate((heading) => getComputedStyle(heading).color);
+  await expect(working.locator('.official-update-meta').first()).toHaveCSS('color', headingColor);
+  await expect
+    .poll(() =>
+      download.evaluate((element) => {
+        const value = Number(element.getAttribute('aria-valuenow'));
+        const track = element.querySelector('[data-slot="progress-bar-track"]')!;
+        const fill = element.querySelector('[data-slot="progress-bar-fill"]')!;
+        const transition = parseFloat(getComputedStyle(fill).transitionDuration);
+        const expectedWidth = (track.getBoundingClientRect().width * value) / 100;
+        return (
+          value > 0 &&
+          transition < 0.001 &&
+          Math.abs(fill.getBoundingClientRect().width - expectedWidth) < 1
+        );
+      }),
+    )
+    .toBe(true);
+  await expect(working.locator('.official-update-percent .storage-rolling-value')).toHaveCount(0);
   const failed = page.getByRole('dialog', { name: '部分插件更新失败' });
   await failed.getByRole('button', { name: '重试失败项' }).click();
   await expect(failed).toBeVisible({ timeout: 12_000 });
   await failed.getByRole('button', { name: '继续' }).click();
   const finished = page.getByRole('dialog', { name: '部分插件更新成功' });
   await expect(finished).toContainText('自动重启');
+  await expect(finished).toContainText('保留原版本');
   await expect(finished).toContainText('白板');
-  await finished.getByRole('button', { name: '立即重启' }).click();
+  const restart = finished.getByRole('button', { name: /^立即重启.*\d+ 秒/ });
+  await expect(restart).toHaveClass(/button--outline/);
+  await restart.click();
+  await expect(page.getByRole('dialog', { name: '重启预演完成' })).toBeVisible();
+});
+
+test('plugin update preview rolls the percentage beside the bar and restarts at zero', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.setViewportSize({ width: 460, height: 620 });
+  await syncFixture(page, false);
+  await page.goto('/settings?section=about&page=developer');
+  await page.getByRole('switch', { name: '仅预演设置动效' }).press('Space');
+  await page.getByRole('button', { name: '成功', exact: true }).click();
+  await page.getByRole('button', { name: '立即更新' }).click();
+
+  const working = page.getByRole('dialog', { name: '正在更新插件' });
+  const download = working.getByRole('progressbar', { name: '笔记 · 正在下载' });
+  await expect(download).toBeVisible();
+  const row = working.locator('.official-update-row').filter({ hasText: '笔记' });
+  const rollingOnes = row.locator('.storage-digit:last-child [data-roll-in]');
+  await expect(rollingOnes).not.toHaveCount(0);
+  const placement = await row.evaluate((element) => {
+    const name = element.querySelector('strong')!.getBoundingClientRect();
+    const track = element
+      .querySelector('[data-slot="progress-bar-track"]')!
+      .getBoundingClientRect();
+    const percent = element.querySelector('.official-update-percent')!.getBoundingClientRect();
+    return {
+      width: track.width,
+      nameToTrack: track.left - name.right,
+      trackToPercent: percent.left - track.right,
+    };
+  });
+  expect(placement.width).toBeGreaterThan(40);
+  expect(placement.nameToTrack).toBeGreaterThan(0);
+  expect(placement.trackToPercent).toBeGreaterThan(0);
+  await expect(working.getByRole('progressbar', { name: '笔记 · 正在安装' })).toBeVisible();
+  await expect(rollingOnes).not.toHaveCount(0);
+
+  const finished = page.getByRole('dialog', { name: '插件更新成功' });
+  const restart = finished.getByRole('button', { name: /立即重启/ });
+  await expect(restart).toHaveAccessibleName('立即重启（15 秒）');
+  await page.clock.install();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 200));
+  await page.clock.fastForward(1_000);
+  await expect(restart).toHaveAccessibleName('立即重启（14 秒）');
+  const seconds = restart.locator('.official-update-countdown-number');
+  await expect(seconds).toHaveText('14');
+  await expect(seconds.locator('*')).toHaveCount(0);
+  await expect(seconds).toHaveCSS('animation-name', 'none');
+  await page.clock.fastForward(4_000);
+  await expect(restart).toHaveAccessibleName('立即重启（10 秒）');
+  await expect(seconds).toHaveText('10');
+  const twoDigitWidth = (await restart.boundingBox())!.width;
+  await expect(seconds).toHaveCSS('transition-duration', '0.18s');
+  await page.clock.fastForward(1_000);
+  await expect(restart).toHaveAccessibleName('立即重启（9 秒）');
+  await expect(seconds).toHaveText('9');
+  await expect
+    .poll(async () => twoDigitWidth - (await restart.boundingBox())!.width)
+    .toBeGreaterThan(4);
+  await page.clock.fastForward(9_000);
   await expect(page.getByRole('dialog', { name: '重启预演完成' })).toBeVisible();
 });
 

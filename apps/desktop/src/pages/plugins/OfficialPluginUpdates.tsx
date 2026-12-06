@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Dialog, DialogFooter, Progress } from '@islune/ui';
+import { Button, Dialog, DialogFooter, ProgressBar, useReducedUiMotion } from '@islune/ui';
+import { ChevronDown } from 'lucide-react';
+import { StorageDigits } from '../../components/StorageDigits';
 import { call, settings } from '../../services/core';
 import { flushAll } from '../../services/autosave';
 import { useAppStore } from '../../stores/app';
@@ -94,16 +96,18 @@ function Changelog({ changes }: { changes: Changes }) {
           ['fixed', '修复'],
           ['other', '其他'],
         ] as const
-      ).map(([group, title]) => (
-        <section key={group} className={'official-changelog-' + group}>
-          <h4>{title}</h4>
-          <ul>
-            {(changes[group].length ? changes[group] : ['无']).map((change, index) => (
-              <li key={index}>{change}</li>
-            ))}
-          </ul>
-        </section>
-      ))}
+      )
+        .filter(([group]) => changes[group].length > 0)
+        .map(([group, title]) => (
+          <section key={group} className={'official-changelog-' + group}>
+            <h4>{title}</h4>
+            <ul>
+              {changes[group].map((change, index) => (
+                <li key={index}>{change}</li>
+              ))}
+            </ul>
+          </section>
+        ))}
     </div>
   );
 }
@@ -116,6 +120,29 @@ const stages: Record<Stage, string> = {
   skipped: '已是最新版本或已卸载',
   failed: '更新失败',
 };
+
+function UpdateDigits({ value }: { value: number }) {
+  const [digits, setDigits] = useState({ from: value, to: value });
+  const advance = useEffectEvent(() => {
+    setDigits((current) => (current.to === value ? current : { from: current.to, to: value }));
+  });
+  useEffect(() => {
+    // Progress events can arrive faster than one roll. Each tick takes the latest value.
+    const timer = window.setInterval(() => advance(), 150);
+    return () => window.clearInterval(timer);
+  }, []);
+  const change = digits.to - digits.from;
+  // A jump of whole tens still passes through intervening ones digits.
+  const crossesDigitCycle = change !== 0 && change % 10 === 0;
+  const frames = crossesDigitCycle
+    ? [digits.from, digits.to - Math.sign(change), digits.to]
+    : [digits.from, digits.to];
+  return (
+    <span className="official-update-rolling" data-cycle={crossesDigitCycle || undefined}>
+      <StorageDigits value={String(digits.to)} frames={frames.map(String)} />
+    </span>
+  );
+}
 
 function UpdateDialog({
   updates,
@@ -143,10 +170,12 @@ function UpdateDialog({
   restart: () => void;
 }) {
   const failed = batch?.items.filter((item) => item.stage === 'failed') ?? [];
-  const succeeded = batch?.items.some((item) => item.stage === 'succeeded') ?? false;
+  const updatedCount = batch?.items.filter((item) => item.stage === 'succeeded').length ?? 0;
+  const succeeded = updatedCount > 0;
   const done = batch !== null && !batch.working;
   const complete = done && (result || failed.length === 0);
   const [remaining, setRemaining] = useState(15);
+  const reducedMotion = useReducedUiMotion();
   useEffect(() => {
     if (!open || !complete || !succeeded) return;
     const deadline = Date.now() + 15_000;
@@ -163,18 +192,31 @@ function UpdateDialog({
   }, [open, complete, succeeded, restart]);
 
   const title = !batch
-    ? '官方插件需要更新'
+    ? '插件需要更新'
     : batch.working
       ? '正在更新插件'
       : failed.length === 0
         ? succeeded
           ? '插件更新成功'
-          : '官方插件已是最新版本'
+          : '本次无需更新插件'
         : complete && succeeded
           ? '部分插件更新成功'
           : succeeded
             ? '部分插件更新失败'
             : '插件更新失败';
+
+  let description = '更新后需要重启星序，可展开查看更新日志。';
+  if (batch?.working) {
+    description =
+      '每个安装包下载完成后会立即校验并安装。单个插件失败时，其余插件会继续更新。请保持星序开启，强制退出可能中断当前安装。';
+  } else if (complete && succeeded) {
+    const failedSummary = failed.length ? `${failed.length} 个插件更新失败，仍保留原版本。` : '';
+    description = `${updatedCount} 个插件已更新，重启后将加载新版。${failedSummary}你可以立即重启，也可以等待按钮倒计时结束后自动重启。`;
+  } else if (complete) {
+    description = '本次没有安装新版插件，无需重启。';
+  } else if (done) {
+    description = `${failed.length} 个插件更新失败，原因见下方。重试只处理失败项。${succeeded ? '选择继续后，已更新的插件会在重启后生效，失败的插件保留原版本。' : '关闭后可以继续使用原版本。'}`;
+  }
 
   return (
     <Dialog
@@ -184,13 +226,8 @@ function UpdateDialog({
       }}
       title={title}
       dismissable={!busy && !batch?.working && !succeeded}
-      description={
-        !batch
-          ? '更新完成后，星序需要重新启动。'
-          : !done
-            ? '请等安装完成再关闭星序，强制退出可能中断插件安装。'
-            : undefined
-      }
+      closeButtonVariant="outline"
+      description={description}
     >
       <div className="official-update-content" key={title}>
         {warning && (
@@ -213,7 +250,9 @@ function UpdateDialog({
                     <span className="official-update-version">
                       v{update.currentVersion} → v{update.version}
                     </span>
-                    <span className="official-update-log-label">更新日志</span>
+                    <span className="official-update-log-label">
+                      更新日志 <ChevronDown size={14} aria-hidden="true" />
+                    </span>
                   </summary>
                   <Changelog changes={update.changes} />
                 </details>
@@ -221,11 +260,37 @@ function UpdateDialog({
             ))}
           </ul>
         ) : (
-          <ul className="official-update-list" aria-label="插件更新进度">
+          <ul className="official-update-list" aria-label={done ? '插件更新结果' : '插件更新进度'}>
             {batch.items.map(({ update, stage, progress, error: detail }) => (
               <li key={update.id}>
                 <div className="official-update-row">
                   <strong>{update.name}</strong>
+                  {batch.working && stage !== 'failed' && stage !== 'skipped' && (
+                    <div
+                      className="official-update-progress"
+                      key={stage === 'succeeded' ? 'installing' : stage}
+                    >
+                      <ProgressBar
+                        className="official-update-progressbar"
+                        value={progress}
+                        aria-label={`${update.name} · ${stages[stage]}`}
+                      >
+                        <ProgressBar.Track>
+                          <ProgressBar.Fill style={{ transform: `scaleX(${progress / 100})` }} />
+                        </ProgressBar.Track>
+                      </ProgressBar>
+                      <span className="official-update-percent" aria-hidden="true">
+                        {stage !== 'queued' && !reducedMotion ? (
+                          <UpdateDigits value={progress} />
+                        ) : (
+                          progress
+                        )}
+                        %
+                      </span>
+                    </div>
+                  )}
+                </div>
+                <div className="official-update-meta">
                   <span className="official-update-version">
                     v{update.currentVersion} → v{update.version}
                   </span>
@@ -233,18 +298,10 @@ function UpdateDialog({
                     {stages[stage]}
                   </span>
                 </div>
-                {(stage === 'downloading' || stage === 'installing') && (
-                  <Progress value={progress} label={stages[stage] + ' · ' + update.name} />
-                )}
                 {detail && <p className="official-update-error">{detail}</p>}
               </li>
             ))}
           </ul>
-        )}
-        {complete && succeeded && (
-          <p>
-            星序将在 <strong className="official-update-version">{remaining}</strong> 秒后自动重启。
-          </p>
         )}
       </div>
       {!batch && (
@@ -252,7 +309,12 @@ function UpdateDialog({
           <Button variant="outline" disabled={busy} onClick={later}>
             稍后更新
           </Button>
-          <Button disabled={busy || !updates.length} onClick={() => start(false)}>
+          <Button
+            variant="outline"
+            outlineTone="accent"
+            disabled={busy || !updates.length}
+            onClick={() => start(false)}
+          >
             立即更新
           </Button>
         </DialogFooter>
@@ -262,15 +324,44 @@ function UpdateDialog({
           <Button variant="outline" disabled={busy} onClick={succeeded ? continueUpdate : later}>
             {succeeded ? '继续' : '关闭'}
           </Button>
-          <Button disabled={busy} onClick={() => start(true)}>
+          <Button
+            variant="outline"
+            outlineTone="accent"
+            disabled={busy}
+            onClick={() => start(true)}
+          >
             重试失败项
           </Button>
         </DialogFooter>
       )}
       {complete && (
         <DialogFooter>
-          <Button disabled={busy} onClick={succeeded ? restart : later}>
-            {succeeded ? '立即重启' : '关闭'}
+          <Button
+            variant="outline"
+            outlineTone="accent"
+            disabled={busy}
+            aria-label={succeeded && remaining > 0 ? `立即重启（${remaining} 秒）` : undefined}
+            onClick={succeeded ? restart : later}
+          >
+            {succeeded ? (
+              <span className="official-update-restart-label">
+                立即重启
+                {remaining > 0 && (
+                  <span className="official-update-countdown" aria-hidden="true">
+                    （
+                    <span
+                      className="official-update-countdown-number"
+                      data-single-digit={remaining < 10 || undefined}
+                    >
+                      {remaining}
+                    </span>{' '}
+                    秒）
+                  </span>
+                )}
+              </span>
+            ) : (
+              '关闭'
+            )}
           </Button>
         </DialogFooter>
       )}
@@ -297,6 +388,7 @@ export function OfficialPluginUpdateController() {
   const [busy, setBusy] = useState(false);
   const [warning, setWarning] = useState('');
   const [error, setError] = useState('');
+  const restarting = useRef(false);
   const today = new Date().toLocaleDateString('en-CA');
   const deferred = today + '|' + signature;
 
@@ -307,7 +399,7 @@ export function OfficialPluginUpdateController() {
       if (!payload.working) setWarning('');
     });
     const blocked = listen('official-plugin-update-close-blocked', () =>
-      setWarning('安装仍在进行，请等待更新完成再关闭星序。'),
+      setWarning('插件仍在更新，关闭可能中断当前下载或安装。请等更新结束再关闭星序。'),
     );
     const prompt = () => {
       setManual(true);
@@ -323,9 +415,15 @@ export function OfficialPluginUpdateController() {
   }, [native, query]);
 
   const restart = useCallback(() => {
-    void call('official_plugin_update_restart').catch((failure: Error) =>
-      setError(failure.message),
-    );
+    if (restarting.current) return;
+    restarting.current = true;
+    setBusy(true);
+    setError('');
+    void call('official_plugin_update_restart').catch((failure: Error) => {
+      restarting.current = false;
+      setBusy(false);
+      setError(`星序未能重启。请点击「立即重启」再试一次。${failure.message}`);
+    });
   }, []);
 
   async function start(retry: boolean) {
@@ -429,7 +527,8 @@ export function OfficialPluginUpdatePreview({
       }
       const next = { ...item };
       if (item.stage === 'queued') next.stage = 'downloading';
-      else if (item.progress < 100) next.progress = Math.min(100, item.progress + 20);
+      else if (item.progress < 100)
+        next.progress = Math.min(100, item.progress + (item.stage === 'downloading' ? 17 : 23));
       else if (item.stage === 'downloading') {
         next.stage = 'installing';
         next.progress = 0;
@@ -469,13 +568,16 @@ export function OfficialPluginUpdatePreview({
       <Dialog
         open
         title="重启预演完成"
+        closeButtonVariant="outline"
+        description="正式更新会在这里重新启动星序，重启后加载更新过的插件。预演期间，当前应用和插件会继续运行。"
         onOpenChange={(open) => {
           if (!open) close();
         }}
       >
-        <p>实际更新将在这里重新启动星序。</p>
         <DialogFooter>
-          <Button onClick={close}>完成</Button>
+          <Button variant="outline" outlineTone="accent" onClick={close}>
+            完成
+          </Button>
         </DialogFooter>
       </Dialog>
     );
