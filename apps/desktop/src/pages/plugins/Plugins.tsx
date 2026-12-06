@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 import { isTauri } from '@tauri-apps/api/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -29,7 +29,6 @@ import {
   CheckOfficialPluginUpdatesButton,
   useOfficialPluginUpdates,
 } from './OfficialPluginUpdates';
-import { OfficialPluginSurface, packagedOfficialUi } from './OfficialPluginSurface';
 import {
   matchesPlugin,
   pluginPreferencesKey,
@@ -40,6 +39,17 @@ import {
 import './plugins.css';
 
 type ManagementAction = 'settings' | 'permissions' | 'uninstall';
+type ManagementPanel =
+  | { action: 'settings'; id: string; open: boolean; revision: number }
+  | {
+      action: 'permissions';
+      id: string;
+      name: string;
+      open: boolean;
+      requested: string[];
+      grants: string[];
+    }
+  | { action: 'uninstall'; id: string };
 
 export default function Plugins() {
   const native = isTauri();
@@ -73,25 +83,51 @@ export default function Plugins() {
     busy: installing,
   } = usePluginInstall(list, allowThirdParty && plugins.isSuccess, { buttonVariant: 'outline' });
   const [search, setSearch] = useState('');
-  const [panel, setPanel] = useState<{ action: ManagementAction; id: string } | null>(null);
-  const [settingsId, setSettingsId] = useState<string>();
-  const [grants, setGrants] = useState<string[]>([]);
+  const [panel, setPanel] = useState<ManagementPanel | null>(null);
   const [purge, setPurge] = useState(false);
   const [busy, setBusy] = useState(false);
   const current = list.find((plugin) => plugin.id === panel?.id);
+  const permissionPanel = panel?.action === 'permissions' ? panel : null;
   const disabled = busy || installing !== null;
+  const showSettings = useCallback((id: string) => {
+    setPanel((previous) => ({
+      action: 'settings',
+      id,
+      open: true,
+      revision: previous?.action === 'settings' ? previous.revision + 1 : 0,
+    }));
+  }, []);
   useEffect(() => {
     if (typeof location.state?.pluginSettingsId === 'string') {
-      setSettingsId(location.state.pluginSettingsId);
-      setPanel({ action: 'settings', id: location.state.pluginSettingsId });
+      showSettings(location.state.pluginSettingsId);
     }
-  }, [location.key, location.state]);
+  }, [location.key, location.state, showSettings]);
 
   function manage(plugin: InstalledPlugin, action: ManagementAction) {
-    if (action === 'settings') setSettingsId(plugin.id);
-    setGrants(plugin.grantedPermissions ?? plugin.permissions ?? []);
+    if (action === 'settings') {
+      showSettings(plugin.id);
+      return;
+    }
+    if (action === 'permissions') {
+      const requested = plugin.permissions ?? [];
+      setPanel({
+        action,
+        id: plugin.id,
+        name: plugin.name,
+        open: true,
+        requested,
+        grants: plugin.grantedPermissions ?? requested,
+      });
+      return;
+    }
     setPurge(false);
     setPanel({ action, id: plugin.id });
+  }
+  function closePermissions() {
+    if (!permissionPanel?.open) return;
+    setPanel((active) =>
+      active === permissionPanel ? { ...permissionPanel, open: false } : active,
+    );
   }
   async function run(operation: () => Promise<unknown>, success?: string) {
     if (busy) return false;
@@ -129,11 +165,8 @@ export default function Plugins() {
     await plugins.refetch();
     if (allowThirdParty) await updates.refetch();
   };
-  const title = current && `${current.name}${current.name.endsWith('插件') ? '' : '插件'}`;
-  const settingsPlugin = list.find((plugin) => plugin.id === settingsId);
-  const officialSettingsEntry = settingsPlugin?.enabled
-    ? packagedOfficialUi(settingsPlugin)
-    : undefined;
+  const panelName = permissionPanel?.name ?? current?.name;
+  const title = panelName && `${panelName}${panelName.endsWith('插件') ? '' : '插件'}`;
   return (
     <>
       <QueryError retryVariant="outline" error={preferences.error} retry={preferences.refetch} />
@@ -262,69 +295,71 @@ export default function Plugins() {
           )}
         </div>
       </section>
-      {settingsPlugin &&
-        officialSettingsEntry &&
-        panel?.action === 'settings' &&
-        panel.id === settingsPlugin.id && (
-          <Dialog
-            open
-            title={`${settingsPlugin.name}插件设置`}
-            onOpenChange={(value) => {
-              if (!value) setPanel(null);
-            }}
-          >
-            <OfficialPluginSurface
-              id={settingsPlugin.id}
-              entry={officialSettingsEntry}
-              version={settingsPlugin.version}
-              pluginSettings={{ plugin: settingsPlugin, title: `${settingsPlugin.name}插件设置` }}
-              onSettingsClose={() => setPanel(null)}
-            />
-          </Dialog>
-        )}
-      {settingsPlugin && !officialSettingsEntry && (
+      {current && panel?.action === 'settings' && (
         <PluginSettingsPanel
-          key={settingsPlugin.id}
-          plugin={settingsPlugin}
-          title={`${settingsPlugin.name}${settingsPlugin.name.endsWith('插件') ? '' : '插件'}-设置项`}
-          open={panel?.action === 'settings' && panel.id === settingsPlugin.id}
-          onClose={() => setPanel(null)}
+          key={`${current.id}:${panel.revision}`}
+          plugin={current}
+          title={current.official ? `${title}设置` : `${title}-设置项`}
+          open={panel.open}
+          onClose={() =>
+            setPanel((active) =>
+              active === panel && panel.open ? { ...panel, open: false } : active,
+            )
+          }
+          onExited={() => setPanel((active) => (active === panel && !panel.open ? null : active))}
         />
       )}
-      <Sheet
-        closeButtonVariant="outline"
-        placement="right"
-        open={Boolean(current && panel?.action === 'permissions')}
-        onOpenChange={(open) => {
-          if (!open && !busy) setPanel(null);
-        }}
-        title={`${title ?? '插件'}-权限管理`}
-        footer={
-          <Button
-            variant="outline"
-            outlineTone="accent"
-            busy={busy}
-            disabled={!native || !current?.permissions?.length}
-            onClick={() =>
-              current &&
-              void run(async () => {
-                await call('plugin_permissions', { id: current.id, permissions: grants });
-                await plugins.refetch();
-                setPanel(null);
-              }, '权限已更新')
+      {permissionPanel && (
+        <Sheet
+          closeButtonVariant="outline"
+          placement="right"
+          open={permissionPanel.open}
+          onOpenChange={(open) => {
+            if (!open && !busy) closePermissions();
+          }}
+          onAnimationEnd={(open) => {
+            if (!open)
+              setPanel((active) =>
+                active === permissionPanel && !permissionPanel.open ? null : active,
+              );
+          }}
+          title={`${title ?? '插件'}-权限管理`}
+          footer={
+            <Button
+              variant="outline"
+              outlineTone="accent"
+              busy={busy}
+              disabled={!native || !permissionPanel.requested.length}
+              onClick={() =>
+                permissionPanel.open &&
+                void run(async () => {
+                  await call('plugin_permissions', {
+                    id: permissionPanel.id,
+                    permissions: permissionPanel.grants,
+                  });
+                  await plugins.refetch();
+                  closePermissions();
+                }, '权限已更新')
+              }
+            >
+              保存权限
+            </Button>
+          }
+        >
+          <PermissionChoices
+            requested={permissionPanel.requested}
+            selected={permissionPanel.grants}
+            onChange={(grants) =>
+              setPanel((active) =>
+                active === permissionPanel && permissionPanel.open
+                  ? { ...permissionPanel, grants }
+                  : active,
+              )
             }
-          >
-            保存权限
-          </Button>
-        }
-      >
-        <PermissionChoices
-          requested={current?.permissions ?? []}
-          selected={grants}
-          onChange={setGrants}
-          disabled={busy || !native}
-        />
-      </Sheet>
+            disabled={busy || !native}
+          />
+        </Sheet>
+      )}
       <Dialog
         closeButtonVariant="outline"
         open={Boolean(current && panel?.action === 'uninstall')}

@@ -104,6 +104,7 @@ test('plugin management uses the settings route and opens a searchable marketpla
 test('installed plugins use the inline controls, right sheets and a compact action menu', async ({
   page,
 }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/settings?section=plugins');
   await seedPluginCache(page, {
     plugins: [
@@ -154,7 +155,249 @@ test('installed plugins use the inline controls, right sheets and a compact acti
   await installed.getByRole('button', { name: '示例 · 更多选项', exact: true }).click();
   await page.getByRole('menuitem', { name: '权限' }).click();
   const permissions = page.getByRole('dialog', { name: '示例插件-权限管理' });
-  await expect(permissions.getByText('保存自身数据')).toBeVisible();
+  const storage = permissions.getByRole('checkbox', { name: '保存自身数据' });
+  await expect(storage).toBeChecked();
+  await expect(storage).toHaveAccessibleDescription('只访问这个插件自己的记录、设置和存储');
+  const square = permissions.locator('[data-slot="checkbox-control"]');
+  await expect(square).toHaveCSS('border-radius', '3px');
+  expect(
+    await square.evaluate((element) => getComputedStyle(element, '::before').borderRadius),
+  ).toBe('3px');
+  await expect(permissions.getByText('保存自身数据')).toHaveCSS('font-size', '15px');
+  await expect(permissions.getByText('只访问这个插件自己的记录、设置和存储')).toHaveCSS(
+    'font-size',
+    '14px',
+  );
+  await expect
+    .poll(async () => {
+      const pane = (await permissions.boundingBox())!;
+      return pane.x + pane.width;
+    })
+    .toBeCloseTo(780, 0);
+  await permissions.evaluate((element) => {
+    element.setAttribute('data-permissions-under-test', 'true');
+    const initialLeft = element.getBoundingClientRect().left;
+    let slidOut = false;
+    let keptSelection = true;
+    const sample = () => {
+      if (!element.isConnected) {
+        Reflect.set(window, 'permissionsKeptSelection', slidOut && keptSelection);
+        return;
+      }
+      if (element.getBoundingClientRect().left > initialLeft + 1) {
+        slidOut = true;
+        const checkbox = element.querySelector<HTMLInputElement>('input[type="checkbox"]');
+        keptSelection &&= checkbox?.checked === true;
+      }
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  await permissions.getByRole('button', { name: '关闭面板' }).press('Enter');
+  await expect(page.locator('[data-permissions-under-test]')).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => Reflect.get(window, 'permissionsKeptSelection')))
+    .toBe(true);
+});
+
+test('desktop renders official settings in the same sheet using the app font', async ({ page }) => {
+  await page.clock.install();
+  await page.addInitScript(() => {
+    let callback = 0;
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
+      __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+        transformCallback: () => ++callback,
+        invoke: async (command: string, args = {}) => {
+          if (command === 'plugin:event|listen') return Reflect.get(args, 'handler');
+          if (command === 'privacy_password_status') return { enabled: false, locked: false };
+          if (command === 'plugin_list' || command === 'notification_list') return [];
+          if (command === 'plugin_contributions') return {};
+          if (command === 'plugin_settings_get') {
+            const panel = document.querySelector('.plugin-settings-sheet');
+            const bounds = panel?.getBoundingClientRect();
+            Object.assign(window, {
+              settingsReadInPanel:
+                Boolean(panel?.querySelector('.plugin-settings-loading')) &&
+                Boolean(bounds && bounds.left < window.innerWidth && bounds.right > 0),
+            });
+            return new Promise((resolve, reject) =>
+              Object.assign(window, { finishPluginSettings: resolve, failPluginSettings: reject }),
+            );
+          }
+          if (command === 'plugin_settings_save') {
+            const changes = Reflect.get(args, 'changes');
+            Object.assign(window, { savedPluginSettings: changes });
+            return changes;
+          }
+          if (
+            command === 'database_request' &&
+            Reflect.get(args, 'operation') === 'notes.historyInventory'
+          ) {
+            return {
+              items: [
+                { id: 'sample', title: '历史笔记', count: 2, lastSnapshot: '2026-12-06T00:00:00Z' },
+              ],
+              hasMore: false,
+            };
+          }
+          if (command === 'setting_get') {
+            return (
+              Reflect.get(args, 'key') === 'onboarding.completed' || { autoCheckUpdates: false }
+            );
+          }
+          return null;
+        },
+      },
+    });
+  });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/settings?section=plugins');
+  await seedPluginCache(page, {
+    plugins: [
+      {
+        id: 'official.notes',
+        name: '笔记',
+        version: '1.0.0',
+        official: true,
+        enabled: true,
+        manifest: { entrypoints: { ui: 'ui/index.html' } },
+        settings: {
+          schemaVersion: 1,
+          groups: [
+            {
+              id: 'preferences',
+              title: '偏好设置',
+              options: [
+                { key: 'saveHistory', type: 'boolean', label: '记录历史', default: true },
+                {
+                  key: 'manageSnapshots',
+                  type: 'action',
+                  label: '管理历史快照',
+                  action: 'manageSnapshots',
+                },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+  });
+  const settings = page.getByRole('button', { name: '笔记 · 设置', exact: true });
+  await settings.click();
+  const sheet = page.getByRole('dialog', { name: '笔记插件设置' });
+  const history = sheet.getByRole('switch', { name: '记录历史' });
+  const loading = sheet.getByRole('status').filter({ hasText: '正在加载设置…' });
+  await expect(sheet).toBeVisible();
+  await expect(loading).toBeVisible();
+  await page.waitForFunction(
+    () => typeof Reflect.get(window, 'finishPluginSettings') === 'function',
+  );
+  expect(await page.evaluate(() => Reflect.get(window, 'settingsReadInPanel'))).toBe(true);
+  await page.clock.runFor(650);
+  await expect(loading).toBeVisible();
+  await expect(history).toHaveCount(0);
+  await expect
+    .poll(async () => {
+      const { x, y, width, height } = (await sheet.boundingBox())!;
+      const viewport = page.viewportSize()!;
+      return Math.max(
+        Math.abs(viewport.width - x - width),
+        Math.abs(viewport.height - y - height),
+        y,
+      );
+    })
+    .toBeLessThan(2);
+  const panelBefore = await sheet.boundingBox();
+  const body = sheet.locator('.islune-sheet-body');
+  const footer = sheet.locator('.islune-sheet-footer');
+  const bodyBefore = await body.boundingBox();
+  const footerBefore = await footer.boundingBox();
+  const title = sheet.getByRole('heading', { name: '笔记插件设置' });
+  const titleBefore = await title.boundingBox();
+  await sheet.evaluate((element) => element.setAttribute('data-loading-panel', 'true'));
+  await page.evaluate(() => Reflect.get(window, 'finishPluginSettings')({ saveHistory: true }));
+  await expect(history).toBeChecked();
+  await expect(loading).toBeHidden();
+  await expect(sheet).toHaveAttribute('data-loading-panel', 'true');
+  expect(await sheet.boundingBox()).toEqual(panelBefore);
+  expect(await body.boundingBox()).toEqual(bodyBefore);
+  expect(await footer.boundingBox()).toEqual(footerBefore);
+  expect(await title.boundingBox()).toEqual(titleBefore);
+  await expect(sheet.locator('iframe')).toHaveCount(0);
+  await expect(sheet.getByText('记录历史')).toHaveCSS(
+    'font-family',
+    await page.locator('body').evaluate((body) => getComputedStyle(body).fontFamily),
+  );
+  await history.press('Space');
+  await sheet.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(sheet.getByText('已保存')).toBeVisible();
+  expect(await page.evaluate(() => Reflect.get(window, 'savedPluginSettings'))).toEqual({
+    saveHistory: false,
+  });
+
+  await sheet.getByRole('button', { name: '管理', exact: true }).click();
+  const management = page.getByRole('dialog', { name: '管理历史快照' });
+  await expect(management.getByRole('checkbox', { name: '选择历史笔记' })).toBeVisible();
+  await expect(management).toHaveAttribute('data-loading-panel', 'true');
+  await management.getByRole('button', { name: '返回设置' }).click();
+  await expect(history).not.toBeChecked();
+  await sheet.evaluate((element) => {
+    const initialLeft = element.getBoundingClientRect().left;
+    Reflect.set(window, 'settingsSheetSlidOut', false);
+    const sample = () => {
+      if (!element.isConnected) return;
+      if (element.getBoundingClientRect().left > initialLeft + 1) {
+        Reflect.set(window, 'settingsSheetSlidOut', true);
+      } else {
+        requestAnimationFrame(sample);
+      }
+    };
+    requestAnimationFrame(sample);
+  });
+  await sheet.getByRole('button', { name: '关闭面板' }).click();
+  await expect(page.locator('.plugin-settings-sheet')).toHaveCount(0);
+  expect(await page.evaluate(() => Reflect.get(window, 'settingsSheetSlidOut'))).toBe(true);
+  await expect(settings).toBeEnabled();
+
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const panel = document.querySelector('.plugin-settings-sheet .islune-sheet-dialog');
+      if (!panel?.querySelector('.plugin-settings-fields [role="switch"]')) return;
+      Reflect.set(
+        window,
+        'settingsAppearedInPlace',
+        Math.abs(panel.getBoundingClientRect().right - window.innerWidth) < 2,
+      );
+      observer.disconnect();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+  await settings.click();
+  await expect(history).not.toBeChecked();
+  await expect(history).toBeVisible();
+  expect(await page.evaluate(() => Reflect.get(window, 'settingsAppearedInPlace'))).toBe(true);
+  await sheet.getByRole('button', { name: '关闭面板' }).click();
+  await expect(page.locator('.plugin-settings-sheet')).toHaveCount(0);
+
+  await page.evaluate(async () => {
+    Reflect.deleteProperty(window, 'failPluginSettings');
+    const source = Array.from(document.scripts).find((script) =>
+      script.src.includes('/src/main.tsx'),
+    )!.src;
+    const { queryClient } = await import(/* @vite-ignore */ source);
+    queryClient.removeQueries({ queryKey: ['plugin-settings-options', 'official.notes'] });
+  });
+  await settings.click();
+  await expect(loading).toBeVisible();
+  await page.waitForFunction(() => typeof Reflect.get(window, 'failPluginSettings') === 'function');
+  await page.evaluate(() => Reflect.get(window, 'failPluginSettings')(new Error('read failed')));
+  await expect(sheet).toBeHidden();
+  await expect(
+    page.getByRole('alertdialog', { name: '无法打开笔记的设置，请重试。' }),
+  ).toBeVisible();
 });
 
 test('dashboard editing offers undo and restores its local preview state', async ({ page }) => {

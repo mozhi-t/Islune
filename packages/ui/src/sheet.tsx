@@ -9,6 +9,7 @@ export const SheetDialogContext = createContext<HTMLElement | null>(null);
 export function Sheet({
   open,
   onOpenChange,
+  onAnimationEnd,
   title,
   children,
   footer,
@@ -20,6 +21,7 @@ export function Sheet({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onAnimationEnd?: (open: boolean) => void;
   title: string;
   children: ReactNode;
   footer?: ReactNode;
@@ -36,6 +38,7 @@ export function Sheet({
       <HeroSheet
         isOpen={open}
         onOpenChange={onOpenChange}
+        onAnimationEnd={onAnimationEnd}
         placement={placement}
         isDismissable={dismissable}
       >

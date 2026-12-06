@@ -40,6 +40,53 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  font-size: 14px;
+}
+.plugin-settings-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  pointer-events: none;
+}
+.plugin-settings-loading > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.plugin-settings-loading[data-visible='false'],
+.plugin-settings-fields[data-loading='true'],
+.plugin-settings-sheet:has(.plugin-settings-loading[data-visible='true']) .islune-sheet-footer {
+  opacity: 0;
+  visibility: hidden;
+}
+.plugin-settings-loading[data-visible='false'] .spin {
+  animation: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.reduce-motion) .plugin-settings-loading[data-visible='false'] {
+    transition:
+      opacity 120ms var(--ease-out),
+      visibility 0s 120ms;
+  }
+  :root:not(.reduce-motion)
+    :is(.plugin-settings-fields, .plugin-settings-sheet .islune-sheet-footer) {
+    transition: opacity 120ms var(--ease-out);
+  }
+}
+.plugin-settings-history {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+}
+.plugin-settings-history :is(.plugin-search-field, [data-slot='table-root']) {
+  width: 100%;
+}
+.plugin-settings-history-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 .plugin-permission {
   display: flex;
@@ -49,21 +96,31 @@
   font-size: 12px;
   cursor: pointer;
 }
-.plugin-permission > input {
-  margin-top: 2px;
-  accent-color: var(--accent);
-  width: 15px;
-  height: 15px;
+.plugin-permissions .plugin-permission [data-slot='checkbox-content'] {
+  align-items: flex-start;
+  gap: 10px;
+}
+.plugin-permissions .plugin-permission [data-slot='checkbox-control'] {
+  width: 18px;
+  height: 18px;
+  margin-block-start: 2px;
+  border-radius: 3px;
   flex-shrink: 0;
 }
-.plugin-permission strong {
+.plugin-permissions .plugin-permission [data-slot='checkbox-control']::before {
+  border-radius: inherit;
+}
+.plugin-permissions .plugin-permission:not([data-selected='true']) [data-slot='checkbox-control'] {
+  border-color: var(--muted);
+}
+.plugin-permissions .plugin-permission strong {
   display: block;
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 550;
 }
-.plugin-permission small {
+.plugin-permissions .plugin-permission small {
   display: block;
-  font-size: 11px;
+  font-size: 14px;
   color: var(--muted);
   margin-top: 5px;
   line-height: 1.6;
@@ -246,8 +303,12 @@
   padding: 12px 18px;
 }
 .plugin-settings-sheet .islune-sheet-body {
+  position: relative;
   padding: 12px 18px;
   scrollbar-gutter: stable;
+}
+.plugin-settings-sheet :is(.setting-group-description, .setting-row p) {
+  font-size: 0.8125rem;
 }
 .plugin-settings-sheet .islune-sheet-footer {
   padding: 10px 18px;
@@ -260,7 +321,7 @@
   align-self: center;
   margin-inline-end: auto;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
 .plugin-settings-save-status[data-error='true'] {

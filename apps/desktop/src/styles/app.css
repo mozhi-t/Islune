@@ -50,7 +50,7 @@
   --ui-font-subheading: 1rem;
 }
 
-:where(.widget-body, .plugin-settings-sheet) {
+:where(.widget-body) {
   --ui-font-body: initial;
   --ui-font-control: initial;
   --ui-font-heading: initial;

@@ -1,22 +1,15 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { isTauri } from '@tauri-apps/api/core';
-import {
-  Button,
-  Input,
-  Loading,
-  QueryError,
-  Select,
-  SettingGroup,
-  SettingRow,
-  Sheet,
-  Toggle,
-} from '@islune/ui';
+import { LoaderCircle } from 'lucide-react';
+import { Button, Input, Select, SettingGroup, SettingRow, Sheet, Toggle } from '@islune/ui';
 import type { PluginActionOption, PluginValueOption } from '@workspace/plugin-protocol';
 import { NumberStepper } from '../../components/NumberStepper';
 import { call } from '../../services/core';
 import { PluginWidget } from '../../components/DeclarativePlugin';
+import { useAppStore } from '../../stores/app';
 import { pluginOptionsKey, type InstalledPlugin } from './plugin-management';
+import { confirmPluginSettingsSave, PluginSettingsHistory } from './PluginSettingsActions';
 
 type OptionValue = PluginValueOption['default'];
 type SavedOptions = Record<string, OptionValue>;
@@ -27,6 +20,7 @@ export interface PluginSettingsSheetProps {
   title: string;
   open: boolean;
   onClose: () => void;
+  onExited: () => void;
 }
 
 function optionValue(option: PluginValueOption, value: DraftValue): OptionValue | undefined {
@@ -49,12 +43,8 @@ export function PluginSettingsPanel({
   title,
   open,
   onClose,
-  renderAction,
-  confirmSave,
-}: PluginSettingsSheetProps & {
-  renderAction?: (option: PluginActionOption, resetOptions: (prefix: string) => void) => ReactNode;
-  confirmSave?: (previous: SavedOptions, next: SavedOptions) => Promise<boolean>;
-}) {
+  onExited,
+}: PluginSettingsSheetProps) {
   const legacy = plugin.settingsOptions ?? [];
   const groups =
     plugin.settings?.groups ??
@@ -69,17 +59,25 @@ export function PluginSettingsPanel({
   const contributions = plugin.contributes?.settings ?? [];
   const queryKey = pluginOptionsKey(plugin.id);
   const client = useQueryClient();
+  const notify = useAppStore((state) => state.notify);
+  const [entered, setEntered] = useState(false);
+  const [readStarted, setReadStarted] = useState(false);
+  const [loadingIndicator, setLoadingIndicator] = useState<HTMLSpanElement | null>(null);
+  const needsRead = native && hasValues;
   const query = useQuery({
     queryKey,
     queryFn: () => call<SavedOptions>('plugin_settings_get', { id: plugin.id }),
-    enabled: native && open && hasValues,
+    enabled: open && needsRead && readStarted,
+    retry: false,
   });
   const [draft, setDraft] = useState(new Map<string, DraftValue>());
   const [saved, setSaved] = useState<SavedOptions>();
   const [showErrors, setShowErrors] = useState(false);
   const [saveError, setSaveError] = useState<string>();
   const [saving, setSaving] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const saveLock = useRef(false);
+  const readFailureReported = useRef(false);
   const persisted = saved ?? query.data;
   const baseline: SavedOptions = {};
   const changes: SavedOptions = {};
@@ -96,6 +94,40 @@ export function PluginSettingsPanel({
   }
   const dirty = invalid.size > 0 || Object.keys(changes).length > 0;
   const ready = native && persisted !== undefined;
+  const loading = needsRead && (!readStarted || !ready);
+  const showLoading = needsRead && (!entered || loading);
+
+  useEffect(() => {
+    if (!open || !loadingIndicator || readStarted) return;
+    let frame = 0;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry || entry.intersectionRatio < 0.5) return;
+        observer.disconnect();
+        frame = requestAnimationFrame(() => setReadStarted(true));
+      },
+      { threshold: 0.5 },
+    );
+    observer.observe(loadingIndicator);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [loadingIndicator, open, readStarted]);
+
+  useEffect(() => {
+    if (
+      !open ||
+      !loading ||
+      !query.isError ||
+      !query.isFetchedAfterMount ||
+      readFailureReported.current
+    )
+      return;
+    readFailureReported.current = true;
+    notify(`无法打开${plugin.name}的设置，请重试。`, 'error');
+    onClose();
+  }, [loading, notify, onClose, open, plugin.name, query.isError, query.isFetchedAfterMount]);
 
   function update(key: string, value: DraftValue) {
     setDraft((previous) => new Map(previous).set(key, value));
@@ -119,10 +151,6 @@ export function PluginSettingsPanel({
 
   function close() {
     if (saveLock.current) return;
-    setDraft(new Map());
-    setSaved(undefined);
-    setShowErrors(false);
-    setSaveError(undefined);
     onClose();
   }
 
@@ -136,7 +164,7 @@ export function PluginSettingsPanel({
     setSaving(true);
     setSaveError(undefined);
     try {
-      if (confirmSave && !(await confirmSave(baseline, { ...baseline, ...changes }))) return;
+      if (!(await confirmPluginSettingsSave(plugin, baseline, { ...baseline, ...changes }))) return;
       const values = await call<SavedOptions>('plugin_settings_save', { id: plugin.id, changes });
       await client.cancelQueries({ queryKey, exact: true });
       setSaved(values);
@@ -152,6 +180,25 @@ export function PluginSettingsPanel({
     }
   }
 
+  function renderAction(option: PluginActionOption) {
+    if (!plugin.official || plugin.id !== 'official.notes') return null;
+    if (option.action === 'manageSnapshots') {
+      return (
+        <Button variant="outline" disabled={!native} onClick={() => setShowHistory(true)}>
+          管理
+        </Button>
+      );
+    }
+    if (option.action === 'resetTypography') {
+      return (
+        <Button variant="outline" disabled={!ready} onClick={() => resetOptions('typography.')}>
+          恢复
+        </Button>
+      );
+    }
+    return null;
+  }
+
   return (
     <Sheet
       closeButtonVariant="outline"
@@ -160,10 +207,15 @@ export function PluginSettingsPanel({
       onOpenChange={(next) => {
         if (!next) close();
       }}
-      title={title}
+      onAnimationEnd={(next) => {
+        if (next) setEntered(true);
+        else onExited();
+      }}
+      title={showHistory ? '管理历史快照' : title}
       className="plugin-settings-sheet"
       footer={
-        hasValues && (
+        hasValues &&
+        !showHistory && (
           <>
             <span className="plugin-settings-save-status" role="status" data-error={!!saveError}>
               {saveError ??
@@ -180,7 +232,7 @@ export function PluginSettingsPanel({
               variant="outline"
               outlineTone="accent"
               busy={saving}
-              disabled={!ready || !dirty}
+              disabled={showLoading || !ready || !dirty}
               onClick={() => void save()}
             >
               保存
@@ -189,57 +241,74 @@ export function PluginSettingsPanel({
         )
       }
     >
-      {native && !persisted && hasValues && (
-        <QueryError retryVariant="outline" error={query.error} retry={query.refetch} />
-      )}
-      {native && open && hasValues && !persisted && query.isPending ? (
-        <Loading />
-      ) : (
-        <div inert={saving} aria-busy={saving}>
-          {!groups.length && !contributions.length && (
-            <p className="muted">此插件暂未提供设置项。</p>
-          )}
-          {groups.map((group) => (
-            <SettingGroup key={group.id} title={group.title} description={group.description}>
-              {group.options.map((option) =>
-                option.type === 'action' ? (
-                  <SettingRow
-                    key={option.key}
-                    title={option.label}
-                    description={option.description}
-                  >
-                    {renderAction?.(option, resetOptions)}
-                  </SettingRow>
-                ) : (
-                  <PluginSettingField
-                    key={option.key}
-                    option={option}
-                    value={draft.get(option.key) ?? baseline[option.key]}
-                    disabled={!ready}
-                    invalid={showErrors && invalid.has(option.key)}
-                    change={(value) => update(option.key, value)}
-                  />
-                ),
-              )}
-            </SettingGroup>
-          ))}
-          {contributions.length > 0 &&
-            (plugin.enabled ? (
-              contributions.map((entry) => (
-                <SettingGroup
-                  key={entry.id}
-                  title={entry.name}
-                  description={entry.description}
-                  padded
-                >
-                  <PluginWidget pluginId={plugin.id} entrypoint={entry.entrypoint} />
-                </SettingGroup>
-              ))
-            ) : (
-              <p className="muted">启用插件后即可使用其自定义设置。</p>
-            ))}
+      {needsRead && (
+        <div
+          className="plugin-settings-loading"
+          data-visible={showLoading}
+          aria-hidden={!showLoading}
+        >
+          <span ref={setLoadingIndicator} role="status">
+            <LoaderCircle size={18} className="spin" aria-hidden="true" />
+            正在加载设置…
+          </span>
         </div>
       )}
+      <div className="plugin-settings-fields" data-loading={showLoading}>
+        {showLoading ? null : showHistory ? (
+          <PluginSettingsHistory pluginId={plugin.id} onBack={() => setShowHistory(false)} />
+        ) : (
+          <div inert={saving} aria-busy={saving}>
+            {!groups.length && !contributions.length && (
+              <p className="muted">此插件暂未提供设置项。</p>
+            )}
+            {groups.map((group) => (
+              <SettingGroup key={group.id} title={group.title} description={group.description}>
+                {group.options.map((option) => {
+                  if (option.type === 'action') {
+                    const action = renderAction(option);
+                    return (
+                      action && (
+                        <SettingRow
+                          key={option.key}
+                          title={option.label}
+                          description={option.description}
+                        >
+                          {action}
+                        </SettingRow>
+                      )
+                    );
+                  }
+                  return (
+                    <PluginSettingField
+                      key={option.key}
+                      option={option}
+                      value={draft.get(option.key) ?? baseline[option.key]}
+                      disabled={!ready}
+                      invalid={showErrors && invalid.has(option.key)}
+                      change={(value) => update(option.key, value)}
+                    />
+                  );
+                })}
+              </SettingGroup>
+            ))}
+            {contributions.length > 0 &&
+              (plugin.enabled ? (
+                contributions.map((entry) => (
+                  <SettingGroup
+                    key={entry.id}
+                    title={entry.name}
+                    description={entry.description}
+                    padded
+                  >
+                    <PluginWidget pluginId={plugin.id} entrypoint={entry.entrypoint} />
+                  </SettingGroup>
+                ))
+              ) : (
+                <p className="muted">启用插件后即可使用其自定义设置。</p>
+              ))}
+          </div>
+        )}
+      </div>
     </Sheet>
   );
 }
@@ -260,7 +329,12 @@ function PluginSettingField({
   return (
     <SettingRow title={option.label} description={option.description}>
       {option.type === 'boolean' ? (
-        <Toggle checked={value === true} disabled={disabled} onChange={change} />
+        <Toggle
+          aria-label={option.label}
+          checked={value === true}
+          disabled={disabled}
+          onChange={change}
+        />
       ) : (
         <div className="plugin-option-control">
           {option.type === 'select' ? (

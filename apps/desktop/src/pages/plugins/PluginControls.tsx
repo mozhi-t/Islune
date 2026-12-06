@@ -1,5 +1,5 @@
 import { Checkbox, SearchField } from '@islune/ui';
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { BookOpen, Lightbulb, ListTodo, Package, Shapes, Timer, Wallet } from 'lucide-react';
 import type { InstalledPlugin } from './plugin-management';
 
@@ -43,13 +43,22 @@ export function PermissionChoices({
   onChange: (value: string[]) => void;
   disabled?: boolean;
 }) {
+  const id = useId();
   return (
     <div className="plugin-permissions">
       {requested.length ? (
-        requested.map((permission) => (
-          <label className="plugin-permission" key={permission}>
+        requested.map((permission, index) => {
+          const [label, description] = permissionNames[permission] ?? [
+            permission,
+            '此插件声明的访问能力',
+          ];
+          const descriptionId = `${id}-${index}`;
+          return (
             <Checkbox
-              aria-label={permissionNames[permission]?.[0] ?? permission}
+              className="plugin-permission"
+              key={permission}
+              aria-label={label}
+              aria-describedby={descriptionId}
               checked={selected.includes(permission)}
               disabled={disabled}
               onChange={(e) =>
@@ -59,13 +68,12 @@ export function PermissionChoices({
                     : selected.filter((p) => p !== permission),
                 )
               }
-            />
-            <span>
-              <strong>{permissionNames[permission]?.[0] ?? permission}</strong>
-              <small>{permissionNames[permission]?.[1] ?? '此插件声明的访问能力'}</small>
-            </span>
-          </label>
-        ))
+            >
+              <strong>{label}</strong>
+              <small id={descriptionId}>{description}</small>
+            </Checkbox>
+          );
+        })
       ) : (
         <p className="muted">这个插件没有请求额外权限。</p>
       )}

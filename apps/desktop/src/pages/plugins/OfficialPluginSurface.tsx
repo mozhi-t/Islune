@@ -78,8 +78,6 @@ export function OfficialPluginSurface({
   version,
   widget,
   configureWidget,
-  pluginSettings,
-  onSettingsClose,
   onWidgetSettings,
 }: {
   id: string;
@@ -87,8 +85,6 @@ export function OfficialPluginSurface({
   version: string;
   widget?: WidgetView;
   configureWidget?: boolean;
-  pluginSettings?: { plugin: PluginInfo; title: string };
-  onSettingsClose?: () => void;
   onWidgetSettings?: (settings: Record<string, unknown>) => void;
 }) {
   const location = useLocation();
@@ -100,8 +96,8 @@ export function OfficialPluginSurface({
   const routeInside = useRef(current);
   const initial = useRef(current);
   const initialWidget = useRef(widget);
-  const callbacks = useRef({ onSettingsClose, onWidgetSettings });
-  callbacks.current = { onSettingsClose, onWidgetSettings };
+  const widgetSettingsCallback = useRef(onWidgetSettings);
+  widgetSettingsCallback.current = onWidgetSettings;
   const theme = useAppStore((state) => state.theme);
   const currentTheme = useRef(theme);
   currentTheme.current = theme;
@@ -125,8 +121,7 @@ export function OfficialPluginSurface({
       ? '&widget=' +
         encodeURIComponent(JSON.stringify(configureWidget ? initialWidget.current : widget))
       : '') +
-    (configureWidget ? '&configureWidget=true' : '') +
-    (pluginSettings ? '&settings=' + encodeURIComponent(JSON.stringify(pluginSettings)) : '');
+    (configureWidget ? '&configureWidget=true' : '');
 
   useEffect(() => {
     if (ready) return;
@@ -205,10 +200,8 @@ export function OfficialPluginSurface({
         if (input.route !== route.current)
           void navigate(input.route, { replace: input.replace === true });
       }
-      if (input.type === 'islune-plugin-settings-close' && pluginSettings)
-        callbacks.current.onSettingsClose?.();
       if (input.type === 'islune-plugin-widget-settings' && configureWidget) {
-        callbacks.current.onWidgetSettings?.(record(input.settings));
+        widgetSettingsCallback.current?.(record(input.settings));
       }
       if (input.type === 'islune-plugin-flushed' && typeof input.id === 'string') {
         const flush = flushes.get(input.id);
@@ -241,40 +234,39 @@ export function OfficialPluginSurface({
           listen(event, () => send({ type: 'islune-plugin-refresh' })),
         )
       : [];
-    const unregister =
-      widget || pluginSettings
-        ? () => {}
-        : registerSave('plugin-frame:' + id, () => {
-            const requestId = crypto.randomUUID();
-            return new Promise<void>((resolve, reject) => {
-              if (!iframe.current?.contentWindow) {
+    const unregister = widget
+      ? () => {}
+      : registerSave('plugin-frame:' + id, () => {
+          const requestId = crypto.randomUUID();
+          return new Promise<void>((resolve, reject) => {
+            if (!iframe.current?.contentWindow) {
+              resolve();
+              return;
+            }
+            const timeout = window.setTimeout(() => {
+              flushes.delete(requestId);
+              reject(new Error('等待插件保存超时'));
+            }, 5000);
+            flushes.set(requestId, {
+              resolve: () => {
+                window.clearTimeout(timeout);
                 resolve();
-                return;
-              }
-              const timeout = window.setTimeout(() => {
-                flushes.delete(requestId);
-                reject(new Error('等待插件保存超时'));
-              }, 5000);
-              flushes.set(requestId, {
-                resolve: () => {
-                  window.clearTimeout(timeout);
-                  resolve();
-                },
-                reject: (error) => {
-                  window.clearTimeout(timeout);
-                  reject(error);
-                },
-              });
-              send({ type: 'islune-plugin-flush', id: requestId });
+              },
+              reject: (error) => {
+                window.clearTimeout(timeout);
+                reject(error);
+              },
             });
+            send({ type: 'islune-plugin-flush', id: requestId });
           });
+        });
     return () => {
       window.removeEventListener('message', receive);
       unregister();
       for (const pending of flushes.values()) pending.resolve();
       for (const listener of listeners) void listener.then((stop) => stop()).catch(() => {});
     };
-  }, [id, navigate, origin, widget?.instanceId, configureWidget, Boolean(pluginSettings)]);
+  }, [id, navigate, origin, widget?.instanceId, configureWidget]);
 
   useEffect(() => {
     if (!ready) return;
@@ -292,10 +284,7 @@ export function OfficialPluginSurface({
   }, [current, ready, theme, origin]);
 
   return (
-    <div
-      className="official-plugin-surface"
-      data-settings={Boolean(pluginSettings || configureWidget)}
-    >
+    <div className="official-plugin-surface" data-settings={Boolean(configureWidget)}>
       {!ready &&
         (timedOut ? (
           <Empty
