@@ -48,7 +48,9 @@ function Fixture() {
         </SearchField.Group>
       </SearchField>
       <IconButton aria-label="圆形操作">+</IconButton>
-      <Button onClick={() => setOpen(true)}>打开表单</Button>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        打开表单
+      </Button>
       <Field label="提醒开关">
         <Switch checked={enabled} onChange={(e) => setEnabled(e.currentTarget.checked)} />
       </Field>

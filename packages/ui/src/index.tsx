@@ -14,7 +14,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { dialogRequests } from './dialog-requests';
-import { Button, FooterForm } from './button';
+import { Button, FooterForm, type ButtonProps } from './button';
 import { FieldLabelContext, FieldVariantContext } from './field-context';
 import { Modal } from './modal';
 export { Button, type ButtonProps } from './button';
@@ -55,6 +55,7 @@ export {
   ProgressCircle,
   Typography,
   SearchField,
+  Kbd,
   InputOTP,
   REGEXP_ONLY_DIGITS,
   ButtonGroup,
@@ -167,6 +168,7 @@ export function Dialog({
   children,
   size = 'default',
   dismissable = true,
+  closeButtonVariant = 'ghost',
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -175,6 +177,7 @@ export function Dialog({
   children?: ReactNode;
   size?: 'default' | 'compact';
   dismissable?: boolean;
+  closeButtonVariant?: ButtonProps['variant'];
 }) {
   const [footerTarget, setFooterTarget] = useState<HTMLDivElement | null>(null);
   const descriptionId = useId();
@@ -201,7 +204,7 @@ export function Dialog({
               <div className="dialog-heading">
                 <Modal.Heading>{title}</Modal.Heading>
                 <Button
-                  variant="ghost"
+                  variant={closeButtonVariant}
                   className="dialog-close"
                   aria-label="关闭"
                   disabled={!dismissable}

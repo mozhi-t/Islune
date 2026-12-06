@@ -6,7 +6,8 @@ export const FooterForm = createContext<string | undefined>(undefined);
 
 export type ButtonProps = Omit<ComponentPropsWithRef<'button'>, 'slot'> & {
   slot?: ComponentProps<typeof HeroButton>['slot'];
-  variant?: 'default' | 'primary' | 'ghost' | 'danger';
+  variant?: 'default' | 'primary' | 'ghost' | 'outline' | 'danger';
+  outlineTone?: 'accent' | 'danger';
   busy?: boolean;
   isIconOnly?: boolean;
   preventFocusOnPress?: boolean;
@@ -15,6 +16,7 @@ export type ButtonProps = Omit<ComponentPropsWithRef<'button'>, 'slot'> & {
 export function Button({
   children,
   variant = 'default',
+  outlineTone,
   busy,
   className = '',
   ...props
@@ -29,6 +31,7 @@ export function Button({
       isDisabled={props.disabled || busy}
       isPending={busy}
       variant={variant === 'default' ? 'secondary' : variant}
+      data-outline-tone={outlineTone}
       className={`islune-button ${className}`}
       render={
         props.role

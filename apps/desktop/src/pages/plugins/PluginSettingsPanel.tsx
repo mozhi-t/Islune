@@ -154,6 +154,7 @@ export function PluginSettingsPanel({
 
   return (
     <Sheet
+      closeButtonVariant="outline"
       placement="right"
       open={open}
       onOpenChange={(next) => {
@@ -172,11 +173,12 @@ export function PluginSettingsPanel({
                     ? '已保存'
                     : '')}
             </span>
-            <Button disabled={saving} onClick={close}>
+            <Button variant="outline" disabled={saving} onClick={close}>
               {dirty ? '取消' : '关闭'}
             </Button>
             <Button
-              variant="primary"
+              variant="outline"
+              outlineTone="accent"
               busy={saving}
               disabled={!ready || !dirty}
               onClick={() => void save()}
@@ -188,7 +190,7 @@ export function PluginSettingsPanel({
       }
     >
       {native && !persisted && hasValues && (
-        <QueryError error={query.error} retry={query.refetch} />
+        <QueryError retryVariant="outline" error={query.error} retry={query.refetch} />
       )}
       {native && open && hasValues && !persisted && query.isPending ? (
         <Loading />

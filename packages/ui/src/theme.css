@@ -429,6 +429,40 @@ body {
 .islune-button:disabled {
   opacity: 0.5;
 }
+:root {
+  --outline-button-shadow: 0 3px 10px -3px rgb(65 68 74 / 15%);
+}
+.islune-button.button--outline {
+  --outline-button-ink: var(--text);
+  border-color: color-mix(in srgb, var(--border) 87%, var(--muted));
+  background-color: var(--surface);
+  color: var(--outline-button-ink);
+  box-shadow: var(--outline-button-shadow);
+
+  &[data-outline-tone='accent'] {
+    --outline-button-ink: var(--accent);
+  }
+  &[data-outline-tone='danger'] {
+    --outline-button-ink: var(--danger);
+  }
+  &:enabled:is(:hover, [data-pressed='true']) {
+    background-color: color-mix(in srgb, var(--outline-button-ink) 6%, var(--surface));
+  }
+  &:disabled {
+    box-shadow: none;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+.button-group:has(> .button--outline:enabled) {
+  border-radius: var(--radius);
+  box-shadow: var(--outline-button-shadow);
+}
+.button-group > .islune-button.button--outline {
+  box-shadow: none;
+}
 .islune-button.icon-button {
   width: 56px;
   height: 56px;
@@ -820,6 +854,7 @@ body {
   width: 32px;
   min-width: 32px;
   height: 32px;
+  min-height: 32px;
   padding: 0;
 }
 .islune-sheet-body {

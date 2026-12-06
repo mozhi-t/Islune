@@ -328,8 +328,12 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
   return (
     <>
       <section className="settings-panel surface sync-settings">
-        <QueryError error={status.error} retry={status.refetch} />
-        <QueryError error={previewPreference.error} retry={previewPreference.refetch} />
+        <QueryError retryVariant="outline" error={status.error} retry={status.refetch} />
+        <QueryError
+          retryVariant="outline"
+          error={previewPreference.error}
+          retry={previewPreference.refetch}
+        />
         {status.data && config && (
           <>
             <StorageSourceSettings
@@ -404,6 +408,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
               }
             >
               <Button
+                variant="outline"
                 busy={busy === 'sync'}
                 disabled={!!busy || !sourceAvailable}
                 onClick={() =>
@@ -456,6 +461,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
                 </div>
                 <div className="form-actions">
                   <Button
+                    variant="outline"
                     disabled={!!busy}
                     onClick={() =>
                       run(
@@ -468,6 +474,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
                     {c.adoptionLocal ? '保留云端版本' : '保留当前版本'}
                   </Button>
                   <Button
+                    variant="outline"
                     disabled={!!busy}
                     onClick={() =>
                       run(
@@ -491,6 +498,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
             description="可用于离线解密备份，请与备份文件分开保存。"
           >
             <Button
+              variant="outline"
               disabled={!!busy}
               onClick={() =>
                 run(
@@ -513,6 +521,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
             description="可解密旧备份，或让此设备访问同一份加密数据。"
           >
             <Button
+              variant="outline"
               disabled={!!busy}
               onClick={() => {
                 setKeyText('');
@@ -584,6 +593,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
               }
             >
               <Button
+                variant="outline"
                 busy={busy === 'backup'}
                 disabled={!!busy}
                 onClick={() => run('backup', () => call('backup_now'), '备份已完成')}
@@ -610,7 +620,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
           title="历史备份"
           action={
             <Button
-              variant="ghost"
+              variant="outline"
               disabled={!sourceAvailable}
               onClick={() => setRemote((value) => !value)}
             >
@@ -619,7 +629,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
           }
           padded={!backups.data?.length}
         >
-          <QueryError error={backups.error} retry={backups.refetch} />
+          <QueryError retryVariant="outline" error={backups.error} retry={backups.refetch} />
           {backups.data?.length ? (
             backups.data.map((b) => (
               <SettingRow
@@ -628,6 +638,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
                 description={`${(b.size / 1024 / 1024).toFixed(2)} MB · ${remote ? '云端' : '本地'}加密备份`}
               >
                 <Button
+                  variant="outline"
                   disabled={!!busy}
                   onClick={async () => {
                     const path = b.path;
@@ -677,6 +688,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
         />
       )}
       <Dialog
+        closeButtonVariant="outline"
         open={keyOpen}
         onOpenChange={setKeyOpen}
         title="恢复密钥"
@@ -690,6 +702,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
         />
         <DialogFooter>
           <Button
+            variant="outline"
             disabled={!keyText || !!busy}
             onClick={async () => {
               const path = await save({
@@ -709,7 +722,8 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
           </Button>
           <Button
             disabled={!keyText || !!busy}
-            variant="primary"
+            variant="outline"
+            outlineTone="accent"
             onClick={() =>
               run(
                 'import',

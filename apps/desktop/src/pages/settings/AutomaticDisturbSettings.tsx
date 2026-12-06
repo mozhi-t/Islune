@@ -76,7 +76,7 @@ export function AutomaticDisturbSettings({
     <SettingGroup
       title="自动勿扰"
       action={
-        <Button disabled={disabled} onClick={add}>
+        <Button variant="outline" disabled={disabled} onClick={add}>
           <Plus size={15} aria-hidden="true" /> 添加时段
         </Button>
       }
@@ -105,7 +105,7 @@ export function AutomaticDisturbSettings({
               onChange={(enabled) => update({ ...schedule, enabled }, schedule.id)}
             />
             <Button
-              variant="ghost"
+              variant="outline"
               disabled={disabled}
               aria-label={`编辑${schedule.name}`}
               onClick={() => setDraft({ ...schedule })}
@@ -113,8 +113,8 @@ export function AutomaticDisturbSettings({
               编辑
             </Button>
             <Button
-              variant="ghost"
-              className="disturb-schedule-delete"
+              variant="outline"
+              outlineTone="danger"
               disabled={disabled}
               aria-label={`删除${schedule.name}`}
               onClick={() => void update(null, schedule.id)}
@@ -126,6 +126,7 @@ export function AutomaticDisturbSettings({
       ))}
       {draft && (
         <Dialog
+          closeButtonVariant="outline"
           open
           title={existing ? '编辑勿扰时段' : '添加勿扰时段'}
           onOpenChange={(open) => {
@@ -181,12 +182,13 @@ export function AutomaticDisturbSettings({
               </div>
             </CheckboxGroup>
             <DialogFooter>
-              <Button disabled={disabled} onClick={() => setDraft(null)}>
+              <Button variant="outline" disabled={disabled} onClick={() => setDraft(null)}>
                 取消
               </Button>
               <Button
                 type="submit"
-                variant="primary"
+                variant="outline"
+                outlineTone="accent"
                 busy={disabled}
                 disabled={!draft.name.trim() || !draft.start || !draft.end || !draft.days.length}
               >

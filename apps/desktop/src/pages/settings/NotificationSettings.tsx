@@ -158,8 +158,8 @@ export function NotificationSettings({
               </div>
               <Button
                 ref={endButton}
-                className="notification-pause-end"
-                variant="ghost"
+                variant="outline"
+                outlineTone="danger"
                 disabled={disturbed || saving}
                 onClick={async () => {
                   restorePauseFocus.current = true;
@@ -220,7 +220,13 @@ export function NotificationSettings({
         onChange={onChange}
       />
       {custom && (
-        <Dialog open size="compact" title="自定义暂停时长" onOpenChange={setCustom}>
+        <Dialog
+          closeButtonVariant="outline"
+          open
+          size="compact"
+          title="自定义暂停时长"
+          onOpenChange={setCustom}
+        >
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -232,8 +238,10 @@ export function NotificationSettings({
               <Input autoFocus name="minutes" type="number" min={1} step={1} required />
             </Field>
             <DialogFooter>
-              <Button onClick={() => setCustom(false)}>取消</Button>
-              <Button type="submit" variant="primary" busy={saving}>
+              <Button variant="outline" onClick={() => setCustom(false)}>
+                取消
+              </Button>
+              <Button type="submit" variant="outline" outlineTone="accent" busy={saving}>
                 暂停
               </Button>
             </DialogFooter>

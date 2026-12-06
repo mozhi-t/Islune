@@ -26,28 +26,42 @@ test('command palette and quick capture work from the keyboard', async ({ page }
   await page.keyboard.press('Control+Shift+f');
   const palette = page.getByRole('dialog', { name: '搜索与命令' });
   await expect(palette).toBeVisible();
-  const rows = await palette.locator('.command-result').evaluateAll((elements) =>
-    elements.map((element) => ({
-      height: element.getBoundingClientRect().height,
-      iconOffset:
-        element.querySelector('svg')!.getBoundingClientRect().left -
-        element.getBoundingClientRect().left,
-      overflow: element.scrollWidth - element.clientWidth,
-    })),
-  );
+  const title = palette.getByRole('heading', { name: '搜索与命令', exact: true });
+  await expect(title).toBeInViewport();
+  expect((await title.boundingBox())!.height).toBeGreaterThan(16);
+  const firstResult = palette.getByRole('button', { name: '快速新建', exact: true });
+  await expect(palette.getByRole('searchbox')).toBeFocused();
+  await expect(firstResult).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  const rows = await palette
+    .getByRole('region', { name: '导航' })
+    .getByRole('button')
+    .evaluateAll((elements) =>
+      elements.map((element) => ({
+        height: element.getBoundingClientRect().height,
+        iconOffset:
+          element.querySelector('svg')!.getBoundingClientRect().left -
+          element.getBoundingClientRect().left,
+        overflow: element.scrollWidth - element.clientWidth,
+      })),
+    );
+  expect(rows.length).toBeGreaterThan(0);
   for (const row of rows) {
-    expect(row.height).toBeGreaterThanOrEqual(56);
+    expect(row.height).toBeGreaterThanOrEqual(36);
+    expect(row.height).toBeLessThan(48);
     expect(row.iconOffset).toBeLessThanOrEqual(14);
     expect(row.overflow).toBeLessThanOrEqual(0);
   }
   await visualSnapshot(page, 'command-palette-layout.png');
   await page.keyboard.press('ArrowDown');
-  await expect(palette.getByRole('button', { name: /快速新建/ })).toBeFocused();
+  await expect(firstResult).toBeFocused();
+  await expect(firstResult).toHaveCSS('outline-style', 'solid');
   await page.keyboard.press('End');
-  await expect(palette.getByRole('button', { name: '设置 打开页面' })).toBeFocused();
+  await expect(palette.getByRole('button', { name: '设置', exact: true })).toBeFocused();
   await page.keyboard.press('Home');
-  await expect(palette.getByRole('button', { name: /快速新建/ })).toBeFocused();
-  await palette.getByRole('button', { name: /插件管理/ }).click();
+  await expect(firstResult).toBeFocused();
+  const search = palette.getByRole('searchbox');
+  await search.fill('  插件管理  ');
+  await search.press('Enter');
   await expect(page.getByRole('heading', { name: '插件管理', exact: true })).toBeVisible();
   await page.keyboard.press('Control+Shift+Space');
   const capture = page.getByRole('dialog', { name: '捕捉这一刻' });
@@ -87,13 +101,20 @@ test('installed plugins use the inline controls, right sheets and a compact acti
   await settings.click();
   const options = page.getByRole('dialog', { name: '笔记插件-设置项' });
   await expect(options.getByRole('switch', { name: '记录笔记历史' })).toBeVisible();
+  const closePanel = options.getByRole('button', { name: '关闭面板' });
+  await expect(closePanel).toHaveClass(/button--outline/);
+  await expect(closePanel).toHaveCSS('border-top-width', '1px');
+  await expect(options.getByRole('button', { name: '保存', exact: true })).toHaveAttribute(
+    'data-outline-tone',
+    'accent',
+  );
   await expect
     .poll(async () => {
       const pane = (await options.boundingBox())!;
       return pane.x + pane.width;
     })
     .toBeCloseTo(page.viewportSize()!.width, 0);
-  await page.keyboard.press('Escape');
+  await closePanel.press('Enter');
   await expect(options).toBeHidden();
 
   await page.setViewportSize({ width: 780, height: 600 });

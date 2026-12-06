@@ -129,7 +129,11 @@ export function SettingsSearchResults({
         <ul className="settings-results-list">
           {results.map((result) => (
             <li key={result.id}>
-              <Button className="settings-result" variant="ghost" onClick={() => onSelect(result)}>
+              <Button
+                className="settings-result"
+                variant="outline"
+                onClick={() => onSelect(result)}
+              >
                 <span>
                   <strong>{result.title}</strong>
                   <small>{result.category}</small>

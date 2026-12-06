@@ -1,11 +1,21 @@
-import { Button } from './button';
+import { Button, type ButtonProps } from './button';
 
-export function QueryError({ error, retry }: { error: Error | null; retry: () => unknown }) {
+export function QueryError({
+  error,
+  retry,
+  retryVariant,
+}: {
+  error: Error | null;
+  retry: () => unknown;
+  retryVariant?: ButtonProps['variant'];
+}) {
   return error ? (
     <div className="error-panel">
       <strong>暂时无法读取数据</strong>
       <p>{error.message}</p>
-      <Button onClick={() => retry()}>重试</Button>
+      <Button variant={retryVariant} onClick={() => retry()}>
+        重试
+      </Button>
     </div>
   ) : null;
 }

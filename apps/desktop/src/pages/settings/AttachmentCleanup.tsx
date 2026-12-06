@@ -62,11 +62,12 @@ export function AttachmentCleanup() {
             </p>
           )}
         </div>
-        <Button busy={busy} onClick={() => void scan()}>
+        <Button variant="outline" busy={busy} onClick={() => void scan()}>
           扫描遗留文件
         </Button>
       </div>
       <Dialog
+        closeButtonVariant="outline"
         open={preview !== null}
         onOpenChange={(open) => {
           if (!open && !busy) setPreview(null);
@@ -90,11 +91,12 @@ export function AttachmentCleanup() {
               </p>
             ))}
             <DialogFooter>
-              <Button disabled={busy} onClick={() => setPreview(null)}>
+              <Button variant="outline" disabled={busy} onClick={() => setPreview(null)}>
                 取消
               </Button>
               <Button
-                variant="danger"
+                variant="outline"
+                outlineTone="danger"
                 busy={busy}
                 disabled={preview.candidateFiles === 0}
                 onClick={() => void clean()}

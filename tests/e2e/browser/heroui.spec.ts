@@ -31,7 +31,10 @@ test('shared radii and surface input variants remain consistent without changing
     '50%',
   );
   await expect(page.locator('.tabs__list-container')).toHaveCSS('border-radius', '12px');
-  await page.getByRole('button', { name: '打开表单' }).click();
+  const openForm = page.getByRole('button', { name: '打开表单' });
+  await expect(openForm).toHaveCSS('border-top-width', '1px');
+  await expect(openForm).not.toHaveCSS('box-shadow', 'none');
+  await openForm.click();
   const dialog = page.getByRole('dialog', { name: '编辑记录', exact: true });
   await expect(dialog.getByRole('textbox', { name: '名称', exact: true })).toHaveClass(
     /input--secondary/,

@@ -558,6 +558,7 @@ export default function SettingsPage() {
                         <SettingRow key={path} id={`setting-order-${path.slice(1)}`} title={title}>
                           <div className="settings-reorder-actions">
                             <Button
+                              variant="outline"
                               aria-label={`上移${title}`}
                               title={`上移${title}`}
                               disabled={order.indexOf(path) === 0}
@@ -566,6 +567,7 @@ export default function SettingsPage() {
                               <ArrowUp size={15} />
                             </Button>
                             <Button
+                              variant="outline"
                               aria-label={`下移${title}`}
                               title={`下移${title}`}
                               disabled={order.indexOf(path) === order.length - 1}
@@ -603,6 +605,7 @@ export default function SettingsPage() {
                       }
                     >
                       <Button
+                        variant="outline"
                         onClick={() =>
                           call('open_data_directory').catch((e) => store.notify(e.message, 'error'))
                         }
@@ -630,6 +633,7 @@ export default function SettingsPage() {
                       }
                     >
                       <Button
+                        variant="outline"
                         busy={dataAction === 'integrity'}
                         disabled={dataAction !== null}
                         onClick={async () => {
@@ -652,6 +656,7 @@ export default function SettingsPage() {
                       description="仅清理当前应用缓存，不删除个人数据和附件"
                     >
                       <Button
+                        variant="outline"
                         onClick={async () => {
                           try {
                             await call('cache_clear');
@@ -675,6 +680,7 @@ export default function SettingsPage() {
                       description="包含数据库、附件、主页布局与插件 Schema"
                     >
                       <Button
+                        variant="outline"
                         busy={dataAction === 'export'}
                         disabled={dataAction !== null}
                         onClick={backupExport}
@@ -689,6 +695,7 @@ export default function SettingsPage() {
                       description="先保存当前数据的安全快照，再恢复；需要对应恢复密钥"
                     >
                       <Button
+                        variant="outline"
                         busy={!!backupRestore.task}
                         disabled={dataAction !== null}
                         onClick={chooseBackup}
@@ -712,6 +719,7 @@ export default function SettingsPage() {
                       description="预演设置动效，查看运行环境"
                     >
                       <Button
+                        variant="outline"
                         aria-label="进入开发者选项"
                         onClick={() => setParams({ section: 'about', page: 'developer' })}
                       >

@@ -68,7 +68,7 @@ export default function Plugins() {
     choosePackage,
     dialog,
     busy: installing,
-  } = usePluginInstall(list, allowThirdParty && plugins.isSuccess);
+  } = usePluginInstall(list, allowThirdParty && plugins.isSuccess, { buttonVariant: 'outline' });
   const [search, setSearch] = useState('');
   const [panel, setPanel] = useState<{ action: ManagementAction; id: string } | null>(null);
   const [settingsId, setSettingsId] = useState<string>();
@@ -137,14 +137,14 @@ export default function Plugins() {
 
   return (
     <>
-      <QueryError error={preferences.error} retry={preferences.refetch} />
+      <QueryError retryVariant="outline" error={preferences.error} retry={preferences.refetch} />
       <SettingGroup title="插件市场与更新">
         <SettingRow
           id="setting-plugin-market"
           title="插件市场"
           description="浏览官方插件和本地第三方插件包"
         >
-          <Button onClick={openMarket} disabled={disabled}>
+          <Button variant="outline" onClick={openMarket} disabled={disabled}>
             浏览
           </Button>
         </SettingRow>
@@ -178,8 +178,9 @@ export default function Plugins() {
       >
         <header className="installed-plugins-heading">
           <h3 id="installed-plugins-heading">已安装插件</h3>
-          <ButtonGroup variant="secondary" aria-label="已安装插件操作">
+          <ButtonGroup variant="outline" aria-label="已安装插件操作">
             <Button
+              variant="outline"
               isIconOnly
               aria-label="刷新已安装插件"
               title="刷新已安装插件"
@@ -189,6 +190,7 @@ export default function Plugins() {
               <RefreshCw size={16} />
             </Button>
             <Button
+              variant="outline"
               isIconOnly
               aria-label="导入插件"
               title="导入插件"
@@ -202,8 +204,12 @@ export default function Plugins() {
         </header>
         <div className="installed-plugins-panel">
           <PluginSearch label="搜索已安装的插件" value={search} onChange={setSearch} />
-          {native && <QueryError error={plugins.error} retry={plugins.refetch} />}
-          {allowThirdParty && <QueryError error={updates.error} retry={updates.refetch} />}
+          {native && (
+            <QueryError retryVariant="outline" error={plugins.error} retry={plugins.refetch} />
+          )}
+          {allowThirdParty && (
+            <QueryError retryVariant="outline" error={updates.error} retry={updates.refetch} />
+          )}
           {native && plugins.isPending ? (
             <Loading />
           ) : (
@@ -260,6 +266,7 @@ export default function Plugins() {
         />
       )}
       <Sheet
+        closeButtonVariant="outline"
         placement="right"
         open={Boolean(current && panel?.action === 'permissions')}
         onOpenChange={(open) => {
@@ -268,7 +275,8 @@ export default function Plugins() {
         title={`${title ?? '插件'}-权限管理`}
         footer={
           <Button
-            variant="primary"
+            variant="outline"
+            outlineTone="accent"
             busy={busy}
             disabled={!native || !current?.permissions?.length}
             onClick={() =>
@@ -292,6 +300,7 @@ export default function Plugins() {
         />
       </Sheet>
       <Dialog
+        closeButtonVariant="outline"
         open={Boolean(current && panel?.action === 'uninstall')}
         onOpenChange={(open) => {
           if (!open && !busy) setPanel(null);
@@ -313,11 +322,12 @@ export default function Plugins() {
           保留插件数据和设置
         </Checkbox>
         <DialogFooter>
-          <Button disabled={busy} onClick={() => setPanel(null)}>
+          <Button variant="outline" disabled={busy} onClick={() => setPanel(null)}>
             取消
           </Button>
           <Button
-            variant="danger"
+            variant="outline"
+            outlineTone="danger"
             busy={busy}
             onClick={() =>
               current &&
@@ -378,7 +388,7 @@ function PluginActions({
         {actions.map((action) => (
           <Button
             key={action.id}
-            variant="ghost"
+            variant="outline"
             aria-label={`${plugin.name} · ${action.label}`}
             disabled={disabled || action.disabled}
             onClick={action.run}
@@ -389,7 +399,7 @@ function PluginActions({
       </div>
       <div className="plugin-actions-menu">
         <Dropdown>
-          <Button variant="ghost" aria-label={`${plugin.name} · 更多选项`} disabled={disabled}>
+          <Button variant="outline" aria-label={`${plugin.name} · 更多选项`} disabled={disabled}>
             <Ellipsis size={19} />
           </Button>
           <Dropdown.Popover placement="bottom end">

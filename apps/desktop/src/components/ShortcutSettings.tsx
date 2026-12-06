@@ -153,6 +153,7 @@ export function ShortcutSettings() {
                 <div className="shortcut-control">
                   <div className="shortcut-actions">
                     <Button
+                      variant="outline"
                       className="shortcut-button"
                       data-conflict={issue?.accelerator ? '' : undefined}
                       aria-label={`${definition.label}，${text}`}
@@ -173,7 +174,7 @@ export function ShortcutSettings() {
                       {text}
                     </Button>
                     <Button
-                      variant="ghost"
+                      variant="outline"
                       className="shortcut-reset"
                       data-conflict={resetIssue ? '' : undefined}
                       aria-label={`重置${definition.label}快捷键`}

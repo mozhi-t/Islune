@@ -187,11 +187,6 @@
   color: var(--muted);
 }
 
-.notification-pause-end.islune-button,
-.disturb-schedule-delete.islune-button {
-  color: color-mix(in srgb, var(--danger) 90%, var(--text));
-}
-
 .disturb-schedule-actions,
 .disturb-weekdays {
   display: flex;

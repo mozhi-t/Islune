@@ -18,7 +18,11 @@ interface Inspection {
   warnings: string[];
 }
 
-export function usePluginInstall(plugins: InstalledPlugin[], allowed: boolean) {
+export function usePluginInstall(
+  plugins: InstalledPlugin[],
+  allowed: boolean,
+  { buttonVariant }: { buttonVariant?: 'outline' } = {},
+) {
   const client = useQueryClient();
   const notify = useAppStore((state) => state.notify);
   const [busy, setBusy] = useState<'inspect' | 'install' | null>(null);
@@ -84,6 +88,7 @@ export function usePluginInstall(plugins: InstalledPlugin[], allowed: boolean) {
 
   const dialog = (
     <Dialog
+      closeButtonVariant={buttonVariant}
       open={!!inspection}
       onOpenChange={(value) => {
         if (!value && busy !== 'install') setInspection(null);
@@ -142,11 +147,16 @@ export function usePluginInstall(plugins: InstalledPlugin[], allowed: boolean) {
             <code>SHA-256 {inspection.result.sha256}</code>
           </details>
           <DialogFooter>
-            <Button disabled={busy !== null} onClick={() => setInspection(null)}>
+            <Button
+              variant={buttonVariant}
+              disabled={busy !== null}
+              onClick={() => setInspection(null)}
+            >
               取消
             </Button>
             <Button
-              variant="primary"
+              variant={buttonVariant ?? 'primary'}
+              outlineTone={buttonVariant ? 'accent' : undefined}
               busy={busy === 'install'}
               disabled={
                 !allowed ||

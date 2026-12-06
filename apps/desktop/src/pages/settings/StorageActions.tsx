@@ -115,7 +115,11 @@ export function StorageActions({
         title="更改数据存储目录"
         description="将整个数据目录迁移到其他位置"
       >
-        <Button disabled={!available} onClick={() => void openConfirmation('move')}>
+        <Button
+          variant="outline"
+          disabled={!available}
+          onClick={() => void openConfirmation('move')}
+        >
           <FolderInput size={14} /> 更改目录
         </Button>
       </SettingRow>
@@ -125,7 +129,8 @@ export function StorageActions({
         description="清除本机数据并恢复初始设置"
       >
         <Button
-          variant="danger"
+          variant="outline"
+          outlineTone="danger"
           disabled={!available}
           onClick={() => void openConfirmation('reset')}
         >

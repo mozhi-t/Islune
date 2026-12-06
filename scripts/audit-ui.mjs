@@ -154,15 +154,18 @@ export async function scanUI() {
     });
   }
   report.classes = [
-    ...new Set(
-      (
+    ...new Set([
+      // These published SDK classes are provided by HeroUI even without local overrides.
+      'button--danger',
+      'button--primary',
+      ...(
         await Promise.all(
           (await files(join(root, 'packages/ui/src')))
             .filter((path) => path.endsWith('.css'))
             .map(async (path) => cssClasses(await readFile(path, 'utf8'))),
         )
       ).flat(),
-    ),
+    ]),
   ].sort();
   for (const entry of report.host)
     for (const value of entry.imports) {

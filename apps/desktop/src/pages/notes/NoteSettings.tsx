@@ -27,13 +27,17 @@ export function NoteSettings(props: PluginSettingsSheetProps) {
         renderAction={(option, resetOptions) => {
           if (option.action === 'manageSnapshots')
             return (
-              <Button disabled={!native} onClick={() => setManaging(true)}>
+              <Button variant="outline" disabled={!native} onClick={() => setManaging(true)}>
                 管理
               </Button>
             );
           if (option.action === 'resetTypography')
             return (
-              <Button disabled={!native} onClick={() => resetOptions('typography.')}>
+              <Button
+                variant="outline"
+                disabled={!native}
+                onClick={() => resetOptions('typography.')}
+              >
                 恢复
               </Button>
             );
@@ -101,6 +105,7 @@ function NoteSnapshotManager({ onClose }: { onClose: () => void }) {
 
   return (
     <Sheet
+      closeButtonVariant="outline"
       open
       placement="right"
       onOpenChange={(open) => {
@@ -111,7 +116,8 @@ function NoteSnapshotManager({ onClose }: { onClose: () => void }) {
         <>
           <span aria-live="polite">已选 {selected.size} 篇笔记</span>
           <Button
-            variant="danger"
+            variant="outline"
+            outlineTone="danger"
             busy={busy}
             disabled={!selected.size}
             onClick={() => void removeSnapshots()}
@@ -129,7 +135,7 @@ function NoteSnapshotManager({ onClose }: { onClose: () => void }) {
           setPage(0);
         }}
       />
-      <QueryError error={inventory.error} retry={inventory.refetch} />
+      <QueryError retryVariant="outline" error={inventory.error} retry={inventory.refetch} />
       {inventory.isPending ? (
         <Loading />
       ) : (
@@ -192,11 +198,11 @@ function ButtonGroupNavigation({
 }) {
   return (
     <nav aria-label="快照分页">
-      <Button disabled={busy || page === 0} onClick={() => go(page - 1)}>
+      <Button variant="outline" disabled={busy || page === 0} onClick={() => go(page - 1)}>
         上一页
       </Button>
       <span> 第 {page + 1} 页 </span>
-      <Button disabled={busy || !hasMore} onClick={() => go(page + 1)}>
+      <Button variant="outline" disabled={busy || !hasMore} onClick={() => go(page + 1)}>
         下一页
       </Button>
     </nav>

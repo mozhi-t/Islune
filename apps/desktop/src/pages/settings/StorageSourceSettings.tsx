@@ -141,16 +141,16 @@ export function StorageSourceSettings({
                   {healthLabels[health.state]}
                 </span>
                 {!verified && (
-                  <Button disabled={!!busy || verifyDisabled} onClick={onVerify}>
+                  <Button variant="outline" disabled={!!busy || verifyDisabled} onClick={onVerify}>
                     验证
                   </Button>
                 )}
-                <Button aria-haspopup="dialog" disabled={!!busy} onClick={open}>
+                <Button variant="outline" aria-haspopup="dialog" disabled={!!busy} onClick={open}>
                   编辑配置
                 </Button>
                 <Button
-                  variant="ghost"
-                  data-danger={enabled || undefined}
+                  variant="outline"
+                  outlineTone={enabled ? 'danger' : undefined}
                   aria-haspopup={enabled ? 'dialog' : undefined}
                   busy={busy === 'toggle-source'}
                   disabled={!!busy || (!enabled && !verified)}
@@ -159,8 +159,8 @@ export function StorageSourceSettings({
                   {enabled ? '停用' : '启用'}
                 </Button>
                 <Button
-                  variant="ghost"
-                  data-danger
+                  variant="outline"
+                  outlineTone="danger"
                   aria-haspopup="dialog"
                   busy={busy === 'delete-source'}
                   disabled={!!busy}
@@ -192,6 +192,7 @@ export function StorageSourceSettings({
         )}
       </SettingGroup>
       <Sheet
+        closeButtonVariant="outline"
         open={sheetOpen}
         onOpenChange={(next) => {
           if (!next && !saving) close();
@@ -206,10 +207,11 @@ export function StorageSourceSettings({
                 {error}
               </div>
             )}
-            <Button variant="ghost" disabled={saving} onClick={close}>
+            <Button variant="outline" disabled={saving} onClick={close}>
               取消
             </Button>
             <Button
+              variant="outline"
               form={formId}
               type="submit"
               busy={busy === 'save-source'}
@@ -222,7 +224,8 @@ export function StorageSourceSettings({
                 form={formId}
                 type="submit"
                 value="verify"
-                variant="primary"
+                variant="outline"
+                outlineTone="accent"
                 busy={busy === 'verify-source'}
                 disabled={!!busy || verifyDisabled || draft?.driver !== 's3'}
               >

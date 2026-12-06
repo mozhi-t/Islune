@@ -64,6 +64,7 @@ export function DeveloperSettings() {
           }
         >
           <Button
+            variant="outline"
             disabled={preference.data !== true || savePreview.isPending}
             onClick={() => setVerificationOpen(true)}
           >
@@ -80,7 +81,7 @@ export function DeveloperSettings() {
           title="运行环境"
           description="复制应用版本和 WebView 环境，便于记录测试结果。"
         >
-          <Button onClick={() => void copyEnvironment()}>
+          <Button variant="outline" onClick={() => void copyEnvironment()}>
             <Copy size={14} aria-hidden="true" /> 复制信息
           </Button>
         </SettingRow>

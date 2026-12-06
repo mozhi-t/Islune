@@ -103,6 +103,7 @@ export function PrivacyPasswordSettings() {
           description="设置 6 位数字密码，用于解锁星序和验证操作"
         >
           <Button
+            variant="outline"
             aria-label={status?.enabled ? '关闭隐私密码' : undefined}
             disabled={!status || busy || !!dialog || customIdleOpen}
             onClick={() => setDialog(status?.enabled ? 'disable' : 'setup')}
@@ -168,6 +169,7 @@ export function PrivacyPasswordSettings() {
       </SettingGroup>
       {customIdleOpen && (
         <Dialog
+          closeButtonVariant="outline"
           open
           size="compact"
           title="自定义自动锁定时间"
@@ -197,10 +199,10 @@ export function PrivacyPasswordSettings() {
               validationBehavior="native"
             />
             <DialogFooter>
-              <Button disabled={busy} onClick={() => setCustomIdleOpen(false)}>
+              <Button variant="outline" disabled={busy} onClick={() => setCustomIdleOpen(false)}>
                 取消
               </Button>
-              <Button type="submit" variant="primary" busy={busy}>
+              <Button type="submit" variant="outline" outlineTone="accent" busy={busy}>
                 保存
               </Button>
             </DialogFooter>

@@ -312,6 +312,7 @@ export function StorageVerification({
   }
   return (
     <Dialog
+      closeButtonVariant="outline"
       open
       dismissable={canClose && !exitProtected}
       onOpenChange={(open) => {
@@ -424,7 +425,7 @@ export function StorageVerification({
                   </Field>
                 )}
                 <Button
-                  variant="ghost"
+                  variant="outline"
                   onClick={() => {
                     setPassphrase('');
                     setUseCloudPassphrase((current) => !current);
@@ -514,6 +515,7 @@ export function StorageVerification({
         {view.kind === 'failed' && <Button onClick={view.retry}>重试</Button>}
         {preview && view.kind === 'key' && (
           <Button
+            variant="outline"
             onClick={() => {
               if (useCloudPassphrase) setPassphrase(previewPassphrase);
               else setRecoveryKey(previewKey);
@@ -524,7 +526,8 @@ export function StorageVerification({
         )}
         {view.kind === 'key' && (
           <Button
-            variant="primary"
+            variant="outline"
+            outlineTone="accent"
             disabled={
               !(useCloudPassphrase ? passphrase : recoveryKey).trim() ||
               (protectedKey && !passphrase)
@@ -545,20 +548,33 @@ export function StorageVerification({
         {view.kind === 'confirm' &&
           (view.outcome.hasLocalData ? (
             <>
-              <Button variant="danger" onClick={() => confirmSync(view.outcome, 'discard')}>
+              <Button
+                variant="outline"
+                outlineTone="danger"
+                onClick={() => confirmSync(view.outcome, 'discard')}
+              >
                 舍弃本地数据
               </Button>
-              <Button variant="primary" onClick={() => confirmSync(view.outcome, 'merge')}>
+              <Button
+                variant="outline"
+                outlineTone="accent"
+                onClick={() => confirmSync(view.outcome, 'merge')}
+              >
                 合并并同步
               </Button>
             </>
           ) : (
-            <Button variant="primary" onClick={() => confirmSync(view.outcome)}>
+            <Button
+              variant="outline"
+              outlineTone="accent"
+              onClick={() => confirmSync(view.outcome)}
+            >
               立即同步
             </Button>
           ))}
         {view.kind === 'complete' && !view.passphraseSaved && !view.alreadyVerified && (
           <Button
+            variant="outline"
             onClick={() =>
               setView({
                 kind: 'passphrase',
@@ -572,7 +588,8 @@ export function StorageVerification({
         )}
         {view.kind === 'passphrase' && (
           <Button
-            variant="primary"
+            variant="outline"
+            outlineTone="accent"
             disabled={[...passphrase].length < 12}
             onClick={() => void execute({ action: 'setPassphrase', passphrase })}
           >
@@ -581,7 +598,8 @@ export function StorageVerification({
         )}
         {canClose && (
           <Button
-            variant={view.kind === 'complete' ? 'primary' : 'ghost'}
+            variant="outline"
+            outlineTone={view.kind === 'complete' ? 'accent' : undefined}
             onClick={() => void close()}
           >
             {view.kind === 'confirm'

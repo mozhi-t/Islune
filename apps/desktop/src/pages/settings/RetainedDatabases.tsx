@@ -18,7 +18,7 @@ export function RetainedDatabases() {
   if (!retained.data?.length && !retained.error) return null;
   return (
     <SettingGroup title="迁移保留的旧数据库">
-      <QueryError error={retained.error} retry={retained.refetch} />
+      <QueryError retryVariant="outline" error={retained.error} retry={retained.refetch} />
       {retained.data?.map((database) => {
         const days = Math.ceil((Date.parse(database.expiresAt) - Date.now()) / 86_400_000);
         return (

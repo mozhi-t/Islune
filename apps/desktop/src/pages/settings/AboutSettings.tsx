@@ -211,11 +211,11 @@ export function AboutSettings() {
           <DeveloperAvatar />
           <strong>MoZhi</strong>
           <div className="about-developer-actions">
-            <Button onClick={() => openAboutLink(author)}>
+            <Button variant="outline" onClick={() => openAboutLink(author)}>
               <span className="about-github-mark" aria-hidden="true" />
               GitHub
             </Button>
-            <Button onClick={() => openAboutLink(authorSite)}>
+            <Button variant="outline" onClick={() => openAboutLink(authorSite)}>
               <Globe size={16} aria-hidden="true" />
               作者网站
             </Button>

@@ -1,5 +1,7 @@
 import { Sheet as HeroSheet } from '@heroui/react';
+import { X } from 'lucide-react';
 import { createContext, useState, type ReactNode } from 'react';
+import { Button, type ButtonProps } from './button';
 import { FieldVariantContext } from './field-context';
 
 export const SheetDialogContext = createContext<HTMLElement | null>(null);
@@ -13,6 +15,7 @@ export function Sheet({
   compact = false,
   dismissable = true,
   placement = 'bottom',
+  closeButtonVariant = 'ghost',
   className,
 }: {
   open: boolean;
@@ -23,6 +26,7 @@ export function Sheet({
   compact?: boolean;
   dismissable?: boolean;
   placement?: 'bottom' | 'right';
+  closeButtonVariant?: ButtonProps['variant'];
   className?: string;
 }) {
   const side = placement === 'right';
@@ -43,7 +47,17 @@ export function Sheet({
               {!side && <HeroSheet.Handle />}
               <HeroSheet.Header className="islune-sheet-header">
                 <HeroSheet.Heading>{title}</HeroSheet.Heading>
-                <HeroSheet.CloseTrigger aria-label="关闭面板" autoFocus isDisabled={!dismissable} />
+                <HeroSheet.Close>
+                  <Button
+                    variant={closeButtonVariant}
+                    aria-label="关闭面板"
+                    isIconOnly
+                    autoFocus
+                    disabled={!dismissable}
+                  >
+                    <X size={16} aria-hidden="true" />
+                  </Button>
+                </HeroSheet.Close>
               </HeroSheet.Header>
               <SheetDialogContext.Provider value={dialog}>
                 <HeroSheet.Body className="islune-sheet-body">{children}</HeroSheet.Body>

@@ -521,6 +521,7 @@ export function StorageAnalysis() {
       panel={false}
       action={
         <Button
+          variant="outline"
           disabled={refreshDisabled}
           aria-label={report.isRefetching || spinning ? '正在刷新' : '刷新'}
           onClick={refresh}
@@ -565,7 +566,11 @@ export function StorageAnalysis() {
           'Ok' in database ? (
             <DatabaseBreakdown usage={database.Ok} />
           ) : (
-            <QueryError error={new Error(database.Err.message)} retry={refresh} />
+            <QueryError
+              retryVariant="outline"
+              error={new Error(database.Err.message)}
+              retry={refresh}
+            />
           )
         ) : (
           <p className="storage-error">暂时无法读取数据库占用。</p>

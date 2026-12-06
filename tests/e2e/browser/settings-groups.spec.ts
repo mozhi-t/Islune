@@ -597,6 +597,7 @@ test('groups keep the settings controls labeled and fit a compact desktop window
   const moveDown = reorderButtons.getByRole('button', { name: '下移笔记', exact: true });
   await expect(moveUp).toBeDisabled();
   await expect(moveUp).toHaveCSS('box-shadow', 'none');
+  await expect(moveDown).toHaveClass(/button--outline/);
   await expect(moveDown).toHaveCSS('border-top-width', '1px');
   await expect(moveDown).not.toHaveCSS('box-shadow', 'none');
   await page.getByRole('button', { name: '快捷键', exact: true }).click();
@@ -1150,6 +1151,7 @@ test('storage source can be added, verified, disabled, enabled and deleted', asy
   await expect(group.getByText(/当前还未添加任何存储源/)).toHaveCSS('text-align', 'center');
   await expect(group.getByRole('heading')).toHaveCSS('text-align', 'start');
   await expect(setup).toHaveCSS('border-top-width', '0px');
+  await expect(setup).toHaveClass(/button--ghost/);
   await expect(setup).toHaveCSS('box-shadow', 'none');
   await expect(setup).toBeFocused();
   await expect(sync).toBeDisabled();
