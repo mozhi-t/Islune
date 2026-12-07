@@ -40,6 +40,7 @@
         "Switch",
         "NavigationItem",
         "PageHeader",
+        "PageLoading",
         "Toast",
         "ToastViewport"
       ],
@@ -100,6 +101,7 @@
         "Switch",
         "NavigationItem",
         "PageHeader",
+        "PageLoading",
         "Toast",
         "ToastViewport"
       ],
@@ -462,6 +464,7 @@
         "Empty",
         "Field",
         "IconButton",
+        "PageLoading",
         "Slider",
         "Surface",
         "Icon",
@@ -557,7 +560,8 @@
       "presentation": [
         "Button",
         "Dialog",
-        "DialogFooter"
+        "DialogFooter",
+        "PageLoading"
       ],
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
@@ -596,13 +600,18 @@
       "styles": "./ui/recipes.css",
       "note": "沿用签名、权限确认和安装流程。"
     },
+    "apps/desktop/src/pages/plugins/OfficialPluginSurface.tsx#OfficialPluginSurface": {
+      "presentation": ["Button", "Empty", "PageLoading"],
+      "styles": "./ui/recipes.css",
+      "note": "插件页面、小组件和组件设置等待就绪时使用同一星形加载动画。"
+    },
     "apps/desktop/src/pages/plugins/PluginMarketplace.tsx#PluginMarketplace": {
       "presentation": [
         "Tabs",
         "Badge",
         "Button",
         "ButtonGroup",
-        "Loading",
+        "PageLoading",
         "QueryError"
       ],
       "styles": "./ui/recipes.css",
@@ -610,6 +619,7 @@
     },
     "apps/desktop/src/pages/plugins/Plugins.tsx#Plugins": {
       "presentation": [
+        "PageLoading",
         "SettingGroup",
         "SettingRow",
         "Toggle",
@@ -633,9 +643,14 @@
       "note": "窄窗将管理动作收进 HeroUI Dropdown。"
     },
     "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx#PluginSettingsPanel": {
-      "presentation": ["Sheet", "Button", "SettingGroup", "SettingRow", "Loading", "QueryError"],
+      "presentation": ["Sheet", "Button", "SettingGroup", "SettingRow", "PageLoading"],
       "styles": "./ui/recipes.css",
-      "note": "为清单设置项及已有贡献提供设置面板。"
+      "note": "为清单设置项及已有贡献提供设置面板，读取设置时显示星形加载动画。"
+    },
+    "apps/desktop/src/pages/plugins/PluginSettingsActions.tsx#PluginSettingsHistory": {
+      "presentation": ["Button", "Checkbox", "PageLoading", "QueryError", "Table"],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享加载、表格和选择控件管理历史快照。"
     },
     "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx#PluginSettingField": {
       "presentation": [
@@ -693,7 +708,7 @@
       "note": "备份恢复使用全窗模态、共享进度条与密钥输入。"
     },
     "apps/desktop/src/pages/settings/DeveloperSettings.tsx#DeveloperSettings": {
-      "presentation": ["Button", "SettingGroup", "SettingRow", "StorageVerification", "Toggle"],
+      "presentation": ["Button", "SettingGroup", "SettingRow", "StartupPreview", "StorageVerification", "Toggle"],
       "styles": "./ui/recipes.css",
       "note": "开发者选项提供动效预演、存储源验证预演与运行环境诊断。"
     },
@@ -728,6 +743,7 @@
         "Link",
         "PageHeader",
         "RetainedDatabases",
+        "Select",
         "SettingsContent",
         "Slider",
         "SettingChildren",
@@ -737,7 +753,7 @@
         "Toggle"
       ],
       "styles": "./ui/recipes.css",
-      "note": "分类使用共享按钮，分类标题使用共享文字过渡，二级页面保留返回链接。外观页复用共享主题卡片与颜色选择器。"
+      "note": "分类使用共享按钮，分类标题使用共享文字过渡，二级页面保留返回链接。外观页复用共享主题卡片、颜色选择器和动画样式下拉框。"
     },
     "apps/desktop/src/pages/settings/GeneralSettings.tsx#GeneralSettings": {
       "presentation": ["Badge", "Select", "SettingGroup", "SettingRow", "Toggle"],
@@ -910,6 +926,7 @@
     "apps/desktop/src/app/PrivacyGate.tsx#PrivacyGate": {
       "presentation": [
         "Button",
+        "PageLoading",
         "PrivacyLockScreen"
       ],
       "styles": "./ui/recipes.css",
@@ -921,6 +938,21 @@
       ],
       "styles": "./ui/recipes.css",
       "note": "纯白锁屏显示密码框或罚时倒计时。"
+    },
+    "apps/desktop/src/app/StartupGate.tsx#StartupGate": {
+      "presentation": ["StartupScene"],
+      "styles": "./ui/recipes.css",
+      "note": "宿主在标题落位后调用真实启动流程，等首屏就绪后交接。"
+    },
+    "apps/desktop/src/app/StartupGate.tsx#StartupPreview": {
+      "presentation": ["StartupScene"],
+      "styles": "./ui/recipes.css",
+      "note": "开发者选项在当前窗口预演开屏，模拟等待后播放同一转场。"
+    },
+    "apps/desktop/src/app/StartupGate.tsx#StartupScene": {
+      "presentation": ["IsluneStar", "Spinner", "Button"],
+      "styles": "./ui/recipes.css",
+      "note": "复用品牌星形与 HeroUI 等待和重试控件。微光由 Web Animations API 驱动，粒子用 Canvas 沿首屏轮廓聚拢。"
     },
     "apps/desktop/src/components/PrivacyPasswordInput.tsx#PrivacyPasswordDialog": {
       "presentation": [
@@ -945,6 +977,7 @@
         "PrivacyGate",
         "DialogHost",
         "ToastProvider",
+        "PageLoading",
         "WindowCloseFlow"
       ],
       "styles": "./ui/recipes.css",
@@ -995,9 +1028,10 @@
     }
   },
   "presentations": {
+    "apps/desktop/src/pages/plugins/PluginSettingsActions.tsx": "b28b733b6ec21388d8973c0243480cd14911beed22a2e6dee5f0f5504abe0a02",
     "apps/desktop/src/shell/WindowCloseFlow.tsx": "fd049d3a05ff37860f735c304cf34984c7c2b6f7daf294aeaca6f7d2d1f874d7",
     "apps/desktop/src/pages/settings/GeneralSettings.tsx": "bd308f21c7cf9fb95633013fb539dbbfd8134569b713fb211b01b6fb46d034da",
-    "apps/desktop/src/app/App.tsx": "2627ec423b78ae00b21a072796b49ff1875cf0c8b957302fe75bbafc173b801c",
+    "apps/desktop/src/app/App.tsx": "4c2c24d3925ff3459d49ede0acee230ce0d38b3e56534fa764d0a78f0500b661",
     "apps/desktop/src/app/DatabaseMaintenanceSteps.tsx": "2a2be3896d39bdd98c925ac5ff52df3118ae33054868f76f28fc92f88eb7d155",
     "apps/desktop/src/pages/settings/PrivacySettings.tsx": "03c445b933acc7390d82e2f6d6abfbb649d9ebf59f1c4e50130df7c7b3511c8d",
     "apps/desktop/src/app/MaintenanceProgress.tsx": "ed472f5975a2c1ed30c985113789729e3dad76dce28fa8c60064969c70df704c",
@@ -1005,25 +1039,26 @@
     "apps/desktop/src/app/StorageMaintenance.tsx": "982066163366ccfc068a6ad021b1bb374f11d3cf23f53a3a13bc751777ae6678",
     "apps/desktop/src/app/VaultLocked.tsx": "0119c766a8311b61eafdbb67f3d29f36e58c25483378f85ca4bf7e00507aa5bd",
     "apps/desktop/src/components/Bookmarks.tsx": "66ea21d5557bf3114ee3620edc62fa28b63cc71c5f2fc963ddc4983a511ac27f",
-    "apps/desktop/src/components/DeclarativePlugin.tsx": "c32840d6a95a1cf4811f7b47609530aba0c13a080a11bd572a20693e51a9455d",
+    "apps/desktop/src/components/DeclarativePlugin.tsx": "1d31277c090e1059467e451df30b8e707dac064445e2e10878afe26cd0783081",
     "apps/desktop/src/components/PageActions.tsx": "0e319ea5563101291a2a9db14b631b40bbfa1d232362f5a8c175d3a23c3bc525",
     "apps/desktop/src/components/PageHeader.tsx": "092473a14fadaa129145e36353a6c3ac8a19782465a684dbbb135d3542548519",
     "apps/desktop/src/components/PluginContributions.tsx": "12caf20cf7b088d19eb4307794d3bffea7851680c2ba37c48417cd1c39d4219d",
     "apps/desktop/src/components/ShortcutSettings.tsx": "9bef2088668e2f51b477f830a9f714275c2b3245592b960aae0767687fde59af",
     "apps/desktop/src/components/StorageDigits.tsx": "9c380bae6b3118ed516c2895b996abf231f05ecfa9e9ce9bbec909476c04c0ea",
-    "apps/desktop/src/pages/dashboard/Dashboard.tsx": "1b556a98f37af2f38ee1e7f162fd95c9cc65a8872dfd1050c97374e20270321a",
-    "apps/desktop/src/pages/plugins/Plugins.tsx": "a79b8cfa06506372a45e18b7a1b4d002e14f50662b37d2005a76113297c1b12b",
+    "apps/desktop/src/pages/dashboard/Dashboard.tsx": "dc9ce2a36ef9cf532465ca46b05f5a57f8da2ed8df52c76a20884bd9bdc558da",
+    "apps/desktop/src/pages/plugins/Plugins.tsx": "16a841aed9e9949e82256f734bc9f1b31c2409313035ae681506d698bf3c6f24",
     "apps/desktop/src/pages/plugins/PluginControls.tsx": "398d95df8008947369d268fcb71c677da7f6354ca289ea84f12ad293371b8e1f",
     "apps/desktop/src/pages/plugins/PluginInstall.tsx": "b0ed7bfe91656d479f42a83c8803363446626c56f283b9af9ecd2c4526784cd3",
-    "apps/desktop/src/pages/plugins/PluginMarketplace.tsx": "d6162e394b013007c2ef4b446439c1364e6e21de7689d97329b24a0202c5b26b",
-    "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx": "cb7a4a5058dab80207d372a764417be60b6a4df909766ebd38215b2bc18eb1e5",
+    "apps/desktop/src/pages/plugins/OfficialPluginSurface.tsx": "a0d04c272edc1176dfaef799ffd464361c7a186c9999505e443446958536513e",
+    "apps/desktop/src/pages/plugins/PluginMarketplace.tsx": "714f9edc5dbfa4e38423575fc98c18ed8b2650dc365bafb7a2f54bb702d8a568",
+    "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx": "d32e58fc5d68908d85375e9b224bcccf8ab0f5c8b778b4bdf1900d904bf50e68",
     "apps/desktop/src/pages/settings/AboutSettings.tsx": "7904203f8e25fd5d2c0f91f570a2e884f1afe83e95f784355de0538594573a46",
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "9f63367c567cb6f4af5d90eb5adaa705de4e81d3521487bffbc5cef4e61f86be",
     "apps/desktop/src/pages/settings/AutomaticDisturbSettings.tsx": "62fc08beaee453090f2012243e956b6a09f1f91dea23854dcf32ef78e8a45c1f",
     "apps/desktop/src/pages/settings/BackupRestore.tsx": "ae4e578d5451d0fc65cf64d6a2955fdb9002cab556ed9dbf115ef971411c96f0",
-    "apps/desktop/src/pages/settings/DeveloperSettings.tsx": "fd8ca28c4356c7a851c8bd28b3a529a4f9a693eef3bd0cb16a8c9da4a002ef43",
+    "apps/desktop/src/pages/settings/DeveloperSettings.tsx": "144472572709a52625571773af2b0ad3cc95ecb8228533f0294c477a465decdb",
     "apps/desktop/src/pages/settings/NotificationSettings.tsx": "2166667e1140828b51842289f0e66e1a5fa7b499c81d4c8c66fa29cfce8124f5",
-    "apps/desktop/src/pages/settings/Settings.tsx": "d8c31fb90b608ba6ccac0a970a7e9ccbef9a0f9750156a0d950764fd7f5109b7",
+    "apps/desktop/src/pages/settings/Settings.tsx": "173ba58127108e20204e53972a30e5b71e73630436cf01ac31eb9727ee727833",
     "apps/desktop/src/pages/settings/SettingsContent.tsx": "9bd8b82ebfab025276ccacb8efef94157bff9f43992c6e7812c8cb6d2eade916",
     "apps/desktop/src/pages/settings/SettingsSearch.tsx": "1d7ebe219223845c0254366d7e76cd755826517737880576e1236d1b25adea98",
     "apps/desktop/src/pages/settings/StorageActions.tsx": "7376900848cfd6245d49129a27bd051c604250e1223f4e4e676263adecc5de7f",
@@ -1034,9 +1069,10 @@
     "apps/desktop/src/pages/settings/SyncSettings.tsx": "21e879ac800708b82f39450c3f47af2634501db759a6a6de6b839b0ceb4185cd",
     "apps/desktop/src/shell/CommandPalette.tsx": "6ee2c6c9eec7a1127ceb3eb771587c20c7bb5c860d27344f479b322c651f0b9b",
     "apps/desktop/src/shell/WindowChrome.tsx": "404d7b244a23ff457a50760ed28146ce87161d0d7d2e510e82c0476084031638",
-    "apps/desktop/src/app/PrivacyGate.tsx": "9c6a8cbf7deb19de931035495ea8440158c6b8b9045fa2db9c4e180360106748",
-    "apps/desktop/src/components/PrivacyPasswordInput.tsx": "8d24f5a221397e82b5b8ae4d15d5d58499a1d0d32e2431d472cc61ebb58d6d4f",
-    "apps/desktop/src/main.tsx": "bd98d22c391743d98e0590c2cf8800f777e3d8e2d4386695a6472d90ed064c85",
+    "apps/desktop/src/app/PrivacyGate.tsx": "03d09bc8a72960aaf7c9c43ed006840a626d95a2607a199ae1e6763056ae0cee",
+    "apps/desktop/src/components/PrivacyPasswordInput.tsx": "fa3bff354b473591fe75f908a4b06d71c269806fd31815d4d6d4695c52fdfa8e",
+    "apps/desktop/src/app/StartupGate.tsx": "b6b7cf32f3e74149b315be0096cc09fc250227aa79704bc23814fe9c6165f466",
+    "apps/desktop/src/main.tsx": "e7f34f2501ece9f1a39eaef3726491ea37de03e13c70ff4b09b0366ff7342c5d",
     "apps/desktop/src/pages/plugins/usePluginInstallProtection.tsx": "ab8de3538c67b04ab43481f04e475e582ec73e0e5bbe8675446e2e5974ed0583",
     "apps/desktop/src/pages/settings/PrivacyPasswordSettings.tsx": "3bf2c6cd97c73ee5a1c8864ea3c9afd5cf6c40b2aec62981439bfa3d2a85224c",
     "apps/desktop/src/components/NumberStepper.tsx": "07336ac43da128175998acf1d2aa5d545cc6360f94717446a81681774d8ff5de"

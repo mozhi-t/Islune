@@ -73,6 +73,7 @@
     "allow-recovery-export",
     "allow-recovery-import",
     "allow-application-exit",
+    "allow-startup-load",
     "allow-application-resolve-close",
     "allow-general-preference-set",
     "allow-rendering-status",

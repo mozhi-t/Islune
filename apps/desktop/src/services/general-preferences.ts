@@ -28,6 +28,7 @@ export function useGeneralPreferences() {
   return useQuery({
     queryKey: generalPreferencesKey,
     queryFn: () => settings.get<GeneralPreferences>('general.preferences'),
+    networkMode: 'always',
   });
 }
 

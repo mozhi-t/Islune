@@ -29,6 +29,7 @@ import {
   Field,
   Slider,
   IconButton,
+  PageLoading,
   Surface,
   Switch,
   Input,
@@ -328,7 +329,7 @@ export function PluginWidget({
           </WidgetContext.Provider>
         </PluginBoundary>
       ) : (
-        (loading ?? <p className="muted plugin-ui-loading">正在加载组件…</p>)
+        (loading ?? <PageLoading size={44} label="正在加载组件" />)
       )}
       {actionError && (
         <div className="plugin-ui-action-error" role="alert">

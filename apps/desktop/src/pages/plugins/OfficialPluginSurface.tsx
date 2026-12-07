@@ -8,7 +8,7 @@ import {
   type OpenDialogOptions,
   type SaveDialogOptions,
 } from '@tauri-apps/plugin-dialog';
-import { Button, Empty, Loading } from '@islune/ui';
+import { Button, Empty, PageLoading } from '@islune/ui';
 import { call, type PluginInfo } from '../../services/core';
 import { registerSave } from '../../services/autosave';
 import { useAppStore } from '../../stores/app';
@@ -79,6 +79,7 @@ export function OfficialPluginSurface({
   widget,
   configureWidget,
   onWidgetSettings,
+  onStartupReady,
 }: {
   id: string;
   entry: string;
@@ -86,6 +87,7 @@ export function OfficialPluginSurface({
   widget?: WidgetView;
   configureWidget?: boolean;
   onWidgetSettings?: (settings: Record<string, unknown>) => void;
+  onStartupReady?: () => void;
 }) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -104,6 +106,9 @@ export function OfficialPluginSurface({
   const [ready, setReady] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [timedOut, setTimedOut] = useState(false);
+  useEffect(() => {
+    if (ready || timedOut) onStartupReady?.();
+  }, [ready, timedOut, onStartupReady]);
   const origin = /^Win/.test(navigator.platform)
     ? 'http://islune-official.' + id + '.localhost'
     : 'islune-official://' + id;
@@ -302,7 +307,7 @@ export function OfficialPluginSurface({
             }
           />
         ) : (
-          <Loading />
+          <PageLoading size={widget || configureWidget ? 48 : undefined} />
         ))}
       <iframe
         ref={iframe}

@@ -22,7 +22,7 @@ import {
   Undo2,
   Wallet,
 } from 'lucide-react';
-import { Button, Dialog, DialogFooter, Input } from '@islune/ui';
+import { Button, Dialog, DialogFooter, Input, PageLoading } from '@islune/ui';
 import { PageHeader } from '../../components/PageHeader';
 import { QueryError } from '../../components/QueryState';
 import { call, type PluginInfo } from '../../services/core';
@@ -78,7 +78,7 @@ const makeDefault = (): Widget[] =>
     h: i < 3 ? 6 : 5,
     settings: {},
   }));
-export default function Dashboard() {
+export default function Dashboard({ onStartupReady }: { onStartupReady?: () => void }) {
   const { width, containerRef, mounted } = useContainerWidth({ measureBeforeMount: true });
   const breakpoint = width >= 1200 ? 'lg' : width >= 900 ? 'md' : width >= 600 ? 'sm' : 'xs';
   const cols = { lg: 12, md: 8, sm: 4, xs: 2 }[breakpoint];
@@ -98,6 +98,7 @@ export default function Dashboard() {
   const query = useQuery({
     queryKey: ['dashboard'],
     queryFn: () => call<Record<string, Widget[]>>('dashboard_load'),
+    networkMode: 'always',
   });
   const plugins = useQuery({
     queryKey: ['plugins'],
@@ -137,6 +138,10 @@ export default function Dashboard() {
   useEffect(() => {
     if (query.data && !dirtyLayout.current) setLayouts(query.data);
   }, [query.data]);
+  useEffect(() => {
+    if (mounted && !query.isPending && !plugins.isPending && !contributions.isPending)
+      onStartupReady?.();
+  }, [mounted, query.isPending, plugins.isPending, contributions.isPending, onStartupReady]);
   const widgets =
     layouts[breakpoint] ||
     (layouts.lg || defaults.current).map((w, i) => ({
@@ -279,98 +284,105 @@ export default function Dashboard() {
         </span>
       </div>
       <div ref={containerRef} className={`dashboard-grid ${editing ? 'editing' : ''}`}>
-        {mounted && (
-          <GridLayout
-            width={width}
-            layout={widgets.map((w) => ({
-              i: w.instanceId,
-              x: w.x,
-              y: w.y,
-              w: Math.min(w.w, cols),
-              h: w.h,
-              minW: Math.min(2, cols),
-              minH: 3,
-            }))}
-            gridConfig={{ cols, rowHeight: 32, margin: [16, 16], containerPadding: [0, 0] }}
-            dragConfig={{ enabled: editing, handle: '.widget-drag' }}
-            resizeConfig={{ enabled: editing, handles: ['se'] }}
-            onDragStop={updateLayout}
-            onResizeStop={updateLayout}
-          >
-            {widgets.map((w) => {
-              const d = definitions.find((d) => d.pluginId === w.pluginId && d.id === w.widgetId);
-              const installed = plugins.data?.find((p) => p.id === w.pluginId && p.enabled);
-              const official = w.pluginId.startsWith('official.');
-              const entry = official ? packagedOfficialUi(installed) : undefined;
-              const Icon = d?.icon ?? widgetIcons[w.pluginId] ?? LayoutGrid;
-              return (
-                <section key={w.instanceId} className="widget">
-                  <header className={`widget-heading ${editing ? 'widget-drag' : ''}`}>
-                    {editing ? <GripVertical size={14} /> : <Icon size={15} />}
-                    <h3>{String(w.settings.title || d?.title || w.widgetId)}</h3>
-                    {editing ? (
-                      <>
-                        <Button
-                          variant="ghost"
-                          aria-label="复制组件"
-                          onClick={() =>
-                            change([
-                              ...widgets,
-                              {
-                                ...structuredClone(w),
-                                instanceId: crypto.randomUUID(),
-                                y: Math.max(...widgets.map((i) => i.y + i.h)),
-                              },
-                            ])
-                          }
-                        >
-                          <Copy size={12} />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          aria-label="组件设置"
-                          disabled={!entry}
-                          onClick={() => setConfigured(w)}
-                        >
-                          <Settings2 size={12} />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          aria-label="删除组件"
-                          onClick={() =>
-                            change(widgets.filter((i) => i.instanceId !== w.instanceId))
-                          }
-                        >
-                          <Trash2 size={12} />
-                        </Button>
-                      </>
-                    ) : (
-                      <span className="widget-tag">
-                        {w.pluginId.split('.').at(-1)?.toUpperCase()}
-                      </span>
-                    )}
-                  </header>
-                  <div className="widget-body">
-                    {entry && installed ? (
-                      <OfficialPluginSurface
-                        key={w.instanceId + installed.version}
-                        id={w.pluginId}
-                        entry={entry}
-                        version={installed.version}
-                        widget={w}
-                      />
-                    ) : installed && !official ? (
-                      <PluginWidget pluginId={w.pluginId} entrypoint={d?.entrypoint || 'render'} />
-                    ) : (
-                      <div className="widget-empty">
-                        插件不可用<Link to="/settings?section=plugins">前往插件管理</Link>
-                      </div>
-                    )}
-                  </div>
-                </section>
-              );
-            })}
-          </GridLayout>
+        {query.isPending || (isTauri() && (plugins.isPending || contributions.isPending)) ? (
+          <PageLoading size={64} label="正在加载主页" />
+        ) : (
+          mounted && (
+            <GridLayout
+              width={width}
+              layout={widgets.map((w) => ({
+                i: w.instanceId,
+                x: w.x,
+                y: w.y,
+                w: Math.min(w.w, cols),
+                h: w.h,
+                minW: Math.min(2, cols),
+                minH: 3,
+              }))}
+              gridConfig={{ cols, rowHeight: 32, margin: [16, 16], containerPadding: [0, 0] }}
+              dragConfig={{ enabled: editing, handle: '.widget-drag' }}
+              resizeConfig={{ enabled: editing, handles: ['se'] }}
+              onDragStop={updateLayout}
+              onResizeStop={updateLayout}
+            >
+              {widgets.map((w) => {
+                const d = definitions.find((d) => d.pluginId === w.pluginId && d.id === w.widgetId);
+                const installed = plugins.data?.find((p) => p.id === w.pluginId && p.enabled);
+                const official = w.pluginId.startsWith('official.');
+                const entry = official ? packagedOfficialUi(installed) : undefined;
+                const Icon = d?.icon ?? widgetIcons[w.pluginId] ?? LayoutGrid;
+                return (
+                  <section key={w.instanceId} className="widget">
+                    <header className={`widget-heading ${editing ? 'widget-drag' : ''}`}>
+                      {editing ? <GripVertical size={14} /> : <Icon size={15} />}
+                      <h3>{String(w.settings.title || d?.title || w.widgetId)}</h3>
+                      {editing ? (
+                        <>
+                          <Button
+                            variant="ghost"
+                            aria-label="复制组件"
+                            onClick={() =>
+                              change([
+                                ...widgets,
+                                {
+                                  ...structuredClone(w),
+                                  instanceId: crypto.randomUUID(),
+                                  y: Math.max(...widgets.map((i) => i.y + i.h)),
+                                },
+                              ])
+                            }
+                          >
+                            <Copy size={12} />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            aria-label="组件设置"
+                            disabled={!entry}
+                            onClick={() => setConfigured(w)}
+                          >
+                            <Settings2 size={12} />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            aria-label="删除组件"
+                            onClick={() =>
+                              change(widgets.filter((i) => i.instanceId !== w.instanceId))
+                            }
+                          >
+                            <Trash2 size={12} />
+                          </Button>
+                        </>
+                      ) : (
+                        <span className="widget-tag">
+                          {w.pluginId.split('.').at(-1)?.toUpperCase()}
+                        </span>
+                      )}
+                    </header>
+                    <div className="widget-body">
+                      {entry && installed ? (
+                        <OfficialPluginSurface
+                          key={w.instanceId + installed.version}
+                          id={w.pluginId}
+                          entry={entry}
+                          version={installed.version}
+                          widget={w}
+                        />
+                      ) : installed && !official ? (
+                        <PluginWidget
+                          pluginId={w.pluginId}
+                          entrypoint={d?.entrypoint || 'render'}
+                        />
+                      ) : (
+                        <div className="widget-empty">
+                          插件不可用<Link to="/settings?section=plugins">前往插件管理</Link>
+                        </div>
+                      )}
+                    </div>
+                  </section>
+                );
+              })}
+            </GridLayout>
+          )
         )}
         {!widgets.length && (
           <div className="widget-empty" style={{ padding: 60 }}>

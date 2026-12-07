@@ -204,6 +204,9 @@
   scroll-padding-block: 24px 116px;
   background: var(--surface);
 }
+.content:has(> .page-loading) {
+  padding: 0;
+}
 .page-header {
   display: flex;
   align-items: center;

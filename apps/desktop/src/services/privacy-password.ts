@@ -42,6 +42,7 @@ export function usePrivacyPasswordStatus() {
     queryFn: readPrivacyPasswordStatus,
     enabled: isTauri(),
     staleTime: Infinity,
+    networkMode: 'always',
   });
 }
 

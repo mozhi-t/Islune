@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Description, InputOTP, Modal, REGEXP_ONLY_DIGITS, useReducedUiMotion } from '@islune/ui';
 import { CircleCheck } from 'lucide-react';
 import './privacy-password.css';
@@ -19,11 +19,13 @@ export function PrivacyPasswordInput({
   successMessage,
   verify,
   onBusyChange,
+  autoFocus = true,
 }: {
   label: string;
   successMessage?: string;
   verify: VerifyPassword;
   onBusyChange?: (busy: boolean) => void;
+  autoFocus?: boolean;
 }) {
   const [value, setValue] = useState('');
   const [phase, setPhase] = useState<Phase>('entry');
@@ -35,6 +37,10 @@ export function PrivacyPasswordInput({
   const timer = useRef<number>(undefined);
   const reduced = useReducedUiMotion();
   const showSuccessCheck = !!successMessage;
+
+  useLayoutEffect(() => {
+    if (autoFocus) input.current?.focus();
+  }, [autoFocus]);
 
   useEffect(() => {
     live.current = true;
@@ -92,7 +98,6 @@ export function PrivacyPasswordInput({
           <InputOTP
             ref={input}
             type="password"
-            autoFocus
             autoComplete="off"
             inputMode="numeric"
             aria-label={label}

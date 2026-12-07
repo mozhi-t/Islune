@@ -1,5 +1,7 @@
 import { Button, type ButtonProps } from './button';
 
+export { PageLoading as Loading } from './page-loading';
+
 export function QueryError({
   error,
   retry,
@@ -18,14 +20,4 @@ export function QueryError({
       </Button>
     </div>
   ) : null;
-}
-
-export function Loading() {
-  return (
-    <div className="loading-skeleton">
-      <span />
-      <span />
-      <span />
-    </div>
-  );
 }

@@ -27,6 +27,7 @@ use crate::{
 };
 
 const LOCKED: &str = "vault-locked";
+pub(crate) const STARTUP_LOAD: &str = "startup_load";
 const LOCKED_COMMANDS: &[&str] = &[
     "vault_status",
     "vault_retry",
@@ -84,12 +85,20 @@ pub(crate) fn ready(app: &AppHandle) -> bool {
 }
 
 pub(crate) fn visible_window(app: &AppHandle) -> Option<WebviewWindow> {
-    app.get_webview_window(if ready(app) { "main" } else { LOCKED })
+    if ready(app) {
+        app.get_webview_window("main")
+    } else {
+        app.get_webview_window(LOCKED)
+            .or_else(|| app.get_webview_window("main"))
+    }
 }
 
 pub(crate) fn allows(invoke: &Invoke<tauri::Wry>) -> bool {
     let webview = invoke.message.webview();
     let command = invoke.message.command();
+    if command == STARTUP_LOAD {
+        return webview.label() == "main";
+    }
     if ready(webview.app_handle()) {
         if webview.label() == crate::desktop_notifications::WINDOW {
             return matches!(
@@ -113,7 +122,8 @@ pub(crate) fn allows(invoke: &Invoke<tauri::Wry>) -> bool {
         matches!(webview.label(), "main" | "capture")
             && (!LOCKED_COMMANDS.contains(&command) || command == "application_exit")
     } else {
-        webview.label() == LOCKED && LOCKED_COMMANDS.contains(&command)
+        (webview.label() == LOCKED && LOCKED_COMMANDS.contains(&command))
+            || (webview.label() == "main" && command == "application_exit")
     }
 }
 
@@ -127,16 +137,46 @@ fn show_locked(app: &AppHandle) {
         .min_inner_size(420., 420.)
         .center()
         .initialization_script("window.__ISLUNE_VAULT_LOCKED__ = true;");
-    if let Err(error) = crate::window_privacy::build(app, builder, true) {
-        log::error!("Unable to create vault window: {error}");
+    match crate::window_privacy::build(app, builder, true) {
+        Ok(_) => {
+            if let Some(startup) = app.get_webview_window("main") {
+                let _ = startup.destroy();
+            }
+        }
+        Err(error) => log::error!("Unable to create vault window: {error}"),
     }
 }
 
 pub(crate) fn begin(app: &AppHandle) {
+    let controller = app.state::<Controller>();
+    if controller
+        .workspace
+        .storage_adoption()
+        .is_ok_and(|job| job.is_none())
+    {
+        match main_builder(app)
+            .map(|builder| builder.initialization_script("window.__ISLUNE_STARTUP__ = true;"))
+            .and_then(|builder| {
+                crate::window_privacy::build(app, builder, true).map_err(window_error)
+            }) {
+            Ok(_) => return,
+            Err(error) => log::warn!("Unable to show startup animation: {}", error.message),
+        }
+    }
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
         let _ = attempt(&handle, Action::Retry).await;
     });
+}
+
+#[tauri::command]
+pub(crate) async fn startup_load(app: AppHandle) -> CoreResult<()> {
+    let controller = app.state::<Controller>();
+    let _busy = controller.busy.lock().await;
+    if ready(&app) {
+        return Ok(());
+    }
+    attempt_locked(&app, Action::Retry).await
 }
 
 enum Action {
@@ -247,11 +287,12 @@ async fn activate(app: &AppHandle, state: Option<AppState>) -> CoreResult<()> {
         .map_err(|_| CoreError::new("WINDOW_UNAVAILABLE", "无法打开主窗口"))?
 }
 
-fn open_main(handle: &AppHandle, state: Option<AppState>) -> CoreResult<()> {
-    if let Some(state) = state {
-        handle.manage(state);
-    }
-    let controller = handle.state::<Controller>();
+fn window_error(error: tauri::Error) -> CoreError {
+    log::error!("Unable to create the main window: {error}");
+    CoreError::new("WINDOW_UNAVAILABLE", "无法创建主窗口")
+}
+
+fn main_builder(handle: &AppHandle) -> CoreResult<WebviewWindowBuilder<'_, tauri::Wry, AppHandle>> {
     let config = handle
         .config()
         .app
@@ -259,6 +300,14 @@ fn open_main(handle: &AppHandle, state: Option<AppState>) -> CoreResult<()> {
         .iter()
         .find(|window| window.label == "main");
     let config = config.ok_or_else(|| CoreError::new("WINDOW_UNAVAILABLE", "找不到主窗口配置"))?;
+    WebviewWindowBuilder::from_config(handle, config).map_err(window_error)
+}
+
+fn open_main(handle: &AppHandle, state: Option<AppState>) -> CoreResult<()> {
+    if let Some(state) = state {
+        handle.manage(state);
+    }
+    let controller = handle.state::<Controller>();
     let preferences =
         crate::desktop_preferences::WindowPreferences::read(&handle.state::<AppState>().database);
     let resume_adoption = controller
@@ -268,27 +317,35 @@ fn open_main(handle: &AppHandle, state: Option<AppState>) -> CoreResult<()> {
         .flatten()
         .is_some();
     controller.ready.store(true, Ordering::Release);
-    let window = match WebviewWindowBuilder::from_config(handle, config).and_then(|builder| {
-        let builder = builder
-            .focused(false)
-            .always_on_top(preferences.always_on_top);
-        let builder = if resume_adoption {
-            builder.initialization_script("window.__ISLUNE_STORAGE_ADOPTION__ = true;")
-        } else {
-            builder
-        };
-        crate::window_privacy::build(handle, builder, false)
-    }) {
+    let window = handle.get_webview_window("main").map_or_else(
+        || {
+            main_builder(handle).and_then(|builder| {
+                let builder = builder
+                    .focused(false)
+                    .always_on_top(preferences.always_on_top);
+                let builder = if resume_adoption {
+                    builder.initialization_script("window.__ISLUNE_STORAGE_ADOPTION__ = true;")
+                } else {
+                    builder
+                };
+                crate::window_privacy::build(handle, builder, false).map_err(window_error)
+            })
+        },
+        Ok,
+    );
+    let window = match window {
         Ok(window) => window,
         Err(error) => {
             controller.ready.store(false, Ordering::Release);
             if let Some(partial) = handle.get_webview_window("main") {
                 let _ = partial.destroy();
             }
-            log::error!("Unable to create the main window: {error}");
-            return Err(CoreError::new("WINDOW_UNAVAILABLE", "无法创建主窗口"));
+            return Err(error);
         }
     };
+    if let Err(error) = window.set_always_on_top(preferences.always_on_top) {
+        log::warn!("Unable to restore always-on-top: {error}");
+    }
     crate::window_placement::restore_main_window(&window, &preferences);
     if let Err(error) = window.show() {
         controller.ready.store(false, Ordering::Release);
@@ -445,7 +502,8 @@ fn lock_window_permissions_match_the_rust_allowlist() {
             "capture",
             LOCKED,
             "marketplace",
-            "storage-maintenance"
+            "storage-maintenance",
+            "notification-popup"
         ])
     );
     let windows_config: serde_json::Value =
@@ -463,9 +521,20 @@ fn lock_window_permissions_match_the_rust_allowlist() {
             "storage-maintenance",
             include_str!("../capabilities/storage-maintenance.json"),
         ),
+        (
+            "notification-popup",
+            include_str!("../capabilities/notification-popup.json"),
+        ),
     ] {
         let capability: serde_json::Value = serde_json::from_str(source).unwrap();
         assert_eq!(capability["windows"], serde_json::json!([label]));
         assert!(capability.get("webviews").is_none());
+        assert_eq!(
+            capability["permissions"]
+                .as_array()
+                .unwrap()
+                .contains(&serde_json::json!("allow-startup-load")),
+            label == "main"
+        );
     }
 }

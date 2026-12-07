@@ -35,6 +35,7 @@ fn main() {
             "vault_retry",
             "vault_initialize",
             "vault_recover",
+            "startup_load",
             "service_request",
             "plugin_permissions",
             "sync_conflicts",

@@ -231,6 +231,7 @@ describe('desktop privacy password', () => {
 
     await browser.reloadSession();
     await input().waitForExist();
+    await $('.startup-splash').waitForExist({ reverse: true });
     assert.equal(await $('.app').isExisting(), false);
     assertDenied(await invokeResult('plugin_list'), 'PRIVACY_PASSWORD_LOCKED');
     const restarted = await invoke('privacy_password_status');

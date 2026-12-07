@@ -32,7 +32,7 @@ import {
 import { Dashboard } from './Dashboard';
 import { Navigation } from './Navigation';
 import { PageStage } from './PageStage';
-import { PluginPage, PluginSkeleton } from './PluginPage';
+import { PluginPage, PluginPageLoading } from './PluginPage';
 import { Settings, type SettingsSection } from './Settings';
 
 export function App() {
@@ -399,7 +399,7 @@ function Shell() {
                   reduced={reduced}
                 />
               ) : inventory.isPending ? (
-                <PluginSkeleton />
+                <PluginPageLoading />
               ) : (
                 <div className="mobile-page mobile-empty">
                   <AppWindow size={28} />

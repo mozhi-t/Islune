@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { useQuery } from '@tanstack/react-query';
 import { Download, FolderOpen, RefreshCw } from 'lucide-react';
-import { Badge, Button, ButtonGroup, Loading, QueryError, Tabs } from '@islune/ui';
+import { Badge, Button, ButtonGroup, PageLoading, QueryError, Tabs } from '@islune/ui';
 import { call } from '../../services/core';
 import { useAppStore } from '../../stores/app';
 import { PluginIdentity, PluginSearch } from './PluginControls';
@@ -41,9 +41,7 @@ export default function PluginMarketplace() {
     dialog,
     busy: installing,
   } = usePluginInstall(installed, allowed && plugins.isSuccess);
-  const official = (catalog.data?.official ?? []).filter((plugin) =>
-    matchesPlugin(plugin, search),
-  );
+  const official = (catalog.data?.official ?? []).filter((plugin) => matchesPlugin(plugin, search));
   const thirdParty = (catalog.data?.thirdParty ?? []).filter((item) =>
     matchesPlugin(item.manifest, search),
   );
@@ -94,7 +92,9 @@ export default function PluginMarketplace() {
             </Button>
           </div>
           <QueryError error={catalog.error} retry={catalog.refetch} />
-          {official.length ? (
+          {native && catalog.isPending ? (
+            <PageLoading className="plugin-market-state" size={64} label="正在加载官方插件" />
+          ) : official.length ? (
             <ul className="plugin-market-list">
               {official.map((plugin) => {
                 const current = installed.find((entry) => entry.id === plugin.id);
@@ -142,7 +142,7 @@ export default function PluginMarketplace() {
         <Tabs.Panel id="third">
           <QueryError error={catalog.error} retry={catalog.refetch} />
           {native && catalog.isPending ? (
-            <Loading />
+            <PageLoading className="plugin-market-state" size={64} label="正在加载插件目录" />
           ) : (
             !catalog.error &&
             (allowed ? (

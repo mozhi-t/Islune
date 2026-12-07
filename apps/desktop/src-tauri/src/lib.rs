@@ -196,6 +196,10 @@ pub fn run() {
             if window.label() == "main"
                 && let tauri::WindowEvent::CloseRequested { api, .. } = event
             {
+                if !vault_window::ready(window.app_handle()) {
+                    window.app_handle().exit(0);
+                    return;
+                }
                 api.prevent_close();
                 desktop_preferences::request_close(window);
             }
@@ -318,6 +322,7 @@ pub fn run() {
                 vault_window::vault_retry,
                 vault_window::vault_initialize,
                 vault_window::vault_recover,
+                vault_window::startup_load,
             ];
             move |invoke| {
                 if !vault_window::allows(&invoke) {
@@ -325,7 +330,9 @@ pub fn run() {
                     return true;
                 }
                 let command = invoke.message.command();
-                if !privacy_password::allows(invoke.message.webview_ref().app_handle(), command) {
+                if command != vault_window::STARTUP_LOAD
+                    && !privacy_password::allows(invoke.message.webview_ref().app_handle(), command)
+                {
                     invoke.resolver.reject(privacy_password::locked_error());
                     return true;
                 }

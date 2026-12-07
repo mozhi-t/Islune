@@ -65,7 +65,7 @@ async function mockNative(
               eventId?: number;
               restart?: boolean;
               key?: string;
-              value?: boolean;
+              value?: unknown;
               preview?: boolean;
               completionVisible?: boolean;
             },
@@ -85,9 +85,13 @@ async function mockNative(
                 return [];
               case 'setting_get':
                 if (args.key === previewKey) return localStorage.getItem(previewKey) === 'true';
+                if (args.key === 'ui.preferences')
+                  return JSON.parse(localStorage.getItem(args.key) ?? 'null');
                 return args.key === 'onboarding.completed' ? true : null;
               case 'setting_set':
                 if (args.key === previewKey) localStorage.setItem(previewKey, String(args.value));
+                if (args.key === 'ui.preferences')
+                  localStorage.setItem(args.key, JSON.stringify(args.value));
                 return;
               case 'privacy_status':
                 return {
@@ -144,6 +148,9 @@ async function mockNative(
               case 'storage_maintenance_ready':
                 if (label === 'main') calls.push('unexpected-maintenance-ready');
                 return;
+              case 'startup_load':
+                calls.push('unexpected-startup-load');
+                return;
               case 'storage_maintenance_finish':
                 calls.push(args.restart ? 'restart' : 'exit');
                 return;
@@ -157,6 +164,58 @@ async function mockNative(
     { label, initialStatus, databaseEncrypted },
   );
 }
+
+test('developer mode previews the startup animation in place and can replay it', async ({
+  page,
+}) => {
+  await mockNative(page, 'main');
+  await page.goto('/settings?section=about&page=developer');
+  const toggle = page.getByRole('switch', { name: '仅预演设置动效' });
+  const launch = page.getByRole('button', { name: '预演开屏' });
+  const splash = page.locator('.startup-splash');
+  await expect(launch).toBeDisabled();
+  await expect(toggle).toBeEnabled();
+  await toggle.press('Space');
+  await expect(launch).toBeEnabled();
+
+  await launch.press('Enter');
+  await expect(splash).toHaveAttribute('data-phase', 'intro');
+  await expect(page.locator('#root')).toHaveAttribute('inert', '');
+  await expect(splash).toHaveAttribute('data-phase', 'loading');
+  await expect(splash).toHaveAttribute('data-phase', 'reveal');
+  await expect(splash).toHaveCount(0);
+  await expect(launch).toBeFocused();
+  await expect(page).toHaveURL(/\/settings\?section=about&page=developer$/);
+
+  await launch.press('Enter');
+  await expect(splash).toHaveAttribute('data-phase', 'intro');
+  await page.keyboard.press('Escape');
+  await expect(splash).toHaveCount(0);
+  await expect(launch).toBeFocused();
+
+  await page.goto('/settings?section=appearance');
+  const select = page.getByRole('button', { name: /开屏动画样式/ });
+  await expect(select).toContainText('绚丽');
+  await select.click();
+  await page.getByRole('option', { name: '粒子', exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('ui.preferences')))
+    .toContain('"startupAnimation":"particles"');
+  await page.reload();
+  await expect(select).toContainText('粒子');
+
+  await page.goto('/settings?section=about&page=developer');
+  await expect(launch).toBeEnabled();
+  await launch.press('Enter');
+  await expect(splash).toHaveAttribute('data-animation', 'particles');
+  await expect(splash.locator('.startup-particles')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(splash).toHaveCount(0);
+  await expect(launch).toBeFocused();
+  expect(
+    await page.evaluate(() => (window as unknown as MaintenanceFixture).storageTest.calls),
+  ).not.toContain('unexpected-startup-load');
+});
 
 test('developer settings keep storage previews in the main window', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });

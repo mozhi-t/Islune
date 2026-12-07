@@ -31,6 +31,7 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
   appearance: [
     ['theme', '界面主题', '外观 背景 浅色 深色 跟随系统'],
     ['accent-color', '主题色', '强调色 点缀色 自定义颜色 配色'],
+    ['startup-animation', '开屏动画样式', '启动 转场 绚丽 粒子'],
     ['mica', '启用 Windows 云母材质', 'Mica 壁纸 侧边栏 标题栏 着色'],
     ['mica-tint', '着色程度', '云母 Mica 壁纸 色彩 显示强度', true],
     ['reduce-motion', '减少动态效果', '动效 动画 辅助功能'],
@@ -113,6 +114,7 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
       false,
       'developer',
     ],
+    ['preview-startup', '开屏动画', '开发者选项 预演 启动 微光 转场 加载', false, 'developer'],
     [
       'preview-storage-verification',
       '存储源验证',

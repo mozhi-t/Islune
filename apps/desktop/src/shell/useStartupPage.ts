@@ -25,6 +25,7 @@ export function useStartupPage(
   const session = useQuery({
     queryKey: ['startup-session'],
     enabled: !settled && chosenPage === 'last',
+    networkMode: 'always',
     queryFn: async () => {
       const [last, tabs] = await Promise.all([
         settings.get<string>('ui.lastPage'),

@@ -44,12 +44,12 @@ import {
   Switch,
   NavigationItem,
   PageHeader,
+  PageLoading,
   Toast,
   ToastViewport,
 } from '@islune/ui';
 import { call, settings, type PluginInfo } from '../services/core';
 import { useAppStore } from '../stores/app';
-import { Loading } from '../components/QueryState';
 import { CommandPalette, QuickCapture } from '../shell/CommandPalette';
 import { flushAll } from '../services/autosave';
 import {
@@ -88,7 +88,15 @@ export const navigation = [
   { path: '/whiteboard', title: '白板', icon: Shapes, plugin: 'official.whiteboard' },
   { path: '/settings', title: '设置', icon: Settings },
 ];
-class PageBoundary extends Component<{ children: ReactNode }, { error: string | null }> {
+function StartupRouteReady({ onReady }: { onReady?: () => void }) {
+  useEffect(() => onReady?.(), [onReady]);
+  return null;
+}
+
+class PageBoundary extends Component<
+  { children: ReactNode; onStartupReady?: () => void },
+  { error: string | null }
+> {
   state = { error: null as string | null };
   static getDerivedStateFromError(e: Error) {
     return { error: e.message };
@@ -112,11 +120,14 @@ class PageBoundary extends Component<{ children: ReactNode }, { error: string | 
   }
   render() {
     return this.state.error ? (
-      <Empty
-        title="页面暂时无法显示"
-        description={this.state.error}
-        action={<Button onClick={() => void this.retry()}>重新加载</Button>}
-      />
+      <>
+        <Empty
+          title="页面暂时无法显示"
+          description={this.state.error}
+          action={<Button onClick={() => void this.retry()}>重新加载</Button>}
+        />
+        <StartupRouteReady onReady={this.props.onStartupReady} />
+      </>
     ) : (
       this.props.children
     );
@@ -128,11 +139,11 @@ interface Contributions {
   settings?: { id: string; pluginId: string; name?: string; entrypoint: string }[];
 }
 
-export function App() {
+export function App({ onStartupReady }: { onStartupReady?: () => void }) {
   return (window as Window & { __ISLUNE_CAPTURE__?: boolean }).__ISLUNE_CAPTURE__ ? (
     <CaptureWindow />
   ) : (
-    <DesktopApp />
+    <DesktopApp onStartupReady={onStartupReady} />
   );
 }
 function CaptureWindow() {
@@ -173,7 +184,7 @@ function CaptureWindow() {
     </>
   );
 }
-function DesktopApp() {
+function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
   usePluginChangeEvents();
   const store = useAppStore();
   const client = useQueryClient();
@@ -198,6 +209,7 @@ function DesktopApp() {
   const installed = useQuery({
     queryKey: ['plugins'],
     queryFn: () => call<PluginInfo[]>('plugin_list'),
+    networkMode: 'always',
     enabled: isTauri(),
   });
   const startupReady = useStartupPage(navigation, installed);
@@ -208,6 +220,7 @@ function DesktopApp() {
   const contributions = useQuery({
     queryKey: ['plugin-contributions'],
     queryFn: () => call<Contributions>('plugin_contributions'),
+    networkMode: 'always',
   });
   const activePage = navigation.find((p) => p.path === location.pathname) ?? navigation[0];
   const isPluginPage =
@@ -216,6 +229,7 @@ function DesktopApp() {
   const activePlugin = installed.data?.find((p) => p.id === activePage.plugin);
   const officialUi = packagedOfficialUi(activePlugin);
   const unavailable = Boolean(activePage.plugin && (!activePlugin?.enabled || !officialUi));
+  const onPageReady = startupReady && !prefs.isPending ? onStartupReady : undefined;
   useEffect(() => {
     if (prefs.isSuccess && !ready) {
       store.setCollapsed(prefs.data?.collapsed ?? false);
@@ -403,31 +417,35 @@ function DesktopApp() {
           className="content"
           data-official-plugin={Boolean(officialUi && !unavailable) || undefined}
         >
-          <PageBoundary key={location.pathname}>
+          <PageBoundary key={location.pathname} onStartupReady={onPageReady}>
             {(!startupReady && location.pathname === '/') ||
             (isTauri() && activePage.plugin && installed.isPending) ? (
-              <Loading />
+              <PageLoading />
             ) : unavailable ? (
-              <Empty
-                title="这个插件不可用"
-                description={
-                  isTauri()
-                    ? '安装并启用后即可继续访问原有数据。'
-                    : '请在 Islune 桌面应用中打开已安装的插件。'
-                }
-                action={<Button onClick={() => navigate(pluginManagementPath)}>管理插件</Button>}
-              />
+              <>
+                <Empty
+                  title="这个插件不可用"
+                  description={
+                    isTauri()
+                      ? '安装并启用后即可继续访问原有数据。'
+                      : '请在 Islune 桌面应用中打开已安装的插件。'
+                  }
+                  action={<Button onClick={() => navigate(pluginManagementPath)}>管理插件</Button>}
+                />
+                <StartupRouteReady onReady={onPageReady} />
+              </>
             ) : officialUi && activePlugin ? (
               <OfficialPluginSurface
                 key={activePlugin.id + activePlugin.version}
                 id={activePlugin.id}
                 entry={officialUi}
                 version={activePlugin.version}
+                onStartupReady={onPageReady}
               />
             ) : (
-              <Suspense fallback={<Loading />}>
+              <Suspense fallback={<PageLoading />}>
                 <Routes>
-                  <Route path="/" element={<Dashboard />} />
+                  <Route path="/" element={<Dashboard onStartupReady={onPageReady} />} />
                   <Route
                     path="/calendar"
                     element={
@@ -451,6 +469,7 @@ function DesktopApp() {
                     }
                   />
                 </Routes>
+                {location.pathname !== '/' && <StartupRouteReady onReady={onPageReady} />}
               </Suspense>
             )}
           </PageBoundary>
@@ -466,7 +485,7 @@ function DesktopApp() {
       </Dialog>
       <CommandPalette />
       <QuickCapture />
-      <Onboarding ready={ready} />
+      <Onboarding ready={ready && !onStartupReady} />
       <OfficialPluginUpdateController />
       <div className="toasts" aria-live="polite">
         {store.toasts.map((t) => (
@@ -662,6 +681,7 @@ function PluginPage() {
   const page = [...(registry.data?.pages || []), ...(registry.data?.settings || [])].find(
     (p) => p.pluginId === pluginId && p.id === pageId,
   );
+  if (registry.isPending) return <PageLoading />;
   if (!page)
     return <Empty title="插件页面不可用" description="插件可能已停用、卸载或尚未注册此页面。" />;
   return page.entrypoint ? (
@@ -672,6 +692,7 @@ function PluginPage() {
           pluginId={pluginId}
           entrypoint={page.entrypoint}
           payload={payload.success ? payload.data : undefined}
+          loading={<PageLoading />}
         />
       </div>
     </>

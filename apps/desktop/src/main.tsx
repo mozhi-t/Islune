@@ -7,9 +7,10 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { App } from './app/App';
 import { PrivacyGate, ReportPrivacyActivity } from './app/PrivacyGate';
 import { StorageExitWarning } from './app/StorageExitWarning';
+import { shouldShowStartup, StartupGate } from './app/StartupGate';
 import { useDesktopAppearance } from './shell/appearance';
 import { WindowCloseFlow } from './shell/WindowCloseFlow';
-import { DialogHost, ToastProvider } from '@islune/ui';
+import { DialogHost, PageLoading, ToastProvider } from '@islune/ui';
 import '@islune/ui/styles.css';
 import '@islune/ui/fonts.css';
 import './styles/app.css';
@@ -37,19 +38,21 @@ export const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 5_000 } },
 });
 
-function Workspace() {
+function Workspace({ onStartupReady }: { onStartupReady?: () => void }) {
   useDesktopAppearance();
   const capture = '__ISLUNE_CAPTURE__' in window;
   const content = (
     <>
       {isTauri() && <ReportPrivacyActivity />}
       {isMarketplace ? (
-        <Suspense>
+        <Suspense
+          fallback={<PageLoading className="plugin-market-state" label="正在加载插件商店" />}
+        >
           <PluginMarketplace />
         </Suspense>
       ) : (
         <>
-          <App />
+          <App onStartupReady={onStartupReady} />
           <StorageExitWarning />
         </>
       )}
@@ -60,7 +63,7 @@ function Workspace() {
   return isTauri() && !isMarketplace && !capture ? (
     <>
       <WindowCloseFlow />
-      <PrivacyGate>{content}</PrivacyGate>
+      <PrivacyGate onStartupReady={onStartupReady}>{content}</PrivacyGate>
     </>
   ) : (
     content
@@ -84,7 +87,13 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     ) : (
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
-          <Workspace />
+          {windowLabel === 'main' && shouldShowStartup() ? (
+            <StartupGate>
+              {(onStartupReady) => <Workspace onStartupReady={onStartupReady} />}
+            </StartupGate>
+          ) : (
+            <Workspace />
+          )}
         </BrowserRouter>
       </QueryClientProvider>
     )}

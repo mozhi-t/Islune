@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Checkbox, confirmDialog, Loading, QueryError, Table } from '@islune/ui';
+import { Button, Checkbox, confirmDialog, PageLoading, QueryError, Table } from '@islune/ui';
 import type { PluginValueOption } from '@workspace/plugin-protocol';
 import { call } from '../../services/core';
 import { useAppStore } from '../../stores/app';
@@ -122,7 +122,7 @@ export function PluginSettingsHistory({
       />
       <QueryError retryVariant="outline" error={inventory.error} retry={inventory.refetch} />
       {inventory.isPending ? (
-        <Loading />
+        <PageLoading size={48} label="正在加载历史快照" />
       ) : (
         <Table variant="secondary">
           <Table.ScrollContainer>

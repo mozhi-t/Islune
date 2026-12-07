@@ -87,35 +87,9 @@ body {
     opacity 155ms var(--ease-out),
     visibility 0s 155ms;
 }
-.mobile-plugin-skeleton {
+.mobile-plugin-loading {
   display: grid;
-  align-content: start;
-  width: min(82%, 408px);
-  gap: 14px;
-}
-.mobile-page.mobile-plugin-skeleton {
-  padding-inline: 0;
-}
-.mobile-skeleton-group {
-  display: grid;
-  gap: 9px;
-}
-.mobile-plugin-skeleton
-  :is(.mobile-skeleton-heading, .mobile-skeleton-line, .mobile-skeleton-field) {
-  background: light-dark(#e8edf3, var(--selection));
-  border-radius: 9px;
-}
-.mobile-skeleton-heading {
-  width: min(55%, 216px);
-  height: clamp(20px, 4dvh, 30px);
-  margin-block: 4px;
-}
-.mobile-skeleton-line {
-  width: min(46%, 168px);
-  height: 13px;
-}
-.mobile-skeleton-field {
-  height: clamp(24px, 6dvh, 38px);
+  place-items: center;
 }
 .mobile-page {
   max-width: 840px;

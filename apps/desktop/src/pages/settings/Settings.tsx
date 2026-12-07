@@ -9,6 +9,7 @@ import {
   AnimatedHeadingText,
   Button,
   PageHeader,
+  Select,
   Slider,
   SettingRow,
   SettingGroup,
@@ -43,7 +44,11 @@ import { GeneralSettings } from './GeneralSettings';
 import { NotificationSettings } from './NotificationSettings';
 import { ShortcutSettings } from '../../components/ShortcutSettings';
 import Plugins from '../plugins/Plugins';
-import { useDesktopPreferences, type DesktopPreferences } from '../../shell/appearance';
+import {
+  startupAnimation,
+  useDesktopPreferences,
+  type DesktopPreferences,
+} from '../../shell/appearance';
 import {
   previewWindowsTint,
   useWindowMaterialReady,
@@ -440,6 +445,26 @@ export default function SettingsPage() {
                     </SettingRow>
                   </SettingGroup>
                   <SettingGroup title="界面与材质">
+                    <SettingRow
+                      id="setting-startup-animation"
+                      title="开屏动画样式"
+                      description="选择加载完成后进入首屏的动效"
+                    >
+                      <Select
+                        className="general-setting-select"
+                        aria-label="开屏动画样式"
+                        value={startupAnimation(preferences.data)}
+                        disabled={!preferences.isSuccess}
+                        onChange={({ target }) =>
+                          void setPreference({
+                            startupAnimation: target.value === 'particles' ? 'particles' : 'vivid',
+                          })
+                        }
+                      >
+                        <option value="vivid">绚丽</option>
+                        <option value="particles">粒子</option>
+                      </Select>
+                    </SettingRow>
                     <SettingRow
                       id="setting-mica"
                       title="启用 Windows 云母材质"

@@ -1,4 +1,4 @@
-import { Button, Skeleton } from '@islune/ui';
+import { Button, PageLoading } from '@islune/ui';
 import { listen } from '@tauri-apps/api/event';
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { PluginWidget } from '../../desktop/src/components/DeclarativePlugin';
@@ -18,20 +18,10 @@ type PageProps = {
   reduced: boolean;
 };
 
-export function PluginSkeleton() {
+export function PluginPageLoading() {
   return (
-    <div className="mobile-page mobile-plugin-skeleton" role="status" aria-label="正在载入页面">
-      <Skeleton animationType="none" className="mobile-skeleton-heading" />
-      <div className="mobile-skeleton-group">
-        <Skeleton animationType="none" className="mobile-skeleton-line" />
-        <Skeleton animationType="none" className="mobile-skeleton-field" />
-        <Skeleton animationType="none" className="mobile-skeleton-line" />
-        <Skeleton animationType="none" className="mobile-skeleton-field" />
-      </div>
-      <div className="mobile-skeleton-group">
-        <Skeleton animationType="none" className="mobile-skeleton-line" />
-        <Skeleton animationType="none" className="mobile-skeleton-field" />
-      </div>
+    <div className="mobile-page mobile-plugin-loading">
+      <PageLoading size={72} />
     </div>
   );
 }
@@ -39,7 +29,7 @@ export function PluginSkeleton() {
 function PluginCover({ painted = false }: { painted?: boolean }) {
   return (
     <div className="mobile-plugin-cover" data-painted={painted} aria-hidden={painted || undefined}>
-      <PluginSkeleton />
+      {!painted && <PluginPageLoading />}
     </div>
   );
 }

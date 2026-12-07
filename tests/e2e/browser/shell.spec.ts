@@ -218,6 +218,33 @@ test('desktop renders official settings in the same sheet using the app font', a
           if (command === 'plugin_settings_get') {
             const panel = document.querySelector('.plugin-settings-sheet');
             const bounds = panel?.getBoundingClientRect();
+            if (Reflect.get(window, 'readSettingsImmediately')) {
+              const animationPlayed = new Promise<boolean>((resolve) => {
+                function sample() {
+                  const overlay = panel?.querySelector('.plugin-settings-loading');
+                  if (!overlay) {
+                    resolve(false);
+                    return;
+                  }
+                  const pieces = [...overlay.querySelectorAll('.islune-star path')];
+                  if (
+                    pieces.length === 4 &&
+                    pieces.every(
+                      (piece) =>
+                        piece.getAnimations()[0]?.playState === 'running' &&
+                        Number(getComputedStyle(piece).opacity) > 0.15,
+                    )
+                  ) {
+                    resolve(true);
+                    return;
+                  }
+                  requestAnimationFrame(sample);
+                }
+                requestAnimationFrame(sample);
+              });
+              Reflect.set(window, 'quickSettingsAnimationPlayed', animationPlayed);
+              return { saveHistory: true };
+            }
             Object.assign(window, {
               settingsReadInPanel:
                 Boolean(panel?.querySelector('.plugin-settings-loading')) &&
@@ -289,9 +316,11 @@ test('desktop renders official settings in the same sheet using the app font', a
   await settings.click();
   const sheet = page.getByRole('dialog', { name: '笔记插件设置' });
   const history = sheet.getByRole('switch', { name: '记录历史' });
-  const loading = sheet.getByRole('status').filter({ hasText: '正在加载设置…' });
+  const loading = sheet.getByRole('status', { name: '正在加载设置' });
   await expect(sheet).toBeVisible();
   await expect(loading).toBeVisible();
+  await expect(loading.locator('.islune-star')).toHaveCSS('width', '64px');
+  await expect(loading.locator('.islune-star path')).toHaveCount(4);
   await page.waitForFunction(
     () => typeof Reflect.get(window, 'finishPluginSettings') === 'function',
   );
@@ -382,15 +411,30 @@ test('desktop renders official settings in the same sheet using the app font', a
   await sheet.getByRole('button', { name: '关闭面板' }).click();
   await expect(page.locator('.plugin-settings-sheet')).toHaveCount(0);
 
-  await page.evaluate(async () => {
-    Reflect.deleteProperty(window, 'failPluginSettings');
-    const source = Array.from(document.scripts).find((script) =>
-      script.src.includes('/src/main.tsx'),
-    )!.src;
-    const { queryClient } = await import(/* @vite-ignore */ source);
-    queryClient.removeQueries({ queryKey: ['plugin-settings-options', 'official.notes'] });
-  });
-  await settings.click();
+  const reopenWithoutCachedSettings = async (readImmediately: boolean) => {
+    await page.evaluate(async (readImmediately) => {
+      Reflect.set(window, 'readSettingsImmediately', readImmediately);
+      Reflect.deleteProperty(window, 'failPluginSettings');
+      const source = Array.from(document.scripts).find((script) =>
+        script.src.includes('/src/main.tsx'),
+      )!.src;
+      const { queryClient } = await import(/* @vite-ignore */ source);
+      queryClient.removeQueries({ queryKey: ['plugin-settings-options', 'official.notes'] });
+    }, readImmediately);
+    await settings.click();
+  };
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await reopenWithoutCachedSettings(true);
+  await page.waitForFunction(() => Reflect.has(window, 'quickSettingsAnimationPlayed'));
+  expect(await page.evaluate(() => Reflect.get(window, 'quickSettingsAnimationPlayed'))).toBe(true);
+  await expect(history).toBeVisible();
+  await expect(loading).toHaveCount(0);
+  await sheet.getByRole('button', { name: '关闭面板' }).click();
+  await expect(sheet).toBeHidden();
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await reopenWithoutCachedSettings(false);
   await expect(loading).toBeVisible();
   await page.waitForFunction(() => typeof Reflect.get(window, 'failPluginSettings') === 'function');
   await page.evaluate(() => Reflect.get(window, 'failPluginSettings')(new Error('read failed')));

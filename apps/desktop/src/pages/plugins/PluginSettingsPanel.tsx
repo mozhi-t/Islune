@@ -1,8 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { isTauri } from '@tauri-apps/api/core';
-import { LoaderCircle } from 'lucide-react';
-import { Button, Input, Select, SettingGroup, SettingRow, Sheet, Toggle } from '@islune/ui';
+import {
+  Button,
+  Input,
+  PageLoading,
+  Select,
+  SettingGroup,
+  SettingRow,
+  Sheet,
+  Toggle,
+} from '@islune/ui';
 import type { PluginActionOption, PluginValueOption } from '@workspace/plugin-protocol';
 import { NumberStepper } from '../../components/NumberStepper';
 import { call } from '../../services/core';
@@ -14,6 +22,8 @@ import { confirmPluginSettingsSave, PluginSettingsHistory } from './PluginSettin
 type OptionValue = PluginValueOption['default'];
 type SavedOptions = Record<string, OptionValue>;
 type DraftValue = string | boolean;
+
+const minimumLoadingTime = 360;
 
 export interface PluginSettingsSheetProps {
   plugin: InstalledPlugin;
@@ -62,7 +72,7 @@ export function PluginSettingsPanel({
   const notify = useAppStore((state) => state.notify);
   const [entered, setEntered] = useState(false);
   const [readStarted, setReadStarted] = useState(false);
-  const [loadingIndicator, setLoadingIndicator] = useState<HTMLSpanElement | null>(null);
+  const [loadingArea, setLoadingArea] = useState<HTMLDivElement | null>(null);
   const needsRead = native && hasValues;
   const query = useQuery({
     queryKey,
@@ -70,6 +80,7 @@ export function PluginSettingsPanel({
     enabled: open && needsRead && readStarted,
     retry: false,
   });
+  const [minimumLoadingElapsed, setMinimumLoadingElapsed] = useState(query.data !== undefined);
   const [draft, setDraft] = useState(new Map<string, DraftValue>());
   const [saved, setSaved] = useState<SavedOptions>();
   const [showErrors, setShowErrors] = useState(false);
@@ -95,10 +106,10 @@ export function PluginSettingsPanel({
   const dirty = invalid.size > 0 || Object.keys(changes).length > 0;
   const ready = native && persisted !== undefined;
   const loading = needsRead && (!readStarted || !ready);
-  const showLoading = needsRead && (!entered || loading);
+  const showLoading = needsRead && (!entered || loading || !minimumLoadingElapsed);
 
   useEffect(() => {
-    if (!open || !loadingIndicator || readStarted) return;
+    if (!open || !loadingArea || readStarted) return;
     let frame = 0;
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -108,12 +119,19 @@ export function PluginSettingsPanel({
       },
       { threshold: 0.5 },
     );
-    observer.observe(loadingIndicator);
+    observer.observe(loadingArea);
     return () => {
       observer.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [loadingIndicator, open, readStarted]);
+  }, [loadingArea, open, readStarted]);
+
+  useEffect(() => {
+    if (!open || !readStarted || minimumLoadingElapsed) return;
+    // Fast reads otherwise remove the indicator before the staggered pieces can enter.
+    const timer = window.setTimeout(() => setMinimumLoadingElapsed(true), minimumLoadingTime);
+    return () => window.clearTimeout(timer);
+  }, [minimumLoadingElapsed, open, readStarted]);
 
   useEffect(() => {
     if (
@@ -241,16 +259,9 @@ export function PluginSettingsPanel({
         )
       }
     >
-      {needsRead && (
-        <div
-          className="plugin-settings-loading"
-          data-visible={showLoading}
-          aria-hidden={!showLoading}
-        >
-          <span ref={setLoadingIndicator} role="status">
-            <LoaderCircle size={18} className="spin" aria-hidden="true" />
-            正在加载设置…
-          </span>
+      {showLoading && (
+        <div ref={setLoadingArea} className="plugin-settings-loading">
+          {readStarted && <PageLoading size={64} label="正在加载设置" />}
         </div>
       )}
       <div className="plugin-settings-fields" data-loading={showLoading}>

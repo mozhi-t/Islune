@@ -12,7 +12,7 @@ import {
   DialogFooter,
   Dropdown,
   Label,
-  Loading,
+  PageLoading,
   QueryError,
   SettingGroup,
   SettingRow,
@@ -246,7 +246,7 @@ export default function Plugins() {
             <QueryError retryVariant="outline" error={updates.error} retry={updates.refetch} />
           )}
           {native && plugins.isPending ? (
-            <Loading />
+            <PageLoading size={64} label="正在加载已安装的插件" />
           ) : (
             <Table variant="secondary" className="installed-plugins-table">
               <Table.ScrollContainer>

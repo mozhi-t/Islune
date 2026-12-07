@@ -45,31 +45,14 @@
 .plugin-settings-loading {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
-  color: var(--muted);
   pointer-events: none;
 }
-.plugin-settings-loading > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-.plugin-settings-loading[data-visible='false'],
 .plugin-settings-fields[data-loading='true'],
-.plugin-settings-sheet:has(.plugin-settings-loading[data-visible='true']) .islune-sheet-footer {
+.plugin-settings-sheet:has(.plugin-settings-loading) .islune-sheet-footer {
   opacity: 0;
   visibility: hidden;
 }
-.plugin-settings-loading[data-visible='false'] .spin {
-  animation: none;
-}
 @media (prefers-reduced-motion: no-preference) {
-  :root:not(.reduce-motion) .plugin-settings-loading[data-visible='false'] {
-    transition:
-      opacity 120ms var(--ease-out),
-      visibility 0s 120ms;
-  }
   :root:not(.reduce-motion)
     :is(.plugin-settings-fields, .plugin-settings-sheet .islune-sheet-footer) {
     transition: opacity 120ms var(--ease-out);

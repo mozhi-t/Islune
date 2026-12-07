@@ -50,6 +50,7 @@ export {
   Label,
   Description,
   Skeleton,
+  Spinner,
   Meter,
   ProgressBar,
   ProgressCircle,
@@ -89,6 +90,7 @@ export { AccentChoice, ThemeChoices } from './appearance-controls';
 export { SettingChildren, type SettingChildrenProps } from './setting-children';
 export { WindowTitleBar, type WindowTitleBarProps } from './window-title-bar';
 export { Loading, QueryError } from './query-state';
+export { animateIsluneStar, IsluneStar, PageLoading, type PageLoadingProps } from './page-loading';
 export { PageHeader, type PageHeaderProps } from './page-header';
 export { VirtualList, type VirtualListProps } from './virtual-list';
 export * from './recipes';

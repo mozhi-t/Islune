@@ -45,11 +45,35 @@ export function assertDenied(result, expectedCode) {
 
 export async function initializeVaultIfNeeded() {
   await browser.waitUntil(
-    async () => browser.execute(() => Boolean(window.__TAURI_INTERNALS__?.invoke)),
-    { timeout: 30000 },
+    async () => {
+      for (const handle of await browser.getWindowHandles()) {
+        try {
+          await browser.switchToWindow(handle);
+          const ready = await browser.execute(() => {
+            if (!window.__TAURI_INTERNALS__?.invoke) return false;
+            if (window.__ISLUNE_VAULT_LOCKED__ === true) return true;
+            return (
+              window.__TAURI_INTERNALS__.metadata?.currentWindow?.label === 'main' &&
+              (window.__ISLUNE_STARTUP__ !== true ||
+                sessionStorage.getItem('islune.startup.complete') === 'true')
+            );
+          });
+          if (ready) return true;
+        } catch (error) {
+          if (!/no such window|target window already closed/i.test(error.message)) throw error;
+        }
+      }
+      return false;
+    },
+    {
+      timeout: 30000,
+      timeoutMsg: 'Startup did not open the workspace or the database recovery screen',
+    },
   );
   if (!(await browser.execute(() => window.__ISLUNE_VAULT_LOCKED__ === true))) return;
-  assert.equal((await browser.getWindowHandles()).length, 1, 'Only the locked window should exist');
+  await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 1, {
+    timeoutMsg: 'Only the locked window should exist',
+  });
   await browser.waitUntil(async () => (await invoke('vault_status')).phase === 'locked');
   assert.equal((await invoke('vault_status')).code, 'VAULT_NEW');
   for (const command of [

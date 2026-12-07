@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { getVersion } from '@tauri-apps/api/app';
 import { isTauri } from '@tauri-apps/api/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, SettingGroup, SettingRow, Toggle, toast } from '@islune/ui';
 import { Copy } from 'lucide-react';
 import { settings } from '../../services/core';
+import { StartupPreview } from '../../app/StartupGate';
 import { StorageVerification } from './StorageVerification';
 import { OfficialPluginUpdatePreview, type PreviewOutcome } from '../plugins/OfficialPluginUpdates';
 
@@ -22,6 +23,8 @@ export function DeveloperSettings() {
   const desktop = isTauri();
   const client = useQueryClient();
   const preference = useDeveloperPreview();
+  const [startupPreview, setStartupPreview] = useState(false);
+  const closeStartupPreview = useCallback(() => setStartupPreview(false), []);
   const [verificationOpen, setVerificationOpen] = useState(false);
   const [pluginPreview, setPluginPreview] = useState<PreviewOutcome>();
   const savePreview = useMutation({
@@ -55,6 +58,19 @@ export function DeveloperSettings() {
             }
             onChange={(enabled) => savePreview.mutate(enabled)}
           />
+        </SettingRow>
+        <SettingRow
+          id="setting-preview-startup"
+          title="开屏动画"
+          description="在当前窗口预演外观设置中选定的开屏动画。"
+        >
+          <Button
+            variant="outline"
+            disabled={preference.data !== true || savePreview.isPending}
+            onClick={() => setStartupPreview(true)}
+          >
+            预演开屏
+          </Button>
         </SettingRow>
         <SettingRow
           id="setting-preview-plugin-updates"
@@ -101,6 +117,7 @@ export function DeveloperSettings() {
           </Button>
         </SettingRow>
       </SettingGroup>
+      {startupPreview && <StartupPreview onClose={closeStartupPreview} />}
       {verificationOpen && (
         <StorageVerification preview onClose={() => setVerificationOpen(false)} />
       )}

@@ -9,7 +9,10 @@ import {
 import { settings } from '../services/core';
 import { useAppStore } from '../stores/app';
 
+export type StartupAnimation = 'vivid' | 'particles';
+
 export interface DesktopPreferences extends AppearancePreferences {
+  startupAnimation?: StartupAnimation;
   collapsed?: boolean;
   reduceMotion?: boolean;
   reduceTransparency?: boolean;
@@ -20,10 +23,16 @@ export interface DesktopPreferences extends AppearancePreferences {
   navigationOrder?: string[];
 }
 
-export function useDesktopPreferences() {
+export function startupAnimation(preferences?: DesktopPreferences | null): StartupAnimation {
+  return preferences?.startupAnimation === 'particles' ? 'particles' : 'vivid';
+}
+
+export function useDesktopPreferences(enabled = true) {
   return useQuery({
     queryKey: ['preferences'],
     queryFn: () => settings.get<DesktopPreferences>('ui.preferences'),
+    networkMode: 'always',
+    enabled,
   });
 }
 

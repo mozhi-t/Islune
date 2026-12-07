@@ -20,7 +20,7 @@
 | 控件与容器         | `Surface`、`Switch`、`Slider`、`ActionGroup`、`ActionButton`                                                             |
 | 圆形按钮           | `IconButton`（与主页右下角按钮共用实现及样式）                                                                           |
 | 弹窗与空状态       | `Dialog`、`DialogFooter`、`Empty`、`confirmDialog`                                                                       |
-| 状态与媒体         | `Loading`、`QueryError`、`ImagePreview`、`Toast`、`ToastViewport`                                                        |
+| 状态与媒体         | `PageLoading`、`Loading`、`QueryError`、`ImagePreview`、`Toast`、`ToastViewport`                                         |
 | 标题、布局与列表   | `PageHeader`、`Surface`、`SplitView`、`ListPane`、`VirtualList`、`FormGrid`、`FormActions`                               |
 | 筛选与数据         | `FilterTabs`、`SegmentedControl`、`PluginTabs`、`SearchInput`、`DataTable`、`Chart`、`Progress`、`StatsGrid`、`StatCard` |
 | 页面与业务呈现原语 | 导航、Widget、记录卡片、日历、任务、想法、白板、资源行等组件；完整名称见开放清单                                         |

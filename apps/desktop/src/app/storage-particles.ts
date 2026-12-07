@@ -1,3 +1,5 @@
+import { sampleParticleGrains, type ParticleGrain } from './particle-grains';
+
 const dissolveDuration = 1_300;
 const previewFadeDuration = 220;
 const maxSampleCells = 220_000;
@@ -5,14 +7,9 @@ const maxGrains = 38_000;
 const delayBands = 12;
 const delayRange = 0.4;
 
-interface Grain {
-  x: number;
-  y: number;
-  size: number;
+interface Grain extends ParticleGrain {
   drift: number;
   fall: number;
-  band: number;
-  color: string;
 }
 
 function particleSource() {
@@ -77,51 +74,21 @@ export async function prepareStorageParticles(
   sampler.drawImage(bitmap, 0, 0, sample.width, sample.height);
   bitmap.close();
 
-  const pixels = sampler.getImageData(0, 0, sample.width, sample.height).data;
-  const grains: Grain[] = [];
-  let eligible = 0;
-  for (let row = 0; row < sample.height; row++) {
-    for (let column = 0; column < sample.width; column++) {
-      const offset = (row * sample.width + column) * 4;
-      const red = pixels[offset];
-      const green = pixels[offset + 1];
-      const blue = pixels[offset + 2];
-      const alpha = pixels[offset + 3];
-      const saturation = Math.max(red, green, blue) - Math.min(red, green, blue);
-      const left = column > 0 ? offset - 4 : offset;
-      const right = column + 1 < sample.width ? offset + 4 : offset;
-      const above = row > 0 ? offset - sample.width * 4 : offset;
-      const below = row + 1 < sample.height ? offset + sample.width * 4 : offset;
-      const contrast = Math.max(
-        Math.abs(green - pixels[left + 1]),
-        Math.abs(green - pixels[right + 1]),
-        Math.abs(green - pixels[above + 1]),
-        Math.abs(green - pixels[below + 1]),
-      );
-      // Preserve edges, lettering and color. The flat modal overlay fades with the preview.
-      if (alpha < 36 || (saturation < 13 && contrast < 14) || Math.min(red, green, blue) >= 248)
-        continue;
-      // Keep sampling across the whole window when a frame has more detail than we can draw.
-      eligible++;
-      const index = eligible <= maxGrains ? grains.length : Math.floor(Math.random() * eligible);
-      if (index >= maxGrains) continue;
-      const delay = (column / sample.width) * 0.13 + Math.random() * 0.27;
-      grains[index] = {
-        x: (column + 0.35 + Math.random() * 0.3) * spacing,
-        y: (row + 0.35 + Math.random() * 0.3) * spacing,
-        size: 1.1 + Math.random() * 1.15,
-        drift: (Math.random() - 0.36) * 130,
-        fall: 12 + Math.random() * 76,
-        band: Math.floor((delay / delayRange) * delayBands),
-        color: `rgba(${(red >> 4) * 17}, ${(green >> 4) * 17}, ${(blue >> 4) * 17}, ${Math.ceil(alpha / 32) / 8})`,
-      };
-    }
-  }
-
+  const grains = sampleParticleGrains(
+    sampler.getImageData(0, 0, sample.width, sample.height),
+    spacing,
+    maxGrains,
+  );
   // Nearby colors and start times share drawing state and motion calculations.
   const batches = Array.from({ length: delayBands }, () => new Map<string, Grain[]>());
-  for (const grain of grains) {
-    const band = batches[grain.band];
+  for (const sampleGrain of grains) {
+    const delay = (sampleGrain.x / (sample.width * spacing)) * 0.13 + Math.random() * 0.27;
+    const band = batches[Math.floor((delay / delayRange) * delayBands)];
+    const grain = {
+      ...sampleGrain,
+      drift: (Math.random() - 0.36) * 130,
+      fall: 12 + Math.random() * 76,
+    };
     const matching = band.get(grain.color);
     if (matching) matching.push(grain);
     else band.set(grain.color, [grain]);

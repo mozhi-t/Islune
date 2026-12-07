@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { listen } from '@tauri-apps/api/event';
-import { Button, toast } from '@islune/ui';
+import { Button, PageLoading, toast } from '@islune/ui';
 import { PrivacyPasswordInput, type PasswordFeedback } from '../components/PrivacyPasswordInput';
 import { call } from '../services/core';
 import {
@@ -14,9 +14,19 @@ import {
 } from '../services/privacy-password';
 import { useAppStore } from '../stores/app';
 
-export function PrivacyGate({ children }: { children: ReactNode }) {
+export function PrivacyGate({
+  children,
+  onStartupReady,
+}: {
+  children: ReactNode;
+  onStartupReady?: () => void;
+}) {
   const query = usePrivacyPasswordStatus();
   const client = useQueryClient();
+
+  useEffect(() => {
+    if (query.data?.locked || query.isError) onStartupReady?.();
+  }, [onStartupReady, query.data?.locked, query.isError]);
 
   useEffect(() => {
     const subscription = listen<PrivacyPasswordStatus>('privacy-password-locked', ({ payload }) => {
@@ -39,6 +49,7 @@ export function PrivacyGate({ children }: { children: ReactNode }) {
       <PrivacyLockScreen
         initial={query.data}
         onUnlock={(status) => client.setQueryData(privacyPasswordKey, status)}
+        autoFocus={!onStartupReady}
       />
     );
   }
@@ -52,15 +63,23 @@ export function PrivacyGate({ children }: { children: ReactNode }) {
       </main>
     );
   }
-  return query.data ? children : <main className="privacy-lock-screen" aria-busy="true" />;
+  return query.data ? (
+    children
+  ) : (
+    <main className="privacy-lock-screen">
+      <PageLoading label="正在读取隐私密码状态" />
+    </main>
+  );
 }
 
 function PrivacyLockScreen({
   initial,
   onUnlock,
+  autoFocus,
 }: {
   initial: PrivacyPasswordStatus;
   onUnlock: (status: PrivacyPasswordStatus) => void;
+  autoFocus: boolean;
 }) {
   const [retrySeconds, setRetrySeconds] = useState(initial.retrySeconds);
   const coolingDown = retrySeconds > 0;
@@ -116,7 +135,12 @@ function PrivacyLockScreen({
       ) : (
         <div className="privacy-lock-screen__content">
           <h1>输入隐私密码以进入软件</h1>
-          <PrivacyPasswordInput label="隐私密码" successMessage="隐私密码正确" verify={verify} />
+          <PrivacyPasswordInput
+            label="隐私密码"
+            successMessage="隐私密码正确"
+            verify={verify}
+            autoFocus={autoFocus}
+          />
         </div>
       )}
     </main>
