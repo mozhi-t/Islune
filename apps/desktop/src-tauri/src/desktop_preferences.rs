@@ -125,6 +125,8 @@ pub(super) enum GeneralPreference {
     RememberWindowPosition(bool),
     RememberWindowSize(bool),
     AlwaysOnTop(bool),
+    PreloadPlugins(bool),
+    RetainPluginPages(bool),
 }
 
 #[tauri::command]
@@ -158,6 +160,8 @@ pub(super) async fn general_preference_set(
             ("rememberWindowPosition", json!(enabled))
         }
         GeneralPreference::RememberWindowSize(enabled) => ("rememberWindowSize", json!(enabled)),
+        GeneralPreference::PreloadPlugins(enabled) => ("preloadPlugins", json!(enabled)),
+        GeneralPreference::RetainPluginPages(enabled) => ("retainPluginPages", json!(enabled)),
         GeneralPreference::AlwaysOnTop(enabled) => {
             return window_privacy::on_main(&app, move || {
                 let previous = window.is_always_on_top().map_err(window_error)?;

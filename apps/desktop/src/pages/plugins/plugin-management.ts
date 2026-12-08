@@ -1,9 +1,9 @@
 import { listen } from '@tauri-apps/api/event';
 import { isTauri } from '@tauri-apps/api/core';
 import { useEffect } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useQueryClient } from '@tanstack/react-query';
 import type { PluginManifest, PluginSettings } from '@workspace/plugin-protocol';
-import type { PluginInfo } from '../../services/core';
+import { call, type PluginInfo } from '../../services/core';
 
 export const pluginManagementPath = '/settings?section=plugins';
 export const pluginPreferencesKey = 'ui.pluginPreferences';
@@ -39,6 +39,14 @@ export type PluginUpdates = Record<string, { version: string; path: string }>;
 
 export function pluginOptionsKey(id: string) {
   return ['plugin-settings-options', id];
+}
+
+export function pluginOptionsQuery(id: string) {
+  return queryOptions({
+    queryKey: pluginOptionsKey(id),
+    queryFn: () => call<Record<string, string | number | boolean>>('plugin_settings_get', { id }),
+    retry: false,
+  });
 }
 
 export function matchesPlugin(

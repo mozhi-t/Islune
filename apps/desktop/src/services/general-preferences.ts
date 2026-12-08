@@ -13,11 +13,19 @@ export interface GeneralPreferences {
   rememberWindowPosition?: boolean;
   rememberWindowSize?: boolean;
   alwaysOnTop?: boolean;
+  preloadPlugins?: boolean;
+  retainPluginPages?: boolean;
 }
 
 type EditablePreference = Pick<
   GeneralPreferences,
-  'closeMode' | 'startupPage' | 'rememberWindowPosition' | 'rememberWindowSize' | 'alwaysOnTop'
+  | 'closeMode'
+  | 'startupPage'
+  | 'rememberWindowPosition'
+  | 'rememberWindowSize'
+  | 'alwaysOnTop'
+  | 'preloadPlugins'
+  | 'retainPluginPages'
 >;
 
 export type GeneralPreference = {

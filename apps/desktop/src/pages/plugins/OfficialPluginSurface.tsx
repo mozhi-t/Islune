@@ -10,8 +10,9 @@ import {
 } from '@tauri-apps/plugin-dialog';
 import { Button, Empty, PageLoading } from '@islune/ui';
 import { call, type PluginInfo } from '../../services/core';
-import { registerSave } from '../../services/autosave';
+import { flushSave, registerSave } from '../../services/autosave';
 import { useAppStore } from '../../stores/app';
+import type { PluginStartupData } from './plugin-startup-data';
 
 const spaces = ['notes', 'task-list', 'fragments', 'subscriptions', 'whiteboard'];
 const ownPrefixes: Record<string, string[]> = {
@@ -25,6 +26,7 @@ const commandsWithPlugin = new Set(['database_request', 'service_request', 'atta
 const inputCommands = new Set(['attachment_import', 'note_import', 'file_import']);
 const outputCommands = new Set(['note_export', 'file_export']);
 const readableHostSettings = new Set(['general.preferences', 'ui.preferences']);
+const preloadDatabaseReads = new Set(['select', 'count', 'fragments.list', 'fragments.tagTree']);
 const frameTitle: Record<string, string> = {
   'official.notes': '笔记',
   'official.task-list': '任务清单',
@@ -58,6 +60,19 @@ function allowedRoute(route: unknown): route is string {
   );
 }
 
+function isPreloadRead(command: string, args: Record<string, unknown>) {
+  const { operation } = args;
+  return (
+    command === 'setting_get' ||
+    command === 'plugin_settings_get' ||
+    (command === 'database_request' &&
+      typeof operation === 'string' &&
+      preloadDatabaseReads.has(operation)) ||
+    ((command === 'service_request' || command === 'resource_request') &&
+      operation === 'resources.query')
+  );
+}
+
 export function packagedOfficialUi(plugin: PluginInfo | undefined) {
   const entry = record(plugin?.manifest?.entrypoints).ui;
   return typeof entry === 'string' && /^ui\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.html$/.test(entry)
@@ -80,6 +95,12 @@ export function OfficialPluginSurface({
   configureWidget,
   onWidgetSettings,
   onStartupReady,
+  preloadRoute,
+  preloadForIntent = false,
+  retainedRoute,
+  onPreloadComplete,
+  startupData,
+  pageKey,
 }: {
   id: string;
   entry: string;
@@ -88,11 +109,30 @@ export function OfficialPluginSurface({
   configureWidget?: boolean;
   onWidgetSettings?: (settings: Record<string, unknown>) => void;
   onStartupReady?: () => void;
+  preloadRoute?: string;
+  preloadForIntent?: boolean;
+  retainedRoute?: string;
+  onPreloadComplete?: () => void;
+  startupData?: PluginStartupData;
+  pageKey?: string;
 }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const navigateHost = useRef(navigate);
+  navigateHost.current = navigate;
   const iframe = useRef<HTMLIFrameElement>(null);
-  const current = location.pathname + location.search + location.hash;
+  const preloading = preloadRoute !== undefined;
+  const retained = retainedRoute !== undefined;
+  const background = preloading || retained;
+  const current =
+    preloadRoute ?? retainedRoute ?? location.pathname + location.search + location.hash;
+  const hidden = useRef(background);
+  hidden.current = background;
+  const preview = useRef({ preloading, intent: preloadForIntent });
+  preview.current = { preloading, intent: preloadForIntent };
+  const finishPreload = useRef(onPreloadComplete);
+  finishPreload.current = onPreloadComplete;
+  const needsRefresh = useRef(false);
   const route = useRef(current);
   route.current = current;
   const routeInside = useRef(current);
@@ -106,9 +146,11 @@ export function OfficialPluginSurface({
   const [ready, setReady] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [timedOut, setTimedOut] = useState(false);
+  const wasPreloading = useRef(preloading);
+  const resumeDeferred = useRef<() => void>(undefined);
   useEffect(() => {
-    if (ready || timedOut) onStartupReady?.();
-  }, [ready, timedOut, onStartupReady]);
+    if (!background && (ready || timedOut)) onStartupReady?.();
+  }, [background, ready, timedOut, onStartupReady]);
   const origin = /^Win/.test(navigator.platform)
     ? 'http://islune-official.' + id + '.localhost'
     : 'islune-official://' + id;
@@ -129,12 +171,30 @@ export function OfficialPluginSurface({
     (configureWidget ? '&configureWidget=true' : '');
 
   useEffect(() => {
-    if (ready) return;
+    if (preloading || ready) return;
     const timer = window.setTimeout(() => setTimedOut(true), 10_000);
     return () => window.clearTimeout(timer);
-  }, [ready, attempt]);
+  }, [preloading, ready, attempt]);
 
   useEffect(() => {
+    if (!preloading) return;
+    const timer = window.setTimeout(() => finishPreload.current?.(), 8_000);
+    return () => window.clearTimeout(timer);
+  }, [preloading]);
+
+  useEffect(() => {
+    if (!retained) return;
+    if (pageKey) startupData?.discard(pageKey);
+    if (ready) void flushSave('plugin-frame:' + id).catch(console.error);
+  }, [id, pageKey, ready, retained, startupData]);
+
+  useEffect(() => {
+    let listening = true;
+    let preloadReads = 0;
+    let preloadReadsInFlight = 0;
+    let preloadReady = false;
+    let quietTimer: number | undefined;
+    const deferred: (() => void)[] = [];
     const chosenInputs = new Map<string, number>();
     const chosenOutputs = new Map<string, number>();
     const flushes = new Map<string, { resolve: () => void; reject: (error: Error) => void }>();
@@ -146,6 +206,19 @@ export function OfficialPluginSurface({
         message,
         origin.startsWith('http:') ? origin : '*',
       );
+    }
+
+    function checkPreloadComplete() {
+      window.clearTimeout(quietTimer);
+      if (
+        listening &&
+        preview.current.preloading &&
+        !preview.current.intent &&
+        preloadReady &&
+        preloadReadsInFlight === 0
+      ) {
+        quietTimer = window.setTimeout(() => finishPreload.current?.(), 250);
+      }
     }
 
     function allowPath(value: string | string[] | null, grants: Map<string, number>) {
@@ -199,11 +272,15 @@ export function OfficialPluginSurface({
         setReady(true);
         setTimedOut(false);
         send({ type: 'islune-plugin-theme', theme: currentTheme.current });
+        if (preview.current.preloading) {
+          preloadReady = true;
+          checkPreloadComplete();
+        }
       }
       if (input.type === 'islune-plugin-route' && allowedRoute(input.route)) {
         routeInside.current = input.route;
-        if (input.route !== route.current)
-          void navigate(input.route, { replace: input.replace === true });
+        if (!hidden.current && input.route !== route.current)
+          void navigateHost.current(input.route, { replace: input.replace === true });
       }
       if (input.type === 'islune-plugin-widget-settings' && configureWidget) {
         widgetSettingsCallback.current?.(record(input.settings));
@@ -219,24 +296,81 @@ export function OfficialPluginSurface({
         typeof input.command === 'string' &&
         typeof input.id === 'string'
       ) {
+        const args = record(input.args);
+        const command = input.command;
         const message = (value: Record<string, unknown>) =>
+          listening &&
           send({
             type: 'islune-plugin-response',
             id: input.id,
             ...value,
           });
-        void invoke(input.command, record(input.args)).then(
-          (value) => message({ ok: true, value }),
-          (error: Error & { code?: string }) =>
-            message({ ok: false, error: { message: error.message, code: error.code } }),
-        );
+        const readable = isPreloadRead(command, args);
+        const { preloading, intent } = preview.current;
+        if (preloading && (!readable || preloadReads >= 24 || preloadReadsInFlight >= 6)) {
+          // An intent preview can continue its normal startup once the user opens it.
+          if (intent && deferred.length < 6) deferred.push(() => runRequest(false));
+          else {
+            message({ ok: false, error: { message: '预加载期间暂不执行此请求' } });
+            if (intent) finishPreload.current?.();
+          }
+          return;
+        }
+        runRequest(preloading);
+
+        function runRequest(speculative: boolean) {
+          if (speculative) {
+            preloadReads += 1;
+            preloadReadsInFlight += 1;
+            checkPreloadComplete();
+          }
+          const revision = startupData?.revision();
+          const cached =
+            readable && pageKey
+              ? startupData?.read(pageKey, command, args, !speculative)
+              : undefined;
+          const result = cached === undefined ? invoke(command, args) : Promise.resolve(cached);
+          void result
+            .then(
+              (value) => {
+                if (
+                  listening &&
+                  speculative &&
+                  preview.current.preloading &&
+                  pageKey &&
+                  revision !== undefined &&
+                  cached === undefined
+                ) {
+                  startupData?.store(pageKey, command, args, value, revision);
+                }
+                message({ ok: true, value });
+              },
+              (error: Error & { code?: string }) => {
+                message({ ok: false, error: { message: error.message, code: error.code } });
+                if (listening && speculative && preview.current.preloading && intent) {
+                  finishPreload.current?.();
+                }
+              },
+            )
+            .finally(() => {
+              if (!speculative) return;
+              preloadReadsInFlight -= 1;
+              checkPreloadComplete();
+            });
+        }
       }
     }
 
+    resumeDeferred.current = () => {
+      for (const request of deferred.splice(0)) request();
+    };
     window.addEventListener('message', receive);
     const listeners = isTauri()
       ? ['plugin-preferences-changed', 'data-changed'].map((event) =>
-          listen(event, () => send({ type: 'islune-plugin-refresh' })),
+          listen(event, () => {
+            if (hidden.current) needsRefresh.current = true;
+            else send({ type: 'islune-plugin-refresh' });
+          }).catch(() => undefined),
         )
       : [];
     const unregister = widget
@@ -244,7 +378,7 @@ export function OfficialPluginSurface({
       : registerSave('plugin-frame:' + id, () => {
           const requestId = crypto.randomUUID();
           return new Promise<void>((resolve, reject) => {
-            if (!iframe.current?.contentWindow) {
+            if (preview.current.preloading || !iframe.current?.contentWindow) {
               resolve();
               return;
             }
@@ -266,15 +400,27 @@ export function OfficialPluginSurface({
           });
         });
     return () => {
+      listening = false;
+      resumeDeferred.current = undefined;
+      deferred.length = 0;
+      window.clearTimeout(quietTimer);
       window.removeEventListener('message', receive);
       unregister();
       for (const pending of flushes.values()) pending.resolve();
-      for (const listener of listeners) void listener.then((stop) => stop()).catch(() => {});
+      for (const listener of listeners) void listener.then((stop) => stop?.()).catch(() => {});
     };
-  }, [id, navigate, origin, widget?.instanceId, configureWidget]);
+  }, [id, origin, widget?.instanceId, configureWidget, attempt, pageKey, startupData]);
 
   useEffect(() => {
-    if (!ready) return;
+    if (wasPreloading.current && !preloading) {
+      if (pageKey) startupData?.discard(pageKey);
+      resumeDeferred.current?.();
+    }
+    wasPreloading.current = preloading;
+  }, [pageKey, preloading, startupData]);
+
+  useEffect(() => {
+    if (!ready || background) return;
     if (routeInside.current !== current) {
       routeInside.current = current;
       iframe.current?.contentWindow?.postMessage(
@@ -286,11 +432,23 @@ export function OfficialPluginSurface({
       { type: 'islune-plugin-theme', theme },
       origin.startsWith('http:') ? origin : '*',
     );
-  }, [current, ready, theme, origin]);
+    if (needsRefresh.current) {
+      needsRefresh.current = false;
+      iframe.current?.contentWindow?.postMessage(
+        { type: 'islune-plugin-refresh' },
+        origin.startsWith('http:') ? origin : '*',
+      );
+    }
+  }, [current, ready, background, theme, origin]);
 
   return (
-    <div className="official-plugin-surface" data-settings={Boolean(configureWidget)}>
-      {!ready &&
+    <div
+      className="official-plugin-surface"
+      data-settings={Boolean(configureWidget)}
+      hidden={background}
+    >
+      {!background &&
+        !ready &&
         (timedOut ? (
           <Empty
             title="插件页面加载失败"
@@ -313,7 +471,6 @@ export function OfficialPluginSurface({
         ref={iframe}
         title={widget ? widget.widgetId : (frameTitle[id] ?? id)}
         src={url}
-        onLoad={() => setTimedOut(false)}
         sandbox="allow-scripts allow-same-origin"
         allow="clipboard-read; clipboard-write"
         className="official-plugin-frame"

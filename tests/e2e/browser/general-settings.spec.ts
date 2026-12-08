@@ -1,97 +1,163 @@
 import { expect, test, type Page } from '@playwright/test';
 
-async function mockDesktopPreferences(page: Page) {
-  await page.addInitScript(() => {
-    const callbacks = new Map<number, (value: unknown) => void>();
-    const events = new Map<number, string>();
-    let nextCallback = 0;
-    const read = (key: string) => JSON.parse(sessionStorage.getItem(key) ?? 'null');
-    const write = (key: string, value: unknown) =>
-      sessionStorage.setItem(key, JSON.stringify(value));
-    const general = () => read('general.preferences') ?? {};
-    const emit = (event: string) => {
-      for (const [id, name] of events) {
-        if (name === event) callbacks.get(id)?.({ event, id, payload: null });
-      }
-    };
-    Object.assign(window, {
-      isTauri: true,
-      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
-      __TAURI_INTERNALS__: {
-        metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
-        transformCallback(callback: (value: unknown) => void) {
-          const id = ++nextCallback;
-          callbacks.set(id, callback);
-          return id;
-        },
-        async invoke(
-          command: string,
-          args: {
-            event?: string;
-            handler?: number;
-            eventId?: number;
-            key?: string;
-            value?: unknown;
-            preference?: { key: string; value: unknown };
-            action?: string;
-            remember?: boolean;
-            enabled?: boolean;
-          } = {},
-        ) {
-          switch (command) {
-            case 'plugin:event|listen':
-              events.set(args.handler!, args.event!);
-              return args.handler;
-            case 'plugin:event|unlisten':
-              events.delete(args.eventId!);
-              return;
-            case 'privacy_password_status':
-              return { enabled: false, locked: false };
-            case 'plugin_list':
-              return [{ id: 'official.task-list', enabled: true }];
-            case 'setting_get':
-              return args.key === 'onboarding.completed' ? true : read(args.key!);
-            case 'setting_set':
-              return write(args.key!, args.value);
-            case 'general_preference_set': {
-              const { key, value } = args.preference!;
-              const preferences = { ...general(), [key]: value };
-              write('general.preferences', preferences);
-              return preferences;
+async function mockDesktopPreferences(page: Page, packaged: string[] = [], external = false) {
+  await page.addInitScript(
+    ({ packaged, external }) => {
+      Object.defineProperty(navigator, 'platform', { value: 'Win32' });
+      const callbacks = new Map<number, (value: unknown) => void>();
+      const events = new Map<number, string>();
+      let nextCallback = 0;
+      const read = (key: string) => JSON.parse(sessionStorage.getItem(key) ?? 'null');
+      const write = (key: string, value: unknown) =>
+        sessionStorage.setItem(key, JSON.stringify(value));
+      const general = () => read('general.preferences') ?? {};
+      const emit = (event: string) => {
+        for (const [id, name] of events) {
+          if (name === event) callbacks.get(id)?.({ event, id, payload: null });
+        }
+      };
+      Object.assign(window, {
+        isTauri: true,
+        __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
+        __TAURI_INTERNALS__: {
+          metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+          transformCallback(callback: (value: unknown) => void) {
+            const id = ++nextCallback;
+            callbacks.set(id, callback);
+            return id;
+          },
+          async invoke(
+            command: string,
+            args: {
+              event?: string;
+              handler?: number;
+              eventId?: number;
+              key?: string;
+              value?: unknown;
+              preference?: { key: string; value: unknown };
+              action?: string;
+              remember?: boolean;
+              enabled?: boolean;
+              pluginId?: string;
+              operation?: string;
+              id?: string;
+            } = {},
+          ) {
+            switch (command) {
+              case 'plugin:event|listen':
+                events.set(args.handler!, args.event!);
+                return args.handler;
+              case 'plugin:event|unlisten':
+                events.delete(args.eventId!);
+                return;
+              case 'privacy_password_status':
+                return { enabled: false, locked: false };
+              case 'plugin_list':
+                return packaged.length || external
+                  ? packaged
+                      .map((id) => ({
+                        id: 'official.' + id,
+                        version: '1.0.0',
+                        enabled: true,
+                        manifest: { entrypoints: { ui: 'ui/index.html' } },
+                      }))
+                      .concat(
+                        external
+                          ? [
+                              {
+                                id: 'example.preview',
+                                version: '1.0.0',
+                                enabled: true,
+                                manifest: { entrypoints: { ui: '' } },
+                              },
+                            ]
+                          : [],
+                      )
+                  : [{ id: 'official.task-list', enabled: true }];
+              case 'plugin_settings_get':
+                write('options.' + args.id, true);
+                return { label: '示例选项' };
+              case 'plugin_invoke':
+                return { type: 'Input', id: 'name', props: { label: '示例输入', value: '' } };
+              case 'database_request': {
+                const key = 'requests.' + args.pluginId;
+                write(key, [...(read(key) ?? []), args.operation]);
+                if (read('failing.plugin') === args.pluginId) throw new Error('背景数据读取失败');
+                return [{ id: 'sample', title: '首屏数据' }];
+              }
+              case 'notification_list':
+                write('requests.notifications', (read('requests.notifications') ?? 0) + 1);
+                return [{ id: 'notice-1', title: '示例提醒', body: '示例内容' }];
+              case 'setting_get':
+                return args.key === 'onboarding.completed' ? true : read(args.key!);
+              case 'setting_set':
+                return write(args.key!, args.value);
+              case 'dashboard_load':
+                return { lg: [], md: [], sm: [], xs: [] };
+              case 'general_preference_set': {
+                const { key, value } = args.preference!;
+                const preferences = { ...general(), [key]: value };
+                write('general.preferences', preferences);
+                return preferences;
+              }
+              case 'plugin:window|close': {
+                const mode = general().closeMode ?? 'ask';
+                if (mode === 'ask') emit('request-close-choice');
+                else if (mode === 'exit') emit('request-exit');
+                else write('close.action', 'tray');
+                return;
+              }
+              case 'application_resolve_close':
+                if (args.remember)
+                  write('general.preferences', { ...general(), closeMode: args.action });
+                return write('close.action', args.action);
+              case 'application_exit':
+                return write('close.action', 'exit');
+              case 'plugin:autostart|is_enabled':
+                return read('autostart.enabled') === true;
+              case 'plugin:autostart|enable':
+                return write('autostart.enabled', true);
+              case 'plugin:autostart|disable':
+                return write('autostart.enabled', false);
+              case 'rendering_status':
+                return {
+                  supported: true,
+                  active: true,
+                  enabled: read('rendering.enabled') ?? true,
+                };
+              case 'rendering_preference_set':
+                write('rendering.enabled', args.enabled);
+                return { supported: true, active: true, enabled: args.enabled };
+              case 'plugin_contributions':
+                return external
+                  ? {
+                      pages: [
+                        {
+                          id: 'preview',
+                          pluginId: 'example.preview',
+                          name: '示例插件',
+                          entrypoint: 'render',
+                        },
+                      ],
+                      sidebar: [
+                        {
+                          id: 'preview',
+                          pageId: 'preview',
+                          pluginId: 'example.preview',
+                          name: '示例插件',
+                        },
+                      ],
+                    }
+                  : {};
+              default:
+                return null;
             }
-            case 'plugin:window|close': {
-              const mode = general().closeMode ?? 'ask';
-              if (mode === 'ask') emit('request-close-choice');
-              else if (mode === 'exit') emit('request-exit');
-              else write('close.action', 'tray');
-              return;
-            }
-            case 'application_resolve_close':
-              if (args.remember)
-                write('general.preferences', { ...general(), closeMode: args.action });
-              return write('close.action', args.action);
-            case 'application_exit':
-              return write('close.action', 'exit');
-            case 'plugin:autostart|is_enabled':
-              return read('autostart.enabled') === true;
-            case 'plugin:autostart|enable':
-              return write('autostart.enabled', true);
-            case 'plugin:autostart|disable':
-              return write('autostart.enabled', false);
-            case 'rendering_status':
-              return { supported: true, active: true, enabled: read('rendering.enabled') ?? true };
-            case 'rendering_preference_set':
-              write('rendering.enabled', args.enabled);
-              return { supported: true, active: true, enabled: args.enabled };
-            case 'plugin_contributions':
-              return {};
-            default:
-              return null;
-          }
+          },
         },
-      },
-    });
-  });
+      });
+    },
+    { packaged, external },
+  );
 }
 
 test('closing can ask each time or remember the chosen action', async ({ page }, info) => {
@@ -184,7 +250,7 @@ test('startup and window toggles persist and GPU changes request a restart', asy
     '窗口',
     '性能',
   ]);
-  await expect(content.locator('.setting-row > div:first-child p')).toHaveCount(8);
+  await expect(content.locator('.setting-row > div:first-child p')).toHaveCount(10);
   for (const id of ['setting-close-to-tray', 'setting-restore-session']) {
     const row = page.locator(`#${id}`);
     await expect(row.getByRole('button')).toBeVisible();
@@ -195,8 +261,12 @@ test('startup and window toggles persist and GPU changes request a restart', asy
   const position = page.getByRole('switch', { name: '记住窗口位置' });
   const size = page.getByRole('switch', { name: '记住窗口大小' });
   const onTop = page.getByRole('switch', { name: '窗口置顶' });
+  const preload = page.getByRole('switch', { name: '预加载插件数据' });
+  const retain = page.getByRole('switch', { name: '保留插件页面' });
+  await expect(preload).toHaveAccessibleDescription(/打开更快，但可能占用更多内存/);
+  await expect(retain).toHaveAccessibleDescription(/最多保留 5 个插件.*10 分钟未打开会释放/);
 
-  for (const toggle of [autostart, position, onTop]) {
+  for (const toggle of [autostart, position, onTop, preload, retain]) {
     await expect(toggle).not.toBeChecked();
     await toggle.press('Space');
     await expect(toggle).toBeChecked();
@@ -210,6 +280,210 @@ test('startup and window toggles persist and GPU changes request a restart', asy
   await expect(page.getByText('待重启生效')).toBeVisible();
   await page.screenshot({ path: info.outputPath('general-settings.png'), animations: 'disabled' });
   await page.reload();
-  for (const toggle of [autostart, position, onTop]) await expect(toggle).toBeChecked();
+  for (const toggle of [autostart, position, onTop, preload, retain])
+    await expect(toggle).toBeChecked();
   for (const toggle of [gpu, size]) await expect(toggle).not.toBeChecked();
+  await page.getByRole('combobox', { name: '搜索设置' }).fill('预加载');
+  await page.getByRole('option', { name: /预加载插件数据/ }).click();
+  await expect(preload).toBeFocused();
+  await page.getByRole('combobox', { name: '搜索设置' }).fill('墓碑');
+  await page.getByRole('option', { name: /保留插件页面/ }).click();
+  await expect(retain).toBeFocused();
+});
+
+async function mockOfficialPages(page: Page, requestWrite = false) {
+  const loads: string[] = [];
+  await page.route('http://islune-official.*.localhost/index.html?*', (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.has('widget')) {
+      return route.fulfill({
+        contentType: 'text/html',
+        body: '<script>parent.postMessage({type:"islune-plugin-ready"}, "*")</script>',
+      });
+    }
+    loads.push(url.host.split('.')[2]);
+    return route.fulfill({
+      contentType: 'text/html; charset=utf-8',
+      body: `<h1></h1><script>
+        const send = (message) => parent.postMessage(message, '*');
+        window.addEventListener('message', ({ data }) => {
+          if (data.type === 'islune-plugin-response' && data.ok)
+            document.querySelector('h1').textContent = data.value[0].title;
+          if (data.type === 'islune-plugin-flush')
+            send({ type: 'islune-plugin-flushed', id: data.id });
+        });
+        send({ type: 'islune-plugin-ready' });
+        send({
+          type: 'islune-plugin-request', id: 'initial', command: 'database_request',
+          args: { operation: 'select', payload: { table: 'documents' } },
+        });
+        ${
+          requestWrite
+            ? `send({
+          type: 'islune-plugin-request', id: 'write', command: 'database_request',
+          args: { operation: 'insert', payload: { table: 'documents' } },
+        });`
+            : ''
+        }
+      </script>`,
+    });
+  });
+  return loads;
+}
+
+test('startup reads every packaged plugin once and keeps only recently visited pages mounted', async ({
+  page,
+}) => {
+  const official = ['notes', 'task-list', 'fragments', 'subscriptions', 'whiteboard'];
+  await mockDesktopPreferences(page, official, true);
+  const loads = await mockOfficialPages(page);
+  await page.goto('/settings?section=general');
+  const preload = page.getByRole('switch', { name: '预加载插件数据' });
+  await expect(preload).not.toBeChecked();
+  await preload.press('Space');
+  await expect(preload).toBeChecked();
+  await page.getByRole('switch', { name: '保留插件页面' }).press('Space');
+  // The startup pass only begins on the next launch.
+  await expect(page.locator('.official-plugin-frame')).toHaveCount(0);
+  await page.evaluate(() => {
+    sessionStorage.setItem('failing.plugin', JSON.stringify('official.fragments'));
+  });
+  await page.goto('/');
+
+  await expect.poll(() => [...loads], { timeout: 15_000 }).toEqual(official);
+  for (const id of official) {
+    await expect
+      .poll(() => page.evaluate((key) => sessionStorage.getItem('requests.official.' + key), id))
+      .toBe('["select"]');
+  }
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem('options.example.preview')))
+    .toBe('true');
+  const hidden = page.locator('main .official-plugin-surface[hidden]');
+  await expect(hidden).toHaveCount(0);
+  expect(await page.evaluate(() => sessionStorage.getItem('requests.notifications'))).toBeNull();
+
+  const notes = page.locator('iframe[title="笔记"]');
+  await page.getByRole('link', { name: '笔记', exact: true }).click();
+  const notesHeading = notes.contentFrame().getByRole('heading', { name: '首屏数据' });
+  await expect(notesHeading).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem('requests.official.notes'))).toBe(
+    '["select"]',
+  );
+  await notesHeading.evaluate((node) => {
+    node.setAttribute('data-retained', 'yes');
+    window.parent.postMessage({ type: 'islune-plugin-route', route: '/notes?id=sample' }, '*');
+  });
+  await expect(page).toHaveURL(/\/notes\?id=sample$/);
+  await page.getByRole('link', { name: '任务清单', exact: true }).click();
+  await expect(notes).toBeHidden();
+  await expect(notes).toHaveCount(1);
+  await page.getByRole('link', { name: '笔记', exact: true }).click();
+  await expect(page).toHaveURL(/\/notes\?id=sample$/);
+  await expect(notesHeading).toHaveAttribute('data-retained', 'yes');
+  expect(loads.filter((id) => id === 'notes')).toHaveLength(2);
+
+  await page.evaluate(() => sessionStorage.removeItem('failing.plugin'));
+  await page.getByRole('link', { name: '碎片笔记', exact: true }).click();
+  await expect(
+    page.frameLocator('iframe[title="碎片笔记"]').getByRole('heading', { name: '首屏数据' }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem('requests.official.fragments'))).toBe(
+    '["select","select"]',
+  );
+
+  for (const title of ['订阅与开销', '白板']) {
+    await page.getByRole('link', { name: title, exact: true }).click();
+    await expect(page.locator(`iframe[title="${title}"]`)).toBeVisible();
+  }
+  await expect(hidden).toHaveCount(4);
+
+  const example = page.getByRole('link', { name: '示例插件', exact: true });
+  await example.click();
+  const input = page.getByRole('textbox', { name: '示例输入' });
+  await input.fill('保留的输入');
+  await expect(page.locator('iframe[title="任务清单"]')).toHaveCount(0);
+  await expect(hidden).toHaveCount(4);
+  await page.getByRole('link', { name: '主页', exact: true }).click();
+  await expect(input).toBeHidden();
+  await example.click();
+  await expect(input).toHaveValue('保留的输入');
+
+  await page.getByRole('link', { name: '设置', exact: true }).click();
+  await page.getByRole('button', { name: '通用', exact: true }).click();
+  await page.getByRole('switch', { name: '保留插件页面' }).press('Space');
+  await expect(hidden).toHaveCount(0);
+  await example.click();
+  await expect(input).toHaveValue('');
+});
+
+test('navigation intent reuses its prepared page and defers writes until it opens', async ({
+  page,
+}) => {
+  await mockDesktopPreferences(page, ['notes']);
+  const loads = await mockOfficialPages(page, true);
+  await page.goto('/settings?section=general');
+  const preload = page.getByRole('switch', { name: '预加载插件数据' });
+  await preload.press('Space');
+  await expect(preload).toBeChecked();
+
+  const notesLink = page.getByRole('link', { name: '笔记', exact: true });
+  const frame = page.locator('iframe[title="笔记"]');
+  const heading = frame.contentFrame().locator('h1');
+  await notesLink.focus();
+  await expect(heading).toHaveText('首屏数据');
+  await expect(frame).toBeHidden();
+  await heading.evaluate((node) => node.setAttribute('data-preloaded', 'yes'));
+  expect(await page.evaluate(() => sessionStorage.getItem('requests.official.notes'))).toBe(
+    '["select"]',
+  );
+
+  await notesLink.press('Enter');
+  await expect(heading).toBeVisible();
+  await expect(heading).toHaveAttribute('data-preloaded', 'yes');
+  expect(loads).toEqual(['notes']);
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem('requests.official.notes')))
+    .toBe('["select","insert"]');
+
+  const notifications = page.getByRole('button', { name: '通知中心', exact: true });
+  await notifications.hover();
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem('requests.notifications')))
+    .toBe('1');
+  await notifications.click();
+  await expect(page.getByRole('dialog', { name: '通知中心' }).getByText('示例提醒')).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem('requests.notifications'))).toBe('1');
+});
+
+test('retained pages expire after ten minutes in the background and reopening resets the timer', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await mockDesktopPreferences(page, ['notes', 'task-list']);
+  await mockOfficialPages(page);
+  await page.goto('/settings?section=general');
+  const retain = page.getByRole('switch', { name: '保留插件页面' });
+  await retain.press('Space');
+  await expect(retain).toBeChecked();
+  const notes = page.locator('iframe[title="笔记"]');
+  const taskList = page.locator('iframe[title="任务清单"]');
+  const notesLink = page.getByRole('link', { name: '笔记', exact: true });
+  const tasksLink = page.getByRole('link', { name: '任务清单', exact: true });
+
+  await notesLink.click();
+  await expect(notes).toBeVisible();
+  await tasksLink.click();
+  await expect(notes).toBeHidden();
+  await page.clock.fastForward(9 * 60_000);
+  await expect(notes).toHaveCount(1);
+  await notesLink.click();
+  await expect(notes).toBeVisible();
+  await tasksLink.click();
+  await expect(notes).toBeHidden();
+  await page.clock.fastForward(2 * 60_000);
+  await expect(notes).toHaveCount(1);
+  await page.clock.fastForward(8 * 60_000);
+  await expect(notes).toHaveCount(0);
+  await expect(taskList).toBeVisible();
 });

@@ -242,11 +242,13 @@ export function PluginWidget({
   entrypoint = 'render',
   payload = null,
   loading,
+  suspended = false,
 }: {
   pluginId: string;
   entrypoint?: string;
   payload?: Json;
   loading?: ReactNode;
+  suspended?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(document.visibilityState === 'visible');
@@ -260,10 +262,11 @@ export function PluginWidget({
       validateNode(node);
       return node;
     },
-    enabled: visible,
+    enabled: visible && !suspended,
     retry: false,
     staleTime: 500,
-    refetchInterval: (query) => (visible && !busy && !query.state.error ? 1000 : false),
+    refetchInterval: (query) =>
+      visible && !suspended && !busy && !query.state.error ? 1000 : false,
     refetchIntervalInBackground: false,
   });
   useEffect(() => {

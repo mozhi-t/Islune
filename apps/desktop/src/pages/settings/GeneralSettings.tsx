@@ -174,6 +174,38 @@ export function GeneralSettings() {
       </SettingGroup>
       <SettingGroup title="性能">
         <SettingRow
+          id="setting-preload-plugins"
+          title="预加载插件数据"
+          description={
+            <span id="preload-plugins-description">
+              在启动和准备切换时预读数据，打开更快，但可能占用更多内存。
+            </span>
+          }
+        >
+          <Toggle
+            aria-describedby="preload-plugins-description"
+            checked={prefs?.preloadPlugins === true}
+            disabled={disabled}
+            onChange={(value) => update.mutate({ key: 'preloadPlugins', value })}
+          />
+        </SettingRow>
+        <SettingRow
+          id="setting-retain-plugin-pages"
+          title="保留插件页面"
+          description={
+            <span id="retain-plugin-pages-description">
+              前后台合计最多保留 5 个插件，切走 10 分钟未打开会释放。
+            </span>
+          }
+        >
+          <Toggle
+            aria-describedby="retain-plugin-pages-description"
+            checked={prefs?.retainPluginPages === true}
+            disabled={disabled}
+            onChange={(value) => update.mutate({ key: 'retainPluginPages', value })}
+          />
+        </SettingRow>
+        <SettingRow
           id="setting-gpu-acceleration"
           title="启用 GPU 硬件加速渲染"
           description={`使用显卡加速界面绘制。${renderingHint}`}

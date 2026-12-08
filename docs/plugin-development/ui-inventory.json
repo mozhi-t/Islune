@@ -603,7 +603,7 @@
     "apps/desktop/src/pages/plugins/OfficialPluginSurface.tsx#OfficialPluginSurface": {
       "presentation": ["Button", "Empty", "PageLoading"],
       "styles": "./ui/recipes.css",
-      "note": "插件页面、小组件和组件设置等待就绪时使用同一星形加载动画。"
+      "note": "插件页面、小组件和组件设置等待就绪时使用同一星形加载动画，预加载用的临时页面和暂存页面均隐藏。"
     },
     "apps/desktop/src/pages/plugins/PluginMarketplace.tsx#PluginMarketplace": {
       "presentation": [
@@ -758,7 +758,7 @@
     "apps/desktop/src/pages/settings/GeneralSettings.tsx#GeneralSettings": {
       "presentation": ["Badge", "Select", "SettingGroup", "SettingRow", "Toggle"],
       "styles": "./ui/recipes.css",
-      "note": "通用设置使用共享下拉框和开关，系统自启与 Windows GPU 偏好由桌面宿主管理。"
+      "note": "通用设置使用共享下拉框和开关，包括插件数据预加载和页面保留。"
     },
     "apps/desktop/src/pages/settings/SettingsContent.tsx#SettingsContent": {
       "presentation": [],
@@ -1030,8 +1030,8 @@
   "presentations": {
     "apps/desktop/src/pages/plugins/PluginSettingsActions.tsx": "b28b733b6ec21388d8973c0243480cd14911beed22a2e6dee5f0f5504abe0a02",
     "apps/desktop/src/shell/WindowCloseFlow.tsx": "fd049d3a05ff37860f735c304cf34984c7c2b6f7daf294aeaca6f7d2d1f874d7",
-    "apps/desktop/src/pages/settings/GeneralSettings.tsx": "bd308f21c7cf9fb95633013fb539dbbfd8134569b713fb211b01b6fb46d034da",
-    "apps/desktop/src/app/App.tsx": "4c2c24d3925ff3459d49ede0acee230ce0d38b3e56534fa764d0a78f0500b661",
+    "apps/desktop/src/pages/settings/GeneralSettings.tsx": "e05234ea5a29d4adb40f13f77495b7b40beafc2314ca7d255ce48568c47d7780",
+    "apps/desktop/src/app/App.tsx": "30a689d5d01a62d77f078b13c3874624c5987cede770e52ccfb8010454ca71cb",
     "apps/desktop/src/app/DatabaseMaintenanceSteps.tsx": "2a2be3896d39bdd98c925ac5ff52df3118ae33054868f76f28fc92f88eb7d155",
     "apps/desktop/src/pages/settings/PrivacySettings.tsx": "03c445b933acc7390d82e2f6d6abfbb649d9ebf59f1c4e50130df7c7b3511c8d",
     "apps/desktop/src/app/MaintenanceProgress.tsx": "ed472f5975a2c1ed30c985113789729e3dad76dce28fa8c60064969c70df704c",
@@ -1049,7 +1049,7 @@
     "apps/desktop/src/pages/plugins/Plugins.tsx": "16a841aed9e9949e82256f734bc9f1b31c2409313035ae681506d698bf3c6f24",
     "apps/desktop/src/pages/plugins/PluginControls.tsx": "398d95df8008947369d268fcb71c677da7f6354ca289ea84f12ad293371b8e1f",
     "apps/desktop/src/pages/plugins/PluginInstall.tsx": "b0ed7bfe91656d479f42a83c8803363446626c56f283b9af9ecd2c4526784cd3",
-    "apps/desktop/src/pages/plugins/OfficialPluginSurface.tsx": "a0d04c272edc1176dfaef799ffd464361c7a186c9999505e443446958536513e",
+    "apps/desktop/src/pages/plugins/OfficialPluginSurface.tsx": "ebb85721060e3f37ee5a314b7f60db41c065b8f3eecf2fc2fa031a9065087302",
     "apps/desktop/src/pages/plugins/PluginMarketplace.tsx": "714f9edc5dbfa4e38423575fc98c18ed8b2650dc365bafb7a2f54bb702d8a568",
     "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx": "d32e58fc5d68908d85375e9b224bcccf8ab0f5c8b778b4bdf1900d904bf50e68",
     "apps/desktop/src/pages/settings/AboutSettings.tsx": "7904203f8e25fd5d2c0f91f570a2e884f1afe83e95f784355de0538594573a46",

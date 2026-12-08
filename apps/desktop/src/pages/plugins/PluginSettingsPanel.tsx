@@ -16,7 +16,7 @@ import { NumberStepper } from '../../components/NumberStepper';
 import { call } from '../../services/core';
 import { PluginWidget } from '../../components/DeclarativePlugin';
 import { useAppStore } from '../../stores/app';
-import { pluginOptionsKey, type InstalledPlugin } from './plugin-management';
+import { pluginOptionsQuery, type InstalledPlugin } from './plugin-management';
 import { confirmPluginSettingsSave, PluginSettingsHistory } from './PluginSettingsActions';
 
 type OptionValue = PluginValueOption['default'];
@@ -67,7 +67,8 @@ export function PluginSettingsPanel({
   const hasValues = options.length > 0;
   const native = isTauri();
   const contributions = plugin.contributes?.settings ?? [];
-  const queryKey = pluginOptionsKey(plugin.id);
+  const queryOptions = pluginOptionsQuery(plugin.id);
+  const queryKey = queryOptions.queryKey;
   const client = useQueryClient();
   const notify = useAppStore((state) => state.notify);
   const [entered, setEntered] = useState(false);
@@ -75,10 +76,8 @@ export function PluginSettingsPanel({
   const [loadingArea, setLoadingArea] = useState<HTMLDivElement | null>(null);
   const needsRead = native && hasValues;
   const query = useQuery({
-    queryKey,
-    queryFn: () => call<SavedOptions>('plugin_settings_get', { id: plugin.id }),
+    ...queryOptions,
     enabled: open && needsRead && readStarted,
-    retry: false,
   });
   const [minimumLoadingElapsed, setMinimumLoadingElapsed] = useState(query.data !== undefined);
   const [draft, setDraft] = useState(new Map<string, DraftValue>());

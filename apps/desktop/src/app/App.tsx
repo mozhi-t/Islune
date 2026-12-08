@@ -3,9 +3,11 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ErrorInfo,
+  type PointerEvent,
   type ReactNode,
 } from 'react';
 import {
@@ -17,8 +19,9 @@ import {
   useLocation,
   useNavigate,
   useParams,
+  type Location,
 } from 'react-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import { listen } from '@tauri-apps/api/event';
 import { isTauri } from '@tauri-apps/api/core';
 import {
@@ -52,6 +55,7 @@ import { call, settings, type PluginInfo } from '../services/core';
 import { useAppStore } from '../stores/app';
 import { CommandPalette, QuickCapture } from '../shell/CommandPalette';
 import { flushAll } from '../services/autosave';
+import { useGeneralPreferences } from '../services/general-preferences';
 import {
   privacyPasswordKey,
   usePrivacyPasswordStatus,
@@ -67,14 +71,22 @@ import {
   type StoredShortcuts,
 } from '../services/shortcuts';
 import { PluginWidget } from '../components/DeclarativePlugin';
+import { pluginPagePath } from '../components/PluginContributions';
 import { BookmarksSidebar } from '../components/Bookmarks';
 import { WindowChrome } from '../shell/WindowChrome';
 import { useDesktopPreferences } from '../shell/appearance';
 import { useStartupPage } from '../shell/useStartupPage';
 import { z } from 'zod';
-import { pluginManagementPath, usePluginChangeEvents } from '../pages/plugins/plugin-management';
+import {
+  pluginManagementPath,
+  pluginOptionsQuery,
+  usePluginChangeEvents,
+} from '../pages/plugins/plugin-management';
 import { OfficialPluginUpdateController } from '../pages/plugins/OfficialPluginUpdates';
 import { OfficialPluginSurface, packagedOfficialUi } from '../pages/plugins/OfficialPluginSurface';
+import { usePluginPreloads } from '../pages/plugins/usePluginPreloads';
+import { createPluginStartupData } from '../pages/plugins/plugin-startup-data';
+import { maxPluginPages, useRetainedPluginPages } from '../pages/plugins/useRetainedPluginPages';
 
 const Dashboard = lazy(() => import('../pages/dashboard/Dashboard'));
 const SettingsPage = lazy(() => import('../pages/settings/Settings'));
@@ -94,7 +106,7 @@ function StartupRouteReady({ onReady }: { onReady?: () => void }) {
 }
 
 class PageBoundary extends Component<
-  { children: ReactNode; onStartupReady?: () => void },
+  { children: ReactNode; onStartupReady?: () => void; onPreloadError?: () => void },
   { error: string | null }
 > {
   state = { error: null as string | null };
@@ -102,6 +114,10 @@ class PageBoundary extends Component<
     return { error: e.message };
   }
   componentDidCatch(error: Error, info: ErrorInfo) {
+    if (this.props.onPreloadError) {
+      this.props.onPreloadError();
+      return;
+    }
     console.error('Page render failed', error, info.componentStack);
   }
   async retry() {
@@ -119,6 +135,7 @@ class PageBoundary extends Component<
     }
   }
   render() {
+    if (this.state.error && this.props.onPreloadError) return null;
     return this.state.error ? (
       <>
         <Empty
@@ -137,6 +154,10 @@ interface Contributions {
   sidebar?: { id: string; pageId: string; pluginId: string; name?: string; title?: string }[];
   pages?: { id: string; pluginId: string; name?: string; title?: string; entrypoint?: string }[];
   settings?: { id: string; pluginId: string; name?: string; entrypoint: string }[];
+}
+
+function locationUrl({ pathname, search, hash }: Location) {
+  return pathname + search + hash;
 }
 
 export function App({ onStartupReady }: { onStartupReady?: () => void }) {
@@ -206,6 +227,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
   const privacyPassword = usePrivacyPasswordStatus();
   const locking = useRef(false);
   const prefs = useDesktopPreferences();
+  const general = useGeneralPreferences();
   const installed = useQuery({
     queryKey: ['plugins'],
     queryFn: () => call<PluginInfo[]>('plugin_list'),
@@ -226,10 +248,119 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
   const isPluginPage =
     navigation.some(({ path, plugin }) => plugin && matchPath(path, location.pathname)) ||
     Boolean(matchPath('/plugin/:pluginId/:pageId', location.pathname));
-  const activePlugin = installed.data?.find((p) => p.id === activePage.plugin);
-  const officialUi = packagedOfficialUi(activePlugin);
-  const unavailable = Boolean(activePage.plugin && (!activePlugin?.enabled || !officialUi));
+  const officialPages = useMemo(
+    () =>
+      navigation.flatMap(({ path, plugin: id }) => {
+        const plugin = installed.data?.find((plugin) => plugin.id === id && plugin.enabled);
+        const entry = packagedOfficialUi(plugin);
+        return plugin && entry
+          ? [
+              {
+                key: JSON.stringify([plugin.id, plugin.version, entry]),
+                id: plugin.id,
+                entry,
+                version: plugin.version,
+                path,
+              },
+            ]
+          : [];
+      }),
+    [installed.data],
+  );
+  const activeFrame = officialPages.find(({ id }) => id === activePage.plugin);
+  const unavailable = Boolean(activePage.plugin && !activeFrame);
+  const declaredPages = useMemo(() => {
+    const pages = new Map<string, { key: string; id: string }>();
+    for (const page of [
+      ...(contributions.data?.pages ?? []),
+      ...(contributions.data?.settings ?? []),
+    ]) {
+      if (!page.entrypoint) continue;
+      const plugin = installed.data?.find(({ id, enabled }) => id === page.pluginId && enabled);
+      if (!plugin) continue;
+      const path = pluginPagePath(page.pluginId, page.id);
+      pages.set(path, {
+        key: JSON.stringify([path, plugin.version, page.entrypoint]),
+        id: plugin.id,
+      });
+    }
+    return pages;
+  }, [contributions.data, installed.data]);
+  const activeDeclared = declaredPages.get(location.pathname);
+  const startupTargets = useMemo(() => officialPages.map(({ key }) => key), [officialPages]);
+  const otherPluginIds = useMemo(
+    () =>
+      (installed.data ?? [])
+        .filter(({ id, enabled }) => enabled && !officialPages.some((page) => page.id === id))
+        .map(({ id }) => id),
+    [installed.data, officialPages],
+  );
+  const [startupData] = useState(createPluginStartupData);
+  const preloadEnabled = general.data?.preloadPlugins === true;
+  const preloads = usePluginPreloads(
+    isTauri() &&
+      startupReady &&
+      !onStartupReady &&
+      !prefs.isPending &&
+      !general.isPending &&
+      !installed.isPending,
+    preloadEnabled,
+    startupTargets,
+    otherPluginIds,
+    activeFrame?.key ?? activeDeclared?.key,
+  );
+  const warming = preloads.warming;
+  const warmingFrame = officialPages.find(({ key }) => key === warming?.key);
+  const availablePageKeys = useMemo(
+    () => new Set([...officialPages, ...declaredPages.values()].map(({ key }) => key)),
+    [declaredPages, officialPages],
+  );
+  const activePlugin = activeFrame ?? activeDeclared;
+  const activeKey = activePlugin?.key;
+  const retainedPages = useRetainedPluginPages(
+    isTauri() && general.data?.retainPluginPages === true,
+    activePlugin ? { key: activePlugin.key, pluginId: activePlugin.id, location } : undefined,
+    availablePageKeys,
+    maxPluginPages - Number(Boolean(activePlugin)) - Number(Boolean(warmingFrame)),
+  );
+  function retainedLocation(key: string) {
+    return retainedPages.find((page) => page.key === key)?.location;
+  }
+  function pluginDestination(path: string) {
+    const page = officialPages.find((page) => page.path === path) ?? declaredPages.get(path);
+    const last = page && retainedLocation(page.key);
+    return last ? locationUrl(last) : path;
+  }
+  function navigationIntent(target: string, task: () => void) {
+    return {
+      onPointerEnter: ({ pointerType }: PointerEvent<HTMLElement>) => {
+        if (pointerType !== 'touch') preloads.scheduleIntent(target, task);
+      },
+      onFocus: () => preloads.scheduleIntent(target, task),
+      onPointerLeave: () => preloads.cancelIntent(target),
+      onBlur: () => preloads.cancelIntent(target),
+    };
+  }
+  function pluginIntent(path: string) {
+    const official = officialPages.find((page) => page.path === path);
+    const page = official ?? declaredPages.get(path);
+    if (
+      !page ||
+      page.id === activePlugin?.id ||
+      retainedPages.some(({ pluginId }) => pluginId === page.id)
+    ) {
+      return {};
+    }
+    return navigationIntent(path, () => {
+      if (official) preloads.warmOnIntent(official.key);
+      else void client.prefetchQuery({ ...pluginOptionsQuery(page.id), gcTime: 120_000 });
+    });
+  }
   const onPageReady = startupReady && !prefs.isPending ? onStartupReady : undefined;
+  useEffect(() => {
+    if (!preloadEnabled) startupData.clear();
+  }, [preloadEnabled, startupData]);
+  useEffect(() => () => startupData.clear(), [startupData]);
   useEffect(() => {
     if (prefs.isSuccess && !ready) {
       store.setCollapsed(prefs.data?.collapsed ?? false);
@@ -240,16 +371,21 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
     if (!isTauri()) return;
     const unlisten = listen('quick-capture', () => useAppStore.getState().setCapture(true));
     const changed = listen('data-changed', () => {
+      startupData.clear();
       void client.invalidateQueries({ queryKey: ['records'] });
       void client.invalidateQueries({ queryKey: ['dashboard'] });
       void client.invalidateQueries({ queryKey: ['plugin-widget'] });
       void client.invalidateQueries({ queryKey: ['notifications'] });
     });
+    const pluginChanges = ['plugins-changed', 'plugin-preferences-changed'].map((event) =>
+      listen(event, startupData.clear).catch(() => undefined),
+    );
     return () => {
       void unlisten.then((fn) => fn());
       void changed.then((fn) => fn());
+      for (const listener of pluginChanges) void listener.then((stop) => stop?.()).catch(() => {});
     };
-  }, []);
+  }, [client, startupData]);
   useEffect(() => {
     store.openTab(location.pathname, activePage.title);
   }, [location.pathname]);
@@ -346,7 +482,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
             )
             .map((item) => (
               <NavigationItem key={item.path} asChild title={item.title} aria-label={item.title}>
-                <NavLink to={item.path}>
+                <NavLink to={pluginDestination(item.path)} {...pluginIntent(item.path)}>
                   <item.icon size={20} />
                 </NavLink>
               </NavigationItem>
@@ -361,7 +497,8 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
                 aria-label={n.name || n.title || n.id}
               >
                 <NavLink
-                  to={`/plugin/${encodeURIComponent(n.pluginId)}/${encodeURIComponent(n.pageId)}`}
+                  to={pluginDestination(pluginPagePath(n.pluginId, n.pageId))}
+                  {...pluginIntent(pluginPagePath(n.pluginId, n.pageId))}
                 >
                   <LayoutGrid size={20} />
                 </NavLink>
@@ -393,6 +530,10 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
             className="rail-button"
             aria-label="通知中心"
             title="通知中心"
+            {...navigationIntent('notifications', () => {
+              if (!notificationsOpen)
+                void client.prefetchQuery({ ...notificationsQuery, retry: false });
+            })}
             onClick={() => setNotificationsOpen(true)}
           >
             <Bell size={20} />
@@ -413,10 +554,66 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
             浏览器正在显示界面预览。使用 pnpm dev 启动桌面应用，即可使用真实本地数据。
           </div>
         )}
-        <main
-          className="content"
-          data-official-plugin={Boolean(officialUi && !unavailable) || undefined}
-        >
+        <main className="content" data-official-plugin={Boolean(activeFrame) || undefined}>
+          {officialPages.map(({ key, id, entry, version, path }) => {
+            const last = retainedLocation(key);
+            const speculative = warming?.intent === true && warming.key === key;
+            if (key !== activeKey && !last && !speculative) return null;
+            const finish = speculative ? () => preloads.finish(warming) : undefined;
+            return (
+              <PageBoundary
+                key={key}
+                onPreloadError={finish}
+                onStartupReady={last || speculative ? undefined : onPageReady}
+              >
+                <OfficialPluginSurface
+                  id={id}
+                  entry={entry}
+                  version={version}
+                  pageKey={key}
+                  startupData={startupData}
+                  preloadRoute={speculative ? path : undefined}
+                  preloadForIntent={speculative}
+                  onPreloadComplete={finish}
+                  retainedRoute={last && locationUrl(last)}
+                  onStartupReady={last || speculative ? undefined : onPageReady}
+                />
+              </PageBoundary>
+            );
+          })}
+          {Array.from(declaredPages.values(), ({ key }) => {
+            const last = retainedLocation(key);
+            if (key !== activeKey && !last) return null;
+            return (
+              <div key={key} hidden={Boolean(last)}>
+                <PageBoundary onStartupReady={last ? undefined : onPageReady}>
+                  <Routes location={last ?? location}>
+                    <Route
+                      path="/plugin/:pluginId/:pageId"
+                      element={<PluginPage suspended={Boolean(last)} />}
+                    />
+                  </Routes>
+                  {!last && <StartupRouteReady onReady={onPageReady} />}
+                </PageBoundary>
+              </div>
+            );
+          })}
+          {warmingFrame && warming && !warming.intent && (
+            <PageBoundary
+              key={`preload:${warmingFrame.key}`}
+              onPreloadError={() => preloads.finish(warming)}
+            >
+              <OfficialPluginSurface
+                id={warmingFrame.id}
+                entry={warmingFrame.entry}
+                version={warmingFrame.version}
+                pageKey={warmingFrame.key}
+                startupData={startupData}
+                preloadRoute={warmingFrame.path}
+                onPreloadComplete={() => preloads.finish(warming)}
+              />
+            </PageBoundary>
+          )}
           <PageBoundary key={location.pathname} onStartupReady={onPageReady}>
             {(!startupReady && location.pathname === '/') ||
             (isTauri() && activePage.plugin && installed.isPending) ? (
@@ -434,15 +631,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
                 />
                 <StartupRouteReady onReady={onPageReady} />
               </>
-            ) : officialUi && activePlugin ? (
-              <OfficialPluginSurface
-                key={activePlugin.id + activePlugin.version}
-                id={activePlugin.id}
-                entry={officialUi}
-                version={activePlugin.version}
-                onStartupReady={onPageReady}
-              />
-            ) : (
+            ) : activeKey ? null : (
               <Suspense fallback={<PageLoading />}>
                 <Routes>
                   <Route path="/" element={<Dashboard onStartupReady={onPageReady} />} />
@@ -503,23 +692,24 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
     </div>
   );
 }
+const notificationsQuery = queryOptions({
+  queryKey: ['notifications'],
+  queryFn: () =>
+    call<
+      {
+        id: string;
+        title: string;
+        body: string;
+        readAt?: string;
+        resourceRef?: { pluginId: string; resourceType: string; resourceId: string };
+      }[]
+    >('notification_list'),
+});
+
 function NotificationPanel({ close }: { close: () => void }) {
   const navigate = useNavigate();
   const notify = useAppStore((s) => s.notify);
-  const query = useQuery({
-    queryKey: ['notifications'],
-    queryFn: () =>
-      call<
-        {
-          id: string;
-          title: string;
-          body: string;
-          readAt?: string;
-          resourceRef?: { pluginId: string; resourceType: string; resourceId: string };
-        }[]
-      >('notification_list'),
-    refetchInterval: 30000,
-  });
+  const query = useQuery({ ...notificationsQuery, refetchInterval: 30_000 });
   const paths: Record<string, string> = {
     'official.notes': '/notes',
     'official.task-list': '/task-list',
@@ -669,7 +859,7 @@ function Onboarding({ ready }: { ready: boolean }) {
   );
 }
 
-function PluginPage() {
+function PluginPage({ suspended = false }: { suspended?: boolean }) {
   const { pluginId = '', pageId = '' } = useParams();
   const notify = useAppStore((s) => s.notify);
   const location = useLocation();
@@ -693,6 +883,7 @@ function PluginPage() {
           entrypoint={page.entrypoint}
           payload={payload.success ? payload.data : undefined}
           loading={<PageLoading />}
+          suspended={suspended}
         />
       </div>
     </>

@@ -4,25 +4,12 @@ import { join } from 'node:path';
 import { completeOnboarding, invoke, navigate } from './helpers.mjs';
 
 describe('independent official plugins', function () {
-  before(function () {
+  before(async function () {
     if (!process.env.ISLUNE_OFFICIAL_PLUGIN_DIR) this.skip();
+    await completeOnboarding();
   });
 
   it('installs all signed packages and opens their isolated page', async () => {
-    if (await browser.execute(() => window.__ISLUNE_VAULT_LOCKED__ === true)) {
-      await $('button=创建数据库').waitForDisplayed({ timeout: 30_000 });
-      await $('button=创建数据库').click();
-      await browser.waitUntil(
-        async () => {
-          for (const handle of await browser.getWindowHandles()) {
-            await browser.switchToWindow(handle);
-            if (await browser.execute(() => window.__ISLUNE_VAULT_LOCKED__ !== true)) return true;
-          }
-          return false;
-        },
-        { timeout: 85_000 },
-      );
-    }
     const items = await invoke('plugin_list');
     assert.equal(await invoke('official_plugin_update_status'), null);
     const release = JSON.parse(
@@ -39,7 +26,6 @@ describe('independent official plugins', function () {
       assert.ok(installed.includes('signature.json'), id);
     }
 
-    await completeOnboarding();
     for (const slug of ids) {
       await navigate('/' + slug);
       const frame = await $('iframe.official-plugin-frame');
@@ -115,5 +101,100 @@ describe('independent official plugins', function () {
       );
       await browser.switchFrame(null);
     }
+  });
+
+  it('releases startup frames, promotes an intent preview, and preserves visited pages', async () => {
+    await navigate('/settings');
+    const general = await $('button=通用');
+    await general.waitForClickable();
+    await general.click();
+    const preload = await $('#setting-preload-plugins [data-slot="switch-control"]');
+    await preload.scrollIntoView();
+    await preload.waitForClickable();
+    await preload.click();
+    await browser.waitUntil(
+      async () => (await invoke('setting_get', { key: 'general.preferences' })).preloadPlugins,
+    );
+    const retain = await $('#setting-retain-plugin-pages [data-slot="switch-control"]');
+    await retain.scrollIntoView();
+    await retain.waitForClickable();
+    await retain.click();
+    await browser.waitUntil(
+      async () => (await invoke('setting_get', { key: 'general.preferences' })).retainPluginPages,
+    );
+    await navigate('/');
+    await browser.refresh();
+
+    await browser.execute(() => {
+      const selector = 'main .official-plugin-surface[hidden] iframe.official-plugin-frame';
+      window.startupFrames = { maximum: 0, titles: new Set() };
+      const collect = () => {
+        const frames = document.querySelectorAll(selector);
+        window.startupFrames.maximum = Math.max(window.startupFrames.maximum, frames.length);
+        for (const frame of frames) window.startupFrames.titles.add(frame.title);
+      };
+      const observer = new MutationObserver(collect);
+      observer.observe(document, { attributes: true, childList: true, subtree: true });
+      window.stopStartupFrameObserver = () => observer.disconnect();
+      collect();
+    });
+    try {
+      await browser.waitUntil(
+        () =>
+          browser.execute(
+            () =>
+              window.startupFrames.titles.has('白板') &&
+              !document.querySelector('main .official-plugin-surface[hidden]'),
+          ),
+        { timeout: 55_000 },
+      );
+    } catch (error) {
+      const state = await browser.execute(() => ({
+        route: location.href,
+        titles: [...window.startupFrames.titles],
+        hidden: Array.from(
+          document.querySelectorAll('main .official-plugin-surface[hidden] iframe'),
+          (frame) => [frame.title, frame.dataset.ready],
+        ),
+      }));
+      const preferences = await invoke('setting_get', { key: 'general.preferences' });
+      throw new Error(
+        `Startup should release the last temporary frame: ${JSON.stringify({ state, preferences })}`,
+        { cause: error },
+      );
+    }
+    assert.equal(
+      await browser.execute(() => {
+        window.stopStartupFrameObserver();
+        return window.startupFrames.maximum;
+      }),
+      1,
+    );
+
+    const notesLink = await $('.sidebar a.nav-item[href="/notes"]');
+    await notesLink.moveTo();
+    const notes = await $('iframe.official-plugin-frame[title="笔记"]');
+    await notes.waitForExist();
+    assert.equal(await notes.isDisplayed(), false);
+    await browser.execute(() => {
+      window.visitedNotes = document.querySelector('iframe[title="笔记"]');
+    });
+    await notesLink.click();
+    await notes.waitForDisplayed();
+    assert.ok(
+      await browser.execute(
+        () => window.visitedNotes === document.querySelector('iframe[title="笔记"]'),
+      ),
+    );
+    await navigate('/task-list');
+    assert.equal(await notes.isDisplayed(), false);
+    assert.ok(await notes.isExisting());
+    await navigate('/notes');
+    await notes.waitForDisplayed();
+    assert.ok(
+      await browser.execute(
+        () => window.visitedNotes === document.querySelector('iframe[title="笔记"]'),
+      ),
+    );
   });
 });
