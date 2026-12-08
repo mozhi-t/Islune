@@ -1,87 +1,79 @@
-# Islune Git 提交规范
+# Islune Git commit conventions
 
-## 提交格式
+[简体中文](GIT_COMMIT_CONVENTION.zh-CN.md)
 
-```
-type(scope): 中文描述
-```
+## Message format
 
-每次提交只写一行标题，完整描述本次改动。
+```text
+type(scope): English subject
 
-## 格式规则
-
-1. `type` 与 `scope` 全小写，括号、冒号均为半角符号
-2. 括号紧跟 `type`，冒号后跟一个空格：`feat(ui): 新增…`
-3. 描述以动词开头（新增、修复、优化、重构、拆分、移除、补充），结尾不加句号
-4. 描述用中文，组件名与技术名词保留英文（Button、LRU、WebView、Tauri）
-5. 整行标题最多 50 个字符，包含前缀、空格和标点
-
-## type 类型
-
-| type | 含义 | 常用动词 |
-|------|------|----------|
-| feat | 新功能、新能力 | 新增、接入 |
-| fix | 缺陷修复 | 修复、解决 |
-| opt | 体验、性能、视觉等可感知的优化 | 优化 |
-| refactor | 项目结构与代码结构调整：拆分/合并文件、重划分模块职责、目录重组、重命名，不改变外部行为 | 拆分、合并、抽取、重组、重命名 |
-| docs | 文档变更 | 补充、修订 |
-| chore | 构建、依赖、配置、工程杂务 | 升级、配置、清理 |
-
-## scope 范围
-
-| scope | 对应位置 |
-|-------|----------|
-| desktop | apps/desktop（Rust 后端与前端整体） |
-| desktop/模块名 | desktop 内更精确的模块，如 desktop/settings、desktop/tray、desktop/plugin |
-| ui | packages/ui |
-| plugin-sdk | packages/plugin-sdk |
-| plugin-protocol | packages/plugin-protocol |
-| plugin-cli | packages/plugin-cli |
-| repo | 根目录、工程配置、CI、依赖、skills |
-
-- 改动落在哪个包就用哪个 scope
-- 需要精确到模块时，用半角斜杠连接包名和模块名，格式为 `包名/模块名`
-- 横跨多处时选影响最大的一个；全仓性事务用 repo
-- 以后新增顶层目录，直接用目录名作为新 scope
-
-## 标题写法
-
-### 写完整动作和对象
-
-- 用清楚的动宾短句描述改动。写出具体功能、页面、控件或流程，让「新增」「修复」「优化」各自有明确的对象。
-- 写明决定行为的条件，例如在哪个平台生效、由什么操作触发、在哪个阶段出现问题。只补充影响读者理解的条件。
-- 交代关键行为或结果。功能提交写清用户新增了什么能力，修复提交写清哪个场景中的什么问题得到解决，优化提交写清具体改善了什么。
-- 结构、依赖和文档类提交写清改动范围与具体内容，例如拆分了哪些职责、将哪个依赖升到什么版本、补充了哪一项规则。
-
-### 一次提交围绕一个目标
-
-同一个目标涉及多项紧密相关的行为时，可以在同一行用逗号或连词写清，每个动作都要有明确的对象。例如新增外观设置时，可以同时交代主题模式、自定义主题色和桌面切换动效。互不相关的改动应拆成不同提交。
-
-### 标题对照
-
-| 简略写法 | 完整标题 |
-| --- | --- |
-| `feat(ui): 新增界面主题、主题色与切换动效` | `feat(ui): 新增浅色、深色与跟随系统主题，支持自定义主题色，并在桌面以圆形动效切换主题` |
-| `fix(desktop/settings): 修复主题动画问题` | `fix(desktop/settings): 修复桌面主题切换动画结束时导航栏外围突然变色的问题` |
-| `opt(desktop): 优化插件页` | `opt(desktop): 降低切换插件页时的内存占用` |
-
-## 示例
-
-正确：
-
-```
-feat(ui): 为提示框新增撤回操作
-fix(ui): 修复展开按钮首次无法拖动的问题
-opt(desktop): 优化插件页切换的内存占用
-opt(desktop/settings): 优化设置页按钮的描边和阴影
-refactor(desktop): 拆分插件注册表模块，按职责划分为多个文件
-chore(repo): 升级 Tauri 至 2.9
+English description
 ```
 
-错误（均为历史提交中的实际问题）：
+Every commit must include an English subject and an English description. Separate them with a blank line.
 
+- Write `type` and `scope` in lowercase. Put the opening parenthesis immediately after the type and use exactly one space after the colon.
+- After the `type(scope):` prefix, start with an imperative verb that identifies the kind of change, such as `Add` for a feature, `Fix` for a bug, or `Improve` for an optimization. Write a complete phrase that states what changed and identifies the affected feature, component, or workflow. Keep the subject to 50 characters, including the prefix, spaces, and punctuation. Omit the final period.
+- Explain what changed in the description. Include the affected component, the trigger or location when relevant, and the resulting behavior. Use the official spelling of product names and technical identifiers.
+
+## Description
+
+- For a single change, write one detailed line in the description.
+- For multiple closely related changes, write one bullet per change on its own line. Each bullet must state what changed and where or how it applies.
+- Keep each commit focused on one goal. Split unrelated changes into separate commits and avoid combining changes across many areas, even when the changes are related.
+
+For user-facing changes, lead with the new capability, the changed behavior, or the problem users no longer encounter. Include implementation details only when they help explain that outcome. Record verification steps and test results in the pull request or review notes. For a test-focused commit, describe the change in coverage.
+
+## Platform boundaries
+
+Commit Android and desktop changes separately. A commit may cover both applications only when every change applies identically to both. This rule covers source code, configuration, and tests.
+
+Windows, Linux, and macOS ship the same desktop application. Work for those systems, including packaging, may share a desktop commit when it serves one goal.
+
+Use the shared package or module scope for common code used by both applications.
+
+## Types
+
+| Type       | Use for                                                          | Common verbs                  |
+| ---------- | ---------------------------------------------------------------- | ----------------------------- |
+| `feat`     | New features or capabilities                                     | Add, introduce, integrate     |
+| `fix`      | Bug fixes                                                        | Fix, prevent, restore         |
+| `opt`      | Observable improvements in performance, usability, or appearance | Reduce, streamline, improve   |
+| `refactor` | Structural changes that preserve external behavior               | Split, extract, merge, rename |
+| `docs`     | Documentation changes                                            | Document, clarify, update     |
+| `chore`    | Builds, dependencies, configuration, and maintenance             | Upgrade, configure, clean up  |
+
+## Scopes
+
+| Scope                               | Area                                                                             |
+| ----------------------------------- | -------------------------------------------------------------------------------- |
+| `desktop`                           | `apps/desktop`, including the frontend and Rust backend                          |
+| `desktop/<module>`                  | A desktop module such as `desktop/settings`, `desktop/tray`, or `desktop/plugin` |
+| `mobile`                            | The Android application in `apps/mobile`                                         |
+| `desktop/windows`, `mobile/android` | Narrower scopes for Windows desktop or Android work                              |
+| `ui`                                | `packages/ui`                                                                    |
+| `plugin-sdk`                        | `packages/plugin-sdk`                                                            |
+| `plugin-protocol`                   | `packages/plugin-protocol`                                                       |
+| `plugin-cli`                        | `packages/plugin-cli`                                                            |
+| `repo`                              | Root-level documentation, tooling, CI, dependencies, and skills                  |
+
+Use the scope of the package where the change belongs. For a narrower scope, use `package/module` with a slash. When one focused change spans several packages, use the scope of the primary affected package. Use `repo` for repository-wide work and the directory name for a new top-level scope.
+
+## Examples
+
+### One change
+
+```text
+fix(desktop/windows): Fix missing update progress
+
+Keep completed plugin progress bars visible until the Windows batch update finishes.
 ```
-feat (ui): …            括号前多了空格
-opt(ui) :…              冒号前多了空格、冒号后缺空格
-feat :新增一些skills     缺 scope（应为 repo），且「一些」空泛
+
+### Multiple related changes
+
+```text
+feat(mobile/android): Add capture actions
+
+- Add an Android launcher shortcut that opens the quick-capture editor.
+- Restore unfinished capture text when Android recreates the editor activity.
 ```
