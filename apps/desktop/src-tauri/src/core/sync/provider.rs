@@ -323,10 +323,37 @@ impl S3Provider {
     }
 
     pub async fn put_file(&self, key: &str, path: &Path) -> CoreResult<()> {
+        self.upload_file(key, path, false).await.map(|_| ())
+    }
+
+    #[cfg(not(target_os = "android"))]
+    pub async fn put_file_if_absent(&self, key: &str, path: &Path) -> CoreResult<bool> {
+        self.upload_file(key, path, true).await
+    }
+
+    #[cfg(not(target_os = "android"))]
+    pub async fn last_modified(&self, key: &str) -> CoreResult<i64> {
+        let object = self
+            .client
+            .head_object()
+            .bucket(&self.bucket)
+            .key(key)
+            .send()
+            .await
+            .map_err(|_| remote_error())?;
+        Ok(object.last_modified().ok_or_else(remote_error)?.secs())
+    }
+
+    async fn upload_file(&self, key: &str, path: &Path, if_absent: bool) -> CoreResult<bool> {
         const PART_SIZE: usize = 8 * 1024 * 1024;
         let size = std::fs::metadata(path)?.len();
         if size <= PART_SIZE as u64 {
-            return self.put(key, std::fs::read(path)?).await;
+            let bytes = std::fs::read(path)?;
+            return if if_absent {
+                self.put_if_absent(key, bytes).await
+            } else {
+                self.put(key, bytes).await.map(|()| true)
+            };
         }
         let created = self
             .client
@@ -383,19 +410,25 @@ impl S3Provider {
             let completed = aws_sdk_s3::types::CompletedMultipartUpload::builder()
                 .set_parts(Some(parts))
                 .build();
-            self.client
+            match self.client
                 .complete_multipart_upload()
                 .bucket(&self.bucket)
                 .key(key)
                 .upload_id(&upload_id)
                 .multipart_upload(completed)
+                .set_if_none_match(if_absent.then(|| "*".into()))
                 .send()
                 .await
-                .map_err(|_| remote_error())?;
-            Ok(())
+            {
+                Ok(_) => Ok(true),
+                Err(error) if if_absent && error.as_service_error().is_some_and(|error| {
+                    matches!(error.code(), Some("PreconditionFailed" | "ConditionalRequestConflict"))
+                }) => Ok(false),
+                Err(_) => Err(remote_error()),
+            }
         }
         .await;
-        if upload_result.is_err() {
+        if !matches!(upload_result, Ok(true)) {
             let _ = self
                 .client
                 .abort_multipart_upload()

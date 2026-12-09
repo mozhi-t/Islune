@@ -423,6 +423,25 @@ impl SyncService {
     ) -> CoreResult<SyncReport> {
         self.receive_first_sync(merge_local, report).await
     }
+
+    pub(super) async fn join_bootstrap_namespace(
+        &self,
+        provider: &S3Provider,
+        config: &SyncConfig,
+    ) -> CoreResult<()> {
+        let Some(bytes) = provider.get_optional(&marker_path(config), 1024).await? else {
+            return Ok(());
+        };
+        let manifest: StorageManifest = serde_json::from_slice(&bytes).map_err(|_| foreign_bucket())?;
+        if manifest.version != 1 || manifest.vault_id != config.vault_id {
+            return Err(foreign_bucket());
+        }
+        manifest.require_published()?;
+        if let Some(seed) = manifest.seed {
+            self.db.join_storage_namespace(&seed.device.to_string(), false)?;
+        }
+        Ok(())
+    }
 }
 
 fn prefix(config: &SyncConfig) -> String {
@@ -537,6 +556,9 @@ fn known_storage_path(path: &str) -> bool {
     path.strip_prefix("metadata/connection-tests/")
         .is_some_and(|name| Uuid::parse_str(name).is_ok())
         || (path.starts_with("backups/") && path.ends_with(".islune-backup"))
+        || path
+            .strip_prefix("snapshots/")
+            .is_some_and(super::bootstrap::is_snapshot_name)
         || (path.ends_with(".enc")
             && [
                 "metadata/key-checks/",

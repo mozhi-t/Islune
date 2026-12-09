@@ -1975,6 +1975,148 @@ fn minio_archived_changes_reconstruct_a_fresh_device() {
     });
 }
 
+#[cfg(not(target_os = "android"))]
+#[test]
+#[ignore = "Requires the isolated loopback MinIO test server and ISLUNE_TEST_S3_* variables"]
+fn minio_new_device_uses_snapshot_then_backup_then_history() {
+    use crate::core::services::CoreServices;
+
+    runtime(async {
+        let key = Arc::new(
+            crate::core::vault::VaultKey::new(
+                uuid::Uuid::new_v4().to_string(),
+                encryption::random_key(),
+            )
+            .unwrap(),
+        );
+        let (owner_dir, owner_db, owner) = keyed_workspace(key.clone());
+        let mut config = minio_config(&owner);
+        config.bucket = format!("bootstrap-{}", uuid::Uuid::new_v4().simple());
+        let request = minio_request(config.clone());
+        provider::S3Provider::new(
+            &config,
+            request.access_key.as_deref().unwrap(),
+            request.secret_key.as_deref().unwrap(),
+        )
+        .await
+        .unwrap()
+        .create_test_bucket()
+        .await
+        .unwrap();
+        owner.configure(request).unwrap();
+        owner.begin_storage_verification(&|_, _| {}).await.unwrap();
+        let config = owner.current_config().unwrap();
+        let provider = owner.provider(&config).await.unwrap();
+        let prefix = format!("{}/snapshots/", vault_prefix(&config));
+        create_note(&owner_db, "before snapshot");
+        let services = CoreServices::new(owner_dir.path().to_path_buf(), owner_db.clone()).unwrap();
+        let attachment = services
+            .import_attachment_bytes("official.notes", "bootstrap.txt", b"snapshot fixture")
+            .unwrap();
+        let attachment_id = attachment["id"].as_str().unwrap();
+        owner_db
+            .set_setting("ui.snapshot_test", json!("private"))
+            .unwrap();
+        owner.sync_now().await.unwrap();
+        owner.run_scheduled_snapshot().await.unwrap();
+        let objects = provider.list(&prefix).await.unwrap();
+        assert_eq!(objects.len(), 1);
+        owner.run_scheduled_snapshot().await.unwrap();
+        assert_eq!(provider.list(&prefix).await.unwrap(), objects);
+        owner.backup_now().await.unwrap();
+        owner_db
+            .dispatch(
+                "official.notes",
+                "update",
+                json!({
+                    "table":"documents","where":{"id":"n1"},"values":{"title":"after baseline"}
+                }),
+            )
+            .unwrap();
+        let tail = owner_db.pending_sync_changes().unwrap().len();
+        owner.sync_now().await.unwrap();
+
+        for (expected, attempt) in [
+            ("A", "trySnapshot"),
+            ("B", "tryBackup"),
+            ("C", "replayLogs"),
+        ] {
+            let (joining_dir, joining_db, joining) = keyed_workspace(key.clone());
+            configure_minio(&joining, config.clone()).await;
+            let progress = std::sync::Mutex::new(Vec::new());
+            let report = joining
+                .first_storage_sync(false, &|step, _| progress.lock().unwrap().push(step))
+                .await
+                .unwrap();
+            assert!(report.issues.is_none(), "{:?}", report.issues);
+            assert_eq!(note_record(&joining_db, "n1")["title"], "after baseline");
+            assert_eq!(
+                joining_db.get_setting("ui.snapshot_test").unwrap(),
+                json!(null)
+            );
+            assert_ne!(
+                joining.status().unwrap().device_id,
+                owner.status().unwrap().device_id
+            );
+            assert_eq!(joining.status().unwrap().pending_changes, 0);
+            let services =
+                CoreServices::new(joining_dir.path().to_path_buf(), joining_db.clone()).unwrap();
+            assert!(
+                services
+                    .read_attachment("official.notes", attachment_id)
+                    .is_ok()
+            );
+            let progress = progress.into_inner().unwrap();
+            assert!(progress.contains(&attempt), "{progress:?}");
+            match expected {
+                "A" => {
+                    assert_eq!(
+                        joining_db.sync_bootstrap_method().unwrap().as_deref(),
+                        Some("A")
+                    );
+                    assert_eq!(report.downloaded, tail);
+                    assert_eq!(report.attachments_downloaded, 1);
+                    assert!(!progress.contains(&"tryBackup"), "{progress:?}");
+                    // A corrupt snapshot leads to B without replacing the device database.
+                    provider.put(&objects[0], vec![0; 8192]).await.unwrap();
+                }
+                "B" => {
+                    assert_eq!(
+                        joining_db.sync_bootstrap_method().unwrap().as_deref(),
+                        Some("B")
+                    );
+                    assert_eq!(report.downloaded, tail);
+                    assert_eq!(report.attachments_downloaded, 0);
+                    assert!(!progress.contains(&"replayLogs"), "{progress:?}");
+                    for object in provider.list(&super::backup_prefix(&config)).await.unwrap() {
+                        provider.delete(&object).await.unwrap();
+                    }
+                    provider.delete(&objects[0]).await.unwrap();
+                }
+                _ => {
+                    assert_eq!(joining_db.sync_bootstrap_method().unwrap(), None);
+                    assert!(report.downloaded > tail);
+                }
+            }
+        }
+
+        let now = chrono::Utc::now().timestamp() + 60;
+        for period in 0..7 {
+            owner
+                .maintain_sync_snapshots(&provider, &config, now + period * 3 * 86_400)
+                .await
+                .unwrap();
+        }
+        let retained = provider.list(&prefix).await.unwrap();
+        assert_eq!(retained.len(), 5);
+        let first_retained = (now + 2 * 3 * 86_400).div_euclid(3 * 86_400);
+        assert_eq!(
+            retained[0],
+            format!("{prefix}{first_retained:012}.snapshot.enc")
+        );
+    });
+}
+
 #[test]
 #[ignore = "Requires the isolated loopback MinIO test server and ISLUNE_TEST_S3_* variables"]
 fn minio_corrupt_change_does_not_block_the_next_record() {

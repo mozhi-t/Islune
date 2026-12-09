@@ -16,6 +16,15 @@ const steps = {
   checkRoot: ['检查客户端根密钥', '请确认系统凭据存储可用，并核对恢复密钥来自此存储桶。'],
   changeRoot: ['迁移本地数据库并更换根密钥', '请检查本地磁盘空间和数据目录的访问权限。'],
   syncPlan: ['准备首次同步', '请检查对象存储连接和访问权限。'],
+  trySnapshot: ['正在尝试从快照同步', '请检查快照目录的读取权限。'],
+  downloadSnapshot: ['下载云端快照', '请检查网络、读取权限和本地磁盘空间。'],
+  applySnapshot: ['校验并载入快照', '请检查本地磁盘空间。'],
+  resumeSnapshot: ['从快照游标继续同步', '请检查对象存储连接和访问权限。'],
+  tryBackup: ['正在尝试从备份同步', '请检查备份目录的读取权限。'],
+  downloadBootstrapBackup: ['下载云端备份', '请检查网络、读取权限和本地磁盘空间。'],
+  applyBootstrapBackup: ['校验并恢复备份数据', '请检查本地磁盘空间。'],
+  resumeBackup: ['从备份游标继续同步', '请检查对象存储连接和访问权限。'],
+  replayLogs: ['准备从历史变更同步', '请检查网络和同步目录的读取权限。'],
   syncAttachments: ['下载附件', '请检查网络、存储对象读取权限及本地磁盘空间。'],
   firstSync: ['同步云端数据', '请检查网络和存储对象权限。重新同步会继续处理未完成的数据。'],
   mergeLocal: ['比较本地和云端记录', '请确认相关插件已升级，本地记录会保留以便重试。'],
@@ -25,8 +34,21 @@ const steps = {
 } as const;
 
 type Step = keyof typeof steps;
+type SyncMethod = 'A' | 'B' | 'C';
+const syncMethods: Partial<Record<Step, SyncMethod>> = {
+  trySnapshot: 'A',
+  downloadSnapshot: 'A',
+  applySnapshot: 'A',
+  resumeSnapshot: 'A',
+  tryBackup: 'B',
+  downloadBootstrapBackup: 'B',
+  applyBootstrapBackup: 'B',
+  resumeBackup: 'B',
+  replayLogs: 'C',
+};
 interface Progress {
   step: Step;
+  method?: SyncMethod;
   count?: [completed: number, total: number] | null;
   previousCount?: number;
 }
@@ -108,7 +130,9 @@ async function runPreview(
       };
     case 'confirmSync':
       await stage('changeRoot', undefined, 650);
-      await stage('syncPlan');
+      await stage('trySnapshot');
+      await stage('downloadSnapshot');
+      await stage('applySnapshot');
       await stage('syncAttachments');
       for (const completed of [0, 52, 318, 641, 927, 1123]) {
         await stage('firstSync', [completed, 1123], 200);
@@ -185,6 +209,7 @@ export function StorageVerification({
         }
         setProgress((previous) => ({
           ...next,
+          method: syncMethods[next.step] ?? previous.method,
           previousCount: previous.step === next.step ? previous.count?.[0] : undefined,
         }));
       };
@@ -299,6 +324,7 @@ export function StorageVerification({
   }
 
   const [stepLabel, stepHint] = steps[progress.step];
+  const progressLabel = progress.method ? `${stepLabel}（方式${progress.method}）` : stepLabel;
   const count = progress.count;
   const canClose = view.kind !== 'progress';
   const showFooterDivider = view.kind === 'complete' || view.kind === 'failed';
@@ -344,10 +370,14 @@ export function StorageVerification({
                 data-failed={view.kind === 'failed' || undefined}
               >
                 <p className="storage-verification-message">
-                  {view.kind === 'failed' ? '验证未完成' : '正在验证配置，请稍候'}
+                  {view.kind === 'failed'
+                    ? '验证未完成'
+                    : progress.method
+                      ? '正在同步，请稍候'
+                      : '正在验证配置，请稍候'}
                 </p>
                 <div className="storage-verification-step" role="status">
-                  <span>{stepLabel}</span>
+                  <span>{progressLabel}</span>
                   {count && (
                     <span className="storage-verification-count">
                       <span className="sr-only">
@@ -366,7 +396,7 @@ export function StorageVerification({
                   )}
                 </div>
                 <ProgressBar
-                  aria-label={stepLabel}
+                  aria-label={progressLabel}
                   isIndeterminate={!count && view.kind !== 'failed'}
                   value={
                     count && count[1] > 0
@@ -380,6 +410,11 @@ export function StorageVerification({
                     <ProgressBar.Fill />
                   </ProgressBar.Track>
                 </ProgressBar>
+                {progress.method === 'C' && (
+                  <div className="storage-verification-step" role="note">
+                    读取历史变更可能耗时较长。数据量较大时会发出大量请求，存储服务商可能按请求计费。
+                  </div>
+                )}
                 {view.kind === 'failed' && (
                   <div role="alert" className="storage-verification-error">
                     <p>{view.message}</p>

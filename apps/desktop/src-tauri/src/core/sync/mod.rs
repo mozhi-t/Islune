@@ -1,5 +1,7 @@
 mod attachments;
 mod backup;
+#[cfg(not(target_os = "android"))]
+mod bootstrap;
 pub(crate) mod credentials;
 pub(crate) mod encryption;
 mod engine;
@@ -38,6 +40,8 @@ use zeroize::Zeroizing;
 #[derive(Default)]
 struct RuntimeState {
     phase: String,
+    #[cfg(not(target_os = "android"))]
+    snapshot_check_after: Option<std::time::Instant>,
     sync: OperationState,
     local_backup: OperationState,
     cloud_backup: OperationState,
@@ -454,6 +458,10 @@ impl SyncService {
         *self.config.lock().map_err(|_| poisoned())? = request.config;
         self.set_phase("idle", None)?;
         let mut runtime = self.runtime.lock().map_err(|_| poisoned())?;
+        #[cfg(not(target_os = "android"))]
+        if connection_changed {
+            runtime.snapshot_check_after = None;
+        }
         runtime.local_backup = OperationState::default();
         runtime.cloud_backup = OperationState::default();
         Ok(())
@@ -961,6 +969,10 @@ impl SyncService {
     pub async fn run_scheduled(&self) -> CoreResult<()> {
         let sync = self.run_scheduled_sync().await;
         let backups = self.run_scheduled_backups().await;
+        #[cfg(not(target_os = "android"))]
+        if let Err(error) = self.run_scheduled_snapshot().await {
+            log::warn!("Scheduled sync snapshot: {}", error.code);
+        }
         sync.and(backups)
     }
 

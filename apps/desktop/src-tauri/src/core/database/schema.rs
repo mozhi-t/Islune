@@ -324,6 +324,7 @@ CREATE TABLE IF NOT EXISTS core_sync_adoption_records(plugin_id TEXT NOT NULL,ta
 CREATE TABLE IF NOT EXISTS core_record_heads(table_name TEXT NOT NULL,record_id TEXT NOT NULL,revision TEXT NOT NULL,tombstone INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(table_name,record_id));
 CREATE INDEX IF NOT EXISTS idx_sync_head_revision ON core_record_heads(revision);
 CREATE TABLE IF NOT EXISTS core_sync_cursors(device_id TEXT PRIMARY KEY,sequence INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_sync_bootstrap_cursors(device_id TEXT PRIMARY KEY,sequence INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS core_sync_attachment_state(path TEXT PRIMARY KEY,sha256 TEXT NOT NULL,remote_manifest TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS core_sync_attachment_receipts(object_key TEXT PRIMARY KEY,received_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS core_sync_conflicts(id TEXT PRIMARY KEY,operation_id TEXT NOT NULL UNIQUE,plugin_id TEXT NOT NULL,table_name TEXT NOT NULL,record_id TEXT NOT NULL,local_revision TEXT,remote_revision TEXT NOT NULL,payload TEXT NOT NULL,created_at TEXT NOT NULL,resolved_at TEXT,resolution TEXT);

@@ -147,7 +147,7 @@ pub(crate) fn check_vault(connection: &Connection, key: &VaultKey) -> CoreResult
     Ok(())
 }
 
-fn raw_key(key: &VaultKey) -> Zeroizing<String> {
+pub(super) fn raw_key(key: &VaultKey) -> Zeroizing<String> {
     let hex = Zeroizing::new(hex::encode(key.database.as_ref()));
     Zeroizing::new(format!("x'{}'", &*hex))
 }

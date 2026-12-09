@@ -18,6 +18,8 @@ use crate::core::{
 
 #[cfg(not(target_os = "android"))]
 mod adoption;
+#[cfg(not(target_os = "android"))]
+mod bootstrap;
 
 pub(crate) fn append_change(
     connection: &Connection,
@@ -232,19 +234,7 @@ impl Database {
         };
         // Notes v2-v5 only add fields/tables. Keep pending pre-upgrade changes
         // replayable; missing fields receive defaults without changing lineage.
-        let compatible_notes = change.plugin_id == "official.notes"
-            && matches!(schema_version, 2..=6)
-            && (1..=schema_version).contains(&change.schema_version);
-        let compatible_fragments = change.plugin_id == super::fragments::PLUGIN
-            && matches!(schema_version, 2..=4)
-            && (1..=schema_version).contains(&change.schema_version);
-        if schema_version != change.schema_version
-            && !compatible_notes
-            && !compatible_fragments
-            && !(change.plugin_id == super::task_list::PLUGIN
-                && (1..schema_version).contains(&change.schema_version)
-                && matches!(schema_version, 2 | 3))
-        {
+        if !compatible_schema(change, schema_version) {
             defer(&transaction, original, "schema_version_mismatch")?;
             transaction.commit()?;
             return Ok(RemoteApplyOutcome::Deferred);
@@ -756,6 +746,7 @@ impl Database {
              DELETE FROM core_sync_received;
              DELETE FROM core_sync_history_repair;
              DELETE FROM core_sync_compacted;
+             DELETE FROM core_sync_bootstrap_cursors;
              DELETE FROM core_sync_attachment_state;
              DELETE FROM core_sync_attachment_receipts;
              DELETE FROM core_sync_attachment_catalogs;
@@ -764,11 +755,23 @@ impl Database {
              DELETE FROM core_sync_attachment_gc;
              DELETE FROM core_sync_attachment_tombstones;
              DELETE FROM core_meta WHERE key='last_sync_issues';
+             DELETE FROM core_meta WHERE key='sync_bootstrap_method';
              DELETE FROM core_meta WHERE key='last_cloud_backup_at';
              DELETE FROM core_meta WHERE key LIKE 'sync_attachment_legacy:%';",
         )?;
         Ok(())
     }
+}
+
+fn compatible_schema(change: &SyncChange, schema_version: i64) -> bool {
+    change.schema_version == schema_version
+        || ((1..schema_version).contains(&change.schema_version)
+            && match change.plugin_id.as_str() {
+                "official.notes" => matches!(schema_version, 2..=6),
+                super::fragments::PLUGIN => matches!(schema_version, 2..=4),
+                super::task_list::PLUGIN => matches!(schema_version, 2 | 3),
+                _ => false,
+            })
 }
 
 fn validate_change(change: &SyncChange) -> CoreResult<()> {

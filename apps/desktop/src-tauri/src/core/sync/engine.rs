@@ -324,6 +324,7 @@ impl SyncService {
         progress: &mut (impl FnMut(usize) + Send),
     ) -> CoreResult<i64> {
         let ChangeSource { provider, key, .. } = *remote;
+        let initial_issues = failures.0.as_ref().map_or(0, |issues| issues.count);
         let mut segments = BTreeMap::<i64, Segment>::new();
         for object in objects {
             if let Some((sequence, operation)) = change_identity(directory, object) {
@@ -411,6 +412,12 @@ impl SyncService {
             for sequence in query.query_map(params![device, initial], |row| row.get::<_, i64>(0))? {
                 let sequence = sequence?;
                 if Some(sequence) != cursor.checked_add(1) {
+                    if failures.0.as_ref().map_or(0, |issues| issues.count) == initial_issues {
+                        failures.remember(CoreError::new(
+                            "SYNC_SEQUENCE_GAP",
+                            format!("远端同步日志缺少序号 {}–{}，后续变更已保留", cursor + 1, sequence - 1),
+                        ));
+                    }
                     break;
                 }
                 cursor = sequence;
@@ -504,6 +511,16 @@ impl SyncService {
         };
         self.invalidate_rejected_storage_key(&config, &verified)?;
         verified?;
+        if !matches!(mode, FirstSync::Seed(_)) {
+            self.bootstrap_first_sync(
+                &provider,
+                &config,
+                &key,
+                matches!(mode, FirstSync::Merge),
+                progress,
+            )
+            .await?;
+        }
         let prefix = vault_prefix(&config);
         let changes = format!("{prefix}/changes/");
         let mut work = Vec::new();
@@ -682,12 +699,13 @@ impl SyncService {
             .lock()
             .map_err(|_| poisoned())?
             .query_row(
-                "SELECT sequence FROM core_sync_compacted WHERE scope=?1 AND device_id=?2",
-                params![directory, device],
+                "SELECT max(
+                    coalesce((SELECT sequence FROM core_sync_compacted WHERE scope=?1 AND device_id=?2),0),
+                    coalesce((SELECT sequence / ?3 * ?3 FROM core_sync_bootstrap_cursors WHERE device_id=?2),0)
+                )",
+                params![directory, device, PACK_SIZE],
                 |row| row.get(0),
-            )
-            .optional()?
-            .unwrap_or(0);
+            )?;
         let Some(end) = last.checked_add(PACK_SIZE).filter(|end| *end <= cursor) else {
             return Ok(());
         };

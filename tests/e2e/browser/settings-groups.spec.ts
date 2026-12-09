@@ -217,8 +217,14 @@ async function syncFixture(page: Page, configured = true) {
                 return { state: 'confirmSync', vaultId: 'preview', changesRoot: false };
               }
               if (args.request?.action === 'confirmSync' || args.request?.action === 'resume') {
+                if (args.request.action === 'confirmSync') {
+                  for (const step of ['trySnapshot', 'tryBackup', 'replayLogs']) {
+                    progress(args.jobId, step);
+                    await new Promise((resolve) => setTimeout(resolve, 1200));
+                  }
+                }
                 progress(args.jobId, 'firstSync', [52, 1123]);
-                await new Promise((resolve) => setTimeout(resolve, 550));
+                await new Promise((resolve) => setTimeout(resolve, 900));
                 verify(true);
                 return { state: 'ready' };
               }
@@ -1333,6 +1339,7 @@ test('existing storage validates the recovery key and syncs in the same dialog',
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 800, height: 670 });
   await syncFixture(page);
   await page.goto('/settings?section=sync');
   await page.getByRole('button', { name: '编辑配置' }).click();
@@ -1359,8 +1366,13 @@ test('existing storage validates the recovery key and syncs in the same dialog',
   await expect(flow.getByRole('alert')).toContainText('强制退出会中断迁移或首次同步');
   await expect(flow.locator('.dialog-footer')).toHaveCSS('border-top-width', '0px');
   await flow.getByRole('button', { name: '立即同步' }).click();
+  await expect(flow.getByRole('status')).toContainText('正在尝试从快照同步（方式A）');
+  await expect(flow.getByRole('status')).toContainText('正在尝试从备份同步（方式B）');
+  await expect(flow.getByRole('note')).toContainText('存储服务商可能按请求计费');
+  await expect(flow.getByRole('status')).toContainText('同步云端数据（方式C）');
   await expect(flow.getByRole('status')).toContainText('52/1123');
   await expect(flow.getByRole('progressbar')).toHaveAttribute('aria-valuemin', '0');
+  await flow.screenshot({ path: test.info().outputPath('sync-method-c.png') });
   await expect(flow.getByRole('heading', { name: '首次同步完成' })).toBeVisible();
   await expect(flow.getByRole('alert')).toHaveCount(0);
   await flow.getByRole('button', { name: '完成', exact: true }).click();
