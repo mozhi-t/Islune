@@ -99,6 +99,19 @@ describe('independent official plugins', function () {
         await browser.execute(() => document.getElementById('root').childElementCount > 0),
         slug,
       );
+      assert.deepEqual(
+        await browser.execute(async () => {
+          const latin = await document.fonts.load('400 14px "HarmonyOS Sans"', 'Islune');
+          const chinese = await document.fonts.load('400 14px "HarmonyOS Sans SC"', '星序');
+          return [
+            getComputedStyle(document.body).fontFamily.startsWith('"HarmonyOS Sans"'),
+            latin[0]?.status,
+            chinese[0]?.status,
+          ];
+        }),
+        [true, 'loaded', 'loaded'],
+        `${slug} uses the built-in Latin and Chinese fonts`,
+      );
       await browser.switchFrame(null);
     }
   });

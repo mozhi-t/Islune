@@ -59,6 +59,7 @@ export async function buildPluginUI(directory, manifest) {
       'import.meta.env.MODE': '"production"',
     },
     metafile: true,
+    external: ['/islune-host/fonts/harmonyos-sans.css'],
     loader: { '.woff2': 'file', '.woff': 'file', '.png': 'file', '.svg': 'file' },
     assetNames: 'assets/[name]-[hash]',
     plugins: [

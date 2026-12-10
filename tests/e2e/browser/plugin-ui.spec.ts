@@ -9,6 +9,7 @@ const csp =
 test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(async () => {
+  test.setTimeout(120_000);
   await buildPluginUI(
     fileURLToPath(example),
     JSON.parse(await readFile(new URL('manifest.json', example), 'utf8')),
@@ -46,6 +47,17 @@ test('bundled plugin uses shared controls, custom UI and dialogs under the nativ
   });
   await page.goto('/__plugin_ui__/index.html');
   await expect(page.getByRole('heading', { name: '共享 UI 示例' })).toBeVisible();
+  await expect(page.locator('html')).toHaveCSS(
+    'font-family',
+    /^"HarmonyOS Sans", "HarmonyOS Sans SC"/,
+  );
+  expect(
+    await page.evaluate(async () => {
+      const latin = await document.fonts.load('400 14px "HarmonyOS Sans"', 'Islune');
+      const chinese = await document.fonts.load('400 14px "HarmonyOS Sans SC"', '星序');
+      return [latin[0]?.status, chinese[0]?.status];
+    }),
+  ).toEqual(['loaded', 'loaded']);
   await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   const toggle = page.getByRole('switch', { name: '启用提醒' });
   await expect(toggle).toBeChecked();

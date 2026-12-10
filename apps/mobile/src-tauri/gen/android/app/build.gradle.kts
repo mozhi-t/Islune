@@ -64,6 +64,7 @@ android {
         buildConfig = true
     }
     sourceSets.getByName("main").java.srcDir("../../../android")
+    sourceSets.getByName("main").assets.srcDir("../../../../../../packages/ui/public")
 }
 
 kotlin {

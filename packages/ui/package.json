@@ -6,7 +6,7 @@
   "exports": {
     ".": "./src/index.tsx",
     "./styles.css": "./src/styles.css",
-    "./fonts.css": "./src/fonts/harmonyos-sans.css",
+    "./fonts.css": "./public/islune-host/fonts/harmonyos-sans.css",
     "./theme.css": "./src/theme.css",
     "./appearance": "./src/appearance.ts",
     "./plugin.css": "./src/plugin.css",

@@ -12,7 +12,6 @@ import { useDesktopAppearance } from './shell/appearance';
 import { WindowCloseFlow } from './shell/WindowCloseFlow';
 import { DialogHost, PageLoading, ToastProvider } from '@islune/ui';
 import '@islune/ui/styles.css';
-import '@islune/ui/fonts.css';
 import './styles/app.css';
 import './styles/window-material.css';
 import './styles/storage-maintenance.css';

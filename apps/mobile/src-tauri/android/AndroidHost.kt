@@ -438,7 +438,9 @@ class AndroidHost(private val activity: Activity) : Plugin(activity) {
                     !request.isForMainFrame || !sameOrigin(request.url, origin)
 
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse =
-                    if (request.method == "GET" && sameOrigin(request.url, origin)) asset(root, request.url) else denied()
+                    if (request.method != "GET" || !sameOrigin(request.url, origin)) denied()
+                    else if (request.url.encodedPath.orEmpty().startsWith(FONT_ASSET_PREFIX)) sharedFont(request.url)
+                    else asset(root, request.url)
             }
             WebViewCompat.addWebMessageListener(view, "isluneNative", setOf(args.origin)) { _, message, source, main, _ ->
                 if (main && sameOrigin(source, origin) && session == args.id) {
@@ -503,8 +505,23 @@ class AndroidHost(private val activity: Activity) : Plugin(activity) {
         io.shutdown()
     }
 
+    private fun sharedFont(url: Uri): WebResourceResponse {
+        val filename = url.encodedPath.orEmpty().removePrefix(FONT_ASSET_PREFIX)
+        val mime = when {
+            filename == "harmonyos-sans.css" -> "text/css"
+            FONT_FILENAME.matches(filename) -> "font/ttf"
+            else -> return denied()
+        }
+        return try {
+            val stream = activity.assets.open(FONT_ASSET_PREFIX.trimStart('/') + filename)
+            WebResourceResponse(mime, if (mime == "text/css") "UTF-8" else null, 200, "OK", headers, stream)
+        } catch (_: java.io.IOException) { denied() }
+    }
+
     companion object {
         private const val KEY_ALIAS = "islune-vault-secrets-v1"
+        private const val FONT_ASSET_PREFIX = "/islune-host/fonts/"
+        private val FONT_FILENAME = Regex("HarmonyOS_Sans_[A-Za-z_]+\\.ttf")
         private const val CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
         private val headers = mapOf("Content-Security-Policy" to CSP, "X-Content-Type-Options" to "nosniff", "Cache-Control" to "no-store")
         private val mimeTypes = mapOf(

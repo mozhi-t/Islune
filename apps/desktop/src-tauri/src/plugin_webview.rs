@@ -10,6 +10,9 @@ use std::{
     sync::{Mutex, OnceLock},
 };
 
+const FONT_ASSET_PREFIX: &str = "/islune-host/fonts/";
+const FONT_STYLESHEET: &str = "/islune-host/fonts/harmonyos-sans.css";
+
 static LIMITS: OnceLock<Mutex<HashMap<String, usize>>> = OnceLock::new();
 pub struct ProtocolPermit(String);
 impl Drop for ProtocolPermit {
@@ -111,11 +114,11 @@ fn serve(
                 .invoke_bound(label, &input.token, &input.entrypoint, input.payload)?;
         return Ok(("application/json", serde_json::to_vec(&value)?));
     }
-    assets(state.plugins.as_ref(), &id, request)
+    assets(app, state.plugins.as_ref(), &id, request)
 }
 
 pub fn official_embed(app: &tauri::AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
-    let result = (|| {
+    let result: CoreResult<_> = (|| {
         let state = app
             .try_state::<AppState>()
             .ok_or_else(crate::vault_window::locked_error)?;
@@ -135,7 +138,17 @@ pub fn official_embed(app: &tauri::AppHandle, request: Request<Vec<u8>>) -> Resp
                 "此页面只允许已安装的官方插件",
             ));
         }
-        assets(state.plugins.as_ref(), id, &request)
+        let (mime, bytes) = assets(app, state.plugins.as_ref(), id, &request)?;
+        if request.uri().path() == "/plugin-ui.css"
+            && mime == "text/css"
+            && let Ok(css) = std::str::from_utf8(&bytes)
+            && !css.contains(FONT_STYLESHEET)
+        {
+            // Installed official releases already link this stylesheet from their HTML.
+            let css = format!("@import url('{FONT_STYLESHEET}');\n{css}");
+            return Ok((mime, css.into_bytes()));
+        }
+        Ok((mime, bytes))
     })();
     match result {
         Ok((mime, bytes)) => response(StatusCode::OK, mime, bytes),
@@ -148,12 +161,16 @@ pub fn official_embed(app: &tauri::AppHandle, request: Request<Vec<u8>>) -> Resp
 }
 
 fn assets(
+    app: &tauri::AppHandle,
     plugins: &crate::core::plugin::PluginManager,
     id: &str,
     request: &Request<Vec<u8>>,
 ) -> CoreResult<(&'static str, Vec<u8>)> {
     if request.method() != tauri::http::Method::GET {
         return Err(CoreError::new("PERMISSION_DENIED", "不允许此资源操作"));
+    }
+    if let Some(filename) = request.uri().path().strip_prefix(FONT_ASSET_PREFIX) {
+        return shared_font(app, filename);
     }
     let decoded = percent_encoding::percent_decode_str(request.uri().path())
         .decode_utf8()
@@ -181,6 +198,41 @@ fn assets(
     };
     Ok((mime, fs::read(path)?))
 }
+
+fn shared_font(_app: &tauri::AppHandle, filename: &str) -> CoreResult<(&'static str, Vec<u8>)> {
+    let mime = match filename {
+        "harmonyos-sans.css" => "text/css",
+        name if name.starts_with("HarmonyOS_Sans_")
+            && name.strip_suffix(".ttf").is_some_and(|stem| {
+                stem.bytes()
+                    .all(|byte| byte.is_ascii_alphabetic() || byte == b'_')
+            }) =>
+        {
+            "font/ttf"
+        }
+        _ => return Err(CoreError::new("INVALID_PATH", "共享字体资源路径无效")),
+    };
+    let relative = format!("islune-host/fonts/{filename}");
+    // `tauri dev` serves the frontend from Vite and has no embedded frontend assets.
+    #[cfg(not(feature = "custom-protocol"))]
+    let bytes = fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../packages/ui/public")
+            .join(relative),
+    )?;
+    #[cfg(feature = "custom-protocol")]
+    let bytes = _app
+        .asset_resolver()
+        .get(relative)
+        .filter(|asset| match mime {
+            "font/ttf" => asset.mime_type == "application/font-sfnt",
+            _ => asset.mime_type == mime,
+        })
+        .ok_or_else(|| CoreError::new("INVALID_PATH", "共享字体资源不存在"))?
+        .bytes;
+    Ok((mime, bytes))
+}
+
 fn response(status: StatusCode, mime: &str, bytes: Vec<u8>) -> Response<Vec<u8>> {
     Response::builder().status(status).header("Content-Type",mime).header("Content-Security-Policy","default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'").header("X-Content-Type-Options","nosniff").header("Cache-Control","no-store").body(bytes).expect("Static response headers are valid")
 }

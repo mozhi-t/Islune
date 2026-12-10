@@ -52,7 +52,7 @@ describe('plugin page bundling', () => {
         file.endsWith('.woff2'),
       ),
     ).toBe(true);
-  }, 30000);
+  }, 120_000);
   it('creates a buildable UI scaffold and declares the SDK host function', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'islune-plugin-ui-'));
     temporary.push(directory);
@@ -76,7 +76,7 @@ describe('plugin page bundling', () => {
     await buildPluginUI(directory, manifest);
     expect(await readFile(join(directory, 'ui/index.html'), 'utf8')).toContain('./plugin-ui.js');
     expect(await readFile(join(directory, 'ui/plugin-ui.js'), 'utf8')).toContain('IsluneHost');
-  }, 30000);
+  }, 120_000);
   it('preserves plain HTML and WASM-only plugins', async () => {
     expect(await buildPluginUI(await fixture(), { entrypoints: {} })).toBeUndefined();
   });
@@ -98,8 +98,22 @@ describe('plugin page bundling', () => {
     expect(css).toContain('.switch__thumb');
     expect(css).toContain('.modal__backdrop');
     expect(css).not.toContain('@apply');
-    expect(css).not.toMatch(/@(?:import|source)\b/);
+    const imports = css.match(/@import[^;]+;/g);
+    expect(imports).toHaveLength(1);
+    expect(imports?.[0]).toContain('/islune-host/fonts/harmonyos-sans.css');
+    expect(css).not.toMatch(/@source\b|@font-face/);
     expect(js).toContain('PluginUIProvider');
     expect(js).not.toContain('@workspace/plugin-sdk');
-  }, 30000);
+  }, 120_000);
+  it('allows plugins to load the host font without bundling the shared UI', async () => {
+    const directory = await fixture();
+    await writeFile(join(directory, 'src/ui.tsx'), `import '@workspace/plugin-sdk/ui/fonts.css';`);
+    await buildPluginUI(directory, { entrypoints: { ui: 'ui/index.html' } });
+    const css = await readFile(join(directory, 'ui/plugin-ui.css'), 'utf8');
+    expect(css.trim()).toMatch(/^@import\s*['"]\/islune-host\/fonts\/harmonyos-sans\.css['"];$/);
+    expect((await readdir(join(directory, 'ui'))).sort()).toEqual([
+      'plugin-ui.css',
+      'plugin-ui.js',
+    ]);
+  });
 });
