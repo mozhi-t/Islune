@@ -165,6 +165,9 @@ settings:
 overrides:
   '@radix-ui/react-tabs': ^1.1.0
 
+patchedDependencies:
+  react-grid-layout@2.3.0: 59d220e688a5de9ed54fd291dec76f7e1534a7938f60d54462365592081e66c2
+
 importers:
 
   .:
@@ -231,7 +234,7 @@ importers:
         version: 19.3.1(react@19.3.1)
       react-grid-layout:
         specifier: 2.3.0
-        version: 2.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 2.3.0(patch_hash=59d220e688a5de9ed54fd291dec76f7e1534a7938f60d54462365592081e66c2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react-resizable:
         specifier: ^3.0.0
         version: 3.2.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -295,7 +298,7 @@ importers:
         version: 19.3.1(react@19.3.1)
       react-grid-layout:
         specifier: 2.3.0
-        version: 2.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 2.3.0(patch_hash=59d220e688a5de9ed54fd291dec76f7e1534a7938f60d54462365592081e66c2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react-resizable:
         specifier: ^3.0.0
         version: 3.2.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -426,7 +429,7 @@ importers:
         version: 19.3.1(react@19.3.1)
       react-grid-layout:
         specifier: 2.3.0
-        version: 2.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 2.3.0(patch_hash=59d220e688a5de9ed54fd291dec76f7e1534a7938f60d54462365592081e66c2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react-resizable:
         specifier: ^3.0.0
         version: 3.2.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -8031,7 +8034,7 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  react-grid-layout@2.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  react-grid-layout@2.3.0(patch_hash=59d220e688a5de9ed54fd291dec76f7e1534a7938f60d54462365592081e66c2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       clsx: 2.1.1
       fast-equals: 4.0.3

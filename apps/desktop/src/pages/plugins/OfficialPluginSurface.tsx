@@ -137,7 +137,14 @@ export function OfficialPluginSurface({
   route.current = current;
   const routeInside = useRef(current);
   const initial = useRef(current);
-  const initialWidget = useRef(widget);
+  // Layout changes must preserve the iframe document and its in-progress input.
+  const widgetPayload = widget && {
+    instanceId: widget.instanceId,
+    widgetId: widget.widgetId,
+    pluginId: widget.pluginId,
+    settings: widget.settings,
+  };
+  const initialWidget = useRef(widgetPayload);
   const widgetSettingsCallback = useRef(onWidgetSettings);
   widgetSettingsCallback.current = onWidgetSettings;
   const theme = useAppStore((state) => state.theme);
@@ -166,7 +173,7 @@ export function OfficialPluginSurface({
     attempt.toString() +
     (widget
       ? '&widget=' +
-        encodeURIComponent(JSON.stringify(configureWidget ? initialWidget.current : widget))
+        encodeURIComponent(JSON.stringify(configureWidget ? initialWidget.current : widgetPayload))
       : '') +
     (configureWidget ? '&configureWidget=true' : '');
 

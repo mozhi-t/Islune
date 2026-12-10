@@ -58,6 +58,43 @@
   font-size: 14px;
 }
 
+.dashboard-grid > .react-grid-layout {
+  transition: none;
+}
+
+.dashboard-grid .react-grid-item.cssTransforms {
+  transition: transform 180ms var(--ease-out);
+}
+
+.dashboard-grid .react-grid-item:is(.react-draggable-dragging, .resizing, .placeholder-resizing),
+.reduce-motion .dashboard-grid .react-grid-item.cssTransforms {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-grid .react-grid-item.cssTransforms {
+    transition: none;
+  }
+}
+
+.dashboard-grid .react-grid-item.react-grid-placeholder {
+  background: light-dark(#ececec, #3b3b3b);
+  border: 1px solid light-dark(#d5d5d5, #555);
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
+  opacity: 1;
+  pointer-events: none;
+}
+
+.dashboard-grid .react-draggable-dragging .widget-drag {
+  cursor: grabbing;
+}
+
+/* WebView2 can route moves across a plugin frame away from the host drag. */
+.dashboard-grid:has(> .react-grid-layout > :is(.react-draggable-dragging, .resizing)) iframe {
+  pointer-events: none;
+}
+
 .settings-page :is([data-settings-heading] > h2, .settings-panel h2) {
   font-size: 1.4375rem;
 }

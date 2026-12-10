@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { isTauri } from '@tauri-apps/api/core';
@@ -78,6 +78,14 @@ const makeDefault = (): Widget[] =>
     h: i < 3 ? 6 : 5,
     settings: {},
   }));
+
+function captureDragPointer(event: PointerEvent<HTMLDivElement>) {
+  const { target, button, pointerId } = event;
+  if (button !== 0 || !(target instanceof Element) || target.closest('button')) return;
+  // Keep mouse events in the host even when the pointer crosses a plugin iframe.
+  target.closest('.widget-drag, .react-resizable-handle')?.setPointerCapture(pointerId);
+}
+
 export default function Dashboard({ onStartupReady }: { onStartupReady?: () => void }) {
   const { width, containerRef, mounted } = useContainerWidth({ measureBeforeMount: true });
   const breakpoint = width >= 1200 ? 'lg' : width >= 900 ? 'md' : width >= 600 ? 'sm' : 'xs';
@@ -283,7 +291,11 @@ export default function Dashboard({ onStartupReady }: { onStartupReady?: () => v
           {editing ? '拖动标题调整位置 · 拖动右下角调整大小' : `${widgets.length} 个小组件`}
         </span>
       </div>
-      <div ref={containerRef} className={`dashboard-grid ${editing ? 'editing' : ''}`}>
+      <div
+        ref={containerRef}
+        className={`dashboard-grid ${editing ? 'editing' : ''}`}
+        onPointerDownCapture={editing ? captureDragPointer : undefined}
+      >
         {query.isPending || (isTauri() && (plugins.isPending || contributions.isPending)) ? (
           <PageLoading size={64} label="正在加载主页" />
         ) : (
@@ -300,7 +312,7 @@ export default function Dashboard({ onStartupReady }: { onStartupReady?: () => v
                 minH: 3,
               }))}
               gridConfig={{ cols, rowHeight: 32, margin: [16, 16], containerPadding: [0, 0] }}
-              dragConfig={{ enabled: editing, handle: '.widget-drag' }}
+              dragConfig={{ enabled: editing, handle: '.widget-drag', cancel: 'button' }}
               resizeConfig={{ enabled: editing, handles: ['se'] }}
               onDragStop={updateLayout}
               onResizeStop={updateLayout}

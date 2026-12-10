@@ -1,0 +1,492 @@
+diff --git a/dist/chunk-CUP5Y2ZG.js b/dist/chunk-CUP5Y2ZG.js
+index 23399caefebeefb2038279331382aa20e5932bc1..4333c525792a1e29304acde84484c7715f7e5146 100644
+--- a/dist/chunk-CUP5Y2ZG.js
++++ b/dist/chunk-CUP5Y2ZG.js
+@@ -124,9 +124,14 @@ function GridItemInner(props) {
+     onResizeStop: onResizeStopProp
+   } = props;
+   const [dragging, setDragging] = React2.useState(false);
++  const [dragPosition, setDragPosition] = React2.useState(null);
++  const paintDragDirectly = useCSSTransforms && positionStrategy === chunkQAIA5KAO_js.defaultPositionStrategy;
+   const [resizing, setResizing] = React2.useState(false);
+   const elementRef = React2.useRef(null);
+   const dragPositionRef = React2.useRef({ left: 0, top: 0 });
++  const dragOriginRef = React2.useRef(null);
++  const dragFrameRef = React2.useRef(null);
++  const pendingDragUpdateRef = React2.useRef(null);
+   const resizePositionRef = React2.useRef({
+     top: 0,
+     left: 0,
+@@ -144,6 +149,15 @@ function GridItemInner(props) {
+   const initialDragClientRef = React2.useRef({ x: 0, y: 0 });
+   const thresholdExceededRef = React2.useRef(false);
+   const edgeScrollRef = React2.useRef(null);
++  const cancelDragFrame = React2.useCallback(() => {
++    if (dragFrameRef.current !== null) cancelAnimationFrame(dragFrameRef.current);
++    dragFrameRef.current = null;
++    pendingDragUpdateRef.current = null;
++  }, []);
++  React2.useEffect(() => () => {
++    cancelDragFrame();
++    edgeScrollRef.current?.stop();
++  }, [cancelDragFrame]);
+   const positionParams = React2.useMemo(
+     () => ({
+       cols,
+@@ -239,6 +253,11 @@ function GridItemInner(props) {
+         };
+       }
+       dragPositionRef.current = newPosition;
++      if (paintDragDirectly) {
++        dragOriginRef.current = newPosition;
++      } else {
++        setDragPosition(newPosition);
++      }
+       if (!edgeScrollRef.current) {
+         edgeScrollRef.current = createEdgeScrollController(
+           node instanceof HTMLElement ? node : null
+@@ -279,6 +298,7 @@ function GridItemInner(props) {
+       transformScale,
+       positionParams,
+       positionStrategy,
++      paintDragDirectly,
+       dragThreshold,
+       constraints,
+       effectiveLayoutItem,
+@@ -334,24 +354,41 @@ function GridItemInner(props) {
+       }
+       const newPosition = { top, left };
+       dragPositionRef.current = newPosition;
+-      const rawPos = chunkVJJIA3HC_js.calcXYRaw(positionParams, top, left);
+-      const { x: newX, y: newY } = chunkQAIA5KAO_js.applyPositionConstraints(
+-        constraints,
+-        effectiveLayoutItem,
+-        rawPos.x,
+-        rawPos.y,
+-        getConstraintContext()
+-      );
+-      onDragProp(i, newX, newY, {
+-        e,
+-        node,
+-        newPosition
+-      });
++      const moveInGrid = () => {
++        const rawPos = chunkVJJIA3HC_js.calcXYRaw(positionParams, top, left);
++        const { x: newX, y: newY } = chunkQAIA5KAO_js.applyPositionConstraints(
++          constraints,
++          effectiveLayoutItem,
++          rawPos.x,
++          rawPos.y,
++          getConstraintContext()
++        );
++        onDragProp(i, newX, newY, { e, node, newPosition });
++      };
++      if (!paintDragDirectly) {
++        setDragPosition(newPosition);
++        moveInGrid();
++        return;
++      }
++      // Keep the live pixel position off React's render path.
++      pendingDragUpdateRef.current = () => {
++        node.style.transform = `translate3d(${left}px,${top}px,0)`;
++        moveInGrid();
++      };
++      if (dragFrameRef.current === null) {
++        dragFrameRef.current = requestAnimationFrame(() => {
++          dragFrameRef.current = null;
++          const update = pendingDragUpdateRef.current;
++          pendingDragUpdateRef.current = null;
++          update?.();
++        });
++      }
+     },
+     [
+       onDragProp,
+       onDragStartProp,
+       dragging,
++      paintDragDirectly,
+       dragThreshold,
+       isBounded,
+       h,
+@@ -369,6 +406,7 @@ function GridItemInner(props) {
+   const onDragStop = React2.useCallback(
+     (e, { node }) => {
+       if (!onDragStopProp || !dragging) return;
++      cancelDragFrame();
+       edgeScrollRef.current?.stop();
+       edgeScrollRef.current = null;
+       const wasPending = dragPendingRef.current;
+@@ -401,6 +439,7 @@ function GridItemInner(props) {
+     [
+       onDragStopProp,
+       dragging,
++      cancelDragFrame,
+       positionParams,
+       constraints,
+       effectiveLayoutItem,
+@@ -551,9 +590,16 @@ function GridItemInner(props) {
+     y,
+     w,
+     h,
+-    dragging ? dragPositionRef.current : null,
++    dragging ? dragOriginRef.current ?? dragPosition : null,
+     resizing ? resizePositionRef.current : null
+   );
++  const positionStyle = createStyle(pos);
++  React2.useLayoutEffect(() => {
++    if (dragging || !dragOriginRef.current) return;
++    dragOriginRef.current = null;
++    // The final cell can be the starting cell, so React may skip its style write.
++    if (elementRef.current) elementRef.current.style.transform = positionStyle.transform;
++  }, [dragging, positionStyle.transform]);
+   const child = React2__default.default.Children.only(children);
+   const colWidth = chunkVJJIA3HC_js.calcGridColWidth(positionParams);
+   const minConstraints = [
+@@ -580,7 +626,7 @@ function GridItemInner(props) {
+     style: {
+       ...style,
+       ...childStyle,
+-      ...createStyle(pos)
++      ...positionStyle
+     }
+   });
+   const resizableHandle = resizeHandle;
+@@ -869,6 +915,7 @@ function GridLayout(props) {
+   const droppingPositionRef = React2.useRef(void 0);
+   droppingPositionRef.current = droppingPosition;
+   const oldDragItemRef = React2.useRef(null);
++  const lastDragLayoutRef = React2.useRef(null);
+   const oldResizeItemRef = React2.useRef(null);
+   const oldLayoutRef = React2.useRef(null);
+   const dragEnterCounterRef = React2.useRef(0);
+@@ -950,6 +997,7 @@ function GridLayout(props) {
+         i
+       };
+       oldDragItemRef.current = chunkVJJIA3HC_js.cloneLayoutItem(l);
++      lastDragLayoutRef.current = null;
+       oldLayoutRef.current = currentLayout;
+       setActiveDrag(placeholder);
+       onDragStartProp(currentLayout, l, l, null, data.e, data.node);
+@@ -958,9 +1006,12 @@ function GridLayout(props) {
+   );
+   const onDrag = React2.useCallback(
+     (i, x, y, data) => {
+-      const currentLayout = layoutRef.current;
++      const previous = lastDragLayoutRef.current;
++      if (onDragProp === noop && previous?.x === x && previous.y === y) return;
++      const currentLayout = previous?.layout ?? layoutRef.current;
++      const draft = chunkVJJIA3HC_js.cloneLayout(currentLayout);
+       const oldDragItem = oldDragItemRef.current;
+-      const l = chunkVJJIA3HC_js.getLayoutItem(currentLayout, i);
++      const l = chunkVJJIA3HC_js.getLayoutItem(draft, i);
+       if (!l) return;
+       const placeholder = {
+         w: l.w,
+@@ -970,7 +1021,7 @@ function GridLayout(props) {
+         i
+       };
+       const newLayout = chunkVJJIA3HC_js.moveElement(
+-        currentLayout,
++        draft,
+         l,
+         x,
+         y,
+@@ -981,33 +1032,35 @@ function GridLayout(props) {
+         allowOverlap
+       );
+       onDragProp(newLayout, oldDragItem, l, placeholder, data.e, data.node);
+-      setLayout(compactor.compact(newLayout, cols));
+-      setActiveDrag(placeholder);
++      const compacted = compactor.compact(newLayout, cols);
++      lastDragLayoutRef.current = { x, y, layout: compacted };
++      const target = chunkVJJIA3HC_js.getLayoutItem(compacted, i) ?? placeholder;
++      if (!fastEquals.deepEqual(currentLayout, compacted)) setLayout(compacted);
++      if (target.x !== placeholder.x || target.y !== placeholder.y) {
++        setActiveDrag({ ...placeholder, x: target.x, y: target.y });
++      }
+     },
+     [preventCollision, compactType, cols, allowOverlap, compactor, onDragProp]
+   );
+   const onDragStop = React2.useCallback(
+     (i, x, y, data) => {
+       if (!oldDragItemRef.current) return;
+-      const currentLayout = layoutRef.current;
++      const previous = lastDragLayoutRef.current;
++      const currentLayout = previous?.layout ?? layoutRef.current;
+       const oldDragItem = oldDragItemRef.current;
+-      const l = chunkVJJIA3HC_js.getLayoutItem(currentLayout, i);
++      const draft = chunkVJJIA3HC_js.cloneLayout(currentLayout);
++      const l = chunkVJJIA3HC_js.getLayoutItem(draft, i);
+       if (!l) return;
+-      const newLayout = chunkVJJIA3HC_js.moveElement(
+-        currentLayout,
+-        l,
+-        x,
+-        y,
+-        true,
+-        preventCollision,
+-        compactType,
+-        cols,
+-        allowOverlap
+-      );
+-      const finalLayout = compactor.compact(newLayout, cols);
+-      onDragStopProp(finalLayout, oldDragItem, l, null, data.e, data.node);
++      const finalLayout = previous?.x === x && previous.y === y
++        ? currentLayout
++        : compactor.compact(
++            chunkVJJIA3HC_js.moveElement(draft, l, x, y, true, preventCollision, compactType, cols, allowOverlap),
++            cols
++          );
++      onDragStopProp(finalLayout, oldDragItem, chunkVJJIA3HC_js.getLayoutItem(finalLayout, i) ?? l, null, data.e, data.node);
+       const oldLayout = oldLayoutRef.current;
+       oldDragItemRef.current = null;
++      lastDragLayoutRef.current = null;
+       oldLayoutRef.current = null;
+       setActiveDrag(null);
+       setLayout(finalLayout);
+diff --git a/dist/chunk-Z6CWRR74.mjs b/dist/chunk-Z6CWRR74.mjs
+index 5d3ee00ad7b14cfe15445fcf7bfdbee04408236e..11c63a792459aa48593a08ffb9548c9255e1e109 100644
+--- a/dist/chunk-Z6CWRR74.mjs
++++ b/dist/chunk-Z6CWRR74.mjs
+@@ -117,9 +117,14 @@ function GridItemInner(props) {
+     onResizeStop: onResizeStopProp
+   } = props;
+   const [dragging, setDragging] = useState(false);
++  const [dragPosition, setDragPosition] = useState(null);
++  const paintDragDirectly = useCSSTransforms && positionStrategy === defaultPositionStrategy;
+   const [resizing, setResizing] = useState(false);
+   const elementRef = useRef(null);
+   const dragPositionRef = useRef({ left: 0, top: 0 });
++  const dragOriginRef = useRef(null);
++  const dragFrameRef = useRef(null);
++  const pendingDragUpdateRef = useRef(null);
+   const resizePositionRef = useRef({
+     top: 0,
+     left: 0,
+@@ -137,6 +142,15 @@ function GridItemInner(props) {
+   const initialDragClientRef = useRef({ x: 0, y: 0 });
+   const thresholdExceededRef = useRef(false);
+   const edgeScrollRef = useRef(null);
++  const cancelDragFrame = useCallback(() => {
++    if (dragFrameRef.current !== null) cancelAnimationFrame(dragFrameRef.current);
++    dragFrameRef.current = null;
++    pendingDragUpdateRef.current = null;
++  }, []);
++  useEffect(() => () => {
++    cancelDragFrame();
++    edgeScrollRef.current?.stop();
++  }, [cancelDragFrame]);
+   const positionParams = useMemo(
+     () => ({
+       cols,
+@@ -232,6 +246,11 @@ function GridItemInner(props) {
+         };
+       }
+       dragPositionRef.current = newPosition;
++      if (paintDragDirectly) {
++        dragOriginRef.current = newPosition;
++      } else {
++        setDragPosition(newPosition);
++      }
+       if (!edgeScrollRef.current) {
+         edgeScrollRef.current = createEdgeScrollController(
+           node instanceof HTMLElement ? node : null
+@@ -272,6 +291,7 @@ function GridItemInner(props) {
+       transformScale,
+       positionParams,
+       positionStrategy,
++      paintDragDirectly,
+       dragThreshold,
+       constraints,
+       effectiveLayoutItem,
+@@ -327,24 +347,41 @@ function GridItemInner(props) {
+       }
+       const newPosition = { top, left };
+       dragPositionRef.current = newPosition;
+-      const rawPos = calcXYRaw(positionParams, top, left);
+-      const { x: newX, y: newY } = applyPositionConstraints(
+-        constraints,
+-        effectiveLayoutItem,
+-        rawPos.x,
+-        rawPos.y,
+-        getConstraintContext()
+-      );
+-      onDragProp(i, newX, newY, {
+-        e,
+-        node,
+-        newPosition
+-      });
++      const moveInGrid = () => {
++        const rawPos = calcXYRaw(positionParams, top, left);
++        const { x: newX, y: newY } = applyPositionConstraints(
++          constraints,
++          effectiveLayoutItem,
++          rawPos.x,
++          rawPos.y,
++          getConstraintContext()
++        );
++        onDragProp(i, newX, newY, { e, node, newPosition });
++      };
++      if (!paintDragDirectly) {
++        setDragPosition(newPosition);
++        moveInGrid();
++        return;
++      }
++      // Keep the live pixel position off React's render path.
++      pendingDragUpdateRef.current = () => {
++        node.style.transform = `translate3d(${left}px,${top}px,0)`;
++        moveInGrid();
++      };
++      if (dragFrameRef.current === null) {
++        dragFrameRef.current = requestAnimationFrame(() => {
++          dragFrameRef.current = null;
++          const update = pendingDragUpdateRef.current;
++          pendingDragUpdateRef.current = null;
++          update?.();
++        });
++      }
+     },
+     [
+       onDragProp,
+       onDragStartProp,
+       dragging,
++      paintDragDirectly,
+       dragThreshold,
+       isBounded,
+       h,
+@@ -362,6 +399,7 @@ function GridItemInner(props) {
+   const onDragStop = useCallback(
+     (e, { node }) => {
+       if (!onDragStopProp || !dragging) return;
++      cancelDragFrame();
+       edgeScrollRef.current?.stop();
+       edgeScrollRef.current = null;
+       const wasPending = dragPendingRef.current;
+@@ -394,6 +432,7 @@ function GridItemInner(props) {
+     [
+       onDragStopProp,
+       dragging,
++      cancelDragFrame,
+       positionParams,
+       constraints,
+       effectiveLayoutItem,
+@@ -544,9 +583,16 @@ function GridItemInner(props) {
+     y,
+     w,
+     h,
+-    dragging ? dragPositionRef.current : null,
++    dragging ? dragOriginRef.current ?? dragPosition : null,
+     resizing ? resizePositionRef.current : null
+   );
++  const positionStyle = createStyle(pos);
++  useLayoutEffect(() => {
++    if (dragging || !dragOriginRef.current) return;
++    dragOriginRef.current = null;
++    // The final cell can be the starting cell, so React may skip its style write.
++    if (elementRef.current) elementRef.current.style.transform = positionStyle.transform;
++  }, [dragging, positionStyle.transform]);
+   const child = React2.Children.only(children);
+   const colWidth = calcGridColWidth(positionParams);
+   const minConstraints = [
+@@ -573,7 +619,7 @@ function GridItemInner(props) {
+     style: {
+       ...style,
+       ...childStyle,
+-      ...createStyle(pos)
++      ...positionStyle
+     }
+   });
+   const resizableHandle = resizeHandle;
+@@ -862,6 +908,7 @@ function GridLayout(props) {
+   const droppingPositionRef = useRef(void 0);
+   droppingPositionRef.current = droppingPosition;
+   const oldDragItemRef = useRef(null);
++  const lastDragLayoutRef = useRef(null);
+   const oldResizeItemRef = useRef(null);
+   const oldLayoutRef = useRef(null);
+   const dragEnterCounterRef = useRef(0);
+@@ -943,6 +990,7 @@ function GridLayout(props) {
+         i
+       };
+       oldDragItemRef.current = cloneLayoutItem(l);
++      lastDragLayoutRef.current = null;
+       oldLayoutRef.current = currentLayout;
+       setActiveDrag(placeholder);
+       onDragStartProp(currentLayout, l, l, null, data.e, data.node);
+@@ -951,9 +999,12 @@ function GridLayout(props) {
+   );
+   const onDrag = useCallback(
+     (i, x, y, data) => {
+-      const currentLayout = layoutRef.current;
++      const previous = lastDragLayoutRef.current;
++      if (onDragProp === noop && previous?.x === x && previous.y === y) return;
++      const currentLayout = previous?.layout ?? layoutRef.current;
++      const draft = cloneLayout(currentLayout);
+       const oldDragItem = oldDragItemRef.current;
+-      const l = getLayoutItem(currentLayout, i);
++      const l = getLayoutItem(draft, i);
+       if (!l) return;
+       const placeholder = {
+         w: l.w,
+@@ -963,7 +1014,7 @@ function GridLayout(props) {
+         i
+       };
+       const newLayout = moveElement(
+-        currentLayout,
++        draft,
+         l,
+         x,
+         y,
+@@ -974,33 +1025,35 @@ function GridLayout(props) {
+         allowOverlap
+       );
+       onDragProp(newLayout, oldDragItem, l, placeholder, data.e, data.node);
+-      setLayout(compactor.compact(newLayout, cols));
+-      setActiveDrag(placeholder);
++      const compacted = compactor.compact(newLayout, cols);
++      lastDragLayoutRef.current = { x, y, layout: compacted };
++      const target = getLayoutItem(compacted, i) ?? placeholder;
++      if (!deepEqual(currentLayout, compacted)) setLayout(compacted);
++      if (target.x !== placeholder.x || target.y !== placeholder.y) {
++        setActiveDrag({ ...placeholder, x: target.x, y: target.y });
++      }
+     },
+     [preventCollision, compactType, cols, allowOverlap, compactor, onDragProp]
+   );
+   const onDragStop = useCallback(
+     (i, x, y, data) => {
+       if (!oldDragItemRef.current) return;
+-      const currentLayout = layoutRef.current;
++      const previous = lastDragLayoutRef.current;
++      const currentLayout = previous?.layout ?? layoutRef.current;
+       const oldDragItem = oldDragItemRef.current;
+-      const l = getLayoutItem(currentLayout, i);
++      const draft = cloneLayout(currentLayout);
++      const l = getLayoutItem(draft, i);
+       if (!l) return;
+-      const newLayout = moveElement(
+-        currentLayout,
+-        l,
+-        x,
+-        y,
+-        true,
+-        preventCollision,
+-        compactType,
+-        cols,
+-        allowOverlap
+-      );
+-      const finalLayout = compactor.compact(newLayout, cols);
+-      onDragStopProp(finalLayout, oldDragItem, l, null, data.e, data.node);
++      const finalLayout = previous?.x === x && previous.y === y
++        ? currentLayout
++        : compactor.compact(
++            moveElement(draft, l, x, y, true, preventCollision, compactType, cols, allowOverlap),
++            cols
++          );
++      onDragStopProp(finalLayout, oldDragItem, getLayoutItem(finalLayout, i) ?? l, null, data.e, data.node);
+       const oldLayout = oldLayoutRef.current;
+       oldDragItemRef.current = null;
++      lastDragLayoutRef.current = null;
+       oldLayoutRef.current = null;
+       setActiveDrag(null);
+       setLayout(finalLayout);
