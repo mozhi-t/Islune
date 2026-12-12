@@ -1,0 +1,20 @@
+{
+  "name": "com.example.mobileui",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "workspace-plugin build .",
+    "pack": "workspace-plugin pack .",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@workspace/plugin-sdk": "workspace:*",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@workspace/plugin-cli": "workspace:*",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0"
+  }
+}

@@ -1,0 +1,411 @@
+.whiteboard-list-tools {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+/* Match the shared control radius without changing the board's drawn shapes. */
+.excalidraw.excalidraw {
+  --border-radius-md: var(--radius);
+  --border-radius-lg: var(--radius);
+}
+.excalidraw .color-picker__button {
+  --radius: inherit;
+  corner-shape: var(--ui-corner-shape);
+}
+.excalidraw :is(button, input, select, textarea, .Island, .Dialog) {
+  corner-shape: var(--ui-corner-shape);
+}
+.excalidraw .layer-ui__search-inputWrapper {
+  --ExcTextField--placeholder: var(--muted);
+
+  & > svg {
+    color: var(--muted);
+  }
+  & .ExcTextField__input {
+    background: var(--search-field-background);
+    border-color: var(--border);
+    border-radius: var(--radius);
+    corner-shape: var(--ui-corner-shape);
+    box-shadow: var(--search-field-shadow);
+
+    &:focus-within {
+      background: var(--search-field-focus-background);
+      border-color: var(--border);
+      outline: none;
+    }
+    & input:focus-visible {
+      outline: none;
+    }
+  }
+}
+.excalidraw.theme--dark .layer-ui__search-inputWrapper {
+  --search-field-background: color-mix(in srgb, var(--island-bg-color), white 6%);
+  --search-field-focus-background: color-mix(in srgb, var(--island-bg-color), white 12%);
+  --search-field-shadow: inset 0 1px 2px rgb(0 0 0 / 20%);
+  --muted: color-mix(in srgb, var(--text-color), var(--island-bg-color) 22%);
+  --border: var(--ExcTextField--border);
+}
+.whiteboard-list-tools [data-slot='search-field'] {
+  width: 100%;
+  min-width: 0;
+  max-width: 340px;
+}
+.whiteboard-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 20px;
+}
+.whiteboard-card {
+  position: relative;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
+  overflow: hidden;
+}
+.whiteboard-card-open {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  padding: 18px;
+  background: none;
+  color: inherit;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+.whiteboard-card-preview {
+  height: 140px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-direction: column;
+  width: 100%;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
+  color: var(--muted);
+  background: light-dark(#f7f7f8, var(--surface-hover));
+}
+.whiteboard-card-preview span {
+  font-size: 11px;
+}
+.whiteboard-card-open strong {
+  font-size: 14px;
+  font-weight: 550;
+  margin-top: 6px;
+}
+.whiteboard-card-open small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.whiteboard-card-actions {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  gap: 2px;
+}
+.whiteboard-editor {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 140px);
+  min-height: 420px;
+}
+.whiteboard-editor-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.whiteboard-title {
+  border-color: transparent !important;
+  background: transparent !important;
+  max-width: 220px;
+  font-weight: 550;
+}
+.whiteboard-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.whiteboard-save-status {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 10px;
+}
+.whiteboard-save-status.failed {
+  color: #cb6c65;
+}
+.whiteboard-canvas {
+  position: relative;
+  flex: 1;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
+  overflow: hidden;
+  min-height: 380px;
+  background: var(--surface);
+}
+.whiteboard-canvas .excalidraw {
+  --color-primary: #6685bd;
+  --color-primary-darker: #4d6eac;
+  --color-primary-light: #edf2fa;
+}
+/* Excalidraw keeps its own accessible dialogs; match the host's solid surfaces. */
+.excalidraw .Modal .Modal__content,
+.excalidraw .ElementLinkDialog {
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 16px 56px rgb(0 0 0 / 12%);
+  max-height: min(85dvh, calc(100dvh - 32px));
+}
+.excalidraw .Modal__content > .Island {
+  background: transparent;
+  padding: 28px;
+  border-radius: inherit;
+  max-height: inherit;
+  overflow: auto;
+  position: relative;
+  z-index: 1;
+}
+.excalidraw .Dialog--fullscreen .Modal__content {
+  inset: 16px;
+  width: auto;
+}
+.excalidraw .Modal .Dialog__title {
+  font-family: inherit;
+  font-size: 21px;
+  color: var(--text);
+}
+.excalidraw .Modal :is(.Dialog__close, .Modal__close) {
+  border-radius: 50%;
+  corner-shape: round;
+  width: 38px;
+  height: 38px;
+  padding: 8px;
+}
+.excalidraw
+  :is(
+    .confirm-dialog-buttons,
+    .ImageExportModal__settings__buttons,
+    .ExportDialog__actions,
+    .ElementLinkDialog__actions
+  ) {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.excalidraw .Modal :is(.Dialog__action-button, .ExcButton:not(.ExcButton--variant-icon)),
+.excalidraw .ElementLinkDialog__actions button {
+  flex: 1 1 120px;
+  justify-content: center;
+  min-height: 48px;
+  height: auto;
+  padding: 12px 20px;
+  min-width: 0;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
+  color: var(--text);
+  background: var(--default);
+  border: 1px solid transparent;
+  box-shadow: none;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 550;
+  overflow: clip;
+  white-space: normal;
+  transition: none;
+}
+.excalidraw
+  .Modal
+  :is(.Dialog__action-button--primary, .ExcButton--color-primary.ExcButton--variant-filled),
+.excalidraw .ElementLinkDialog__actions button {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.excalidraw
+  .Modal
+  :is(.Dialog__action-button--danger, .ExcButton--color-danger.ExcButton--variant-filled) {
+  background: var(--danger);
+  color: #fff;
+}
+:root.high-contrast
+  .excalidraw
+  .Modal
+  :is(.Dialog__action-button, .ExcButton:not(.ExcButton--variant-icon)),
+:root.high-contrast .excalidraw .ElementLinkDialog__actions button {
+  border-color: var(--text);
+}
+@media (prefers-contrast: more) {
+  .excalidraw .Modal :is(.Dialog__action-button, .ExcButton:not(.ExcButton--variant-icon)),
+  .excalidraw .ElementLinkDialog__actions button {
+    border-color: var(--text);
+  }
+}
+@keyframes canvas-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@media (forced-colors: active) {
+  .excalidraw .Modal .Modal__content,
+  .excalidraw .ElementLinkDialog,
+  .excalidraw .Modal :is(.Dialog__action-button, .ExcButton:not(.ExcButton--variant-icon)),
+  .excalidraw .ElementLinkDialog__actions button {
+    background: Canvas;
+    color: CanvasText;
+    border-color: ButtonText;
+    box-shadow: none;
+  }
+}
+.whiteboard-export {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
+  padding: 8px;
+  background: var(--surface);
+  font-size: 11px;
+  color: inherit;
+  max-width: 140px;
+}
+.whiteboard-history,
+.whiteboard-resource-list {
+  max-height: 55vh;
+  overflow: auto;
+}
+.whiteboard-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+.whiteboard-history-row strong {
+  display: block;
+  font-size: 13px;
+}
+.whiteboard-history-row small {
+  display: block;
+  font-size: 10px;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.whiteboard-resource-tools {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.whiteboard-resource-list > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 13px 9px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  color: inherit;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.whiteboard-resource-list > button:hover {
+  background: light-dark(#f4f4f5, var(--surface-hover));
+}
+.whiteboard-resource-list > button span {
+  flex: 1;
+  font-size: 12px;
+}
+@media (max-width: 1050px) {
+  .whiteboard-title {
+    max-width: 160px;
+  }
+  .whiteboard-editor-toolbar {
+    gap: 5px;
+  }
+  .whiteboard-toolbar-actions {
+    gap: 3px;
+  }
+  .whiteboard-editor-toolbar .button span {
+    display: none;
+  }
+}
+.whiteboard-conflict {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  border: 1px solid #cfb482;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
+  background: var(--surface);
+  font-size: 12px;
+}
+.whiteboard-card-open:focus-visible,
+.whiteboard-resource-list > button:focus-visible {
+  outline: 2px solid #6c7077;
+  outline-offset: -3px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .whiteboard-card-open:hover {
+    background: light-dark(#fafafa, var(--surface-hover));
+  }
+}
+.whiteboard-conflict strong {
+  font-size: 12px;
+}
+.whiteboard-conflict p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.whiteboard-conflict-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.whiteboard-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.whiteboard-comparison > div {
+  min-width: 0;
+}
+.whiteboard-comparison strong {
+  display: block;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  margin-bottom: 10px;
+}
+.whiteboard-comparison img {
+  width: 100%;
+  height: 260px;
+  object-fit: contain;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
+  background: var(--surface);
+}
+@media (max-width: 700px) {
+  .whiteboard-comparison {
+    grid-template-columns: 1fr;
+  }
+}

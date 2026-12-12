@@ -1,0 +1,15 @@
+# 权限与运行限制
+
+权限逐次检查。禁用、卸载或撤销权限后，现存 WASM 上下文不能继续调用对应 API。
+
+| 权限                              | 用途                      |
+| --------------------------------- | ------------------------- |
+| storage.own                       | 自身声明表 CRUD、KV、设置 |
+| notifications.send                | 发送通知                  |
+| resources.read / resources.write  | 授权后的跨插件资源        |
+| events.publish / events.subscribe | Core 事件总线             |
+| scheduler.own                     | 创建和取消自身定时任务    |
+
+Host 使用 Extism 1.41，关闭 HTTP 和文件加载特性，只从已经验证的字节加载 WASM。WASI 不挂载任何文件路径，不授予 HTTP 主机，内存上限 2048 页（128 MiB）、执行超时 2 秒、每调用燃料 1 亿，初始化燃料 3 亿。请求和响应各上限 256 KiB，每插件和每窗口每秒最多 30 次入口调用。
+
+插件不能获取 SQLite 文件、S3 凭据或原生通用 IPC。独立窗口必须没有 Tauri capabilities，只通过宿主验证的窗口标签和随机会话令牌进行代理调用；具体 UI 隔离入口由桌面程序管理。插件输出作为 React 文本渲染，不能注入 HTML。

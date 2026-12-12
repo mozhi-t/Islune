@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "vault-locked",
+  "description": "Allows only vault bootstrap from the locked local window",
+  "windows": ["vault-locked"],
+  "permissions": [
+    "allow-vault-status",
+    "allow-vault-retry",
+    "allow-vault-initialize",
+    "allow-vault-recover",
+    "allow-application-exit"
+  ]
+}

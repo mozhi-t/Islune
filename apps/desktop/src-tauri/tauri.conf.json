@@ -1,0 +1,60 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Islune",
+  "version": "0.1.1-beta.1",
+  "identifier": "io.github.mozhi-t.islune",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://localhost:1590",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "appDirectoriesOverride": "data",
+    "windows": [
+      {
+        "label": "main",
+        "create": false,
+        "title": "Islune",
+        "width": 1440,
+        "height": 950,
+        "minWidth": 780,
+        "minHeight": 600,
+        "center": true,
+        "decorations": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: http://asset.localhost data: blob:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master/; worker-src 'self' blob:; object-src 'none'; frame-src http://islune-official.official.notes.localhost http://islune-official.official.task-list.localhost http://islune-official.official.fragments.localhost http://islune-official.official.subscriptions.localhost http://islune-official.official.whiteboard.localhost islune-official:; base-uri 'none'",
+      "capabilities": [
+        "main",
+        "capture",
+        "vault-locked",
+        "marketplace",
+        "storage-maintenance",
+        "notification-popup"
+      ]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "publisher": "Islune",
+    "targets": ["nsis"],
+    "windows": {
+      "nsis": {
+        "installerHooks": "installer-hooks.nsh",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico"
+      }
+    },
+    "shortDescription": "本地优先的模块化个人桌面工具",
+    "category": "Productivity",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "id": "com.example.mobileui",
+  "name": "组件测试",
+  "version": "1.0.0",
+  "apiVersion": "1.x",
+  "dbNamespace": "mobileui",
+  "description": "体验 Islune 的共享控件，并将已保存的值显示到主页。",
+  "entrypoints": { "wasm": "engine.wasm", "ui": "ui/index.html" },
+  "permissions": ["storage.own"],
+  "contributes": {
+    "pages": [{ "id": "controls", "name": "组件测试", "icon": "component" }],
+    "sidebar": [
+      { "id": "controls-sidebar", "pageId": "controls", "name": "组件测试", "icon": "component" }
+    ],
+    "commands": [
+      { "id": "load", "name": "读取组件值", "entrypoint": "load" },
+      { "id": "save", "name": "保存组件值", "entrypoint": "save" }
+    ],
+    "widgets": [
+      {
+        "id": "saved-values",
+        "name": "已保存的组件值",
+        "entrypoint": "render",
+        "icon": "sliders-horizontal",
+        "defaultSize": { "w": 2, "h": 3 },
+        "minSize": { "w": 1, "h": 2 }
+      }
+    ]
+  }
+}

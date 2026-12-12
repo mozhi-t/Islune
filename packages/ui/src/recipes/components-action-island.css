@@ -1,0 +1,57 @@
+.page-action-island {
+  position: fixed;
+  z-index: 45;
+  right: max(28px, env(safe-area-inset-right));
+  bottom: max(24px, env(safe-area-inset-bottom));
+  width: 56px;
+  height: 56px;
+  pointer-events: none;
+}
+.floating-action-slot,
+.floating-action-anchor {
+  position: absolute;
+  inset: 0;
+  width: 56px;
+  height: 56px;
+}
+.floating-action-anchor {
+  z-index: 2;
+}
+.floating-action-tools[inert] .floating-action-circle {
+  pointer-events: none;
+}
+.page-header-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.page-header-meta select {
+  width: auto;
+  min-width: 90px;
+}
+.page-header-meta-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  .page-action-island {
+    right: 18px;
+    bottom: 18px;
+  }
+}
+@media (max-width: 600px) {
+  .page-header-meta-label > span {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  .floating-action-toggle.is-open {
+    color: LinkText;
+    background: ButtonFace;
+  }
+}

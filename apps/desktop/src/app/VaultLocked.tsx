@@ -1,0 +1,184 @@
+import { invoke } from '@tauri-apps/api/core';
+import { Button, Checkbox, Field, Input, Select } from '@islune/ui';
+import { ShieldCheck } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import './vault-locked.css';
+
+interface Status {
+  phase: 'starting' | 'locked';
+  code: string;
+  message: string;
+}
+
+const remoteFields = [
+  ['endpoint', 'Endpoint', 'url'],
+  ['region', 'Region', 'text'],
+  ['bucket', 'Bucket', 'text'],
+  ['accessKey', 'Access Key', 'password'],
+  ['secretKey', 'Secret Key', 'password'],
+] as const;
+
+export function VaultLocked() {
+  const [status, setStatus] = useState<Status>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [method, setMethod] = useState('file');
+  const [passphrase, setPassphrase] = useState('');
+  const [withBackup, setWithBackup] = useState(false);
+  const [remote, setRemote] = useState({
+    endpoint: '',
+    region: '',
+    bucket: '',
+    accessKey: '',
+    secretKey: '',
+    pathStyle: false,
+  });
+
+  useEffect(() => {
+    let active = true;
+    async function refresh() {
+      try {
+        const result = await invoke<Status>('vault_status');
+        if (active) setStatus(result);
+      } catch {
+        // The backend closes this window once the workspace is ready.
+      }
+    }
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 400);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  async function run(command: string, args?: Record<string, unknown>) {
+    setError('');
+    setBusy(true);
+    try {
+      await invoke(command, args);
+    } catch (reason) {
+      const failure = reason as { code?: string; message?: string };
+      if (failure?.code !== 'RECOVERY_CANCELLED') {
+        setError(failure?.message ?? '操作未完成，请重试。');
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const starting = !status || status.phase === 'starting';
+  const disabled = busy || starting;
+  const fresh = status?.code === 'VAULT_NEW';
+
+  return (
+    <main className="vault-locked">
+      <header>
+        <ShieldCheck aria-hidden size={26} />
+        <h1>{fresh ? '设置数据库' : '数据库已锁定'}</h1>
+        <p role="status">{status?.message ?? '正在检查数据库'}</p>
+      </header>
+      {error && (
+        <p role="alert" className="vault-locked-error">
+          {error}
+        </p>
+      )}
+      {!starting && (
+        <>
+          <div className="vault-locked-actions">
+            {fresh && (
+              <Button
+                variant="primary"
+                disabled={disabled}
+                onClick={() => void run('vault_initialize')}
+              >
+                创建数据库
+              </Button>
+            )}
+            <Button disabled={disabled} onClick={() => void run('vault_retry')}>
+              重试解锁
+            </Button>
+            <Button variant="ghost" onClick={() => void run('application_exit')}>
+              退出
+            </Button>
+          </div>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void run('vault_recover', {
+                fromFile: method === 'file',
+                withBackup,
+                passphrase: passphrase || null,
+                remote: method === 'remote' ? remote : null,
+              }).finally(() => {
+                setPassphrase('');
+                setRemote((value) => ({ ...value, accessKey: '', secretKey: '' }));
+              });
+            }}
+          >
+            <h2>恢复已有数据库</h2>
+            <Field label="恢复方式">
+              <Select
+                value={method}
+                onChange={(event) => setMethod(event.target.value)}
+                disabled={disabled}
+              >
+                <option value="file">恢复密钥文件</option>
+                <option value="local">本机恢复口令</option>
+                <option value="remote">云端恢复口令</option>
+              </Select>
+            </Field>
+            <Field label={method === 'file' ? '恢复口令（密钥文件有口令时填写）' : '恢复口令'}>
+              <Input
+                type="password"
+                required={method !== 'file'}
+                autoComplete="off"
+                value={passphrase}
+                onChange={(event) => setPassphrase(event.target.value)}
+                disabled={disabled}
+              />
+            </Field>
+            {method === 'remote' && (
+              <div className="vault-locked-remote">
+                {remoteFields.map(([key, label, type]) => (
+                  <Field key={key} label={label}>
+                    <Input
+                      type={type}
+                      required
+                      autoComplete="off"
+                      value={remote[key]}
+                      onChange={(event) => setRemote({ ...remote, [key]: event.target.value })}
+                      disabled={disabled}
+                    />
+                  </Field>
+                ))}
+                <Checkbox
+                  checked={remote.pathStyle}
+                  disabled={disabled}
+                  onChange={(event) => setRemote({ ...remote, pathStyle: event.target.checked })}
+                >
+                  使用 Path-style
+                </Checkbox>
+              </div>
+            )}
+            <Checkbox
+              checked={withBackup}
+              disabled={disabled}
+              onChange={(event) => setWithBackup(event.target.checked)}
+            >
+              在新设备上同时恢复本地备份
+            </Checkbox>
+            {fresh && !withBackup && (
+              <p className="vault-locked-hint">恢复密钥后，可配置同步以接收已有数据。</p>
+            )}
+            <div>
+              <Button type="submit" variant={fresh ? 'default' : 'primary'} disabled={disabled}>
+                恢复并解锁
+              </Button>
+            </div>
+          </form>
+        </>
+      )}
+    </main>
+  );
+}

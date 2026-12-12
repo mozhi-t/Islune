@@ -1,0 +1,1186 @@
+{
+  "schemaVersion": 1,
+  "compositions": {
+    "apps/desktop/src/app/App.tsx#App": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Switch",
+        "NavigationItem",
+        "PageHeader",
+        "Toast",
+        "ToastViewport"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "应用编排、数据和路由保留在宿主；其导航、通知、空状态、弹窗和引导界面使用开放的组件与样式。"
+    },
+    "apps/desktop/src/app/App.tsx#CaptureWindow": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Switch",
+        "NavigationItem",
+        "PageHeader",
+        "Toast",
+        "ToastViewport"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "应用编排、数据和路由保留在宿主；其导航、通知、空状态、弹窗和引导界面使用开放的组件与样式。"
+    },
+    "apps/desktop/src/app/App.tsx#DesktopApp": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Switch",
+        "NavigationItem",
+        "PageHeader",
+        "PageLoading",
+        "Toast",
+        "ToastViewport"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "应用编排、数据和路由保留在宿主；其导航、通知、空状态、弹窗和引导界面使用开放的组件与样式。"
+    },
+    "apps/desktop/src/app/App.tsx#NotificationPanel": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Switch",
+        "NavigationItem",
+        "PageHeader",
+        "Toast",
+        "ToastViewport"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "应用编排、数据和路由保留在宿主；其导航、通知、空状态、弹窗和引导界面使用开放的组件与样式。"
+    },
+    "apps/desktop/src/app/App.tsx#Onboarding": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Switch",
+        "NavigationItem",
+        "PageHeader",
+        "Toast",
+        "ToastViewport"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "应用编排、数据和路由保留在宿主；其导航、通知、空状态、弹窗和引导界面使用开放的组件与样式。"
+    },
+    "apps/desktop/src/app/App.tsx#PageBoundary": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Switch",
+        "NavigationItem",
+        "PageHeader",
+        "Toast",
+        "ToastViewport"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "应用编排、数据和路由保留在宿主；其导航、通知、空状态、弹窗和引导界面使用开放的组件与样式。"
+    },
+    "apps/desktop/src/app/App.tsx#PluginPage": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Switch",
+        "NavigationItem",
+        "PageHeader",
+        "PageLoading",
+        "Toast",
+        "ToastViewport"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "应用编排、数据和路由保留在宿主；其导航、通知、空状态、弹窗和引导界面使用开放的组件与样式。"
+    },
+    "apps/desktop/src/app/DatabaseMaintenanceSteps.tsx#DatabaseMaintenanceSteps": {
+      "presentation": [
+        "Button",
+        "ScrollShadow",
+        "StepContents"
+      ],
+      "note": "维护步骤折叠和当前行位置属于宿主界面。",
+      "styles": "./ui/recipes.css"
+    },
+    "apps/desktop/src/app/DatabaseMaintenanceSteps.tsx#StepContents": {
+      "presentation": [
+        "ProgressCircle"
+      ],
+      "note": "以共享进度组件和 Lucide 图标呈现各步骤的实际状态。",
+      "styles": "./ui/recipes.css"
+    },
+    "apps/desktop/src/app/MaintenanceProgress.tsx#MaintenanceProgress": {
+      "presentation": ["ProgressBar", "StorageDigits"],
+      "styles": "./ui/recipes.css",
+      "note": "维护页使用共享进度条和数字滚动样式显示实际进度。"
+    },
+    "apps/desktop/src/app/StorageExitWarning.tsx#StorageExitWarning": {
+      "presentation": ["AlertDialog", "Button"],
+      "styles": "./ui/recipes.css",
+      "note": "退出警告使用共享弹窗，当前步骤由宿主提供。"
+    },
+    "apps/desktop/src/app/StorageMaintenance.tsx#StorageMaintenance": {
+      "presentation": [
+        "Button",
+        "DatabaseMaintenanceSteps",
+        "MaintenanceProgress",
+        "StorageExitWarning",
+        "WindowTitleBar"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "维护过程由桌面宿主执行，Canvas 负责一次性粒子过渡。"
+    },
+    "apps/desktop/src/app/VaultLocked.tsx#VaultLocked": {
+      "presentation": ["Button", "Checkbox", "Field", "Input", "Select", "ShieldCheck"],
+      "styles": "./ui/recipes.css",
+      "note": "数据库解锁和恢复通过宿主 IPC 执行，表单控件与样式使用共享组件。"
+    },
+    "apps/desktop/src/components/Bookmarks.tsx#BookmarkEditor": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "Field",
+        "Input",
+        "NavigationItem"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
+    },
+    "apps/desktop/src/components/Bookmarks.tsx#BookmarksSidebar": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "Field",
+        "Input",
+        "NavigationItem"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
+    },
+    "apps/desktop/src/components/Bookmarks.tsx#PageBookmarkToggle": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "Field",
+        "Input",
+        "NavigationItem"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
+    },
+    "apps/desktop/src/components/DeclarativePlugin.tsx#DeclarativeNode": {
+      "presentation": [
+        "Badge",
+        "Button",
+        "Card",
+        "Chart",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Field",
+        "IconButton",
+        "Slider",
+        "Surface",
+        "Icon",
+        "Input",
+        "Layout",
+        "ActionButton",
+        "ActionGroup",
+        "List",
+        "Progress",
+        "Select",
+        "Text"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件和 Chart/Progress；JSON 校验与 WASM 事件桥接留在宿主。"
+    },
+    "apps/desktop/src/components/DeclarativePlugin.tsx#DeclarativeNodeContents": {
+      "presentation": [
+        "Badge",
+        "Button",
+        "Card",
+        "Chart",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Field",
+        "FloatingMenu",
+        "FloatingMenuItem",
+        "FloatingMenuSeparator",
+        "IconButton",
+        "Slider",
+        "Surface",
+        "Icon",
+        "Input",
+        "Layout",
+        "ActionButton",
+        "ActionGroup",
+        "List",
+        "Progress",
+        "Select",
+        "Text"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "宿主编排笔记及插件状态，浮层和全部便携样式通过共享UI及插件SDK开放。"
+    },
+    "apps/desktop/src/components/DeclarativePlugin.tsx#PluginBoundary": {
+      "presentation": [
+        "Badge",
+        "Button",
+        "Card",
+        "Chart",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Field",
+        "IconButton",
+        "Slider",
+        "Surface",
+        "Icon",
+        "Input",
+        "Layout",
+        "ActionButton",
+        "ActionGroup",
+        "List",
+        "Progress",
+        "Select",
+        "Text"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件和 Chart/Progress；JSON 校验与 WASM 事件桥接留在宿主。"
+    },
+    "apps/desktop/src/components/DeclarativePlugin.tsx#PluginChart": {
+      "presentation": [
+        "Badge",
+        "Button",
+        "Card",
+        "Chart",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Field",
+        "IconButton",
+        "Slider",
+        "Surface",
+        "Icon",
+        "Input",
+        "Layout",
+        "ActionButton",
+        "ActionGroup",
+        "List",
+        "Progress",
+        "Select",
+        "Text"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件和 Chart/Progress；JSON 校验与 WASM 事件桥接留在宿主。"
+    },
+    "apps/desktop/src/components/DeclarativePlugin.tsx#PluginCheckbox": {
+      "presentation": [
+        "Badge",
+        "Button",
+        "Card",
+        "Chart",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Field",
+        "IconButton",
+        "Slider",
+        "Surface",
+        "Icon",
+        "Input",
+        "Layout",
+        "ActionButton",
+        "ActionGroup",
+        "List",
+        "Progress",
+        "Select",
+        "Text"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件和 Chart/Progress；JSON 校验与 WASM 事件桥接留在宿主。"
+    },
+    "apps/desktop/src/components/DeclarativePlugin.tsx#PluginDialog": {
+      "presentation": [
+        "Badge",
+        "Button",
+        "Card",
+        "Chart",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Field",
+        "IconButton",
+        "Slider",
+        "Surface",
+        "Icon",
+        "Input",
+        "Layout",
+        "ActionButton",
+        "ActionGroup",
+        "List",
+        "Progress",
+        "Select",
+        "Text"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件和 Chart/Progress；JSON 校验与 WASM 事件桥接留在宿主。"
+    },
+    "apps/desktop/src/components/DeclarativePlugin.tsx#PluginFloatingMenu": {
+      "presentation": [
+        "Badge",
+        "Button",
+        "Card",
+        "Chart",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Field",
+        "FloatingMenu",
+        "FloatingMenuItem",
+        "FloatingMenuSeparator",
+        "IconButton",
+        "Slider",
+        "Surface",
+        "Icon",
+        "Input",
+        "Layout",
+        "ActionButton",
+        "ActionGroup",
+        "List",
+        "Progress",
+        "Select",
+        "Text"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "宿主编排笔记及插件状态，浮层和全部便携样式通过共享UI及插件SDK开放。"
+    },
+    "apps/desktop/src/components/DeclarativePlugin.tsx#PluginInput": {
+      "presentation": [
+        "Badge",
+        "Button",
+        "Card",
+        "Chart",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Field",
+        "IconButton",
+        "Slider",
+        "Surface",
+        "Icon",
+        "Input",
+        "Layout",
+        "ActionButton",
+        "ActionGroup",
+        "List",
+        "Progress",
+        "Select",
+        "Text",
+        "NumberStepper"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件和 Chart/Progress；JSON 校验与 WASM 事件桥接留在宿主。"
+    },
+    "apps/desktop/src/components/DeclarativePlugin.tsx#PluginSelect": {
+      "presentation": [
+        "Badge",
+        "Button",
+        "Card",
+        "Chart",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Field",
+        "IconButton",
+        "Slider",
+        "Surface",
+        "Icon",
+        "Input",
+        "Layout",
+        "ActionButton",
+        "ActionGroup",
+        "List",
+        "Progress",
+        "Select",
+        "Text"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件和 Chart/Progress；JSON 校验与 WASM 事件桥接留在宿主。"
+    },
+    "apps/desktop/src/components/DeclarativePlugin.tsx#PluginSlider": {
+      "presentation": [
+        "Badge",
+        "Button",
+        "Card",
+        "Chart",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Field",
+        "IconButton",
+        "Slider",
+        "Surface",
+        "Icon",
+        "Input",
+        "Layout",
+        "ActionButton",
+        "ActionGroup",
+        "List",
+        "Progress",
+        "Select",
+        "Text"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件和 Chart/Progress；JSON 校验与 WASM 事件桥接留在宿主。"
+    },
+    "apps/desktop/src/components/DeclarativePlugin.tsx#PluginWidget": {
+      "presentation": [
+        "Badge",
+        "Button",
+        "Card",
+        "Chart",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Field",
+        "IconButton",
+        "PageLoading",
+        "Slider",
+        "Surface",
+        "Icon",
+        "Input",
+        "Layout",
+        "ActionButton",
+        "ActionGroup",
+        "List",
+        "Progress",
+        "Select",
+        "Text"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件和 Chart/Progress；JSON 校验与 WASM 事件桥接留在宿主。"
+    },
+    "apps/desktop/src/components/DeclarativePlugin.tsx#WidgetError": {
+      "presentation": [
+        "Badge",
+        "Button",
+        "Card",
+        "Chart",
+        "Dialog",
+        "DialogFooter",
+        "Empty",
+        "Field",
+        "IconButton",
+        "Slider",
+        "Surface",
+        "Icon",
+        "Input",
+        "Layout",
+        "ActionButton",
+        "ActionGroup",
+        "List",
+        "Progress",
+        "Select",
+        "Text"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件和 Chart/Progress；JSON 校验与 WASM 事件桥接留在宿主。"
+    },
+    "apps/desktop/src/components/PageActions.tsx#PageActions": {
+      "presentation": [
+        "IconButton"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "共享实色 IconButton；宿主管理可中断展开、键盘和工具可用状态。"
+    },
+    "apps/desktop/src/components/PageHeader.tsx#PageHeader": {
+      "presentation": [
+        "SharedPageHeader"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "标题呈现使用共享 PageHeader；页面动作编排留在调用方。"
+    },
+    "apps/desktop/src/components/PluginContributions.tsx#ContributionLinks": {
+      "presentation": [
+        "Button"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
+    },
+    "apps/desktop/src/components/PluginContributions.tsx#PluginPages": {
+      "presentation": [
+        "Button"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
+    },
+    "apps/desktop/src/components/PluginContributions.tsx#PluginSettings": {
+      "presentation": [
+        "Button"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
+    },
+    "apps/desktop/src/components/ShortcutSettings.tsx#ShortcutSettings": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "SettingGroup"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
+    },
+    "apps/desktop/src/components/StorageDigits.tsx#StorageDigits": {
+      "presentation": ["span"],
+      "styles": "./ui/recipes.css",
+      "note": "存储大小和维护百分比使用相同的逐位滚动样式。"
+    },
+    "apps/desktop/src/pages/dashboard/Dashboard.tsx#Dashboard": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "PageLoading"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
+    },
+    "apps/desktop/src/pages/plugins/PluginControls.tsx#PermissionChoices": {
+      "presentation": [
+        "Checkbox"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享复选框编辑授权。"
+    },
+    "apps/desktop/src/pages/plugins/PluginControls.tsx#PluginIcon": {
+      "presentation": [],
+      "styles": "./ui/recipes.css",
+      "note": "根据已知插件身份选择 Lucide 图标。"
+    },
+    "apps/desktop/src/pages/plugins/PluginControls.tsx#PluginSearch": {
+      "presentation": [
+        "SearchField"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用 HeroUI SearchField 搜索插件。"
+    },
+    "apps/desktop/src/pages/plugins/PluginControls.tsx#PluginIdentity": {
+      "presentation": [],
+      "styles": "./ui/recipes.css",
+      "note": "插件列表复用名称、版本、作者和简介排版。"
+    },
+    "apps/desktop/src/pages/plugins/PluginInstall.tsx#usePluginInstall": {
+      "presentation": [
+        "Dialog",
+        "DialogFooter",
+        "Button",
+        "Checkbox"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "沿用签名、权限确认和安装流程。"
+    },
+    "apps/desktop/src/pages/plugins/OfficialPluginSurface.tsx#OfficialPluginSurface": {
+      "presentation": ["Button", "Empty", "PageLoading"],
+      "styles": "./ui/recipes.css",
+      "note": "插件页面、小组件和组件设置等待就绪时使用同一星形加载动画，预加载用的临时页面和暂存页面均隐藏。"
+    },
+    "apps/desktop/src/pages/plugins/PluginMarketplace.tsx#PluginMarketplace": {
+      "presentation": [
+        "Tabs",
+        "Badge",
+        "Button",
+        "ButtonGroup",
+        "PageLoading",
+        "QueryError"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "独立插件市场使用 HeroUI Tabs 与共享组件。"
+    },
+    "apps/desktop/src/pages/plugins/Plugins.tsx#Plugins": {
+      "presentation": [
+        "PageLoading",
+        "SettingGroup",
+        "SettingRow",
+        "Toggle",
+        "Table",
+        "Sheet",
+        "Dialog",
+        "Button",
+        "ButtonGroup"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "已安装插件管理使用 HeroUI Table 和右侧 Sheet。"
+    },
+    "apps/desktop/src/pages/plugins/Plugins.tsx#PluginActions": {
+      "presentation": [
+        "Toggle",
+        "Button",
+        "Dropdown",
+        "Label"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "窄窗将管理动作收进 HeroUI Dropdown。"
+    },
+    "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx#PluginSettingsPanel": {
+      "presentation": ["Sheet", "Button", "SettingGroup", "SettingRow", "PageLoading"],
+      "styles": "./ui/recipes.css",
+      "note": "为清单设置项及已有贡献提供设置面板，读取设置时显示星形加载动画。"
+    },
+    "apps/desktop/src/pages/plugins/PluginSettingsActions.tsx#PluginSettingsHistory": {
+      "presentation": ["Button", "Checkbox", "PageLoading", "QueryError", "Table"],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享加载、表格和选择控件管理历史快照。"
+    },
+    "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx#PluginSettingField": {
+      "presentation": [
+        "Input",
+        "Select",
+        "SettingRow",
+        "Toggle",
+        "NumberStepper"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享表单组件渲染设置类型。"
+    },
+    "apps/desktop/src/pages/settings/AboutSettings.tsx#AboutCardLine": {
+      "presentation": [],
+      "styles": "./ui/recipes.css",
+      "note": "单行保留实际文字，溢出时由共享 CSS 淡出末尾，悬停和键盘聚焦时滚动。重复文本对辅助技术隐藏。"
+    },
+    "apps/desktop/src/pages/settings/AboutSettings.tsx#AboutLicenseCard": {
+      "presentation": ["AboutLink"],
+      "styles": "./ui/recipes.css",
+      "note": "字体许可和开源依赖使用同一外链卡片，按资源类型选择来源图标。"
+    },
+    "apps/desktop/src/pages/settings/AboutSettings.tsx#AboutLink": {
+      "presentation": [],
+      "styles": "./ui/recipes.css",
+      "note": "外链保留原生链接语义，桌面宿主通过系统浏览器打开。"
+    },
+    "apps/desktop/src/pages/settings/AboutSettings.tsx#AboutSettings": {
+      "presentation": ["Button", "SettingGroup", "AboutLink", "AboutLicenseCard", "DeveloperAvatar"],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享设置分组和按钮，项目与社区提供源码及许可证外链。CSS 编排品牌入场动画，本地图像展示应用图标。"
+    },
+    "apps/desktop/src/pages/settings/AboutSettings.tsx#DeveloperAvatar": {
+      "presentation": ["Avatar"],
+      "styles": "./ui/recipes.css",
+      "note": "优先读取应用缓存，并定期获取 GitHub 开发者头像。没有可用头像时显示小人图标。"
+    },
+    "apps/desktop/src/pages/settings/AttachmentCleanup.tsx#AttachmentCleanup": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
+    },
+    "apps/desktop/src/pages/settings/AutomaticDisturbSettings.tsx#AutomaticDisturbSettings": {
+      "presentation": ["Button", "CheckboxGroup", "Dialog", "DialogFooter", "SettingGroup", "TimePicker", "Toggle"],
+      "styles": "./ui/recipes.css",
+      "note": "使用设置控件和共享时间选择器编辑自动勿扰时段。"
+    },
+    "apps/desktop/src/pages/settings/BackupRestore.tsx#BackupRestoreDialog": {
+      "presentation": ["Button", "Field", "Input", "MaintenanceProgress", "Modal"],
+      "styles": "./ui/recipes.css",
+      "note": "备份恢复使用全窗模态、共享进度条与密钥输入。"
+    },
+    "apps/desktop/src/pages/settings/DeveloperSettings.tsx#DeveloperSettings": {
+      "presentation": ["Button", "SettingGroup", "SettingRow", "StartupPreview", "StorageVerification", "Toggle"],
+      "styles": "./ui/recipes.css",
+      "note": "开发者选项提供动效预演、存储源验证预演与运行环境诊断。"
+    },
+    "apps/desktop/src/pages/settings/NotificationSettings.tsx#NotificationSettings": {
+      "presentation": ["Button", "Dialog", "DialogFooter", "Field", "Input", "Select", "SettingGroup", "Toggle"],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享设置控件管理通知、暂停和勿扰。"
+    },
+    "apps/desktop/src/pages/settings/PrivacySettings.tsx#PrivacySettings": {
+      "presentation": [
+        "AlertDialog",
+        "Button",
+        "Modal",
+        "SettingGroup",
+        "SettingRow",
+        "StorageMaintenance",
+        "Toggle"
+      ],
+      "note": "Windows 防截屏与数据库格式切换由桌面宿主配置并确认。",
+      "styles": "./ui/recipes.css"
+    },
+    "apps/desktop/src/pages/settings/Settings.tsx#SettingsPage": {
+      "presentation": [
+        "AccentChoice",
+        "AlertDialog",
+        "AnimatedHeadingText",
+        "BackupRestoreDialog",
+        "PrivacySettings",
+        "Button",
+        "DeveloperSettings",
+        "GeneralSettings",
+        "Link",
+        "PageHeader",
+        "RetainedDatabases",
+        "Select",
+        "SettingsContent",
+        "Slider",
+        "SettingChildren",
+        "SettingGroup",
+        "SettingRow",
+        "ThemeChoices",
+        "Toggle"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "分类使用共享按钮，分类标题使用共享文字过渡，二级页面保留返回链接。外观页复用共享主题卡片、颜色选择器和动画样式下拉框。"
+    },
+    "apps/desktop/src/pages/settings/GeneralSettings.tsx#GeneralSettings": {
+      "presentation": ["Badge", "Select", "SettingGroup", "SettingRow", "Toggle"],
+      "styles": "./ui/recipes.css",
+      "note": "通用设置使用共享下拉框和开关，包括插件数据预加载和页面保留。"
+    },
+    "apps/desktop/src/pages/settings/SettingsContent.tsx#SettingsContent": {
+      "presentation": [],
+      "styles": "./ui/recipes.css",
+      "note": "宿主通过 Web Animations API 在独立滚动区域内实现按路由方向滑动、横向渐缩和模糊。"
+    },
+    "apps/desktop/src/pages/settings/SettingsSearch.tsx#SettingsSearch": {
+      "presentation": [
+        "ComboBox",
+        "Input",
+        "ListBox"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "HeroUI ComboBox 与 ListBox 提供候选、键盘导航与关闭行为。"
+    },
+    "apps/desktop/src/pages/settings/SettingsSearch.tsx#SettingsResultsSearch": {
+      "presentation": [
+        "SearchField"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "HeroUI SearchField 提供搜索与清空操作。"
+    },
+    "apps/desktop/src/pages/settings/SettingsSearch.tsx#SettingsSearchResults": {
+      "presentation": [
+        "Button"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "完整结果通过共享按钮定位设置项。"
+    },
+    "apps/desktop/src/pages/settings/StorageActions.tsx#StorageActions": {
+      "presentation": ["AlertDialog", "Button", "Modal", "SettingRow", "StorageMaintenance"],
+      "styles": "./ui/recipes.css",
+      "note": "迁移与重置使用共享确认框与系统目录选择器，预演在主窗口复用维护界面。"
+    },
+    "apps/desktop/src/pages/settings/StorageAnalysis.tsx#DatabaseBreakdown": {
+      "presentation": [
+        "Disclosure",
+        "StorageMeter"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "展示数据库总体占比，展开明细后按插件列出各自的表和索引占用。"
+    },
+    "apps/desktop/src/pages/settings/StorageAnalysis.tsx#Donut": {
+      "presentation": [
+        "svg"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "以 SVG 扇区路径绘制目录占比，为极小的非零扇区保留可见角度，支持扇区高亮及扫入动画。"
+    },
+    "apps/desktop/src/pages/settings/StorageAnalysis.tsx#FolderBreakdown": {
+      "presentation": [
+        "Disclosure"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "图例和可折叠明细使用同一份目录扫描结果。"
+    },
+    "apps/desktop/src/pages/settings/StorageAnalysis.tsx#RollingSize": {
+      "presentation": [
+        "StorageDigits",
+        "span"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "保留可访问的最终读数，并用 CSS 数字列实现逐位滚动。"
+    },
+    "apps/desktop/src/pages/settings/StorageAnalysis.tsx#StorageAnalysis": {
+      "presentation": [
+        "Button",
+        "QueryError",
+        "SettingGroup"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "组合共享设置分组、刷新动作和加载反馈，数据读取由桌面 IPC 提供。"
+    },
+    "apps/desktop/src/pages/settings/StorageAnalysis.tsx#StorageMeter": {
+      "presentation": [
+        "Label",
+        "Meter"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "用 HeroUI 计量条表示占用比例，进入滚动容器可见区时播放填充。"
+    },
+    "apps/desktop/src/pages/settings/StorageSourceSettings.tsx#StorageSourceSettings": {
+      "presentation": [
+        "Button",
+        "Field",
+        "Input",
+        "Select",
+        "SettingGroup",
+        "SettingRow",
+        "Sheet",
+        "Toggle"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用 HeroUI 控件和底部 Sheet 管理 S3 配置，状态圆点与文字由设置页的共享样式呈现。"
+    },
+    "apps/desktop/src/pages/settings/StorageVerification.tsx#StorageVerification": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "Field",
+        "Input",
+        "ProgressBar",
+        "StorageDigits",
+        "Textarea"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "在同一对话框显示验证进度、迁移选择、同步结果和退出受阻提示。"
+    },
+    "apps/desktop/src/pages/settings/RetainedDatabases.tsx#RetainedDatabases": {
+      "presentation": [
+        "QueryError",
+        "SettingGroup",
+        "SettingRow"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "列出换钥迁移保留的旧数据库及距离自动清理的天数。"
+    },
+    "apps/desktop/src/pages/settings/SyncSettings.tsx#SyncSettings": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "Input",
+        "SettingGroup",
+        "SettingRow",
+        "StorageSourceSettings",
+        "StorageVerification",
+        "Toggle"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "组合存储源、同步频率和备份设置，恢复口令、密钥和备份历史通过桌面 IPC 操作。"
+    },
+    "apps/desktop/src/shell/CommandPalette.tsx#CommandGroup": {
+      "presentation": [],
+      "styles": "./ui/recipes.css",
+      "note": "用可访问的分组标题组织命令和搜索结果。"
+    },
+    "apps/desktop/src/shell/CommandPalette.tsx#CommandPalette": {
+      "presentation": ["Button", "CommandGroup", "CommandRow", "Kbd", "Modal", "SearchField"],
+      "styles": "./ui/recipes.css",
+      "note": "复用 HeroUI 模态、搜索框和按键提示，宿主提供跨组键盘操作和异步搜索。"
+    },
+    "apps/desktop/src/shell/CommandPalette.tsx#CommandRow": {
+      "presentation": ["Button", "Kbd"],
+      "styles": "./ui/recipes.css",
+      "note": "使用无边框按钮呈现命令和导航结果，按需显示说明与快捷键。"
+    },
+    "apps/desktop/src/shell/CommandPalette.tsx#QuickCapture": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
+    },
+    "apps/desktop/src/shell/WindowChrome.tsx#WindowChrome": {
+      "styles": "./ui/recipes.css",
+      "note": "窗口生命周期与 Tauri 操作保留在宿主，标题栏呈现由开放的 WindowTitleBar 和共享 CSS 提供。",
+      "presentation": [
+        "WindowTitleBar"
+      ]
+    },
+    "apps/desktop/src/app/PrivacyGate.tsx#PrivacyGate": {
+      "presentation": [
+        "Button",
+        "PageLoading",
+        "PrivacyLockScreen"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "宿主负责在隐私锁定时移除应用内容。"
+    },
+    "apps/desktop/src/app/PrivacyGate.tsx#PrivacyLockScreen": {
+      "presentation": [
+        "PrivacyPasswordInput"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "纯白锁屏显示密码框或罚时倒计时。"
+    },
+    "apps/desktop/src/app/StartupGate.tsx#StartupGate": {
+      "presentation": ["StartupScene"],
+      "styles": "./ui/recipes.css",
+      "note": "宿主在标题落位后调用真实启动流程，等首屏就绪后交接。"
+    },
+    "apps/desktop/src/app/StartupGate.tsx#StartupPreview": {
+      "presentation": ["StartupScene"],
+      "styles": "./ui/recipes.css",
+      "note": "开发者选项在当前窗口预演开屏，模拟等待后播放同一转场。"
+    },
+    "apps/desktop/src/app/StartupGate.tsx#StartupScene": {
+      "presentation": ["IsluneStar", "Spinner", "Button"],
+      "styles": "./ui/recipes.css",
+      "note": "复用品牌星形与 HeroUI 等待和重试控件。微光由 Web Animations API 驱动，粒子用 Canvas 沿首屏轮廓聚拢。"
+    },
+    "apps/desktop/src/components/PrivacyPasswordInput.tsx#PrivacyPasswordDialog": {
+      "presentation": [
+        "Modal",
+        "Description",
+        "PrivacyPasswordInput"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "沿用 HeroUI Modal 的布局、关闭和焦点行为。"
+    },
+    "apps/desktop/src/components/PrivacyPasswordInput.tsx#PrivacyPasswordInput": {
+      "presentation": [
+        "InputOTP",
+        "CircleCheck"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "保留 HeroUI InputOTP 的槽位样式，补充星号和验证动效。"
+    },
+    "apps/desktop/src/main.tsx#Workspace": {
+      "presentation": [
+        "App",
+        "PrivacyGate",
+        "DialogHost",
+        "ToastProvider",
+        "PageLoading",
+        "WindowCloseFlow"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "根据窗口类型装配应用、锁屏及共享弹窗和通知。"
+    },
+    "apps/desktop/src/shell/WindowCloseFlow.tsx#WindowCloseFlow": {
+      "presentation": ["Button", "Checkbox", "Dialog"],
+      "styles": "./ui/recipes.css",
+      "note": "主窗口关闭询问复用共享对话框和复选框。退出前统一保存待提交内容。"
+    },
+    "apps/desktop/src/pages/plugins/usePluginInstallProtection.tsx#usePluginInstallProtection": {
+      "presentation": [
+        "PrivacyPasswordDialog"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "插件安装授权由宿主验证，复用隐私密码弹窗。"
+    },
+    "apps/desktop/src/pages/settings/PrivacyPasswordSettings.tsx#PrivacyPasswordSettings": {
+      "presentation": [
+        "Button",
+        "Select",
+        "SettingGroup",
+        "SettingRow",
+        "Toggle",
+        "PrivacyPasswordDialog",
+        "Dialog",
+        "DialogFooter",
+        "NumberStepper"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "通过共享控件设置保护范围。"
+    },
+    "apps/desktop/src/components/NumberStepper.tsx#NumberStepper": {
+      "presentation": [
+        "NumberField",
+        "Label"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "上下箭头共用 HeroUI 步进、键盘、禁用和校验行为。"
+    },
+    "apps/desktop/src/pages/settings/SyncSettings.tsx#IntervalSetting": {
+      "presentation": [
+        "NumberStepper",
+        "SettingRow"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "校验整数范围，步进、回车或失焦后保存有效的同步和备份间隔。"
+    }
+  },
+  "presentations": {
+    "apps/desktop/src/pages/plugins/PluginSettingsActions.tsx": "b28b733b6ec21388d8973c0243480cd14911beed22a2e6dee5f0f5504abe0a02",
+    "apps/desktop/src/shell/WindowCloseFlow.tsx": "fd049d3a05ff37860f735c304cf34984c7c2b6f7daf294aeaca6f7d2d1f874d7",
+    "apps/desktop/src/pages/settings/GeneralSettings.tsx": "e05234ea5a29d4adb40f13f77495b7b40beafc2314ca7d255ce48568c47d7780",
+    "apps/desktop/src/app/App.tsx": "30a689d5d01a62d77f078b13c3874624c5987cede770e52ccfb8010454ca71cb",
+    "apps/desktop/src/app/DatabaseMaintenanceSteps.tsx": "2a2be3896d39bdd98c925ac5ff52df3118ae33054868f76f28fc92f88eb7d155",
+    "apps/desktop/src/pages/settings/PrivacySettings.tsx": "03c445b933acc7390d82e2f6d6abfbb649d9ebf59f1c4e50130df7c7b3511c8d",
+    "apps/desktop/src/app/MaintenanceProgress.tsx": "ed472f5975a2c1ed30c985113789729e3dad76dce28fa8c60064969c70df704c",
+    "apps/desktop/src/app/StorageExitWarning.tsx": "a9c146bf81bfad5ce18080d46cc2af1927f82e0c108c5b5884b25764ed4cfc81",
+    "apps/desktop/src/app/StorageMaintenance.tsx": "982066163366ccfc068a6ad021b1bb374f11d3cf23f53a3a13bc751777ae6678",
+    "apps/desktop/src/app/VaultLocked.tsx": "0119c766a8311b61eafdbb67f3d29f36e58c25483378f85ca4bf7e00507aa5bd",
+    "apps/desktop/src/components/Bookmarks.tsx": "66ea21d5557bf3114ee3620edc62fa28b63cc71c5f2fc963ddc4983a511ac27f",
+    "apps/desktop/src/components/DeclarativePlugin.tsx": "1d31277c090e1059467e451df30b8e707dac064445e2e10878afe26cd0783081",
+    "apps/desktop/src/components/PageActions.tsx": "0e319ea5563101291a2a9db14b631b40bbfa1d232362f5a8c175d3a23c3bc525",
+    "apps/desktop/src/components/PageHeader.tsx": "092473a14fadaa129145e36353a6c3ac8a19782465a684dbbb135d3542548519",
+    "apps/desktop/src/components/PluginContributions.tsx": "12caf20cf7b088d19eb4307794d3bffea7851680c2ba37c48417cd1c39d4219d",
+    "apps/desktop/src/components/ShortcutSettings.tsx": "9bef2088668e2f51b477f830a9f714275c2b3245592b960aae0767687fde59af",
+    "apps/desktop/src/components/StorageDigits.tsx": "9c380bae6b3118ed516c2895b996abf231f05ecfa9e9ce9bbec909476c04c0ea",
+    "apps/desktop/src/pages/dashboard/Dashboard.tsx": "dc9ce2a36ef9cf532465ca46b05f5a57f8da2ed8df52c76a20884bd9bdc558da",
+    "apps/desktop/src/pages/plugins/Plugins.tsx": "16a841aed9e9949e82256f734bc9f1b31c2409313035ae681506d698bf3c6f24",
+    "apps/desktop/src/pages/plugins/PluginControls.tsx": "398d95df8008947369d268fcb71c677da7f6354ca289ea84f12ad293371b8e1f",
+    "apps/desktop/src/pages/plugins/PluginInstall.tsx": "b0ed7bfe91656d479f42a83c8803363446626c56f283b9af9ecd2c4526784cd3",
+    "apps/desktop/src/pages/plugins/OfficialPluginSurface.tsx": "ebb85721060e3f37ee5a314b7f60db41c065b8f3eecf2fc2fa031a9065087302",
+    "apps/desktop/src/pages/plugins/PluginMarketplace.tsx": "714f9edc5dbfa4e38423575fc98c18ed8b2650dc365bafb7a2f54bb702d8a568",
+    "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx": "d32e58fc5d68908d85375e9b224bcccf8ab0f5c8b778b4bdf1900d904bf50e68",
+    "apps/desktop/src/pages/settings/AboutSettings.tsx": "7904203f8e25fd5d2c0f91f570a2e884f1afe83e95f784355de0538594573a46",
+    "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "9f63367c567cb6f4af5d90eb5adaa705de4e81d3521487bffbc5cef4e61f86be",
+    "apps/desktop/src/pages/settings/AutomaticDisturbSettings.tsx": "62fc08beaee453090f2012243e956b6a09f1f91dea23854dcf32ef78e8a45c1f",
+    "apps/desktop/src/pages/settings/BackupRestore.tsx": "ae4e578d5451d0fc65cf64d6a2955fdb9002cab556ed9dbf115ef971411c96f0",
+    "apps/desktop/src/pages/settings/DeveloperSettings.tsx": "144472572709a52625571773af2b0ad3cc95ecb8228533f0294c477a465decdb",
+    "apps/desktop/src/pages/settings/NotificationSettings.tsx": "2166667e1140828b51842289f0e66e1a5fa7b499c81d4c8c66fa29cfce8124f5",
+    "apps/desktop/src/pages/settings/Settings.tsx": "173ba58127108e20204e53972a30e5b71e73630436cf01ac31eb9727ee727833",
+    "apps/desktop/src/pages/settings/SettingsContent.tsx": "9bd8b82ebfab025276ccacb8efef94157bff9f43992c6e7812c8cb6d2eade916",
+    "apps/desktop/src/pages/settings/SettingsSearch.tsx": "1d7ebe219223845c0254366d7e76cd755826517737880576e1236d1b25adea98",
+    "apps/desktop/src/pages/settings/StorageActions.tsx": "7376900848cfd6245d49129a27bd051c604250e1223f4e4e676263adecc5de7f",
+    "apps/desktop/src/pages/settings/StorageAnalysis.tsx": "db8a701d3bb63178acd2864dc5fe7991cd8d1503afa1c805c45193673d8e8030",
+    "apps/desktop/src/pages/settings/StorageSourceSettings.tsx": "91c90a414ee938855b1b24aeda32987a3c38964c2c38df5354808eb727ce685d",
+    "apps/desktop/src/pages/settings/StorageVerification.tsx": "d846733a5722a9077504fa73f7c50c602f63032931b7ab1b2958999df315d22c",
+    "apps/desktop/src/pages/settings/RetainedDatabases.tsx": "5686d8300a257f5a5eba8ba7026f804f2590894f5428fc30a57923f94d2cd9fc",
+    "apps/desktop/src/pages/settings/SyncSettings.tsx": "21e879ac800708b82f39450c3f47af2634501db759a6a6de6b839b0ceb4185cd",
+    "apps/desktop/src/shell/CommandPalette.tsx": "6ee2c6c9eec7a1127ceb3eb771587c20c7bb5c860d27344f479b322c651f0b9b",
+    "apps/desktop/src/shell/WindowChrome.tsx": "404d7b244a23ff457a50760ed28146ce87161d0d7d2e510e82c0476084031638",
+    "apps/desktop/src/app/PrivacyGate.tsx": "03d09bc8a72960aaf7c9c43ed006840a626d95a2607a199ae1e6763056ae0cee",
+    "apps/desktop/src/components/PrivacyPasswordInput.tsx": "fa3bff354b473591fe75f908a4b06d71c269806fd31815d4d6d4695c52fdfa8e",
+    "apps/desktop/src/app/StartupGate.tsx": "b6b7cf32f3e74149b315be0096cc09fc250227aa79704bc23814fe9c6165f466",
+    "apps/desktop/src/main.tsx": "e7f34f2501ece9f1a39eaef3726491ea37de03e13c70ff4b09b0366ff7342c5d",
+    "apps/desktop/src/pages/plugins/usePluginInstallProtection.tsx": "ab8de3538c67b04ab43481f04e475e582ec73e0e5bbe8675446e2e5974ed0583",
+    "apps/desktop/src/pages/settings/PrivacyPasswordSettings.tsx": "3bf2c6cd97c73ee5a1c8864ea3c9afd5cf6c40b2aec62981439bfa3d2a85224c",
+    "apps/desktop/src/components/NumberStepper.tsx": "07336ac43da128175998acf1d2aa5d545cc6360f94717446a81681774d8ff5de"
+  },
+  "dependencies": {
+    "lucide-react": {
+      "entry": "./ui/icons",
+      "kind": "ui"
+    },
+    "recharts": {
+      "entry": "./ui/charts",
+      "kind": "ui"
+    },
+    "@tiptap/react": {
+      "entry": "./ui/editor",
+      "kind": "ui"
+    },
+    "@excalidraw/excalidraw": {
+      "entry": "./ui/whiteboard",
+      "styles": "./ui/whiteboard/styles.css",
+      "kind": "ui"
+    },
+    "react-grid-layout": {
+      "entry": "./ui/grid",
+      "styles": "./ui/grid/styles.css",
+      "kind": "ui"
+    },
+    "react": {
+      "kind": "runtime",
+      "note": "React 渲染与 Suspense，不带专属视觉。"
+    },
+    "react-router": {
+      "kind": "runtime",
+      "note": "宿主路由编排；链接外观由共享样式提供，插件可使用自己的路由。"
+    },
+    "@dnd-kit/core": {
+      "kind": "runtime",
+      "note": "长按激活、碰撞与键盘拖动行为，无预设视觉；行样式使用开放的笔记recipes。"
+    },
+    "motion/react": {
+      "kind": "runtime",
+      "note": "可中断的层级与行位置过渡，无独立视觉主题。"
+    },
+    "lucide": {
+      "entry": "./ui/icons",
+      "kind": "ui",
+      "note": "与 lucide-react 1.61.0 同一套图标；此DOM适配用于Tiptap装饰层，SDK提供相同图标的React呈现。"
+    },
+    "@heroui/react": {
+      "kind": "ui",
+      "entry": "./ui",
+      "note": "HeroUI v3 primitives are exposed through the compatible host wrappers."
+    }
+  },
+  "nativeElements": [
+    "a",
+    "article",
+    "aside",
+    "b",
+    "br",
+    "button",
+    "canvas",
+    "code",
+    "datalist",
+    "dd",
+    "details",
+    "div",
+    "dl",
+    "dt",
+    "figure",
+    "footer",
+    "form",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "header",
+    "img",
+    "input",
+    "kbd",
+    "label",
+    "li",
+    "main",
+    "nav",
+    "option",
+    "output",
+    "p",
+    "pre",
+    "section",
+    "select",
+    "small",
+    "span",
+    "strong",
+    "summary",
+    "table",
+    "tbody",
+    "td",
+    "textarea",
+    "th",
+    "thead",
+    "tr",
+    "ul"
+  ],
+  "nativeStyles": {
+    "apps/desktop/src/styles/window-material.css": {
+      "platform": "windows",
+      "reason": "用户明确要求 Windows 壁纸材质只在桌面端实现，不进入共享 UI；样式例外须单独复核。",
+      "hash": "0928b669f92466c083a13d81d2a6177c4a85fcbce71554212af1f0a93bf7253a"
+    }
+  }
+}

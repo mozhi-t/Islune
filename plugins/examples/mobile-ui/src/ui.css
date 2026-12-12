@@ -1,0 +1,64 @@
+body {
+  margin: 0;
+}
+.demo-page {
+  max-width: 760px;
+  margin-inline: auto;
+  padding: clamp(20px, 5vw, 40px);
+}
+.demo-page header {
+  margin-bottom: 28px;
+}
+.demo-page h1 {
+  margin: 0 0 7px;
+  font-size: 28px;
+  font-weight: 650;
+}
+.demo-page p {
+  color: var(--text-muted, #686b70);
+}
+.demo-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.demo-panel {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  padding: 18px;
+}
+.demo-panel h2 {
+  font-size: 16px;
+  font-weight: 630;
+}
+.demo-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+}
+.demo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+}
+.demo-actions button {
+  border-radius: 100px;
+  min-height: 44px;
+  padding-inline: 18px;
+}
+@media (max-width: 600px) {
+  .demo-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .demo-panel input {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  .demo-actions button {
+    min-height: 48px;
+  }
+}

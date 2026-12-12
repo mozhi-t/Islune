@@ -1,0 +1,134 @@
+name: Desktop release draft
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Verify merged release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+      beta: ${{ steps.release.outputs.beta }}
+      matrix: ${{ steps.release.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/desktop-release.mjs plan
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: plan
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    env:
+      RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+      RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+      RELEASE_TARGET: ${{ matrix.target }}
+      RUST_TARGET: ${{ matrix.rustTarget }}
+      BUNDLES: ${{ matrix.bundles }}
+      OFFICIAL_PLUGIN_TAG: ${{ vars.ISLUNE_OFFICIAL_PLUGIN_TAG }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - if: runner.os == 'Linux'
+        name: Install Linux packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libxdo-dev libsoup-3.0-dev librsvg2-dev libfuse2 patchelf rpm
+      - if: runner.os == 'Windows'
+        name: Install Windows native build tools
+        run: choco install nasm strawberryperl --yes --no-progress
+      - name: Install project dependencies
+        run: |
+          npm install --global pnpm@12.6.0
+          pnpm install --frozen-lockfile
+          rustup target add "$RUST_TARGET"
+      - name: Fetch and verify signed official plugins
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISLUNE_OFFICIAL_PLUGIN_DIR: ${{ runner.temp }}/islune-official-plugins
+        run: |
+          test -n "$OFFICIAL_PLUGIN_TAG" || { echo 'Set ISLUNE_OFFICIAL_PLUGIN_TAG to a signed official-plugin release.'; exit 1; }
+          gh release download --repo mozhi-t/Islune-plugins --dir "$ISLUNE_OFFICIAL_PLUGIN_DIR" \
+            --pattern 'manifest.json' --pattern 'manifest.json.sig' --pattern 'official.*.islune-plugin' -- "$OFFICIAL_PLUGIN_TAG"
+          node .github/scripts/desktop-release.mjs validate-plugins "$ISLUNE_OFFICIAL_PLUGIN_DIR" "$OFFICIAL_PLUGIN_TAG"
+      - name: Build native installers
+        env:
+          ISLUNE_OFFICIAL_PLUGIN_DIR: ${{ runner.temp }}/islune-official-plugins
+        run: |
+          node .github/scripts/desktop-release.mjs prepare-build "$RELEASE_VERSION"
+          if [[ "$RELEASE_TARGET" == linux-* && "$RELEASE_VERSION" == *-beta.* ]]; then
+            pnpm build:desktop --ci --target "$RUST_TARGET" --bundles appimage,deb
+            rpm_config="$(node .github/scripts/desktop-release.mjs rpm-config "$RELEASE_VERSION")"
+            pnpm bundle:desktop --ci --target "$RUST_TARGET" --bundles rpm --config "$rpm_config"
+          else
+            pnpm build:desktop --ci --target "$RUST_TARGET" --bundles "$BUNDLES"
+          fi
+          node .github/scripts/desktop-release.mjs collect "$RELEASE_TAG" "$RELEASE_TARGET" release-artifacts
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ${{ matrix.target }}
+          path: release-artifacts/
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    name: Sign installers and create draft
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    environment: desktop-release
+    permissions:
+      contents: write
+    concurrency:
+      group: release-draft-${{ needs.plan.outputs.tag }}
+      cancel-in-progress: false
+    env:
+      RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+      RELEASE_BETA: ${{ needs.plan.outputs.beta }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          path: release-artifacts
+      - name: Sign installers and generate the release manifest
+        env:
+          ISLUNE_RELEASE_SIGNING_KEY: ${{ secrets.ISLUNE_RELEASE_SIGNING_KEY }}
+        run: node .github/scripts/desktop-release.mjs sign "$RELEASE_TAG" release-artifacts release-assets release-notes.md
+      - name: Rehash and verify staged release assets
+        run: node .github/scripts/desktop-release.mjs verify "$RELEASE_TAG" release-assets
+      - name: Save GitHub Release draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/desktop-release.mjs draft "$RELEASE_TAG" "$RELEASE_BETA" release-assets release-notes.md

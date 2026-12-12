@@ -1,0 +1,66 @@
+.storage-rolling-value {
+  display: inline-flex;
+  align-items: center;
+}
+
+.storage-digit {
+  display: inline-grid;
+  overflow: clip;
+  line-height: 1;
+  --storage-digit-offset: -0.82em;
+  --storage-digit-step: 190ms;
+}
+
+.storage-digit[data-up] {
+  --storage-digit-offset: 0.82em;
+}
+
+.storage-digit-glyph {
+  grid-area: 1 / 1;
+  opacity: 0;
+}
+
+.storage-digit-glyph:last-child {
+  opacity: 1;
+}
+
+@keyframes storage-digit-settle {
+  from {
+    transform: translateY(var(--storage-digit-offset));
+    opacity: 0;
+    filter: blur(1px);
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+@keyframes storage-digit-exit {
+  to {
+    transform: translateY(calc(-1 * var(--storage-digit-offset)));
+    opacity: 0;
+    filter: blur(1px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.reduce-motion) .storage-rolling-value .storage-digit-glyph:not(:only-child) {
+    opacity: 1;
+    animation:
+      var(--storage-digit-enter, none) var(--storage-digit-step)
+        var(--ease-out-quad, var(--ease-out))
+        calc((var(--storage-digit-index) - 1) * var(--storage-digit-step)) both,
+      var(--storage-digit-leave, none) var(--storage-digit-step) linear
+        calc((var(--storage-digit-next-index, 1) - 1) * var(--storage-digit-step)) forwards;
+  }
+
+  .storage-digit-glyph[data-roll-in] {
+    --storage-digit-enter: storage-digit-settle;
+  }
+
+  .storage-digit-glyph[data-roll-out] {
+    --storage-digit-leave: storage-digit-exit;
+  }
+}

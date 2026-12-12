@@ -1,0 +1,76 @@
+@font-face {
+  font-family: 'HarmonyOS Sans';
+  src: url('./HarmonyOS_Sans_Regular.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'HarmonyOS Sans';
+  src: url('./HarmonyOS_Sans_Medium.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 500 550;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'HarmonyOS Sans';
+  src: url('./HarmonyOS_Sans_Bold.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 600 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'HarmonyOS Sans';
+  src: url('./HarmonyOS_Sans_Regular_Italic.ttf') format('truetype');
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'HarmonyOS Sans';
+  src: url('./HarmonyOS_Sans_Medium_Italic.ttf') format('truetype');
+  font-style: italic;
+  font-weight: 500 550;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'HarmonyOS Sans';
+  src: url('./HarmonyOS_Sans_Bold_Italic.ttf') format('truetype');
+  font-style: italic;
+  font-weight: 600 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'HarmonyOS Sans SC';
+  src: url('./HarmonyOS_Sans_SC_Regular.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'HarmonyOS Sans SC';
+  src: url('./HarmonyOS_Sans_SC_Medium.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 500 550;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'HarmonyOS Sans SC';
+  src: url('./HarmonyOS_Sans_SC_Bold.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 600 700;
+  font-display: swap;
+}
+
+:root {
+  --islune-ui-fonts: 'HarmonyOS Sans', 'HarmonyOS Sans SC', system-ui;
+  font-family: var(--islune-ui-fonts);
+}

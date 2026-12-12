@@ -1,0 +1,19 @@
+@import './recipes/styles-app.css';
+@import './recipes/components-action-island.css';
+@import './recipes/components-bookmarks.css';
+@import './recipes/components-DeclarativePlugin.css';
+@import './recipes/components-PluginContributions.css';
+@import './recipes/pages-task-list.css';
+@import './recipes/pages-plugins-plugins.css';
+@import './recipes/pages-plugins-official-plugin-updates.css';
+@import './recipes/pages-settings-storage.css';
+@import './recipes/pages-settings-about.css';
+@import './recipes/startup.css';
+@import './recipes/pages-storage-maintenance.css';
+@import './recipes/storage-digits.css';
+@import './recipes/pages-whiteboard-whiteboard.css';
+
+@import './recipes/pages-notes.css';
+@import './recipes/pages-fragments.css';
+@import './recipes/vault-locked.css';
+@import './recipes/privacy-password.css';

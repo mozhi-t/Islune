@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 2,
+  "version": "v0.1.1-beta.1",
+  "beta": true,
+  "releaseDate": "2026-12-12",
+  "changes": {
+    "zh-CN": {
+      "added": [
+        "新增「软件更新」设置，可查看当前版本、通过 GitHub 检查更新，并选择仅接收正式版或同时接收 Beta 版。",
+        "启动时自动检查更新。发现新版本后，可查看当前界面语言对应的更新说明、跟踪下载进度，并在升级后查看版本变化。",
+        "支持自动下载安装包、退出时安装更新，以及当天暂停更新提醒。",
+        "Windows 安装器新增独立的安装、升级和卸载界面，可查看操作进度。"
+      ],
+      "fixed": [
+        "修复软件更新设置中下拉菜单挤压标签的问题，手动检查后会提示发现新版本、已是最新版或检查失败。",
+        "修复 Windows 升级时可能找不到旧版安装位置的问题，并迁移对应的旧版快捷方式。"
+      ],
+      "other": [
+        "桌面界面、系统通知和安装器中的产品名称统一为 Islune。",
+        "应用会在打开下载的安装包前校验 SHA-256 并验证签名。"
+      ]
+    },
+    "en": {
+      "added": [
+        "Software Update settings show the current version, let you check GitHub for updates, and let you choose between stable releases only or stable and beta releases.",
+        "Islune checks for updates at startup. When an update is available, you can read the release notes in your interface language, track the download, and see the previous and new versions after upgrading.",
+        "You can download installers automatically, install updates when quitting, or pause update reminders for the rest of the day.",
+        "The Windows installer has dedicated screens with progress indicators for installation, upgrades, and uninstallation."
+      ],
+      "fixed": [
+        "Fixed dropdowns squeezing labels in Software Update settings. Manual checks now tell you whether an update is available, the app is up to date, or the check failed.",
+        "Fixed an issue where Windows upgrades could miss an existing installation. Upgrades also migrate the corresponding shortcuts."
+      ],
+      "other": [
+        "The desktop interface, system notifications, and installer now use the Islune name consistently.",
+        "Islune verifies the SHA-256 checksum and signature of downloaded installers before opening them."
+      ]
+    }
+  },
+  "installers": []
+}

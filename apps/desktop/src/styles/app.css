@@ -1,0 +1,403 @@
+@import '@islune/ui/recipes/styles-app.css';
+
+@property --theme-reveal-radius {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+:root[data-theme-reveal] {
+  view-transition-name: root;
+}
+
+:root[data-theme-reveal]::view-transition {
+  pointer-events: none;
+}
+
+:root[data-theme-reveal]::view-transition-group(root),
+:root[data-theme-reveal]::view-transition-old(root),
+:root[data-theme-reveal]::view-transition-new(root) {
+  animation: none;
+}
+
+:root[data-theme-reveal]::view-transition-old(root),
+:root[data-theme-reveal]::view-transition-new(root) {
+  mix-blend-mode: normal;
+}
+
+/* A translucent frame must show only one snapshot on either side of the reveal. */
+:root[data-theme-reveal]::view-transition-old(root) {
+  mask-image: radial-gradient(
+    circle at var(--theme-reveal-origin),
+    transparent var(--theme-reveal-radius),
+    black var(--theme-reveal-radius)
+  );
+}
+
+:root[data-theme-reveal]::view-transition-new(root) {
+  clip-path: circle(var(--theme-reveal-radius) at var(--theme-reveal-origin));
+}
+
+:root[data-theme-reveal] * {
+  transition-property: none !important;
+}
+
+/* Route-level scope also covers dialogs and menus that render outside the app shell. */
+:root:not(:has(.app[data-plugin-page])) {
+  --ui-font-body: 0.9375rem;
+  --ui-font-control: 0.875rem;
+  --ui-font-heading: 1.25rem;
+  --ui-font-subheading: 1rem;
+}
+
+:where(.widget-body) {
+  --ui-font-body: initial;
+  --ui-font-control: initial;
+  --ui-font-heading: initial;
+  --ui-font-subheading: initial;
+  font-size: 14px;
+}
+
+.dashboard-grid > .react-grid-layout {
+  transition: none;
+}
+
+.dashboard-grid .react-grid-item.cssTransforms {
+  transition: transform 180ms var(--ease-out);
+}
+
+.dashboard-grid .react-grid-item:is(.react-draggable-dragging, .resizing, .placeholder-resizing),
+.reduce-motion .dashboard-grid .react-grid-item.cssTransforms {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-grid .react-grid-item.cssTransforms {
+    transition: none;
+  }
+}
+
+.dashboard-grid .react-grid-item.react-grid-placeholder {
+  background: light-dark(#ececec, #3b3b3b);
+  border: 1px solid light-dark(#d5d5d5, #555);
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
+  opacity: 1;
+  pointer-events: none;
+}
+
+.dashboard-grid .react-draggable-dragging .widget-drag {
+  cursor: grabbing;
+}
+
+/* WebView2 can route moves across a plugin frame away from the host drag. */
+.dashboard-grid:has(> .react-grid-layout > :is(.react-draggable-dragging, .resizing)) iframe {
+  pointer-events: none;
+}
+
+.settings-page :is([data-settings-heading] > h2, .settings-panel h2) {
+  font-size: 1.4375rem;
+}
+
+.settings-page .setting-group-title {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.settings-page .setting-row strong {
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.settings-page .setting-row p {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+[data-settings-heading]:has(> .settings-shortcuts-description) {
+  display: block;
+}
+
+.settings-shortcuts-description {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.settings-page .shortcut-setting-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.shortcut-setting-label > svg {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.setting-group-panel .shortcut-row > :first-child {
+  flex-basis: 0;
+}
+
+.setting-group-panel .shortcut-row > .shortcut-control {
+  flex: 0 1 auto;
+}
+
+.shortcut-control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  margin-inline-start: auto;
+}
+
+.shortcut-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-inline-size: 100%;
+}
+
+.shortcut-button.islune-button {
+  inline-size: 13rem;
+  min-inline-size: 0;
+  padding-inline: 12px;
+  white-space: normal;
+}
+
+.shortcut-reset.islune-button {
+  flex: 0 0 5rem;
+  padding-inline: 8px;
+}
+
+.shortcut-actions .islune-button[data-conflict],
+.shortcut-status {
+  color: color-mix(in srgb, var(--danger) 90%, var(--text));
+}
+
+.shortcut-status {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  text-align: end;
+}
+
+.shortcut-status:not(:empty) {
+  margin-block-start: 4px;
+}
+
+.setting-row .general-setting-select {
+  width: min(10rem, 55%);
+}
+
+.setting-row .notification-setting-select {
+  inline-size: 10rem;
+  max-inline-size: 100%;
+}
+
+.notification-pause-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.notification-pause-display {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-block-size: 39px;
+  padding-inline: 12px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
+  background: var(--default);
+  font-size: var(--ui-font-control, 13px);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.notification-pause-display > span {
+  color: var(--muted);
+}
+
+.disturb-schedule-actions,
+.disturb-weekdays {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.disturb-schedule-actions {
+  justify-content: flex-end;
+}
+
+.disturb-weekdays {
+  gap: 8px 12px;
+}
+
+.disturb-weekdays > .islune-checkbox {
+  font-size: var(--ui-font-control, 13px);
+}
+
+.disturb-weekdays [data-slot='checkbox-control'] {
+  border-width: 1px;
+  border-radius: 4px;
+}
+
+.disturb-weekdays [data-slot='checkbox-control']::before {
+  border-radius: inherit;
+}
+
+.disturb-weekdays .islune-checkbox:not([data-selected='true']) [data-slot='checkbox-control'] {
+  border-color: var(--muted);
+}
+
+.disturb-schedule-times {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.disturb-schedule-form.form-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.disturb-next-day {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+:root[data-notification-popup],
+:root[data-notification-popup] body {
+  background: transparent;
+  overflow: hidden;
+}
+
+.notification-popup-list {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+
+.notification-popup-card.ui-surface {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(20px, auto) minmax(0, 1fr) auto;
+  align-content: start;
+  gap: 4px;
+  block-size: 116px;
+  min-inline-size: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 3px 10px rgb(0 0 0 / 16%);
+}
+
+.notification-popup-card h1 {
+  overflow: hidden;
+  margin: 0;
+  padding-inline-end: 30px;
+  color: var(--text);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notification-popup-card p {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.notification-popup-close.icon-button.islune-button {
+  position: absolute;
+  inset-block-start: 5px;
+  inset-inline-end: 7px;
+  inline-size: 30px;
+  min-inline-size: 0;
+  block-size: 30px;
+  min-block-size: 0;
+  padding: 0;
+}
+
+.notification-popup-close.icon-button.islune-button > svg {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.notification-popup-action.islune-button {
+  grid-row: 3;
+  justify-self: start;
+  min-block-size: 26px;
+  padding-inline: 8px;
+}
+
+.dialog-compact:has(.window-close-actions) {
+  max-width: 23.5rem;
+}
+
+.window-close-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  inline-size: 100%;
+  margin-block-end: 8px;
+}
+
+.window-close-actions > button {
+  inline-size: 100%;
+  min-width: 0;
+  min-height: 40px;
+}
+
+.islune-checkbox.window-close-remember {
+  display: flex;
+  align-items: center;
+  inline-size: fit-content;
+  min-block-size: 24px;
+  margin-inline: auto;
+}
+
+.window-close-remember [data-slot='checkbox-control'] {
+  border-width: 1px;
+  border-radius: 4px;
+}
+
+.window-close-remember [data-slot='checkbox-control']::before {
+  border-radius: inherit;
+}
+
+.window-close-remember:not([data-selected='true']) [data-slot='checkbox-control'] {
+  border-color: var(--muted);
+}
+
+.sync-settings .setting-row:has(.settings-interval-input) {
+  flex-wrap: nowrap;
+}
+
+.sync-settings .setting-row:has(.settings-interval-input) > :first-child {
+  flex-basis: 0;
+}
+
+.sync-settings .settings-interval-input {
+  inline-size: 5rem;
+}
+
+.sync-settings .settings-interval-input input {
+  padding-inline: 0.25rem;
+  text-align: center;
+}

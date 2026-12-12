@@ -1,0 +1,475 @@
+use rusqlite::{OptionalExtension, TransactionBehavior, params};
+use serde_json::{Value, json};
+
+use super::{
+    Database, now,
+    query::{self, TableAccess},
+    schema::quote,
+    sync,
+};
+use crate::core::error::{CoreError, CoreResult};
+
+pub(crate) fn dashboard_access() -> CoreResult<TableAccess> {
+    let schema = super::schema::normalize_schema(
+        &json!({"schemaVersion":1,"tables":[{"name":"dashboards","columns":[{"name":"name","type":"TEXT","notNull":true,"default":"主页"},{"name":"layouts","type":"JSON","notNull":true,"default":{}}]}]}),
+    )?;
+    Ok(TableAccess {
+        physical: "core_dashboards".into(),
+        spec: schema.tables.into_iter().next().unwrap(),
+        schema_version: 1,
+    })
+}
+
+pub(crate) fn purge_in_transaction(
+    connection: &rusqlite::Connection,
+    plugin_id: &str,
+    logical: &str,
+    id: &str,
+    time: &str,
+) -> CoreResult<Value> {
+    let table = query::access(connection, plugin_id, logical)?;
+    let before = query::read_rows(
+        connection,
+        &table,
+        &json!({"where":{"id":id},"limit":1}),
+        true,
+        1,
+    )?
+    .into_iter()
+    .next()
+    .ok_or_else(|| CoreError::new("RECORD_NOT_FOUND", "记录不存在"))?;
+    if before["deleted_at"].is_null() || !before["purged_at"].is_null() {
+        return Err(CoreError::new(
+            "CONFIRMATION_REQUIRED",
+            "请先将记录移入回收站",
+        ));
+    }
+    purge_row(connection, plugin_id, &table, &before, time)
+}
+
+pub(crate) fn purge_row(
+    connection: &rusqlite::Connection,
+    plugin_id: &str,
+    table: &TableAccess,
+    before: &Value,
+    time: &str,
+) -> CoreResult<Value> {
+    let logical = table.spec.name.as_str();
+    let id = before["id"].as_str().unwrap();
+    let mut cleared = before.as_object().unwrap().clone();
+    if before["deleted_at"].is_null() {
+        cleared.insert("deleted_at".into(), json!(time));
+    }
+    let base = before["version"].as_i64().unwrap_or(0);
+    for column in &table.spec.columns {
+        if !["id", "created_at", "updated_at", "deleted_at", "version"]
+            .contains(&column.name.as_str())
+        {
+            cleared.insert(
+                column.name.clone(),
+                column.default.clone().unwrap_or(Value::Null),
+            );
+        }
+    }
+    cleared.insert("updated_at".into(), json!(time));
+    cleared.insert("version".into(), json!(super::next_version(base)?));
+    if plugin_id == super::fragments::PLUGIN && logical == "items" {
+        cleared.insert("purged_at".into(), json!(time));
+    }
+    if plugin_id == "official.notes" && logical == "documents" {
+        cleared.insert("purged_at".into(), json!(time));
+        let row = Value::Object(cleared);
+        query::insert_row(connection, &table, row.as_object().unwrap(), true)?;
+        sync::append_change(connection, plugin_id, &table, "delete", &row, base)?;
+        query::index_record(connection, plugin_id, &table, &row)?;
+        return Ok(json!({"id":id,"purged":true}));
+    }
+    if plugin_id == super::task_list::PLUGIN && logical == "tasks" {
+        cleared.insert("purged_at".into(), json!(time));
+        cleared.insert("series_id".into(), before["series_id"].clone());
+        cleared.insert("occurrence_at".into(), before["occurrence_at"].clone());
+        let row = Value::Object(cleared);
+        query::insert_row(connection, &table, row.as_object().unwrap(), true)?;
+        sync::append_change(connection, plugin_id, &table, "delete", &row, base)?;
+        query::index_record(connection, plugin_id, &table, &row)?;
+        return Ok(json!({"id":id,"purged":true}));
+    }
+    let row = Value::Object(cleared);
+    sync::append_change(connection, plugin_id, &table, "delete", &row, base)?;
+    query::guarded(connection, &table.physical, || {
+        connection.execute(
+            &format!("DELETE FROM {} WHERE id=?1", quote(&table.physical)),
+            [id],
+        )?;
+        Ok(())
+    })?;
+    query::index_record(connection, plugin_id, &table, &row)?;
+    Ok(json!({"id":id,"purged":true}))
+}
+
+pub(super) fn purge_plugin_data(connection: &rusqlite::Connection, id: &str) -> CoreResult<()> {
+    let tables = {
+        let mut statement = connection.prepare(
+            "SELECT logical_name FROM core_plugin_tables WHERE plugin_id=?1 ORDER BY logical_name",
+        )?;
+        statement
+            .query_map([id], |row| row.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?
+    };
+    let time = now();
+    for logical in tables {
+        let table = query::access(connection, id, &logical)?;
+        let mut after = String::new();
+        loop {
+            let ids = {
+                let mut statement = connection.prepare(&format!(
+                    "SELECT id FROM {} WHERE id>?1 ORDER BY id LIMIT 100",
+                    quote(&table.physical)
+                ))?;
+                statement
+                    .query_map([&after], |row| row.get::<_, String>(0))?
+                    .collect::<Result<Vec<_>, _>>()?
+            };
+            if ids.is_empty() {
+                break;
+            }
+            for record_id in ids {
+                after = record_id;
+                if let Some(row) = query::read_rows(
+                    connection,
+                    &table,
+                    &json!({"where":{"id":after},"limit":1}),
+                    true,
+                    1,
+                )?
+                .pop()
+                    && row["purged_at"].is_null()
+                {
+                    purge_row(connection, id, &table, &row, &time)?;
+                }
+            }
+        }
+    }
+    for table in [
+        "core_plugin_storage",
+        "core_notifications",
+        "core_notification_jobs",
+    ] {
+        connection.execute(&format!("DELETE FROM {table} WHERE plugin_id=?1"), [id])?;
+    }
+    for table in [
+        "core_plugin_jobs",
+        "core_event_subscriptions",
+        "core_events",
+    ] {
+        let exists: bool = connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
+            [table],
+            |row| row.get(0),
+        )?;
+        if exists {
+            connection.execute(&format!("DELETE FROM {table} WHERE plugin_id=?1"), [id])?;
+        }
+    }
+    connection.execute(
+        "DELETE FROM core_resource_links WHERE source_plugin_id=?1 OR target_plugin_id=?1",
+        [id],
+    )?;
+    connection.execute(
+        "UPDATE core_attachments SET deleted_at=?2 WHERE plugin_id=?1 AND deleted_at IS NULL",
+        params![id, time],
+    )?;
+    if id == "official.notes" {
+        connection.execute("DELETE FROM core_note_block_versions", [])?;
+        connection.execute(
+            "DELETE FROM core_settings WHERE scope='app' AND section='' AND
+                (key GLOB 'ui.notes.*' OR key='ui.recentNotes')",
+            [],
+        )?;
+    }
+    let pattern = match id {
+        "official.notes" => "draft.notes.*",
+        "official.fragments" => "draft.fragments.*",
+        "official.task-list" => "draft.task-list",
+        "official.whiteboard" => "draft.whiteboard.*",
+        _ => "",
+    };
+    if !pattern.is_empty() {
+        connection.execute(
+            "DELETE FROM core_settings WHERE scope='app' AND section='' AND key GLOB ?1",
+            [pattern],
+        )?;
+    }
+    Ok(())
+}
+
+impl Database {
+    pub fn load_dashboard(&self, id: &str) -> CoreResult<Value> {
+        if id.is_empty() || id.len() > 128 {
+            return Err(CoreError::new("INVALID_ARGUMENT", "主页 ID 无效"));
+        }
+        let connection = self.lock()?;
+        let encoded: Option<String> = connection
+            .query_row(
+                "SELECT layouts FROM core_dashboards WHERE id=?1 AND deleted_at IS NULL",
+                [id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        encoded
+            .map(|value| serde_json::from_str(&value).map_err(Into::into))
+            .unwrap_or(Ok(json!({})))
+    }
+
+    pub fn save_dashboard(&self, id: &str, layout: Value) -> CoreResult<Value> {
+        if id.is_empty()
+            || id.len() > 128
+            || !layout.is_object()
+            || serde_json::to_vec(&layout)?.len() > 1024 * 1024
+        {
+            return Err(CoreError::new("INVALID_ARGUMENT", "主页布局格式或大小无效"));
+        }
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let existing: Option<(String, i64)> = transaction
+            .query_row(
+                "SELECT created_at,version FROM core_dashboards WHERE id=?1",
+                [id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?;
+        let time = now();
+        let base = existing.as_ref().map(|(_, version)| *version).unwrap_or(0);
+        let row = json!({"id":id,"name":"主页","layouts":layout,"created_at":existing.map(|(created,_)|created).unwrap_or_else(||time.clone()),"updated_at":time,"deleted_at":null,"version":super::next_version(base)?});
+        let table = dashboard_access()?;
+        query::insert_row(&transaction, &table, row.as_object().unwrap(), true)?;
+        sync::append_change(
+            &transaction,
+            "core.dashboard",
+            &table,
+            if base == 0 { "insert" } else { "update" },
+            &row,
+            base,
+        )?;
+        transaction.commit()?;
+        Ok(row["layouts"].clone())
+    }
+
+    /// Core-only permanent deletion, authorized by confirmation or trash retention.
+    pub fn purge_record(&self, plugin_id: &str, logical: &str, id: &str) -> CoreResult<Value> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let result = purge_in_transaction(&transaction, plugin_id, logical, id, &now())?;
+        transaction.commit()?;
+        Ok(result)
+    }
+
+    /// Selection and purge share the writer transaction so a restored note is
+    /// never removed using an earlier snapshot. Invalid deletion dates stay put.
+    pub fn purge_expired_fragments(&self, at: chrono::DateTime<chrono::Utc>) -> CoreResult<usize> {
+        self.purge_expired_trash(super::fragments::PLUGIN, "items", "fragments_items", at)
+    }
+
+    pub fn purge_expired_notes(&self, at: chrono::DateTime<chrono::Utc>) -> CoreResult<usize> {
+        self.purge_expired_trash("official.notes", "documents", "notes_documents", at)
+    }
+
+    fn purge_expired_trash(
+        &self,
+        plugin: &str,
+        logical: &str,
+        physical: &str,
+        at: chrono::DateTime<chrono::Utc>,
+    ) -> CoreResult<usize> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let candidates = {
+            let table = query::access(&transaction, plugin, logical)?;
+            let expiry = if table
+                .spec
+                .columns
+                .iter()
+                .any(|column| column.name == "trash_expires_at")
+            {
+                "trash_expires_at"
+            } else {
+                "NULL"
+            };
+            let mut statement = transaction.prepare(&format!(
+                "SELECT id,deleted_at,{expiry} FROM {} WHERE deleted_at IS NOT NULL AND purged_at IS NULL ORDER BY deleted_at,id",
+                quote(physical)
+            ))?;
+            statement
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, Option<String>>(2)?,
+                    ))
+                })?
+                .collect::<Result<Vec<_>, _>>()?
+        };
+        let ids: Vec<String> = candidates
+            .into_iter()
+            .filter_map(|(id, deleted, stored)| {
+                super::trash::expiry(&deleted, stored.as_deref())
+                    .filter(|expiry| *expiry <= at)
+                    .map(|_| id)
+            })
+            .take(100)
+            .collect();
+        let time = at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        for id in &ids {
+            purge_in_transaction(&transaction, plugin, logical, id, &time)?;
+        }
+        transaction.commit()?;
+        Ok(ids.len())
+    }
+
+    pub fn sync_conflicts(&self) -> CoreResult<Value> {
+        let connection = self.lock()?;
+        let mut statement=connection.prepare("SELECT id,plugin_id,table_name,record_id,payload,created_at,coalesce(json_extract(payload,'$.adoptionLocal'),0) FROM core_sync_conflicts WHERE resolved_at IS NULL ORDER BY created_at DESC")?;
+        let mut result = Vec::new();
+        for item in statement.query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
+                row.get::<_, String>(4)?,
+                row.get::<_, String>(5)?,
+                row.get::<_, bool>(6)?,
+            ))
+        })? {
+            let (id, plugin, physical, record, encoded, created, adoption_local) = item?;
+            let change: crate::core::sync::types::SyncChange = serde_json::from_str(&encoded)?;
+            let change =
+                super::task_list::canonical_change(&super::fragments::canonical_change(&change));
+            let table = if physical == "core_dashboards" && plugin == "core.dashboard" {
+                Some(dashboard_access()?)
+            } else {
+                let logical:Option<String>=connection.query_row("SELECT logical_name FROM core_plugin_tables WHERE physical_name=?1 AND plugin_id=?2",params![physical,plugin],|row|row.get(0)).optional()?;
+                logical
+                    .map(|logical| query::access(&connection, &plugin, &logical))
+                    .transpose()?
+            };
+            let local = table
+                .map(|table| {
+                    query::read_rows(
+                        &connection,
+                        &table,
+                        &json!({"where":{"id":record},"limit":1}),
+                        true,
+                        1,
+                    )
+                })
+                .transpose()?
+                .unwrap_or_default()
+                .into_iter()
+                .next()
+                .unwrap_or(Value::Null);
+            result.push(json!({"id":id,"pluginId":plugin,"tableName":physical,"recordId":record,"local":local,"remote":change.payload,"createdAt":created,"adoptionLocal":adoption_local}));
+        }
+        Ok(Value::Array(result))
+    }
+
+    pub fn resolve_sync_conflict(&self, id: &str, use_remote: bool) -> CoreResult<Value> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let encoded: Option<String> = transaction
+            .query_row(
+                "SELECT payload FROM core_sync_conflicts WHERE id=?1 AND resolved_at IS NULL",
+                [id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let encoded =
+            encoded.ok_or_else(|| CoreError::new("CONFLICT_NOT_FOUND", "冲突不存在或已经解决"))?;
+        let remote: crate::core::sync::types::SyncChange = serde_json::from_str(&encoded)?;
+        let remote =
+            super::task_list::canonical_change(&super::fragments::canonical_change(&remote));
+        let table = if remote.plugin_id == "core.dashboard"
+            && remote.table_name == "core_dashboards"
+        {
+            dashboard_access()?
+        } else {
+            let logical:String=transaction.query_row("SELECT logical_name FROM core_plugin_tables WHERE physical_name=?1 AND plugin_id=?2",params![remote.table_name,remote.plugin_id],|row|row.get(0))?;
+            query::access(&transaction, &remote.plugin_id, &logical)?
+        };
+        let local_row = query::read_rows(
+            &transaction,
+            &table,
+            &json!({"where":{"id":remote.record_id},"limit":1}),
+            true,
+            1,
+        )?
+        .into_iter()
+        .next();
+        let head: String = transaction.query_row(
+            "SELECT revision FROM core_record_heads WHERE table_name=?1 AND record_id=?2",
+            params![remote.table_name, remote.record_id],
+            |row| row.get(0),
+        )?;
+        let local = if let Some(row) = local_row {
+            row
+        } else {
+            let encoded: String = transaction.query_row(
+                "SELECT payload FROM core_sync_changes WHERE new_revision=?1",
+                [&head],
+                |row| row.get(0),
+            )?;
+            serde_json::from_str(&encoded)?
+        };
+        let base = local["version"].as_i64().unwrap_or(0);
+        let mut selected = if use_remote {
+            remote.payload.clone()
+        } else {
+            local.clone()
+        };
+        selected["version"] = json!(super::next_version(base)?);
+        selected["updated_at"] = json!(now());
+        if remote.plugin_id == "official.notes" && table.spec.name == "documents" {
+            super::note_history::archive(&transaction, Some(&local), &selected, "merge", None)?;
+        } else {
+            query::archive_revision(&transaction, &remote.plugin_id, &table.spec.name, &local)?;
+        }
+        query::insert_row(
+            &transaction,
+            &table,
+            selected
+                .as_object()
+                .ok_or_else(|| CoreError::new("INVALID_DATA", "冲突内容无效"))?,
+            true,
+        )?;
+        query::index_record(&transaction, &remote.plugin_id, &table, &selected)?;
+        let mut revisions = vec![head, remote.new_revision.clone()];
+        {
+            let mut statement=transaction.prepare("SELECT remote_revision FROM core_sync_conflicts WHERE table_name=?1 AND record_id=?2 AND resolved_at IS NULL")?;
+            for revision in statement
+                .query_map(params![remote.table_name, remote.record_id], |row| {
+                    row.get::<_, String>(0)
+                })?
+            {
+                revisions.push(revision?);
+            }
+        }
+        revisions.sort();
+        revisions.dedup();
+        sync::append_resolving_change(
+            &transaction,
+            &remote.plugin_id,
+            &table,
+            if selected["deleted_at"].is_null() {
+                "update"
+            } else {
+                "delete"
+            },
+            &selected,
+            base,
+            revisions,
+        )?;
+        transaction.execute("UPDATE core_sync_conflicts SET resolved_at=?3,resolution=?4 WHERE table_name=?1 AND record_id=?2 AND resolved_at IS NULL",params![remote.table_name,remote.record_id,now(),if use_remote{"remote"}else{"local"}])?;
+        transaction.commit()?;
+        Ok(selected)
+    }
+}

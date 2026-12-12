@@ -1,0 +1,184 @@
+{
+  "schemaVersion": 2,
+  "version": "v1.5.4-beta.1",
+  "beta": true,
+  "releaseDate": "2026-12-12",
+  "changes": {
+    "zh-CN": {
+      "added": [
+        "新增软件更新设置，可查看当前版本、手动检查更新，并选择接收的更新类型。",
+        "发现新版本时，可查看更新说明，下载过程中可看到进度。"
+      ],
+      "fixed": ["修复安装程序在升级时可能使用错误的数据目录的问题。"],
+      "other": ["桌面安装包提供 SHA-256 和签名，Islune 会在打开安装包前进行校验。"]
+    },
+    "en": {
+      "added": [
+        "View your current version, check for updates manually, and choose an update channel in Software Update settings.",
+        "Review the release notes when a new version is available and track your download progress."
+      ],
+      "fixed": [
+        "Fixed an issue where the installer could use the wrong data directory during an upgrade."
+      ],
+      "other": [
+        "Desktop installers now include SHA-256 checksums and signatures. Islune verifies both before opening an installer."
+      ]
+    }
+  },
+  "installers": [
+    {
+      "platform": "windows",
+      "arch": "x64",
+      "kind": "exe",
+      "recommended": true,
+      "name": "Islune-v1.5.4-beta.1-windows-x64-setup.exe",
+      "url": "https://github.com/mozhi-t/Islune/releases/download/v1.5.4-beta.1/Islune-v1.5.4-beta.1-windows-x64-setup.exe",
+      "size": 12345678,
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "signature": "示例占位符，由 CI 填入 Base64 签名"
+    },
+    {
+      "platform": "windows",
+      "arch": "x64",
+      "kind": "msi",
+      "recommended": false,
+      "name": "Islune-v1.5.4-beta.1-windows-x64.msi",
+      "url": "https://github.com/mozhi-t/Islune/releases/download/v1.5.4-beta.1/Islune-v1.5.4-beta.1-windows-x64.msi",
+      "size": 12345678,
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "signature": "示例占位符，由 CI 填入 Base64 签名"
+    },
+    {
+      "platform": "windows",
+      "arch": "arm64",
+      "kind": "exe",
+      "recommended": true,
+      "name": "Islune-v1.5.4-beta.1-windows-arm64-setup.exe",
+      "url": "https://github.com/mozhi-t/Islune/releases/download/v1.5.4-beta.1/Islune-v1.5.4-beta.1-windows-arm64-setup.exe",
+      "size": 12345678,
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "signature": "示例占位符，由 CI 填入 Base64 签名"
+    },
+    {
+      "platform": "windows",
+      "arch": "arm64",
+      "kind": "msi",
+      "recommended": false,
+      "name": "Islune-v1.5.4-beta.1-windows-arm64.msi",
+      "url": "https://github.com/mozhi-t/Islune/releases/download/v1.5.4-beta.1/Islune-v1.5.4-beta.1-windows-arm64.msi",
+      "size": 12345678,
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "signature": "示例占位符，由 CI 填入 Base64 签名"
+    },
+    {
+      "platform": "windows",
+      "arch": "x86",
+      "kind": "exe",
+      "recommended": true,
+      "name": "Islune-v1.5.4-beta.1-windows-x86-setup.exe",
+      "url": "https://github.com/mozhi-t/Islune/releases/download/v1.5.4-beta.1/Islune-v1.5.4-beta.1-windows-x86-setup.exe",
+      "size": 12345678,
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "signature": "示例占位符，由 CI 填入 Base64 签名"
+    },
+    {
+      "platform": "windows",
+      "arch": "x86",
+      "kind": "msi",
+      "recommended": false,
+      "name": "Islune-v1.5.4-beta.1-windows-x86.msi",
+      "url": "https://github.com/mozhi-t/Islune/releases/download/v1.5.4-beta.1/Islune-v1.5.4-beta.1-windows-x86.msi",
+      "size": 12345678,
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "signature": "示例占位符，由 CI 填入 Base64 签名"
+    },
+    {
+      "platform": "linux",
+      "arch": "x64",
+      "kind": "appimage",
+      "recommended": true,
+      "name": "Islune-v1.5.4-beta.1-linux-x64-setup.AppImage",
+      "url": "https://github.com/mozhi-t/Islune/releases/download/v1.5.4-beta.1/Islune-v1.5.4-beta.1-linux-x64-setup.AppImage",
+      "size": 12345678,
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "signature": "示例占位符，由 CI 填入 Base64 签名"
+    },
+    {
+      "platform": "linux",
+      "arch": "x64",
+      "kind": "deb",
+      "recommended": false,
+      "name": "Islune-v1.5.4-beta.1-linux-x64.deb",
+      "url": "https://github.com/mozhi-t/Islune/releases/download/v1.5.4-beta.1/Islune-v1.5.4-beta.1-linux-x64.deb",
+      "size": 12345678,
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "signature": "示例占位符，由 CI 填入 Base64 签名"
+    },
+    {
+      "platform": "linux",
+      "arch": "x64",
+      "kind": "rpm",
+      "recommended": false,
+      "name": "Islune-v1.5.4-beta.1-linux-x64.rpm",
+      "url": "https://github.com/mozhi-t/Islune/releases/download/v1.5.4-beta.1/Islune-v1.5.4-beta.1-linux-x64.rpm",
+      "size": 12345678,
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "signature": "示例占位符，由 CI 填入 Base64 签名"
+    },
+    {
+      "platform": "linux",
+      "arch": "arm64",
+      "kind": "appimage",
+      "recommended": true,
+      "name": "Islune-v1.5.4-beta.1-linux-arm64-setup.AppImage",
+      "url": "https://github.com/mozhi-t/Islune/releases/download/v1.5.4-beta.1/Islune-v1.5.4-beta.1-linux-arm64-setup.AppImage",
+      "size": 12345678,
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "signature": "示例占位符，由 CI 填入 Base64 签名"
+    },
+    {
+      "platform": "linux",
+      "arch": "arm64",
+      "kind": "deb",
+      "recommended": false,
+      "name": "Islune-v1.5.4-beta.1-linux-arm64.deb",
+      "url": "https://github.com/mozhi-t/Islune/releases/download/v1.5.4-beta.1/Islune-v1.5.4-beta.1-linux-arm64.deb",
+      "size": 12345678,
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "signature": "示例占位符，由 CI 填入 Base64 签名"
+    },
+    {
+      "platform": "linux",
+      "arch": "arm64",
+      "kind": "rpm",
+      "recommended": false,
+      "name": "Islune-v1.5.4-beta.1-linux-arm64.rpm",
+      "url": "https://github.com/mozhi-t/Islune/releases/download/v1.5.4-beta.1/Islune-v1.5.4-beta.1-linux-arm64.rpm",
+      "size": 12345678,
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "signature": "示例占位符，由 CI 填入 Base64 签名"
+    },
+    {
+      "platform": "macos",
+      "arch": "arm64",
+      "kind": "dmg",
+      "recommended": true,
+      "name": "Islune-v1.5.4-beta.1-macos-arm64-setup.dmg",
+      "url": "https://github.com/mozhi-t/Islune/releases/download/v1.5.4-beta.1/Islune-v1.5.4-beta.1-macos-arm64-setup.dmg",
+      "size": 12345678,
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "signature": "示例占位符，由 CI 填入 Base64 签名"
+    },
+    {
+      "platform": "macos",
+      "arch": "x64",
+      "kind": "dmg",
+      "recommended": true,
+      "name": "Islune-v1.5.4-beta.1-macos-x64-setup.dmg",
+      "url": "https://github.com/mozhi-t/Islune/releases/download/v1.5.4-beta.1/Islune-v1.5.4-beta.1-macos-x64-setup.dmg",
+      "size": 12345678,
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "signature": "示例占位符，由 CI 填入 Base64 签名"
+    }
+  ]
+}

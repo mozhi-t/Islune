@@ -1,0 +1,8 @@
+@import 'tailwindcss';
+@import '@heroui/styles';
+@import './theme.css';
+@import './animated-page-heading.css';
+@import './page-loading.css';
+@import './time-picker.css';
+@source './**/*.{ts,tsx}';
+@source '../../../apps/desktop/src/**/*.{ts,tsx}';

@@ -1,0 +1,33 @@
+/* Native Windows material: intentionally excluded from the shared UI package. */
+@property --windows-mica-tint {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0.56;
+}
+:root {
+  --window-mica-color: 250 250 250;
+}
+:root[data-theme='dark'] {
+  --window-mica-color: 26 28 34;
+}
+:root[data-window-material='mica'],
+:root[data-window-material='mica'] body {
+  background: transparent;
+}
+:root[data-window-material='mica'] .app {
+  background: rgb(var(--window-mica-color) / calc(1 - var(--windows-mica-tint)));
+}
+:root.reduce-transparency .app,
+:root.high-contrast .app {
+  background: var(--window-chrome-background);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root[data-window-material='mica'] .app {
+    background: var(--window-chrome-background);
+  }
+}
+@media (forced-colors: active) {
+  :root[data-window-material='mica'] .app {
+    background: Canvas;
+  }
+}

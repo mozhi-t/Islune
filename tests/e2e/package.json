@@ -1,0 +1,5 @@
+{
+  "name": "@islune/e2e",
+  "private": true,
+  "type": "module"
+}

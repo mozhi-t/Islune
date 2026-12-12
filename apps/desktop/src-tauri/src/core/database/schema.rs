@@ -1,0 +1,352 @@
+use std::collections::HashSet;
+
+use rusqlite::{Connection, params};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::core::error::{CoreError, CoreResult};
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ColumnSpec {
+    pub name: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    #[serde(default)]
+    pub primary_key: bool,
+    #[serde(default)]
+    pub not_null: bool,
+    #[serde(default)]
+    pub default: Option<Value>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct TableSpec {
+    pub name: String,
+    pub columns: Vec<ColumnSpec>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SchemaSpec {
+    pub schema_version: i64,
+    pub tables: Vec<TableSpec>,
+}
+
+pub fn invalid(message: impl Into<String>) -> CoreError {
+    CoreError::new("INVALID_SCHEMA", message)
+}
+
+pub fn identifier(value: &str) -> CoreResult<()> {
+    if value.is_empty()
+        || value.len() > 64
+        || !value.as_bytes()[0].is_ascii_lowercase()
+        || !value
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_')
+    {
+        return Err(invalid(format!("无效的数据库标识符：{value}")));
+    }
+    Ok(())
+}
+
+pub fn quote(value: &str) -> String {
+    format!("\"{}\"", value.replace('"', "\"\""))
+}
+
+pub fn normalize_schema(value: &Value) -> CoreResult<SchemaSpec> {
+    let mut schema: SchemaSpec =
+        serde_json::from_value(value.clone()).map_err(|_| invalid("数据库 Schema 格式不正确"))?;
+    if schema.schema_version < 1 || schema.tables.len() > 64 {
+        return Err(invalid("Schema 版本或表数量超出限制"));
+    }
+    let mut tables = HashSet::new();
+    for table in &mut schema.tables {
+        identifier(&table.name)?;
+        if !tables.insert(table.name.clone()) || table.columns.len() > 128 {
+            return Err(invalid("数据表重复或字段数量超出限制"));
+        }
+        let mut columns = HashSet::new();
+        for column in &mut table.columns {
+            identifier(&column.name)?;
+            column.kind = column.kind.to_ascii_uppercase();
+            if !matches!(column.kind.as_str(), "TEXT" | "INTEGER" | "REAL" | "JSON")
+                || !columns.insert(column.name.clone())
+                || (column.primary_key && column.name != "id")
+            {
+                return Err(invalid("字段类型、名称或主键无效"));
+            }
+            if matches!(
+                column.name.as_str(),
+                "id" | "created_at" | "updated_at" | "deleted_at" | "version"
+            ) {
+                let expected = if column.name == "version" {
+                    "INTEGER"
+                } else {
+                    "TEXT"
+                };
+                if column.kind != expected {
+                    return Err(invalid("保留字段类型不能修改"));
+                }
+            }
+            if let Some(default) = &column.default {
+                super::query::sql_value(default, &column.kind)?;
+            }
+        }
+        table.columns.retain(|column| {
+            !matches!(
+                column.name.as_str(),
+                "id" | "created_at" | "updated_at" | "deleted_at" | "version"
+            )
+        });
+        let mut common = vec![
+            ColumnSpec {
+                name: "id".into(),
+                kind: "TEXT".into(),
+                primary_key: true,
+                not_null: true,
+                default: None,
+            },
+            ColumnSpec {
+                name: "created_at".into(),
+                kind: "TEXT".into(),
+                primary_key: false,
+                not_null: true,
+                default: Some(Value::String(String::new())),
+            },
+            ColumnSpec {
+                name: "updated_at".into(),
+                kind: "TEXT".into(),
+                primary_key: false,
+                not_null: true,
+                default: Some(Value::String(String::new())),
+            },
+            ColumnSpec {
+                name: "deleted_at".into(),
+                kind: "TEXT".into(),
+                primary_key: false,
+                not_null: false,
+                default: None,
+            },
+            ColumnSpec {
+                name: "version".into(),
+                kind: "INTEGER".into(),
+                primary_key: false,
+                not_null: true,
+                default: Some(Value::from(1)),
+            },
+        ];
+        common.append(&mut table.columns);
+        table.columns = common;
+    }
+    Ok(schema)
+}
+
+fn column_sql(column: &ColumnSpec) -> CoreResult<String> {
+    let kind = if column.kind == "JSON" {
+        "TEXT"
+    } else {
+        &column.kind
+    };
+    let mut sql = format!("{} {kind}", quote(&column.name));
+    if column.primary_key {
+        sql.push_str(" PRIMARY KEY");
+    }
+    if column.not_null {
+        sql.push_str(" NOT NULL");
+    }
+    if let Some(default) = &column.default {
+        let literal = match super::query::sql_value(default, &column.kind)? {
+            rusqlite::types::Value::Null => "NULL".into(),
+            rusqlite::types::Value::Integer(value) => value.to_string(),
+            rusqlite::types::Value::Real(value) => value.to_string(),
+            rusqlite::types::Value::Text(value) => format!("'{}'", value.replace('\'', "''")),
+            rusqlite::types::Value::Blob(_) => return Err(invalid("不支持 BLOB 默认值")),
+        };
+        sql.push_str(" DEFAULT ");
+        sql.push_str(&literal);
+    }
+    Ok(sql)
+}
+
+pub fn install_schema(
+    connection: &Connection,
+    plugin_id: &str,
+    namespace: &str,
+    schema: &SchemaSpec,
+    old: Option<&SchemaSpec>,
+) -> CoreResult<()> {
+    if let Some(old_schema) = old {
+        if schema.schema_version < old_schema.schema_version {
+            return Err(invalid("不能降级数据库 Schema"));
+        }
+        for old_table in &old_schema.tables {
+            let new_table = schema
+                .tables
+                .iter()
+                .find(|table| table.name == old_table.name)
+                .ok_or_else(|| invalid("迁移不能隐式删除数据表"))?;
+            for old_column in &old_table.columns {
+                let new_column = new_table
+                    .columns
+                    .iter()
+                    .find(|column| column.name == old_column.name)
+                    .ok_or_else(|| invalid("迁移不能隐式删除字段"))?;
+                if old_column.kind != new_column.kind
+                    || old_column.primary_key != new_column.primary_key
+                    || old_column.not_null != new_column.not_null
+                {
+                    return Err(invalid("已有字段的类型和约束不能原地改变"));
+                }
+            }
+        }
+    }
+    for table in &schema.tables {
+        let physical = format!("{namespace}_{}", table.name);
+        identifier(&physical)?;
+        let owner: Option<String> = connection
+            .query_row(
+                "SELECT plugin_id FROM core_plugin_tables WHERE physical_name=?1",
+                [&physical],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if owner.as_deref().is_some_and(|owner| owner != plugin_id) {
+            return Err(CoreError::new(
+                "PERMISSION_DENIED",
+                "数据表已经属于其他插件",
+            ));
+        }
+        let previous =
+            old.and_then(|schema| schema.tables.iter().find(|item| item.name == table.name));
+        if let Some(previous) = previous {
+            for column in &table.columns {
+                if !previous.columns.iter().any(|item| item.name == column.name) {
+                    if column.not_null && column.default.is_none() {
+                        return Err(invalid("新增必填字段必须提供默认值"));
+                    }
+                    connection.execute_batch(&format!(
+                        "ALTER TABLE {} ADD COLUMN {}",
+                        quote(&physical),
+                        column_sql(column)?
+                    ))?;
+                }
+            }
+        } else {
+            let columns = table
+                .columns
+                .iter()
+                .map(column_sql)
+                .collect::<CoreResult<Vec<_>>>()?
+                .join(",");
+            connection.execute_batch(&format!("CREATE TABLE {} ({columns})", quote(&physical)))?;
+            connection.execute_batch(&format!(
+                "CREATE INDEX {} ON {} (deleted_at,updated_at)",
+                quote(&format!("idx_{physical}_updated")),
+                quote(&physical)
+            ))?;
+        }
+        if plugin_id == "official.notes" && table.name == "block_revisions" {
+            connection.execute_batch("CREATE INDEX IF NOT EXISTS idx_notes_block_revisions_identity ON notes_block_revisions(document_id,block_id,revision)")?;
+        }
+        if plugin_id == "official.notes" && table.name == "revisions" {
+            connection.execute_batch("CREATE INDEX IF NOT EXISTS idx_notes_revisions_timeline ON notes_revisions(document_id,created_at DESC,document_version DESC,id DESC)")?;
+        }
+        connection.execute("INSERT INTO core_plugin_tables(physical_name,plugin_id,logical_name,schema_json,schema_version) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(physical_name) DO UPDATE SET schema_json=excluded.schema_json,schema_version=excluded.schema_version", params![physical,plugin_id,table.name,serde_json::to_string(table)?,schema.schema_version])?;
+    }
+    Ok(())
+}
+
+pub fn init_core(connection: &Connection) -> CoreResult<()> {
+    let transaction = connection.unchecked_transaction()?;
+    transaction.execute_batch(CORE_SCHEMA)?;
+    super::settings::migrate(&transaction)?;
+    let search_version: Option<String> = transaction
+        .query_row(
+            "SELECT value FROM core_meta WHERE key='search_rowid_version'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match search_version.as_deref() {
+        Some("1") => {}
+        None => {
+            // Upgrade existing v1 databases and restored v1 snapshots once. The FTS identity
+            // columns are UNINDEXED; an ordinary keyed table makes later lookups logarithmic.
+            // Preserve the newest legacy row for each identity and remove any old duplicates
+            // in the same transaction as the mapping and its migration marker.
+            transaction.execute_batch(
+                "DELETE FROM core_search_keys;
+                 INSERT INTO core_search_keys(search_rowid,plugin_id,table_name,record_id)
+                 SELECT max(rowid),plugin_id,table_name,record_id FROM core_search
+                 GROUP BY plugin_id,table_name,record_id;
+                 DELETE FROM core_search WHERE rowid NOT IN (SELECT search_rowid FROM core_search_keys);
+                 INSERT INTO core_meta(key,value) VALUES('search_rowid_version','1');",
+            )?;
+        }
+        Some(_) => {
+            return Err(CoreError::new(
+                "UNSUPPORTED_SEARCH_INDEX",
+                "搜索索引版本较新，请升级应用后再打开数据",
+            ));
+        }
+    }
+    transaction.commit()?;
+    Ok(())
+}
+
+use rusqlite::OptionalExtension;
+
+const CORE_SCHEMA: &str = r#"
+CREATE TABLE IF NOT EXISTS core_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_note_block_versions(
+    document_id TEXT NOT NULL,block_id TEXT NOT NULL,revision INTEGER NOT NULL,
+    PRIMARY KEY(document_id,block_id)
+);
+CREATE TABLE IF NOT EXISTS core_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_plugin_storage(plugin_id TEXT NOT NULL,kind TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(plugin_id,kind,key));
+CREATE TABLE IF NOT EXISTS core_plugins(id TEXT PRIMARY KEY,name TEXT NOT NULL,version TEXT NOT NULL,api_version TEXT NOT NULL,db_namespace TEXT NOT NULL UNIQUE,manifest TEXT NOT NULL,schema_json TEXT NOT NULL,schema_version INTEGER NOT NULL,enabled INTEGER NOT NULL DEFAULT 1,installed INTEGER NOT NULL DEFAULT 1,official INTEGER NOT NULL DEFAULT 0,installed_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_plugin_tables(physical_name TEXT PRIMARY KEY,plugin_id TEXT NOT NULL REFERENCES core_plugins(id),logical_name TEXT NOT NULL,schema_json TEXT NOT NULL,schema_version INTEGER NOT NULL,UNIQUE(plugin_id,logical_name));
+CREATE TABLE IF NOT EXISTS core_plugin_permissions(plugin_id TEXT NOT NULL REFERENCES core_plugins(id),permission TEXT NOT NULL,granted INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL,PRIMARY KEY(plugin_id,permission));
+CREATE TABLE IF NOT EXISTS core_plugin_migrations(plugin_id TEXT NOT NULL REFERENCES core_plugins(id),version INTEGER NOT NULL,checksum TEXT NOT NULL,applied_at TEXT NOT NULL,PRIMARY KEY(plugin_id,version));
+CREATE TABLE IF NOT EXISTS core_dashboards(id TEXT PRIMARY KEY,name TEXT NOT NULL,layouts TEXT NOT NULL DEFAULT '{}',created_at TEXT NOT NULL,updated_at TEXT NOT NULL,deleted_at TEXT,version INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS core_widget_instances(id TEXT PRIMARY KEY,dashboard_id TEXT NOT NULL REFERENCES core_dashboards(id),plugin_id TEXT NOT NULL,widget_type TEXT NOT NULL,configuration TEXT NOT NULL DEFAULT '{}',layout TEXT NOT NULL DEFAULT '{}',created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_resource_links(id TEXT PRIMARY KEY,source_plugin_id TEXT NOT NULL,source_type TEXT NOT NULL,source_id TEXT NOT NULL,target_plugin_id TEXT NOT NULL,target_type TEXT NOT NULL,target_id TEXT NOT NULL,created_at TEXT NOT NULL,deleted_at TEXT);
+CREATE TABLE IF NOT EXISTS core_attachments(id TEXT PRIMARY KEY,plugin_id TEXT NOT NULL,name TEXT NOT NULL,path TEXT NOT NULL,mime_type TEXT,size INTEGER NOT NULL,sha256 TEXT NOT NULL,created_at TEXT NOT NULL,deleted_at TEXT);
+CREATE TABLE IF NOT EXISTS core_notifications(id TEXT PRIMARY KEY,plugin_id TEXT NOT NULL,title TEXT NOT NULL,body TEXT NOT NULL,resource_ref TEXT,read_at TEXT,created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_notification_jobs(id TEXT PRIMARY KEY,plugin_id TEXT NOT NULL,resource_id TEXT NOT NULL,scheduled_at TEXT NOT NULL,payload TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'pending',delivered_at TEXT);
+CREATE TABLE IF NOT EXISTS core_sync_devices(id TEXT PRIMARY KEY,name TEXT NOT NULL DEFAULT '',last_seen_at TEXT NOT NULL,retired_at TEXT);
+CREATE TABLE IF NOT EXISTS core_sync_changes(id TEXT PRIMARY KEY,operation_id TEXT NOT NULL UNIQUE,device_id TEXT NOT NULL,sequence INTEGER NOT NULL,plugin_id TEXT NOT NULL,table_name TEXT NOT NULL,record_id TEXT NOT NULL,action TEXT NOT NULL,payload TEXT NOT NULL,base_version INTEGER NOT NULL,version INTEGER NOT NULL,parent_revision TEXT,new_revision TEXT NOT NULL,schema_version INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,synced_at TEXT,UNIQUE(device_id,sequence));
+CREATE INDEX IF NOT EXISTS idx_sync_pending ON core_sync_changes(synced_at,device_id,sequence);
+CREATE TABLE IF NOT EXISTS core_sync_resolutions(operation_id TEXT PRIMARY KEY,resolved_revisions TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_sync_adoption_records(plugin_id TEXT NOT NULL,table_name TEXT NOT NULL,record_id TEXT NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(plugin_id,table_name,record_id));
+CREATE TABLE IF NOT EXISTS core_record_heads(table_name TEXT NOT NULL,record_id TEXT NOT NULL,revision TEXT NOT NULL,tombstone INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(table_name,record_id));
+CREATE INDEX IF NOT EXISTS idx_sync_head_revision ON core_record_heads(revision);
+CREATE TABLE IF NOT EXISTS core_sync_cursors(device_id TEXT PRIMARY KEY,sequence INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_sync_bootstrap_cursors(device_id TEXT PRIMARY KEY,sequence INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS core_sync_attachment_state(path TEXT PRIMARY KEY,sha256 TEXT NOT NULL,remote_manifest TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_sync_attachment_receipts(object_key TEXT PRIMARY KEY,received_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_sync_conflicts(id TEXT PRIMARY KEY,operation_id TEXT NOT NULL UNIQUE,plugin_id TEXT NOT NULL,table_name TEXT NOT NULL,record_id TEXT NOT NULL,local_revision TEXT,remote_revision TEXT NOT NULL,payload TEXT NOT NULL,created_at TEXT NOT NULL,resolved_at TEXT,resolution TEXT);
+CREATE TABLE IF NOT EXISTS core_sync_inbox(operation_id TEXT PRIMARY KEY,payload TEXT NOT NULL,reason TEXT NOT NULL,received_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_sync_inbox_received ON core_sync_inbox(received_at,operation_id);
+CREATE INDEX IF NOT EXISTS idx_sync_revision ON core_sync_changes(new_revision);
+CREATE INDEX IF NOT EXISTS idx_sync_attachment_path ON core_attachments(path,deleted_at);
+CREATE TABLE IF NOT EXISTS core_sync_inbox_retry(operation_id TEXT PRIMARY KEY REFERENCES core_sync_inbox(operation_id) ON DELETE CASCADE, attempts INTEGER NOT NULL, next_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS core_sync_received(device_id TEXT NOT NULL,sequence INTEGER NOT NULL,operation_id TEXT NOT NULL,PRIMARY KEY(device_id,sequence));
+CREATE TABLE IF NOT EXISTS core_sync_history_repair(device_id TEXT NOT NULL,sequence INTEGER NOT NULL,operation_id TEXT,next_at INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(device_id,sequence));
+CREATE INDEX IF NOT EXISTS idx_sync_history_repair_due ON core_sync_history_repair(next_at,device_id,sequence);
+CREATE TABLE IF NOT EXISTS core_sync_compacted(scope TEXT NOT NULL,device_id TEXT NOT NULL,sequence INTEGER NOT NULL,PRIMARY KEY(scope,device_id));
+CREATE INDEX IF NOT EXISTS idx_sync_compacted_device ON core_sync_compacted(device_id,sequence);
+CREATE TABLE IF NOT EXISTS core_sync_attachment_catalogs(object_key TEXT PRIMARY KEY,etag TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_sync_attachment_legacy(object_key TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS core_sync_attachment_objects(object_key TEXT PRIMARY KEY,path TEXT NOT NULL,manifest TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_sync_attachment_objects_path ON core_sync_attachment_objects(path);
+CREATE TABLE IF NOT EXISTS core_sync_attachment_gc(object_key TEXT PRIMARY KEY,chunks TEXT NOT NULL,remove_manifest INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS core_sync_attachment_tombstones(object_key TEXT NOT NULL,id TEXT NOT NULL,deleted_at TEXT NOT NULL,PRIMARY KEY(object_key,id));
+CREATE INDEX IF NOT EXISTS idx_sync_attachment_tombstone_id ON core_sync_attachment_tombstones(id);
+CREATE TABLE IF NOT EXISTS core_backup_records(id TEXT PRIMARY KEY,path TEXT NOT NULL,provider TEXT NOT NULL DEFAULT 'local',size INTEGER NOT NULL DEFAULT 0,checksum TEXT,created_at TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'complete');
+CREATE VIRTUAL TABLE IF NOT EXISTS core_search USING fts5(plugin_id UNINDEXED,table_name UNINDEXED,record_id UNINDEXED,title,body);
+CREATE TABLE IF NOT EXISTS core_search_keys(search_rowid INTEGER PRIMARY KEY,plugin_id TEXT NOT NULL,table_name TEXT NOT NULL,record_id TEXT NOT NULL,UNIQUE(plugin_id,table_name,record_id));
+INSERT OR IGNORE INTO core_meta(key,value) VALUES('core_schema_version','1');
+"#;
