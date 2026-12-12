@@ -1,4 +1,4 @@
-# Islune - 星序
+# Islune
 
 本地优先的个人桌面应用，把笔记、任务清单、碎片笔记、订阅开销和白板放在同一处。采用 Tauri2、React、TypeScript Strict、HeroUI v3、Tailwind4、Rust 和 SQLite。
 
@@ -17,7 +17,7 @@
 
 ## 安装与运行
 
-调试程序位于 `target/debug/islune.exe`。确认功能后自行执行打包，生成 `target/release/bundle/nsis/Islune - 星序_0.1.0_x64-setup.exe`；当前旧安装文件不代表最新源码。历史安装与示例插件说明见 [Windows交付指南](docs/release/windows-0.1.0.md)。构建产物不进入Git。
+调试程序位于 `target/debug/islune.exe`。确认功能后自行执行打包，生成 `target/release/bundle/nsis/Islune_0.1.0_x64-setup.exe`；当前旧安装文件不代表最新源码。历史安装与示例插件说明见 [Windows交付指南](docs/release/windows-0.1.0.md)。构建产物不进入Git。
 
 源码需要Node24+、pnpm12.6、Rust及对应平台桌面依赖。Windows需要MSVC C++、Windows SDK和WebView2，本机工具链已验证。
 
@@ -68,4 +68,4 @@ docs/                需求、架构与使用指南
 
 Copyright © 2026 MoZhi.
 
-Islune（星序）采用 Apache License 2.0，完整条款见 [LICENSE](LICENSE)。
+Islune 采用 Apache License 2.0，完整条款见 [LICENSE](LICENSE)。

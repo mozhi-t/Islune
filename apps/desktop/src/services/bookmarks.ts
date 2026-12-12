@@ -88,7 +88,7 @@ export function createBookmarksStore(storage: BookmarkStorage) {
       enqueue(async () => {
         const path = bookmarkPath(rawPath);
         const title = bookmarkTitle(rawTitle);
-        if (!path) throw new Error('只能收藏星序中的有效页面或资源');
+        if (!path) throw new Error('只能收藏 Islune 中的有效页面或资源');
         if (!title) throw new Error('收藏名称需要 1 至 120 个字符，且不能包含换行');
         const entries = await load();
         const existing = entries.findIndex((item) => item.path === path);

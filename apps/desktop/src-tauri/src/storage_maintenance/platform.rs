@@ -159,7 +159,7 @@ pub(super) fn startup_error(message: &str) {
     #[cfg(windows)]
     {
         use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
-        let caption: Vec<_> = "星序 · 数据维护".encode_utf16().chain(Some(0)).collect();
+        let caption: Vec<_> = "Islune · 数据维护".encode_utf16().chain(Some(0)).collect();
         let text: Vec<_> = message.encode_utf16().chain(Some(0)).collect();
         unsafe {
             MessageBoxW(

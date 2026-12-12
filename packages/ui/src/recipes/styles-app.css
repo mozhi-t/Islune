@@ -2079,13 +2079,14 @@ input.task-check:checked:after {
   }
 }
 
-@media (max-height: 700px) {
+@media (max-height: 740px) {
   .settings-nav {
-    gap: 4px;
+    gap: 3px;
     padding-block-end: 12px;
   }
   .settings-nav button {
-    min-height: 34px;
+    block-size: 32px;
+    min-height: 32px;
     padding: 6px 10px;
   }
 }

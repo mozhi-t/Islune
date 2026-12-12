@@ -275,7 +275,7 @@ pub(super) fn prepare_restore_with_key(
     let mut magic = [0u8; 8];
     file.read_exact(&mut magic)?;
     if &magic != MAGIC {
-        return Err(CoreError::new("INVALID_BACKUP", "所选文件不是星序备份文件"));
+        return Err(CoreError::new("INVALID_BACKUP", "所选文件不是 Islune 备份文件"));
     }
     let mut length = [0; 4];
     file.read_exact(&mut length)?;

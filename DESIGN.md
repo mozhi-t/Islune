@@ -1,5 +1,5 @@
 ---
-name: Islune - 星序
+name: Islune
 description: 纯白界面与成熟交互
 colors:
   primary: '#086ad8'
@@ -106,7 +106,7 @@ components:
     height: '56px'
 ---
 
-# Design System: Islune - 星序
+# Design System: Islune
 
 ## Overview
 

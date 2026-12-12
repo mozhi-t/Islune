@@ -1,4 +1,4 @@
-# Islune - 星序 开发进度
+# Islune 开发进度
 
 更新日期：2026-11-05。任务清单、碎片笔记改版与插件身份迁移已完成，通用组件统一采用 HeroUI v3。最新结果见文末。历史发行及各轮验证证据见 [验收矩阵](docs/acceptance.md)、[性能基线](docs/performance.md)、[开发说明](DEVELOPMENT.md)。
 

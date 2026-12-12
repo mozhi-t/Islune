@@ -19,7 +19,7 @@ pub(crate) fn supervise_if_requested() {
     match supervise() {
         Ok(code) => std::process::exit(code),
         Err(error) => {
-            super::show_startup_error(&format!("无法恢复星序开发进程。{error}"));
+            super::show_startup_error(&format!("无法恢复 Islune 开发进程。{error}"));
             std::process::exit(1);
         }
     }

@@ -215,7 +215,7 @@ export function PrivacySettings() {
         <SettingRow
           id="setting-capture-protection"
           title="防截屏模式"
-          description="阻止系统截屏捕获星序窗口"
+          description="阻止系统截屏捕获 Islune 窗口"
         >
           <Toggle
             checked={(previewMode ? capturePreview : undefined) ?? data?.captureProtected ?? false}
@@ -269,14 +269,14 @@ export function PrivacySettings() {
                 )}
                 {enable ? (
                   <p>
-                    星序将使用现有密钥加密本地数据库中的数据。完成后，软件会重新启动。请先保存正在编辑的内容。
+                    Islune 将使用现有密钥加密本地数据库中的数据。完成后，软件会重新启动。请先保存正在编辑的内容。
                   </p>
                 ) : final ? (
                   <>
                     <p>
                       <strong>解密后，能读取数据库文件的人无需密钥即可查看其中的数据。</strong>
                     </p>
-                    <p>星序将进入维护，完成后会重新启动。备份与同步仍使用现有密钥。</p>
+                    <p>Islune 将进入维护，完成后会重新启动。备份与同步仍使用现有密钥。</p>
                   </>
                 ) : (
                   <p>

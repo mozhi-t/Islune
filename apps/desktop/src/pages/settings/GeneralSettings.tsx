@@ -81,7 +81,7 @@ export function GeneralSettings() {
       ? '仅适用于 Windows 桌面版'
       : gpu && gpu.enabled !== gpu.active
         ? '待重启生效'
-        : '更改后需重启星序';
+        : '更改后需重启 Islune';
   return (
     <>
       <SettingGroup title="语言与地区">
@@ -90,7 +90,7 @@ export function GeneralSettings() {
         </SettingRow>
       </SettingGroup>
       <SettingGroup title="启动与退出">
-        <SettingRow id="setting-autostart" title="开机自启" description="登录系统后自动启动星序">
+        <SettingRow id="setting-autostart" title="开机自启" description="登录系统后自动启动 Islune">
           <Toggle
             checked={autostart.data === true}
             disabled={!autostart.isSuccess || updateAutostart.isPending}
@@ -100,7 +100,7 @@ export function GeneralSettings() {
         <SettingRow
           id="setting-restore-session"
           title="启动时打开"
-          description="选择星序启动后首先显示的页面"
+          description="选择 Islune 启动后首先显示的页面"
         >
           <Select
             className="general-setting-select"

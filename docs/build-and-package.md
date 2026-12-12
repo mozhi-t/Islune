@@ -74,7 +74,7 @@ Windows 安装后，`islune.exe` 加载应用核心 `islune_core.dll`。SQLCiphe
 Get-FileHash -LiteralPath 'dist/Islune_0.1.0_x64-setup.exe' -Algorithm SHA256
 ```
 
-在独立安装目录验证安装、首次启动、实际数据操作和卸载保留数据，再分发对应安装包及其 SHA-256。
+在独立安装目录验证安装、首次启动、实际数据操作和卸载保留数据，再分发对应安装包及其 SHA-256。GitHub 草稿的安装包签名与应用更新验证见 [桌面发行流程](../releases/README.md)。
 
 桌面浮动操作仍引用弹簧动画行为，Tauri 随包附带 `licenses/AndroidLiquidGlass-LICENSE.txt` 和 `licenses/NOTICE.txt`。旧光学引擎已删除，插件 UI 不再附带该桌面动画许可。需要同时提供示例插件时，附上 `pnpm plugin pack` 生成的 `.workspace-plugin` 包及插件使用说明。
 

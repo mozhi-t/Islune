@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "apiVersion": "1.x",
   "dbNamespace": "focus",
-  "description": "离线番茄计时器。状态与专注记录由星序保存，定时提醒由 Core 调度。",
+  "description": "离线番茄计时器。状态与专注记录由 Islune 保存，定时提醒由 Core 调度。",
   "author": "Islune Examples",
   "entrypoints": { "wasm": "engine.wasm" },
   "permissions": ["storage.own", "notifications.send", "scheduler.own"],

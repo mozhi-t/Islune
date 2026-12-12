@@ -1,4 +1,4 @@
-Islune - 星序: floating action animation
+Islune: floating action animation
 
 The retained FloatingSpring behavior in
 apps/desktop/src/components/floating-physics.ts references the damped animation

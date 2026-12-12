@@ -54,7 +54,7 @@ test('bundled plugin uses shared controls, custom UI and dialogs under the nativ
   expect(
     await page.evaluate(async () => {
       const latin = await document.fonts.load('400 14px "HarmonyOS Sans"', 'Islune');
-      const chinese = await document.fonts.load('400 14px "HarmonyOS Sans SC"', '星序');
+      const chinese = await document.fonts.load('400 14px "HarmonyOS Sans SC"', '中文');
       return [latin[0]?.status, chinese[0]?.status];
     }),
   ).toEqual(['loaded', 'loaded']);

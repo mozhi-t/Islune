@@ -202,7 +202,7 @@ fn persists_json_and_searches_chinese_after_reopen() {
     let path = temp.path().join("workspace.db");
     {
         let database = seeded(&path);
-        note(&database, "n1", "我的星序笔记");
+        note(&database, "n1", "我的中文笔记");
         database
             .set_setting("appearance", json!({"theme":"dark"}))
             .unwrap();
@@ -213,7 +213,7 @@ fn persists_json_and_searches_chinese_after_reopen() {
         .unwrap();
     assert_eq!(rows[0]["content"]["format"], "islune.note");
     assert_eq!(database.get_setting("appearance").unwrap()["theme"], "dark");
-    assert_eq!(database.search("星序").unwrap()[0]["id"], "n1");
+    assert_eq!(database.search("中文").unwrap()[0]["id"], "n1");
 }
 
 #[test]

@@ -7,6 +7,7 @@ import { flushAll } from '../services/autosave';
 import { call } from '../services/core';
 import { generalPreferencesKey } from '../services/general-preferences';
 import { useAppStore } from '../stores/app';
+import { UpdateProgress, useSoftwareUpdate } from './SoftwareUpdate';
 
 type CloseAction = 'exit' | 'tray';
 
@@ -17,27 +18,40 @@ export function WindowCloseFlow() {
   const [remember, setRemember] = useState(false);
   const [closing, setClosing] = useState<CloseAction>();
   const [error, setError] = useState('');
+  const [canSkipUpdate, setCanSkipUpdate] = useState(false);
   const pending = useRef(false);
+  const { status: updateStatus } = useSoftwareUpdate();
+  const exitProgress =
+    closing === 'exit' && updateStatus?.preferences.installOnExit ? updateStatus.progress : null;
 
   const close = useCallback(
-    async (action: CloseAction, choice?: { remember: boolean }) => {
+    async (action: CloseAction, choice?: { remember: boolean }, skipUpdate = false) => {
       if (pending.current) return;
       pending.current = true;
       setClosing(action);
       setError('');
+      setCanSkipUpdate(false);
       try {
         if (action === 'exit') await flushAll();
         if (choice) {
-          await call('application_resolve_close', { action, remember: choice.remember });
+          await call('application_resolve_close', {
+            action,
+            remember: choice.remember,
+            skipUpdate,
+          });
           if (choice.remember) void client.invalidateQueries({ queryKey: generalPreferencesKey });
         } else {
-          await call('application_exit');
+          await call('application_exit', { skipUpdate });
         }
         setOpen(false);
         setRemember(false);
       } catch (failure) {
-        const message = (failure as Error).message;
-        if (choice) setError(message);
+        const { message, code } = failure as Error & { code?: string };
+        if (code === 'DESKTOP_UPDATE_EXIT') {
+          setError(message);
+          setCanSkipUpdate(true);
+          setOpen(true);
+        } else if (choice) setError(message);
         else notify(`未退出：${message}`, 'error');
       } finally {
         pending.current = false;
@@ -65,15 +79,17 @@ export function WindowCloseFlow() {
 
   return (
     <Dialog
-      open={open}
+      open={open || exitProgress !== null}
       onOpenChange={(next) => {
         if (next || pending.current) return;
         setOpen(false);
         setRemember(false);
         setError('');
+        setCanSkipUpdate(false);
       }}
-      title="关闭星序"
+      title="关闭 Islune"
       size="compact"
+      dismissable={!closing}
     >
       <div className="window-close-actions">
         <Button
@@ -93,6 +109,7 @@ export function WindowCloseFlow() {
           直接退出
         </Button>
       </div>
+      {exitProgress !== null && <UpdateProgress value={exitProgress} />}
       <Checkbox
         className="window-close-remember"
         checked={remember}
@@ -105,6 +122,9 @@ export function WindowCloseFlow() {
         <p className="error-text" role="alert">
           {error}
         </p>
+      )}
+      {canSkipUpdate && (
+        <Button onClick={() => void close('exit', undefined, true)}>跳过更新并退出</Button>
       )}
     </Dialog>
   );

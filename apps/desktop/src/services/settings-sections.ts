@@ -2,6 +2,7 @@ import {
   Bell,
   Cloud,
   Database,
+  Download,
   Info,
   Keyboard,
   Palette,
@@ -21,6 +22,7 @@ export const settingsSections = [
   ['privacy', '隐私与数据安全', ShieldCheck],
   ['sync', '同步与备份', Cloud],
   ['plugins', '插件管理', Puzzle],
+  ['update', '软件更新', Download],
   ['about', '关于', Info],
 ] as const;
 

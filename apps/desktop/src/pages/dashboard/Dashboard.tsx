@@ -412,7 +412,7 @@ export default function Dashboard({ onStartupReady }: { onStartupReady?: () => v
       </div>
       <footer className="dashboard-footer">
         <span>✦ 你的数据，安心保存在本机</span>
-        <span>Islune · 星序</span>
+        <span>Islune</span>
       </footer>
       <Dialog
         open={picker}

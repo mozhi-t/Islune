@@ -40,7 +40,7 @@ export function usePluginInstall(
       const selected =
         path ??
         (await open({
-          title: '选择星序插件安装包',
+          title: '选择 Islune 插件安装包',
           multiple: false,
           filters: [{ name: 'Islune 插件', extensions: ['islune-plugin', 'workspace-plugin'] }],
         }));

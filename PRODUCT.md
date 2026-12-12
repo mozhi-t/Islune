@@ -1,4 +1,4 @@
-# Islune - 星序
+# Islune
 
 <!-- impeccable:product-schema 1 -->
 

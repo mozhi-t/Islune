@@ -1,6 +1,6 @@
 # 开发插件
 
-第三方插件包含清单、真实 WASM 逻辑和可选的独立页面。编译插件无需重新编译星序。
+第三方插件包含清单、真实 WASM 逻辑和可选的独立页面。编译插件无需重新编译 Islune。
 
 项目根目录运行：
 
@@ -12,7 +12,7 @@ pnpm plugin validate plugins/examples/my-plugin
 pnpm plugin pack plugins/examples/my-plugin
 ```
 
-安装包输出到插件目录的 `dist/`。从星序插件管理页导入，核对请求权限、来源以及未签名提示后安装。更新需要提高 Manifest 的 `version`；Schema 变化还需提高 `schemaVersion`。卸载默认保留数据，重新安装同一 ID/namespace 可以继续读取。
+安装包输出到插件目录的 `dist/`。从 Islune 插件管理页导入，核对请求权限、来源以及未签名提示后安装。更新需要提高 Manifest 的 `version`；Schema 变化还需提高 `schemaVersion`。卸载默认保留数据，重新安装同一 ID/namespace 可以继续读取。
 
 ## WASM 编译工具
 

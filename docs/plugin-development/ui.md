@@ -139,11 +139,11 @@ pnpm plugin pack plugins/examples/my-plugin
 
 已有纯 HTML 页面继续直接打包；只有存在 `src/ui.tsx` 时才启用内置 React 构建。使用其他构建工具时，将最终 HTML、JS、CSS 与资源放入 `ui/`，再执行 `pack`。第三方组件及资源应打入插件包，不依赖远程 CDN。
 
-### 使用星序内置字体
+### 使用 Islune 内置字体
 
 官方插件及导入 `@workspace/plugin-sdk/ui/styles.css` 的页面会使用宿主内置的 HarmonyOS Sans 和 HarmonyOS Sans SC。第三方插件只想复用字体时，可以在 `src/ui.tsx` 导入 `@workspace/plugin-sdk/ui/fonts.css`。纯 HTML 页面可以直接引用 `<link rel="stylesheet" href="/islune-host/fonts/harmonyos-sans.css" />`。
 
-字体由星序在插件页面的同源地址提供，离线可用，无需声明权限或将字体放进插件包。共享样式默认设置页面字体，自定义组件也可以使用 `font-family: var(--islune-ui-fonts, system-ui)`。
+字体由 Islune 在插件页面的同源地址提供，离线可用，无需声明权限或将字体放进插件包。共享样式默认设置页面字体，自定义组件也可以使用 `font-family: var(--islune-ui-fonts, system-ui)`。
 
 浏览器页面通过 `@workspace/plugin-sdk/web` 的 `invokePlugin<T>(entrypoint, payload)` 调用清单中声明的 WASM 函数。数据库、存储、通知等服务仍在 WASM 中使用原有 `createPluginContext()`；浏览器入口和 WASM 入口分开，React 与 DOM 代码仅放在浏览器入口。组件复用不增加原生权限，独立页面仍沿用现有窗口绑定、入口校验与 CSP。
 

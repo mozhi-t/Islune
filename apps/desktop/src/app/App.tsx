@@ -799,7 +799,7 @@ function Onboarding({ ready }: { ready: boolean }) {
       open={open}
       onOpenChange={() => {}}
       title={
-        step === 0 ? '欢迎来到 Islune - 星序' : step === 1 ? '让星序适合你' : '你的数据，由你掌握'
+        step === 0 ? '欢迎来到 Islune' : step === 1 ? '让 Islune 适合你' : '你的数据，由你掌握'
       }
       description={
         step === 0

@@ -205,10 +205,10 @@ function UpdateDialog({
             ? '部分插件更新失败'
             : '插件更新失败';
 
-  let description = '更新后需要重启星序，可展开查看更新日志。';
+  let description = '更新后需要重启 Islune，可展开查看更新日志。';
   if (batch?.working) {
     description =
-      '每个安装包下载完成后会立即校验并安装。单个插件失败时，其余插件会继续更新。请保持星序开启，强制退出可能中断当前安装。';
+      '每个安装包下载完成后会立即校验并安装。单个插件失败时，其余插件会继续更新。请保持 Islune 开启，强制退出可能中断当前安装。';
   } else if (complete && succeeded) {
     const failedSummary = failed.length ? `${failed.length} 个插件更新失败，仍保留原版本。` : '';
     description = `${updatedCount} 个插件已更新，重启后将加载新版。${failedSummary}你可以立即重启，也可以等待按钮倒计时结束后自动重启。`;
@@ -399,7 +399,7 @@ export function OfficialPluginUpdateController() {
       if (!payload.working) setWarning('');
     });
     const blocked = listen('official-plugin-update-close-blocked', () =>
-      setWarning('插件仍在更新，关闭可能中断当前下载或安装。请等更新结束再关闭星序。'),
+      setWarning('插件仍在更新，关闭可能中断当前下载或安装。请等更新结束再关闭 Islune。'),
     );
     const prompt = () => {
       setManual(true);
@@ -422,7 +422,7 @@ export function OfficialPluginUpdateController() {
     void call('official_plugin_update_restart').catch((failure: Error) => {
       restarting.current = false;
       setBusy(false);
-      setError(`星序未能重启。请点击「立即重启」再试一次。${failure.message}`);
+      setError(`Islune 未能重启。请点击「立即重启」再试一次。${failure.message}`);
     });
   }, []);
 
@@ -569,7 +569,7 @@ export function OfficialPluginUpdatePreview({
         open
         title="重启预演完成"
         closeButtonVariant="outline"
-        description="正式更新会在这里重新启动星序，重启后加载更新过的插件。预演期间，当前应用和插件会继续运行。"
+        description="正式更新会在这里重新启动 Islune，重启后加载更新过的插件。预演期间，当前应用和插件会继续运行。"
         onOpenChange={(open) => {
           if (!open) close();
         }}

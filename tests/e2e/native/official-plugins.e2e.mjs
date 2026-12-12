@@ -102,7 +102,7 @@ describe('independent official plugins', function () {
       assert.deepEqual(
         await browser.execute(async () => {
           const latin = await document.fonts.load('400 14px "HarmonyOS Sans"', 'Islune');
-          const chinese = await document.fonts.load('400 14px "HarmonyOS Sans SC"', '星序');
+          const chinese = await document.fonts.load('400 14px "HarmonyOS Sans SC"', '中文');
           return [
             getComputedStyle(document.body).fontFamily.startsWith('"HarmonyOS Sans"'),
             latin[0]?.status,

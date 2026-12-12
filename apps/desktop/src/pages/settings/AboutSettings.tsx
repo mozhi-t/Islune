@@ -8,6 +8,7 @@ import '@islune/ui/recipes/pages-settings-about.css';
 import appConfig from '../../../src-tauri/tauri.conf.json';
 import brandIcon from '../../brand.svg';
 import { call } from '../../services/core';
+import { displayDesktopVersion } from '../../services/desktop-version';
 import darkBrandIcon from './about-brand-dark.svg';
 
 const author = 'https://github.com/mozhi-t';
@@ -15,7 +16,8 @@ const githubAvatar = `${author}.png?size=96`;
 const authorSite = 'http://blog.mozhix.top/';
 const repository = 'https://github.com/mozhi-t/Islune';
 const projectLicense = 'https://www.apache.org/licenses/LICENSE-2.0';
-const fontLicense = 'https://developer.huawei.com/consumer/cn/doc/doccenter-ux-design/font-0000001828772001';
+const fontLicense =
+  'https://developer.huawei.com/consumer/cn/doc/doccenter-ux-design/font-0000001828772001';
 
 export const developerAvatarQueryKey = ['about', 'developer-avatar'] as const;
 const avatarRefreshInterval = 5 * 60_000;
@@ -61,7 +63,14 @@ function AboutLink({
   }
 
   return (
-    <a id={id} href={url} className={className} target="_blank" rel="noreferrer" onClick={handleClick}>
+    <a
+      id={id}
+      href={url}
+      className={className}
+      target="_blank"
+      rel="noreferrer"
+      onClick={handleClick}
+    >
       {children}
     </a>
   );
@@ -160,7 +169,7 @@ function DeveloperAvatar() {
     refetchInterval: avatarRefreshInterval,
     retry: false,
   });
-  const src = desktop ? latest ?? cached ?? undefined : githubAvatar;
+  const src = desktop ? (latest ?? cached ?? undefined) : githubAvatar;
 
   return (
     <Avatar className="about-avatar" size="lg" aria-hidden="true">
@@ -201,7 +210,7 @@ export function AboutSettings() {
             用插件，打造一款属于自己的All in One 软件
           </p>
           <p className="about-version" data-settings-snapshot-motion>
-            版本 {version} beta
+            版本 {displayDesktopVersion(version)}
           </p>
         </div>
       </SettingGroup>
@@ -235,7 +244,11 @@ export function AboutSettings() {
             </span>
             <ExternalLink size={16} aria-hidden="true" />
           </AboutLink>
-          <AboutLink id="setting-about-licenses" url={projectLicense} className="about-project-link">
+          <AboutLink
+            id="setting-about-licenses"
+            url={projectLicense}
+            className="about-project-link"
+          >
             <span className="about-link-icon">
               <FileText size={19} aria-hidden="true" />
             </span>

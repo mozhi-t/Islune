@@ -43,6 +43,22 @@ pub struct Package {
     changes: Changes,
 }
 
+impl Package {
+    fn supports_host(&self, host: &Version) -> bool {
+        // Stable-only ranges describe the target version's plugin API on the beta channel.
+        self.host_version_range.matches(host)
+            || (host.pre.as_str().starts_with("beta.")
+                && self
+                    .host_version_range
+                    .comparators
+                    .iter()
+                    .all(|item| item.pre.is_empty())
+                && self
+                    .host_version_range
+                    .matches(&Version::new(host.major, host.minor, host.patch)))
+    }
+}
+
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Manifest {
@@ -161,10 +177,7 @@ pub fn install_bundled(
     let mut pending = Vec::new();
     let mut legacy = false;
     for package in manifest.plugins {
-        if !package
-            .host_version_range
-            .matches(&app.package_info().version)
-        {
+        if !package.supports_host(&app.package_info().version) {
             continue;
         }
         let record = db.plugin_install_record(&package.id)?;
@@ -443,7 +456,7 @@ pub async fn official_plugin_updates_check(
                 let Some(old) = local_versions.get(&package.id) else {
                     continue;
                 };
-                if *old >= package.version || !package.host_version_range.matches(host) {
+                if *old >= package.version || !package.supports_host(host) {
                     continue;
                 }
                 let Some(asset) = release_asset(release, &package.asset)

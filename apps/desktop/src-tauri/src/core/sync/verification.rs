@@ -460,7 +460,7 @@ fn marker_path(config: &SyncConfig) -> String {
 fn foreign_bucket() -> CoreError {
     CoreError::new(
         "STORAGE_BUCKET_LAYOUT",
-        "存储桶含有其他数据或多个星序目录。请创建空桶，或选择只供星序使用的存储桶",
+        "存储桶含有其他数据或多个 Islune 目录。请创建空桶，或选择只供 Islune 使用的存储桶",
     )
 }
 

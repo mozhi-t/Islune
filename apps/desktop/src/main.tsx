@@ -9,6 +9,7 @@ import { PrivacyGate, ReportPrivacyActivity } from './app/PrivacyGate';
 import { StorageExitWarning } from './app/StorageExitWarning';
 import { shouldShowStartup, StartupGate } from './app/StartupGate';
 import { useDesktopAppearance } from './shell/appearance';
+import { SoftwareUpdateProvider } from './shell/SoftwareUpdate';
 import { WindowCloseFlow } from './shell/WindowCloseFlow';
 import { DialogHost, PageLoading, ToastProvider } from '@islune/ui';
 import '@islune/ui/styles.css';
@@ -59,13 +60,18 @@ function Workspace({ onStartupReady }: { onStartupReady?: () => void }) {
       <ToastProvider />
     </>
   );
-  return isTauri() && !isMarketplace && !capture ? (
-    <>
-      <WindowCloseFlow />
-      <PrivacyGate onStartupReady={onStartupReady}>{content}</PrivacyGate>
-    </>
-  ) : (
-    content
+  if (isMarketplace || capture) return content;
+  return (
+    <SoftwareUpdateProvider started={!onStartupReady}>
+      {isTauri() ? (
+        <>
+          <WindowCloseFlow />
+          <PrivacyGate onStartupReady={onStartupReady}>{content}</PrivacyGate>
+        </>
+      ) : (
+        content
+      )}
+    </SoftwareUpdateProvider>
   );
 }
 

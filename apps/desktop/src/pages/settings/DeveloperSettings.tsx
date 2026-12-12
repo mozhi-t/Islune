@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, SettingGroup, SettingRow, Toggle, toast } from '@islune/ui';
 import { Copy } from 'lucide-react';
 import { settings } from '../../services/core';
+import { displayDesktopVersion } from '../../services/desktop-version';
 import { StartupPreview } from '../../app/StartupGate';
 import { StorageVerification } from './StorageVerification';
 import { OfficialPluginUpdatePreview, type PreviewOutcome } from '../plugins/OfficialPluginUpdates';
@@ -35,7 +36,9 @@ export function DeveloperSettings() {
 
   async function copyEnvironment() {
     try {
-      const shell = desktop ? `Islune ${await getVersion()} · Tauri` : 'Islune · 浏览器预览';
+      const shell = desktop
+        ? `Islune ${displayDesktopVersion(await getVersion())} · Tauri`
+        : 'Islune · 浏览器预览';
       await navigator.clipboard.writeText(`${shell}\n${navigator.userAgent}`);
       toast.success('已复制运行环境');
     } catch {

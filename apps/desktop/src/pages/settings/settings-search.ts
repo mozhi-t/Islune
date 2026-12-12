@@ -101,8 +101,16 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
     ['official-plugin-updates', '官方插件更新', '检查更新 发布 版本'],
     ['installed-plugins', '已安装插件', '插件设置 权限 授权 管理 卸载'],
   ],
+  update: [
+    ['software-update-check', '检查更新', '当前版本 版本号 安装包'],
+    ['software-update-check-source', '更新检查源', 'GitHub Releases'],
+    ['software-update-download-source', '安装包下载源', 'GitHub Releases'],
+    ['software-update-channel', '接收的更新类型', '正式版 测试版 Beta'],
+    ['software-update-auto-download', '自动下载安装包', '后台 软件升级'],
+    ['software-update-install-on-exit', '退出时安装更新', '关闭 软件升级'],
+  ],
   about: [
-    ['app-info', '应用信息', '版本 Islune 星序'],
+    ['app-info', '应用信息', '版本 Islune'],
     ['about-developer', '开发者', 'MoZhi GitHub 作者 网站'],
     ['about-project', '项目与社区', '源码 仓库 GitHub'],
     ['about-licenses', '开源许可', '项目 许可证 Apache License 2.0 Apache-2.0'],

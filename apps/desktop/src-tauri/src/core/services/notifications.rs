@@ -41,7 +41,7 @@ impl CoreServices {
         let mut notifications = Vec::new();
         for (id, plugin, scheduled, encoded) in jobs {
             let payload: Value = serde_json::from_str(&encoded)?;
-            let title = payload["title"].as_str().unwrap_or("星序提醒");
+            let title = payload["title"].as_str().unwrap_or("Islune 提醒");
             let body = payload["body"].as_str().unwrap_or_default();
             let reference = serde_json::to_string(&payload["resourceRef"])?;
             tx.execute("INSERT OR IGNORE INTO core_notifications(id,plugin_id,title,body,resource_ref,created_at) VALUES(?1,?2,?3,?4,?5,?6)",params![id,plugin,title,body,reference,Utc::now().to_rfc3339()])?;

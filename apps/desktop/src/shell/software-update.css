@@ -1,0 +1,77 @@
+.setting-row .software-update-select {
+  inline-size: min(11rem, 55%);
+}
+
+.software-update-dialog,
+.software-update-notes {
+  display: grid;
+  gap: 12px;
+}
+
+.software-update-summary,
+.software-update-versions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.software-update-summary {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.software-update-channel {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.software-update-versions {
+  color: var(--muted);
+}
+
+.software-update-versions strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.software-update-dialog-notes {
+  max-height: min(32vh, 300px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-inline-end: 8px;
+}
+
+.software-update-notes h4 {
+  border-bottom: 1px solid var(--line);
+  margin: 0 0 6px;
+  padding-bottom: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.software-update-notes ul {
+  margin: 0;
+  padding-inline-start: 20px;
+  list-style: disc;
+}
+
+.software-update-notes li {
+  padding-block: 2px;
+  overflow-wrap: anywhere;
+}
+
+.software-update-notes p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.software-update-progress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4ch;
+  gap: 8px;
+  align-items: center;
+  margin-block: 8px;
+  font-variant-numeric: tabular-nums;
+}

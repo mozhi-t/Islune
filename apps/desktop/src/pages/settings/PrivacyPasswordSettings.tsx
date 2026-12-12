@@ -100,7 +100,7 @@ export function PrivacyPasswordSettings() {
         <SettingRow
           id="setting-privacy-password"
           title="隐私密码"
-          description="设置 6 位数字密码，用于解锁星序和验证操作"
+          description="设置 6 位数字密码，用于解锁 Islune 和验证操作"
         >
           <Button
             variant="outline"
@@ -119,7 +119,7 @@ export function PrivacyPasswordSettings() {
         <SettingRow
           id="setting-privacy-startup-lock"
           title="启动软件时需要输入密码"
-          description="每次启动星序时，先输入密码再进入主界面"
+          description="每次启动 Islune 时，先输入密码再进入主界面"
         >
           <Toggle
             checked={status?.requireOnStartup ?? false}
@@ -130,7 +130,7 @@ export function PrivacyPasswordSettings() {
         <SettingRow
           id="setting-privacy-idle-lock"
           title="无操作时自动锁定"
-          description="闲置达到设定时长后，自动锁定星序"
+          description="闲置达到设定时长后，自动锁定 Islune"
         >
           <Select
             className="privacy-idle-select"

@@ -153,7 +153,7 @@ export default function StorageMaintenance({ preview: demo }: { preview?: Storag
   return (
     <div className={`storage-maintenance${reducedMotion ? ' reduce-motion' : ''}`}>
       <WindowTitleBar
-        title={'星序 · ' + windowTitle + (demo ? '预演' : '')}
+        title={'Islune · ' + windowTitle + (demo ? '预演' : '')}
         draggable
         onMinimize={() => void native.minimize().catch(console.error)}
         onClose={() => {

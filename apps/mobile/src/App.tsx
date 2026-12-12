@@ -90,9 +90,9 @@ function Vault({ onReady }: { onReady: () => void }) {
       <span className="vault-icon">
         <ShieldCheck size={26} />
       </span>
-      <h1>星序</h1>
+      <h1>Islune</h1>
       {!isTauri() ? (
-        <p>请在 Android 宿主内打开星序，以使用数据库和插件。</p>
+        <p>请在 Android 宿主内打开 Islune，以使用数据库和插件。</p>
       ) : (
         <>
           <p>{status === 'checking' ? '正在打开数据库…' : '创建本地加密数据库，或从备份恢复。'}</p>

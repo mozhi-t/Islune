@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "apiVersion": "1.x",
   "dbNamespace": "mobileui",
-  "description": "体验星序的共享控件，并将已保存的值显示到主页。",
+  "description": "体验 Islune 的共享控件，并将已保存的值显示到主页。",
   "entrypoints": { "wasm": "engine.wasm", "ui": "ui/index.html" },
   "permissions": ["storage.own"],
   "contributes": {

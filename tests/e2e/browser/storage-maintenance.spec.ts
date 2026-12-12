@@ -401,7 +401,7 @@ test('privacy toggles reflect native state and decryption requires two confirmat
   await page.goto('/settings?section=privacy');
   const capture = page.getByRole('switch', { name: '防截屏模式' });
   const encryption = page.getByRole('switch', { name: '本地数据库加密' });
-  await expect(page.getByText('阻止系统截屏捕获星序窗口')).toBeVisible();
+  await expect(page.getByText('阻止系统截屏捕获 Islune 窗口')).toBeVisible();
   await expect(page.getByText('加密本机数据库，防止直接读取其中的记录')).toBeVisible();
   await expect(capture).toBeEnabled();
   await expect(capture).not.toBeChecked();

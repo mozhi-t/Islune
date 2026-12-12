@@ -11,6 +11,7 @@ const menus = [
   ['privacy', '隐私与数据安全', ['隐私安全', '数据安全']],
   ['sync', '同步与备份', ['恢复密钥', '历史备份']],
   ['plugins', '插件管理', ['插件市场与更新']],
+  ['update', '软件更新', ['软件版本', '更新偏好']],
   ['about', '关于', ['应用信息', '开发者', '项目与社区', '使用的项目']],
 ] as const;
 
@@ -492,6 +493,77 @@ test('every settings menu groups its existing functions into labeled white panel
     );
   }
   expect(errors).toEqual([]);
+});
+
+test('update settings keep each label on one line beside its dropdown', async ({ page }) => {
+  await page.goto('/settings?section=update');
+  await expect(page.getByRole('heading', { name: '软件更新', exact: true })).toBeVisible();
+  const preferences = page.getByRole('region', { name: '更新偏好' });
+  await expect(
+    preferences.locator('.software-update-select [data-slot="select-trigger"]'),
+  ).toHaveText(['GitHub', 'GitHub', '仅正式版']);
+  await expect(preferences.locator('#software-update-channel option[value="beta"]')).toHaveText(
+    '正式版+beta版',
+  );
+  const rows = preferences.locator('.setting-row');
+  for (const width of [1353, 780]) {
+    await page.setViewportSize({ width, height: 900 });
+    const layouts = await rows
+      .filter({ has: page.locator('.software-update-select') })
+      .evaluateAll((rows) =>
+        rows.map((row) => {
+          const label = row.querySelector('strong')!;
+          const control = row.querySelector('[data-slot="select-trigger"]')!;
+          const range = document.createRange();
+          range.selectNodeContents(label);
+          const rowBox = row.getBoundingClientRect();
+          const controlBox = control.getBoundingClientRect();
+          return {
+            lines: range.getClientRects().length,
+            labelEnd: range.getBoundingClientRect().right,
+            controlStart: controlBox.left,
+            rightMargin: rowBox.right - controlBox.right,
+            width: controlBox.width,
+          };
+        }),
+      );
+    expect(layouts).toHaveLength(3);
+    expect(layouts[0]!.width).toBeCloseTo(layouts[1]!.width);
+    expect(layouts[0]!.width).toBeCloseTo(layouts[2]!.width);
+    for (const layout of layouts) {
+      expect(layout.lines).toBe(1);
+      expect(layout.labelEnd).toBeLessThan(layout.controlStart);
+      expect(layout.rightMargin).toBeCloseTo(0, 0);
+    }
+  }
+});
+
+test('manual software update checks show a toast for each result', async ({ page }) => {
+  await syncFixture(page);
+  await page.goto('/settings?section=update');
+  const check = page.getByRole('button', { name: '检查更新', exact: true });
+  await expect(check).toHaveClass(/\bbutton--outline\b/);
+  await expect(check).toHaveAttribute('data-outline-tone', 'accent');
+  await page.evaluate(() => {
+    const { __TAURI_INTERNALS__: ipc } = window as Window & {
+      __TAURI_INTERNALS__: { invoke: (command: string, args?: unknown) => Promise<unknown> };
+    };
+    const invoke = ipc.invoke;
+    const results = [null, '1.5.4-beta.1'];
+    ipc.invoke = async (command, args) => {
+      if (command !== 'desktop_update_check') return invoke(command, args);
+      if (results.length) return results.shift();
+      throw { message: '无法连接 GitHub Releases，请稍后重试' };
+    };
+  });
+
+  const toasts = page.locator('[data-slot="toast"]:not([data-exiting])');
+  for (const title of ['当前已是最新版本', '发现新版本 v1.5.4-beta.1', '检查更新失败']) {
+    await check.click();
+    await expect(toasts.getByText(title, { exact: true })).toBeVisible();
+  }
+  await expect(toasts.getByText('无法连接 GitHub Releases，请稍后重试')).toBeVisible();
+  await expect(check).toBeEnabled();
 });
 
 test('about details stay fully visible in the outgoing settings snapshot', async ({ page }) => {
@@ -1405,7 +1477,7 @@ test('developer mode previews partial plugin update, retry, and restart', async 
   await page.getByRole('switch', { name: '仅预演设置动效' }).press('Space');
   await page.getByRole('button', { name: '部分失败', exact: true }).click();
   const pending = page.getByRole('dialog', { name: '插件需要更新', exact: true });
-  await expect(pending.getByText('更新后需要重启星序，可展开查看更新日志。')).toBeVisible();
+  await expect(pending.getByText('更新后需要重启 Islune，可展开查看更新日志。')).toBeVisible();
   const notesLog = pending.locator('details').filter({ hasText: '笔记' });
   const opener = notesLog.getByText('更新日志', { exact: true });
   const arrow = opener.locator('svg');

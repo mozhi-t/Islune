@@ -78,6 +78,10 @@ impl Control {
         crate::desktop_preferences::Rendering::load(self.0.join("rendering.json"))
     }
 
+    pub fn desktop_updates(&self) -> PathBuf {
+        self.0.join("desktop-updates")
+    }
+
     pub fn enter(&self) -> CoreResult<Normal> {
         let lifetime = self.lock("workspace.lock")?;
         if Record::load(&self.0)?.job.is_some() {

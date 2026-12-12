@@ -108,7 +108,9 @@ pub(super) fn request_close(window: &tauri::Window) {
         CloseMode::Tray => {
             let _ = window.hide();
         }
-        CloseMode::Exit if crate::privacy_password::is_locked(app) => app.exit(0),
+        CloseMode::Exit if crate::privacy_password::is_locked(app) => {
+            crate::request_native_exit(app)
+        }
         CloseMode::Exit => {
             let _ = window.emit("request-exit", ());
         }
@@ -130,6 +132,7 @@ pub(super) async fn application_resolve_close(
     state: State<'_, AppState>,
     action: CloseAction,
     remember: bool,
+    skip_update: Option<bool>,
 ) -> CoreResult<()> {
     if crate::storage_verification_exit::block_exit(&app) {
         return Ok(());
@@ -146,7 +149,7 @@ pub(super) async fn application_resolve_close(
         blocking(move || database.set_general_preference("closeMode", json!(mode))).await?;
     }
     match action {
-        CloseAction::Exit => crate::application_exit(app),
+        CloseAction::Exit => crate::application_exit(app, skip_update).await?,
         CloseAction::Tray => window.hide().map_err(window_error)?,
     }
     Ok(())

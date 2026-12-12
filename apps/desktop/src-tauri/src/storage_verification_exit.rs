@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::core::error::{CoreError, CoreResult};
 
-const WARNING: &str = "验证流程尚未结束。强制退出会中断迁移或首次同步，部分数据可能尚未上传或下载。请留在星序，等待当前步骤完成。";
+const WARNING: &str = "验证流程尚未结束。强制退出会中断迁移或首次同步，部分数据可能尚未上传或下载。请留在 Islune，等待当前步骤完成。";
 
 #[derive(Default)]
 pub(super) struct VerificationExit(Mutex<Option<Job>>);
@@ -99,7 +99,7 @@ pub(super) fn block_exit(app: &AppHandle) -> bool {
     } else {
         app.dialog()
             .message(WARNING)
-            .title("暂时无法退出星序")
+            .title("暂时无法退出 Islune")
             .kind(MessageDialogKind::Warning)
             .show(|_| {});
     }

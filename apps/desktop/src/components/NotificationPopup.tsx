@@ -59,7 +59,7 @@ export default function NotificationPopup() {
   }
 
   return (
-    <section className="notification-popup-list" aria-label="星序提醒" aria-live="polite">
+    <section className="notification-popup-list" aria-label="Islune 提醒" aria-live="polite">
       {snapshot.items.map(({ id, title, body, taskId }) => (
         <Surface key={id} className="notification-popup-card">
           <h1>{title}</h1>

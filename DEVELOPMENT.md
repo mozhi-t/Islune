@@ -1,6 +1,6 @@
 # 开发与验证
 
-记录日期：2026-10-24。星序采用单用户、单份当前数据模型；pnpm workspace 只用于组织代码。各项实际结果见 [验收矩阵](docs/acceptance.md) 和 [进度记录](PROGRESS.md)。
+记录日期：2026-10-24。Islune 采用单用户、单份当前数据模型；pnpm workspace 只用于组织代码。各项实际结果见 [验收矩阵](docs/acceptance.md) 和 [进度记录](PROGRESS.md)。
 
 ## 环境
 
@@ -10,7 +10,7 @@ Windows 构建 SQLCipher 需要 MSVC、Windows 原生 Perl 和 NASM。项目的 
 
 根目录 `.cargo/config.toml` 限制两个构建任务，debug/test 关闭调试符号，release 使用16个代码生成单元并关闭 LTO，避免 Wasmtime/AWS SDK 在16 GB机器上过量使用内存。锁文件必须提交，依赖安装使用 `--frozen-lockfile` / `--locked`。
 
-当前使用本地检查和构建，不配置 GitHub Actions 工作流；只有本机实际执行的 Windows 结果算作已验证。
+开发时使用本地检查和构建。桌面发版 PR 及合并后的安装包草稿由 [GitHub Actions 发布流程](releases/README.md)处理，验收结果以各平台实际执行记录为准。
 
 ## UI 组件开发
 

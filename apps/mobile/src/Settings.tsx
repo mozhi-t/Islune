@@ -44,7 +44,7 @@ const sections = {
   data: ['数据管理', '本地存储、维护与备份', Database],
   notifications: ['通知', '通知与提醒', Bell],
   sync: ['云同步', '同步偏好和连接', Cloud],
-  about: ['关于星序', '应用版本与运行环境', Info],
+  about: ['关于 Islune', '应用版本与运行环境', Info],
 } satisfies Record<string, [string, string, LucideIcon]>;
 
 export type SettingsSection = keyof typeof sections;

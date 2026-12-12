@@ -16,7 +16,7 @@ fn note_id(index: usize) -> String {
 
 fn note_text(index: usize) -> String {
     let mut text = format!(
-        "第 {index} 条星序性能基线笔记。{}",
+        "第 {index} 条 Islune 性能基线笔记。{}",
         "这是一份独立临时数据库中的中文测试内容，用于检查笔记分页、全文搜索、事务日志和一致性备份。".repeat(6)
     );
     if index == NOTE_COUNT - 1 {
@@ -92,7 +92,7 @@ fn core_database_ten_thousand_chinese_notes_baseline() {
         plain_text_bytes += text.len();
         let values = json!({
             "id":note_id(index),
-            "title":format!("星序性能基线笔记 {index:05}"),
+            "title":format!("Islune 性能基线笔记 {index:05}"),
             "plain_text":text,
             "content":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":text}]}]}
         });
@@ -178,7 +178,7 @@ fn core_database_ten_thousand_chinese_notes_baseline() {
         let started = Instant::now();
         let changed = database.dispatch(
             "official.notes", "update",
-            json!({"table":"documents","where":{"id":note_id(index)},"expectedVersion":1,"values":{"title":format!("星序修改后性能笔记 {index:05}")}}),
+            json!({"table":"documents","where":{"id":note_id(index)},"expectedVersion":1,"values":{"title":format!("Islune 修改后性能笔记 {index:05}")}}),
         ).unwrap();
         update_samples.push(milliseconds(started));
         assert_eq!(changed["version"], 2);

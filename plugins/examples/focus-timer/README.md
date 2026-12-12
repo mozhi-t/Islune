@@ -9,7 +9,7 @@ pnpm --filter @workspace/plugin-cli start build plugins/examples/focus-timer
 pnpm --filter @workspace/plugin-cli start pack plugins/examples/focus-timer
 ```
 
-从星序的插件管理页面选择生成的 `.workspace-plugin` 文件，检查权限并确认来源后安装。允许访问自身存储即可运行；提醒及后台完成需要另外授予通知和调度权限。权限撤销不会丢失专注数据。卸载默认保留数据。
+从 Islune 的插件管理页面选择生成的 `.workspace-plugin` 文件，检查权限并确认来源后安装。允许访问自身存储即可运行；提醒及后台完成需要另外授予通知和调度权限。权限撤销不会丢失专注数据。卸载默认保留数据。
 
 编译器安装说明参见 `docs/plugin-development/getting-started.md`。插件包为本地开发示例，默认不签名。
 

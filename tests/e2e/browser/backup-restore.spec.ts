@@ -108,7 +108,7 @@ test('restoring a backup blocks the window and accepts a corrected recovery key'
   await chooseBackup.click();
   await expect(confirmation.getByRole('button', { name: '取消' })).toBeFocused();
   await expect(confirmation).toHaveClass(/\bstorage-operation-dialog\b/);
-  await expect(confirmation).toHaveAccessibleDescription(/星序会先为当前数据创建一份安全备份/);
+  await expect(confirmation).toHaveAccessibleDescription(/Islune 会先为当前数据创建一份安全备份/);
   await page.screenshot({ path: testInfo.outputPath('confirm.png'), animations: 'disabled' });
   await confirmation.getByRole('button', { name: '取消' }).click();
   await expect(confirmation).toBeHidden();

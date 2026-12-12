@@ -132,7 +132,7 @@ fn show_locked(app: &AppHandle) {
         return;
     }
     let builder = WebviewWindowBuilder::new(app, LOCKED, WebviewUrl::App("index.html".into()))
-        .title("星序 · 数据库")
+        .title("Islune · 数据库")
         .inner_size(600., 660.)
         .min_inner_size(420., 420.)
         .center()
@@ -452,7 +452,7 @@ pub(crate) async fn vault_recover(
     let passphrase = passphrase.map(Zeroizing::new);
     let mut remote = remote.map(ConfigureSync::from);
     let envelope = if from_file {
-        let path = pick(&app, "星序恢复密钥", &["json", "txt", "islune-recovery"]).await?;
+        let path = pick(&app, "Islune 恢复密钥", &["json", "txt", "islune-recovery"]).await?;
         crate::commands::blocking(move || read_key_file(&path)).await?
     } else {
         Zeroizing::new(load_recovery_envelope(&controller.workspace.root, remote.as_mut()).await?)
@@ -463,7 +463,7 @@ pub(crate) async fn vault_recover(
     .await?;
     let key = VaultKey::new(id, root)?;
     let backup = if with_backup {
-        Some(pick(&app, "星序备份", &["islune-backup", "enc"]).await?)
+        Some(pick(&app, "Islune 备份", &["islune-backup", "enc"]).await?)
     } else {
         None
     };

@@ -65,7 +65,7 @@ impl From<&Value> for PopupItem {
         let reference = &notice["resourceRef"];
         Self {
             id: notice["id"].as_str().unwrap_or_default().into(),
-            title: notice["title"].as_str().unwrap_or("星序提醒").into(),
+            title: notice["title"].as_str().unwrap_or("Islune 提醒").into(),
             body: notice["body"].as_str().unwrap_or_default().into(),
             persistent: notice["persistentInApp"] == true,
             task_id: (reference["pluginId"] == "official.task-list")
@@ -185,7 +185,7 @@ fn popup_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     window_privacy::build(
         app,
         WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("index.html".into()))
-            .title("星序提醒")
+            .title("Islune 提醒")
             .inner_size(WIDTH, CARD_HEIGHT + PADDING * 2.0)
             .decorations(false)
             .transparent(true)

@@ -48,7 +48,7 @@ export function WindowChrome() {
 
   return (
     <WindowTitleBar
-      title="Islune - 星序"
+      title="Islune"
       focused={focused}
       maximized={maximized}
       draggable={!!native}

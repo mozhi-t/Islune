@@ -165,7 +165,7 @@ test('closing can ask each time or remember the chosen action', async ({ page },
   await page.goto('/settings?section=general');
   const mode = page.locator('#setting-close-to-tray').getByRole('button', { name: /关闭 Islune/ });
   const close = page.getByRole('button', { name: '关闭窗口', exact: true });
-  const prompt = page.getByRole('dialog', { name: '关闭星序' });
+  const prompt = page.getByRole('dialog', { name: '关闭 Islune' });
   const remember = prompt.getByRole('checkbox', { name: '记住此次选择' });
   await expect(mode).toContainText('每次都询问');
 

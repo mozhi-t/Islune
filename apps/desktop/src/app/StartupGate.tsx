@@ -384,7 +384,6 @@ function StartupScene({
         <div className="startup-name-window">
           <h1 ref={title} className="startup-name">
             <strong lang="en">Islune</strong>
-            <span>星序</span>
           </h1>
         </div>
       </div>
@@ -399,7 +398,7 @@ function StartupScene({
               <Button onClick={onStart}>重试</Button>
             </>
           ) : (
-            <Spinner size="sm" color="current" aria-label="正在启动星序" />
+            <Spinner size="sm" color="current" aria-label="正在启动 Islune" />
           )}
         </div>
       )}

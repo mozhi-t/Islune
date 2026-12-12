@@ -41,6 +41,7 @@ import { PrivacySettings } from './PrivacySettings';
 import { DeveloperSettings } from './DeveloperSettings';
 import { AboutSettings, developerAvatarQueryKey } from './AboutSettings';
 import { GeneralSettings } from './GeneralSettings';
+import { UpdateSettings } from './UpdateSettings';
 import { NotificationSettings } from './NotificationSettings';
 import { ShortcutSettings } from '../../components/ShortcutSettings';
 import Plugins from '../plugins/Plugins';
@@ -373,7 +374,7 @@ export default function SettingsPage() {
       {!resultsPage && section === 'shortcuts' && (
         <p className="settings-shortcuts-description">
           点击按键可修改应用快捷键。
-          {hasGlobalShortcuts && '灰色星号表示全局快捷键，星序在后台运行时也能使用。'}
+          {hasGlobalShortcuts && '灰色星号表示全局快捷键，Islune 在后台运行时也能使用。'}
         </p>
       )}
     </div>
@@ -428,6 +429,7 @@ export default function SettingsPage() {
           ) : (
             <section className="settings-panel surface">
               {section === 'general' && <GeneralSettings />}
+              {section === 'update' && <UpdateSettings />}
               {section === 'appearance' && (
                 <>
                   <SettingGroup id="setting-theme" title="界面主题">
@@ -779,8 +781,8 @@ export default function SettingsPage() {
                 id={restoreDescriptionId}
                 className="storage-operation-dialog__body"
               >
-                <p>星序会先为当前数据创建一份安全备份，再用所选备份中的内容替换本机数据。</p>
-                <p>如果恢复的是其他数据库的备份，星序会暂停自动同步和云端自动备份。</p>
+                <p>Islune 会先为当前数据创建一份安全备份，再用所选备份中的内容替换本机数据。</p>
+                <p>如果恢复的是其他数据库的备份，Islune 会暂停自动同步和云端自动备份。</p>
               </AlertDialog.Body>
               <AlertDialog.Footer>
                 <Button autoFocus onClick={() => setRestorePath(null)}>

@@ -2,6 +2,7 @@ mod commands;
 pub mod core;
 mod desktop_notifications;
 mod desktop_preferences;
+mod desktop_updates;
 mod frontend_assets;
 #[path = "../../installed-storage.rs"]
 mod installed_storage;
@@ -32,10 +33,28 @@ use tauri_plugin_global_shortcut::ShortcutState;
 use tauri_plugin_log::{Target, TargetKind};
 
 #[tauri::command]
-fn application_exit(app: tauri::AppHandle) {
-    if !block_application_exit(&app) {
-        app.exit(0);
+async fn application_exit(
+    app: tauri::AppHandle,
+    skip_update: Option<bool>,
+) -> core::error::CoreResult<()> {
+    if block_application_exit(&app) {
+        return Ok(());
     }
+    if !skip_update.unwrap_or_default() && desktop_updates::on_exit(&app).await? {
+        return Ok(());
+    }
+    app.exit(0);
+    Ok(())
+}
+
+fn request_native_exit(app: &tauri::AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(error) = application_exit(app.clone(), None).await {
+            log::warn!("Could not prepare the desktop update before closing: {error}");
+            let _ = application_exit(app, Some(true)).await;
+        }
+    });
 }
 
 fn block_application_exit(app: &tauri::AppHandle) -> bool {
@@ -83,6 +102,10 @@ pub fn run() {
                     app.manage(control.enter()?);
                     app.manage(control.privacy()?);
                     app.manage(control.rendering());
+                    app.manage(desktop_updates::DesktopUpdates::new(
+                        control.desktop_updates(),
+                        app.package_info().version.clone(),
+                    ));
                     Ok(())
                 })
                 .build(),
@@ -181,6 +204,7 @@ pub fn run() {
             }
             app.manage(vault_window::Controller::new(workspace));
             setup_tray(app.handle())?;
+            desktop_updates::start(app.handle().clone());
             vault_window::begin(app.handle());
             Ok(())
         })
@@ -212,7 +236,8 @@ pub fn run() {
                 && let tauri::WindowEvent::CloseRequested { api, .. } = event
             {
                 if !vault_window::ready(window.app_handle()) {
-                    window.app_handle().exit(0);
+                    api.prevent_close();
+                    request_native_exit(window.app_handle());
                     return;
                 }
                 api.prevent_close();
@@ -242,6 +267,12 @@ pub fn run() {
                 commands::notes::note_import,
                 commands::notes::note_import_clipboard_image,
                 application_exit,
+                desktop_updates::desktop_update_status,
+                desktop_updates::desktop_update_check,
+                desktop_updates::desktop_update_preferences,
+                desktop_updates::desktop_update_download,
+                desktop_updates::desktop_update_install,
+                desktop_updates::desktop_update_acknowledge,
                 desktop_preferences::application_resolve_close,
                 desktop_preferences::general_preference_set,
                 desktop_preferences::rendering_status,
@@ -352,6 +383,7 @@ pub fn run() {
                     return true;
                 }
                 if (command.starts_with("storage_")
+                    || command.starts_with("desktop_update_")
                     || (command.starts_with("privacy_") && command != "privacy_password_activity")
                     || command.starts_with("database_encryption_"))
                     && invoke.message.webview_ref().label() != "main"
@@ -372,6 +404,7 @@ pub fn run() {
                             || storage_verification_exit::block_exit(app)))
                 {
                     api.prevent_exit();
+                    desktop_updates::cancel_launch(app);
                 } else {
                     window_placement::save_main_position(app);
                 }
@@ -411,11 +444,11 @@ fn setup_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
                     return;
                 }
                 if !vault_window::ready(app) || privacy_password::is_locked(app) {
-                    app.exit(0);
+                    request_native_exit(app);
                 } else if let Some(window) = vault_window::visible_window(app) {
                     let _ = window.emit("request-exit", ());
                 } else {
-                    app.exit(0)
+                    request_native_exit(app);
                 }
             }
             _ => {}
