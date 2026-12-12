@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Islune - 星序",
+  "productName": "Islune",
   "version": "0.1.0",
   "identifier": "io.github.mozhi-t.islune",
   "build": {
@@ -15,7 +15,7 @@
       {
         "label": "main",
         "create": false,
-        "title": "Islune - 星序",
+        "title": "Islune",
         "width": 1440,
         "height": 950,
         "minWidth": 780,
@@ -38,6 +38,7 @@
   },
   "bundle": {
     "active": true,
+    "publisher": "Islune",
     "targets": ["nsis"],
     "windows": {
       "nsis": {
@@ -45,13 +46,6 @@
         "installerIcon": "icons/icon.ico",
         "uninstallerIcon": "icons/icon.ico"
       }
-    },
-    "resources": {
-      "../../../packages/ui/third-party/AndroidLiquidGlass-LICENSE.txt": "licenses/AndroidLiquidGlass-LICENSE.txt",
-      "../../../packages/ui/third-party/NOTICE.txt": "licenses/NOTICE.txt",
-      "../../../packages/ui/src/fonts/HarmonyOS Sans/HarmonyOS_Sans/LICENSE.txt": "licenses/HarmonyOS-Sans-LICENSE.txt",
-      "licenses/SQLCipher.txt": "licenses/SQLCipher.txt",
-      "licenses/OpenSSL.txt": "licenses/OpenSSL.txt"
     },
     "shortDescription": "本地优先的模块化个人桌面工具",
     "category": "Productivity",

@@ -13,8 +13,9 @@ function upperCaseKeys(env) {
   return Object.fromEntries(Object.entries(env).map(([key, value]) => [key.toUpperCase(), value]));
 }
 
-function loadMsvc(env) {
-  if (env.VSCMD_VER && env.INCLUDE && env.LIB) return env;
+function loadMsvc(env, arch) {
+  const current = env.VSCMD_ARG_TGT_ARCH === 'x64' ? 'amd64' : env.VSCMD_ARG_TGT_ARCH;
+  if (env.VSCMD_VER && env.INCLUDE && env.LIB && current === arch) return env;
 
   const vswhere = join(
     env['PROGRAMFILES(X86)'] || env.PROGRAMFILES,
@@ -52,8 +53,9 @@ function loadMsvc(env) {
     $ErrorActionPreference = 'Stop'
     [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
     $launch = Join-Path $env:ISLUNE_VS_INSTALLATION 'Common7/Tools/Launch-VsDevShell.ps1'
-    & $launch -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
+    & $launch -Arch $env:ISLUNE_VS_ARCH -HostArch $env:ISLUNE_VS_HOST_ARCH -SkipAutomaticLocation | Out-Null
     Remove-Item Env:ISLUNE_VS_INSTALLATION
+    Remove-Item Env:ISLUNE_VS_ARCH,Env:ISLUNE_VS_HOST_ARCH
     if (!$env:VSCMD_VER -or !$env:INCLUDE -or !$env:LIB) { throw 'Incomplete MSVC environment' }
     $variables = @{}
     foreach ($entry in Get-ChildItem Env:) { $variables[$entry.Name] = $entry.Value }
@@ -62,7 +64,12 @@ function loadMsvc(env) {
   const result = run(
     powershell,
     ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
-    { ...env, ISLUNE_VS_INSTALLATION: installation },
+    {
+      ...env,
+      ISLUNE_VS_INSTALLATION: installation,
+      ISLUNE_VS_ARCH: arch,
+      ISLUNE_VS_HOST_ARCH: process.arch === 'arm64' ? 'arm64' : 'amd64',
+    },
   );
   if (result.status === 0) {
     try {
@@ -83,10 +90,13 @@ function findTool(name, args, matches, directories, env) {
   }
 }
 
-export function windowsBuildEnv(env) {
+export function windowsBuildEnv(env, target) {
   if (process.platform !== 'win32') return env;
 
-  env = loadMsvc(upperCaseKeys(env));
+  const arch =
+    { aarch64: 'arm64', i686: 'x86', x86_64: 'amd64' }[target?.split('-')[0]] ??
+    (process.arch === 'arm64' ? 'arm64' : 'amd64');
+  env = loadMsvc(upperCaseKeys(env), arch);
   const temp = join(local, 'temp');
   mkdirSync(temp, { recursive: true });
   const portable = [
@@ -115,9 +125,14 @@ export function windowsBuildEnv(env) {
     );
   }
   const toolPaths = isAbsolute(perl) ? [dirname(nasm), dirname(perl)] : [dirname(nasm)];
+  // Use the SDK selected by MSVC instead of having the resource compiler rediscover it.
+  const sdkHost = { arm64: 'arm64', ia32: 'x86', x64: 'x64' }[process.arch];
+  const sdkRc =
+    env.WINDOWSSDKVERBINPATH && sdkHost && join(env.WINDOWSSDKVERBINPATH, sdkHost, 'rc.exe');
   return {
     ...env,
     OPENSSL_SRC_PERL: perl,
+    ...(!env.RC && sdkRc && existsSync(sdkRc) ? { RC: sdkRc } : {}),
     PATH: [...new Set([...toolPaths, ...directories])].join(delimiter),
   };
 }

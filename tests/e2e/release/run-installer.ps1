@@ -59,7 +59,7 @@ function Get-ProductRegistrations {
             $taskKey = $taskUninstall.OpenSubKey($taskName)
             try {
               $taskEntry = [ordered]@{ hive = "$taskHive"; view = "$taskView"; key = "Software\Microsoft\Windows\CurrentVersion\Uninstall\$taskName" }
-              foreach ($taskField in @('DisplayName', 'InstallLocation', 'UninstallString', 'DisplayIcon', 'MainBinaryName')) { $taskEntry[$taskField] = [string]$taskKey.GetValue($taskField, '') }
+              foreach ($taskField in @('DisplayName', 'Publisher', 'InstallLocation', 'UninstallString', 'DisplayIcon', 'MainBinaryName')) { $taskEntry[$taskField] = [string]$taskKey.GetValue($taskField, '') }
               if (($taskName + ' ' + ($taskEntry.Values -join ' ')) -match $taskPattern) { [pscustomobject]$taskEntry }
             } finally { if ($taskKey) { $taskKey.Dispose() } }
           }
@@ -137,14 +137,20 @@ function Get-DefaultDataReasons {
 
 Set-Location -LiteralPath $taskRoot
 $taskRelease = Join-Path $taskRoot 'target/release/islune.exe'
-$taskBundle = Join-Path $taskRoot 'target/release/bundle/nsis'
+$taskBundle = Join-Path $taskRoot 'dist'
+$taskLegacyBundle = Join-Path $taskRoot 'target/release/bundle/nsis'
 if (!$InstallerPath) {
   $taskCandidates = @(Get-ChildItem -LiteralPath $taskBundle -Filter '*-setup.exe' -File)
   if ($taskCandidates.Count -ne 1) { throw 'Specify exactly one current NSIS bundle using -InstallerPath' }
   $InstallerPath = $taskCandidates[0].FullName
 }
 $InstallerPath = [IO.Path]::GetFullPath($InstallerPath)
-if (!$InstallerPath.StartsWith($taskBundle + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or !(Test-Path -LiteralPath $InstallerPath -PathType Leaf)) { throw 'Installer must be an existing bundle inside target/release/bundle/nsis' }
+$taskInstallerParent = Split-Path -LiteralPath $InstallerPath
+if ($taskInstallerParent -notin @($taskBundle, $taskLegacyBundle) -or
+    [IO.Path]::GetFileName($InstallerPath) -notlike '*-setup.exe' -or
+    !(Test-Path -LiteralPath $InstallerPath -PathType Leaf)) {
+  throw 'Installer must be an existing NSIS setup executable in dist or target/release/bundle/nsis'
+}
 if (!(Test-Path -LiteralPath $taskRelease -PathType Leaf)) { throw 'target/release/islune.exe is missing' }
 Assert-NoReparseAncestor $InstallerPath
 Assert-NoReparseAncestor $taskRelease
@@ -213,7 +219,18 @@ try {
   Assert-NoReparseAncestor $taskInstalledExe
   Assert-NoReparseAncestor $taskUninstaller
   if (!(Test-Path -LiteralPath $taskInstalledExe -PathType Leaf) -or !(Test-Path -LiteralPath $taskUninstaller -PathType Leaf)) { throw 'Private installation is missing its application or uninstaller' }
-  if (Test-Path -LiteralPath (Join-Path $taskInstallDirectory 'data')) { throw 'The installer created data before first launch' }
+  $taskLibraries = @('islune_core.dll', 'sqlcipher.dll', 'libcrypto-3-x64.dll')
+  foreach ($library in $taskLibraries) {
+    if (!(Test-Path -LiteralPath (Join-Path $taskInstallDirectory $library) -PathType Leaf)) { throw "Private installation is missing $library" }
+  }
+  foreach ($resource in @('app/index.html', 'app/islune-host/fonts/harmonyos-sans.css')) {
+    if (!(Test-Path -LiteralPath (Join-Path $taskInstallDirectory $resource) -PathType Leaf)) { throw "Installed frontend is missing $resource" }
+  }
+  if (Test-Path -LiteralPath (Join-Path $taskInstallDirectory 'licenses')) { throw 'Private installation included the legacy licenses directory' }
+  foreach ($folder in @('user_data', 'attachments', 'plugins', 'sync', 'backups')) {
+    if (!(Test-Path -LiteralPath (Join-Path $taskInstallDirectory "data/$folder") -PathType Container)) { throw "Missing initial data folder: $folder" }
+    if (@(Get-ChildItem -LiteralPath (Join-Path $taskInstallDirectory "data/$folder") -Force).Count -ne 0) { throw "Expected an empty initial data folder: $folder" }
+  }
   $taskReport.installedSha256 = (Get-FileHash -LiteralPath $taskInstalledExe -Algorithm SHA256).Hash.ToLowerInvariant()
   $taskNode = (Get-Command node -ErrorAction Stop).Source
   $taskVerification = & $taskNode (Join-Path $PSScriptRoot 'verify-binary.mjs') $taskRelease $taskInstalledExe
@@ -223,6 +240,7 @@ try {
   $taskRegistrations = @(Get-ProductRegistrations)
   if ($taskRegistrations.Count -eq 0) { throw 'NSIS did not create an uninstall registration' }
   foreach ($taskRegistration in $taskRegistrations) {
+    if ($taskRegistration.Publisher -ne $taskConfig.bundle.publisher) { throw 'Installed publisher does not match the bundle publisher' }
     if ($taskRegistration.DisplayName -ne $taskProduct -or [IO.Path]::GetFullPath($taskRegistration.InstallLocation.Trim('"')) -ne $taskInstallDirectory -or $taskRegistration.UninstallString.Trim('"') -ne $taskUninstaller) { throw 'Uninstall registry entry is not confined to this test installation' }
   }
   $taskValidated = $true
@@ -267,6 +285,9 @@ try {
         Start-Sleep -Milliseconds 200
       } while ([DateTime]::UtcNow -lt $taskDeadline)
       if ((Test-Path -LiteralPath $taskInstalledExe) -or $taskRemaining.Count -gt 0) { throw 'Uninstall left the application binary or uninstall registration' }
+      foreach ($library in $taskLibraries) {
+        if (Test-Path -LiteralPath (Join-Path $taskInstallDirectory $library)) { throw "Uninstall left $library" }
+      }
       $taskReport.uninstallStatus = 'passed'
       $taskReport.installMemoryCleanup = @(Remove-TestInstallMemory)
       $taskReport.remainingInstallMemory = @(Get-ProductMemoryKeys)

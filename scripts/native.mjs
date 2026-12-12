@@ -3,12 +3,20 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  desktopBundleOutput,
+  desktopTarget,
+  prepareDesktopSetup,
+  publishDesktopInstallers,
+} from './desktop-setup.mjs';
 import { windowsBuildEnv } from './windows-build-env.mjs';
+import { prepareWindowsDatabase, windowsRuntimeResources } from './windows-runtime.mjs';
 
 const mode = process.argv[2];
 if (!['dev', 'build', 'bundle'].includes(mode))
   throw new Error('Usage: node scripts/native.mjs dev|build|bundle');
 const desktop = fileURLToPath(new URL('../apps/desktop/', import.meta.url));
+const dist = fileURLToPath(new URL('../dist/', import.meta.url));
 const cargoBin = join(process.env.CARGO_HOME || join(homedir(), '.cargo'), 'bin');
 const cli = join(desktop, 'node_modules', '@tauri-apps', 'cli', 'tauri.js');
 if (!existsSync(cli)) throw new Error('请先运行 pnpm install');
@@ -18,9 +26,11 @@ const env = {
   ...process.env,
   PATH: [cargoBin, dirname(process.execPath), process.env.PATH].filter(Boolean).join(delimiter),
 };
+const createsBundle = !help && mode !== 'dev' && !args.includes('--no-bundle');
+let bundleResources = {};
 if (mode === 'dev') env.ISLUNE_SUPERVISE_DEV = '1';
 const officialDirectory = resolve(
-  process.env.ISLUNE_OFFICIAL_PLUGIN_DIR || join(desktop, '../../dist/official-plugins'),
+  process.env.ISLUNE_OFFICIAL_PLUGIN_DIR || join(dist, 'official-plugins'),
 );
 if (
   (mode === 'dev' || args.includes('--debug')) &&
@@ -53,26 +63,81 @@ if (
     }
     return entry.asset;
   });
-  const resources = Object.fromEntries(
+  bundleResources = Object.fromEntries(
     ['manifest.json', 'manifest.json.sig', ...assets].map((name) => {
       const input = join(officialDirectory, name);
       if (!existsSync(input)) throw new Error(`签名发布目录缺少随安装器附带的官方插件文件 ${name}`);
       return [input, `official-plugins/${name}`];
     }),
   );
-  args.push('--config', JSON.stringify({ bundle: { resources } }));
 }
 const compile = mode !== 'bundle' && !help;
-const child = spawn(process.execPath, [cli, mode, ...args], {
-  cwd: desktop,
-  env: compile ? windowsBuildEnv(env) : env,
-  stdio: 'inherit',
-  windowsHide: true,
-});
-child.on('error', (error) => {
+const windows = process.platform === 'win32';
+const windowsBuild = windows && mode === 'build' && !help;
+const buildEnv = compile || createsBundle ? windowsBuildEnv(env, desktopTarget(args)) : env;
+const output =
+  createsBundle || windowsBuild ? desktopBundleOutput({ args, desktop, env: buildEnv }) : undefined;
+
+function tauri(command, flags, environment) {
+  return new Promise((resolveExit, reject) => {
+    const child = spawn(process.execPath, [cli, command, ...flags], {
+      cwd: desktop,
+      env: environment,
+      stdio: 'inherit',
+      windowsHide: true,
+    });
+    child.once('error', reject);
+    child.once('exit', (code) => resolveExit(code ?? 1));
+  });
+}
+
+function bundleFlags(buildFlags) {
+  const result = [];
+  for (let index = 0; index < buildFlags.length; index++) {
+    const flag = buildFlags[index];
+    if (flag === '--') break;
+    if (flag === '--runner' || flag === '-r') {
+      index++;
+    } else if (flag !== '--ignore-version-mismatches' && !/^(-r\S|--runner=)/.test(flag)) {
+      result.push(flag);
+    }
+  }
+  return result;
+}
+
+try {
+  let command = mode;
+  let flags = args;
+  if (windowsBuild) {
+    const runtimeEnv = prepareWindowsDatabase({ desktop, env: buildEnv, output });
+    // The installer can only reference the new application DLL after Cargo has linked it.
+    const buildFlags = createsBundle ? ['--no-bundle', ...args] : args;
+    process.exitCode = await tauri('build', buildFlags, runtimeEnv);
+    command = createsBundle && process.exitCode === 0 ? 'bundle' : undefined;
+    flags = bundleFlags(args);
+  }
+  if (command) {
+    const setup = createsBundle
+      ? prepareDesktopSetup({ args: flags, cli, desktop, env: buildEnv, output })
+      : undefined;
+    if (setup?.binary) buildEnv.ISLUNE_SETUP_BINARY = setup.binary;
+    const resources = {
+      ...(createsBundle ? { '../dist/': 'app/' } : {}),
+      ...(windows && createsBundle ? windowsRuntimeResources(output, buildEnv) : {}),
+      ...bundleResources,
+      ...setup?.resources,
+    };
+    if (Object.keys(resources).length)
+      flags.push('--config', JSON.stringify({ bundle: { resources } }));
+    const bundleStartedAt = Date.now();
+    const code = await tauri(command, flags, buildEnv);
+    process.exitCode = code;
+    if (code === 0 && createsBundle) {
+      setup?.finish?.();
+      publishDesktopInstallers(output, dist, bundleStartedAt);
+    }
+  }
+} catch (error) {
   console.error(error.message);
   process.exitCode = 1;
-});
-child.on('exit', (code) => {
-  process.exitCode = code ?? 1;
-});
+}

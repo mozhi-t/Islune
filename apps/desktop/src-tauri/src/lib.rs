@@ -2,6 +2,9 @@ mod commands;
 pub mod core;
 mod desktop_notifications;
 mod desktop_preferences;
+mod frontend_assets;
+#[path = "../../installed-storage.rs"]
+mod installed_storage;
 mod notification_disturb;
 mod official_plugin_updates;
 mod plugin_webview;
@@ -41,13 +44,22 @@ fn block_application_exit(app: &tauri::AppHandle) -> bool {
         || storage_maintenance::block_normal_exit(app)
 }
 
+#[cfg(windows)]
+#[unsafe(no_mangle)]
+pub extern "C" fn islune_desktop_run() {
+    run();
+}
+
 pub fn run() {
     storage_maintenance::supervise_if_requested();
-    let mut context = tauri::generate_context!();
+    let mut context = tauri::generate_context!(assets = frontend_assets::FrontendAssets::default());
     for window in &mut context.config_mut().app.windows {
         window.create = false;
     }
-    storage::configure(&mut context);
+    if let Err(error) = storage::configure(&mut context) {
+        storage_maintenance::show_startup_error(&format!("无法读取安装数据目录。{error}"));
+        return;
+    }
     let control = match storage_maintenance::Control::resolve() {
         Ok(control) => control,
         Err(error) => {
@@ -164,6 +176,9 @@ pub fn run() {
             let workspace = vault_boot::Workspace {
                 root: app.path().app_data_dir()?,
             };
+            if let Err(error) = desktop_preferences::migrate_autostart_name(app.handle()) {
+                log::warn!("Could not migrate the previous Islune login item: {error}");
+            }
             app.manage(vault_window::Controller::new(workspace));
             setup_tray(app.handle())?;
             vault_window::begin(app.handle());
@@ -366,13 +381,13 @@ pub fn run() {
 
 fn setup_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     use tauri::menu::{Menu, MenuItem};
-    let show = MenuItem::with_id(app, "show", "显示星序", true, None::<&str>)?;
+    let show = MenuItem::with_id(app, "show", "显示 Islune", true, None::<&str>)?;
     let capture = MenuItem::with_id(app, "capture", "快速收集", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "退出星序", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "退出 Islune", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &capture, &quit])?;
     let mut tray = tauri::tray::TrayIconBuilder::new()
         .menu(&menu)
-        .tooltip("Islune - 星序")
+        .tooltip("Islune")
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show" => {
                 if let Some(window) = vault_window::visible_window(app) {
@@ -456,7 +471,7 @@ fn open_capture_window(app: &tauri::AppHandle) -> Result<(), tauri::Error> {
         "capture",
         tauri::WebviewUrl::App("index.html".into()),
     )
-    .title("快速收集 · 星序")
+    .title("快速收集 · Islune")
     .inner_size(600., 430.)
     .min_inner_size(480., 350.)
     .always_on_top(true)

@@ -3519,6 +3519,7 @@ name = "islune"
 version = "0.1.0"
 dependencies = [
  "argon2",
+ "auto-launch",
  "aws-config",
  "aws-credential-types",
  "aws-sdk-s3",
@@ -3604,6 +3605,23 @@ dependencies = [
  "tokio",
  "uuid",
  "zeroize",
+ "zip",
+]
+
+[[package]]
+name = "islune-setup"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tempfile",
+ "windows-sys 0.61.2",
  "zip",
 ]
 

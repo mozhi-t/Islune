@@ -119,7 +119,7 @@ async function inspectWindow(action = 'read', placement, expectedPid) {
       env: {
         ...process.env,
         ISLUNE_E2E_PROCESS_PATH: executable,
-        ISLUNE_E2E_MAIN_TITLE: 'Islune - 星序',
+        ISLUNE_E2E_MAIN_TITLE: 'Islune',
         ISLUNE_E2E_WINDOW_ACTION: action,
         ISLUNE_E2E_WINDOW_PLACEMENT: JSON.stringify(placement ?? {}),
         ISLUNE_E2E_EXPECT_PID: expectedPid ? String(expectedPid) : '',

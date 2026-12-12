@@ -46,7 +46,7 @@ public static class IsluneChromeProbe {
  [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr window,int attribute,out int value,int size);
  public static IntPtr Find(uint process) {
   IntPtr found=IntPtr.Zero;
-  EnumWindows(delegate(IntPtr window,IntPtr data) {uint owner;GetWindowThreadProcessId(window,out owner);var title=new StringBuilder(128);GetWindowText(window,title,128);if(owner==process && title.ToString()=="Islune - 星序")found=window;return true;},IntPtr.Zero);
+  EnumWindows(delegate(IntPtr window,IntPtr data) {uint owner;GetWindowThreadProcessId(window,out owner);var title=new StringBuilder(128);GetWindowText(window,title,128);if(owner==process && title.ToString()=="Islune")found=window;return true;},IntPtr.Zero);
   if(found==IntPtr.Zero)throw new Exception("Main test HWND missing");return found;
  }
  public static int Accent(IntPtr window) {

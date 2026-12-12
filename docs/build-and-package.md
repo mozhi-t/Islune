@@ -1,6 +1,4 @@
-# Windows 构建与打包说明
-
-本说明用于在功能验收后自行生成 Islune - 星序安装包。本轮只更新源码、调试程序和测试，不重新生成安装包；仓库 `dist`、`target/release` 中此前的文件不代表最新界面。
+# 桌面端构建与打包说明
 
 ## 1. 准备环境
 
@@ -62,19 +60,21 @@ pnpm build:desktop
 
 - 调试程序：`target/debug/islune.exe`
 - 发行程序：`target/release/islune.exe`
-- 安装程序：`target/release/bundle/nsis/Islune - 星序_0.1.0_x64-setup.exe`
+- 安装程序：仓库根目录的 `dist/Islune_0.1.0_x64-setup.exe`
 
 安装文件名会随应用版本变化。版本配置位于 `apps/desktop/src-tauri/tauri.conf.json`，发行时应同步维护根 `package.json`、Rust 包及相关锁文件。
 
-`pnpm bundle:desktop` 仅打包已经构建的 release 程序。修改源码或前端后，应重新执行 `pnpm build:desktop`；单独重新打包旧 EXE 不会包含新界面。
+`pnpm bundle:desktop` 仅打包已经构建的 release 程序。修改源码或前端后，应重新执行 `pnpm build:desktop`。两条打包命令都会将本次生成的安装程序发布到仓库根目录的 `dist/`。
+
+Windows 安装后，`islune.exe` 加载应用核心 `islune_core.dll`。SQLCipher 和 OpenSSL 的数据库加密运行库以独立 DLL 随包安装，界面和字体位于 `app/`，随包插件位于 `official-plugins/`。发布者显示为 Islune。请保留这些运行文件的相对路径。
 
 ## 4. 检查并分发
 
 ```powershell
-Get-FileHash -LiteralPath 'target/release/bundle/nsis/Islune - 星序_0.1.0_x64-setup.exe' -Algorithm SHA256
+Get-FileHash -LiteralPath 'dist/Islune_0.1.0_x64-setup.exe' -Algorithm SHA256
 ```
 
-在独立安装目录验证安装、首次启动、实际数据操作和卸载保留数据，再分发对应安装包及其 SHA-256。当前工程没有配置发行代码签名；校验和只能用于核对文件完整性。
+在独立安装目录验证安装、首次启动、实际数据操作和卸载保留数据，再分发对应安装包及其 SHA-256。
 
 桌面浮动操作仍引用弹簧动画行为，Tauri 随包附带 `licenses/AndroidLiquidGlass-LICENSE.txt` 和 `licenses/NOTICE.txt`。旧光学引擎已删除，插件 UI 不再附带该桌面动画许可。需要同时提供示例插件时，附上 `pnpm plugin pack` 生成的 `.workspace-plugin` 包及插件使用说明。
 
@@ -89,4 +89,18 @@ Get-FileHash -LiteralPath 'target/release/bundle/nsis/Islune - 星序_0.1.0_x64-
 - **前端成功但没有安装包**：`pnpm build` 只构建前端；使用 `pnpm build:desktop` 才生成安装程序。
 - **安装后界面仍旧**：核对安装包生成时间与 SHA-256，确认使用修改源码后重新编译的产物，并完全退出旧进程后再启动。
 
-本说明针对 Windows x64。其他平台的实际构建和安装验收须另行记录。
+## macOS 与 Linux
+
+在目标平台安装 [Tauri 构建依赖](https://v2.tauri.app/start/prerequisites/)，运行 `pnpm install --frozen-lockfile`，然后使用相同的 `pnpm build:desktop` 命令。正式打包需要包含签名发布清单的官方插件目录，可通过 `ISLUNE_OFFICIAL_PLUGIN_DIR` 指定。
+
+| 平台    | 发行产物                | 默认安装目录与卸载入口                                                                                  |
+| ------- | ----------------------- | ------------------------------------------------------------------------------------------------------- |
+| Windows | `dist/*-setup.exe`      | 优先选择非系统本地磁盘的 `Program Files\Islune`。卸载可从系统设置或安装目录的 `uninstall.exe` 启动。    |
+| macOS   | `dist/*.dmg`            | 打开磁盘镜像中的 **Islune Setup**。默认安装到 `~/Applications/Islune`，其中包含应用及 **卸载 Islune**。 |
+| Linux   | `dist/*-setup.AppImage` | 为安装包赋予执行权限后打开，默认安装到 `~/.local/opt/Islune`，卸载入口会加入应用菜单。                  |
+
+Linux 建议使用项目支持的最旧发行版构建，以匹配系统库和 WebKitGTK 版本。AppImage 使用 FUSE，安装包和卸载程序也可通过 AppImage 的解压运行模式启动。macOS 对外分发使用正常的签名和公证流程。 [AppImage 打包](https://v2.tauri.app/distribute/appimage/) · [macOS 磁盘镜像](https://v2.tauri.app/distribute/dmg/)
+
+三端安装器共用同一界面，可自定义安装目录和数据目录。安装时会建立顶层数据目录，首次打开 Islune 后可在「设置数据库」中创建或恢复数据库。卸载会保留用户数据和数据目录设置。修改安装器界面后运行正常打包命令即可更新安装包。
+
+双击同一个安装包也可升级。检测到已有安装时，安装器会显示现有程序目录和实际生效的数据目录，供核对。升级沿用这两个目录，只替换程序文件。升级前请完全退出 Islune。

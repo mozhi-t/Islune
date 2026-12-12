@@ -6,7 +6,7 @@ Release NSIS 包生成后，在仓库根目录运行：
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/e2e/release/run-installer.ps1
 ```
 
-存在多个安装包时用 `-InstallerPath target/release/bundle/nsis/<名称>-setup.exe` 指定当前包；`-SkipLaunch` 只验证安装结构和卸载。需要已经准备的 tauri-driver、匹配的 msedgedriver；高权限终端还需要经 `tests/e2e/native/run-windows.ps1 -WdioArgs --help` 校验的便携 gsudo 2.6.1，整条链将降至普通权限。
+脚本默认查找 `dist/` 中的安装包。存在多个安装包时用 `-InstallerPath dist/<名称>-setup.exe` 指定当前包。`-SkipLaunch` 只验证安装结构和卸载。启动验证需要已经准备的 tauri-driver 和匹配的 msedgedriver。高权限终端还需要经 `tests/e2e/native/run-windows.ps1 -WdioArgs --help` 校验的便携 gsudo 2.6.1，整条链将降至普通权限。
 
 脚本发现现有产品卸载项、安装位置记忆项、默认安装目录或快捷方式时立即停止。安装目录固定为本仓库 `.test-runtime/installer-<UUID>/app`；静默安装 `/D` 位于最后，`/NS` 禁止创建测试快捷方式。核对卸载项只指向本次目录，记录安装前后 EXE 的原始 SHA256。Tauri 2.12.4 官方打包器会将唯一 `__TAURI_BUNDLE_TYPE_VAR_UNK` 改成 `__TAURI_BUNDLE_TYPE_VAR_NSS`，完成打包后还原源 EXE；验证只允许这一处确切的三字节变化，要求其他所有字节完全一致，并记录标记归一化后的两个全量 SHA256。没有笼统忽略 PE 区段或签名差异。[官方实现](https://github.com/tauri-apps/tauri/blob/tauri-cli-v2.12.4/crates/tauri-bundler/src/bundle.rs)
 

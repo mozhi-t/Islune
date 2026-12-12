@@ -19,6 +19,41 @@ use crate::{
 
 const GENERAL: &str = "general.preferences";
 
+pub(super) fn migrate_autostart_name(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    use crate::installed_storage::{
+        DATA_LOCATION_FILE, LEGACY_PRODUCT_NAME, install_directory, program_identity,
+    };
+    use tauri_plugin_autostart::ManagerExt;
+
+    let program = program_identity()?;
+    if cfg!(debug_assertions)
+        || !install_directory(&program).is_some_and(|path| path.join(DATA_LOCATION_FILE).is_file())
+    {
+        return Ok(());
+    }
+
+    let previous = auto_launch::AutoLaunchBuilder::new()
+        .set_app_name(LEGACY_PRODUCT_NAME)
+        .set_app_path(&program.to_string_lossy())
+        .build()?;
+    if !previous.is_enabled()? {
+        return Ok(());
+    }
+
+    let current = app.autolaunch();
+    let was_enabled = current.is_enabled()?;
+    if !was_enabled {
+        current.enable()?;
+    }
+    if let Err(error) = previous.disable() {
+        if !was_enabled {
+            let _ = current.disable();
+        }
+        return Err(error.into());
+    }
+    Ok(())
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) enum CloseMode {

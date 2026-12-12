@@ -21,11 +21,24 @@ fn project_root() -> &'static Path {
         .expect("desktop crate must be below the project root")
 }
 
-/// Release uses the executable-relative path from tauri.conf.json.
-pub(super) fn configure<R: Runtime>(context: &mut Context<R>) {
+pub(super) fn configure<R: Runtime>(context: &mut Context<R>) -> io::Result<()> {
     if let Some(data_dir) = debug_root() {
         override_root(context, data_dir);
+        return Ok(());
     }
+    let program = crate::installed_storage::program_identity()?;
+    if let Some(install) = crate::installed_storage::install_directory(&program)
+        && let Some(data_dir) = crate::installed_storage::data_location(install)?
+    {
+        override_root(context, data_dir);
+        return Ok(());
+    }
+    #[cfg(not(windows))]
+    if !std::env::current_exe()?.with_file_name("data").is_dir() {
+        // A distribution may be mounted read-only or installed in a system-owned directory.
+        context.config_mut().app.app_directories_override = None;
+    }
+    Ok(())
 }
 
 pub(super) fn debug_root() -> Option<PathBuf> {

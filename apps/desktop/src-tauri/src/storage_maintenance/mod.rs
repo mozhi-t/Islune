@@ -15,7 +15,6 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewWindow, WindowEvent, Wry, ipc};
 use tauri_plugin_dialog::DialogExt;
 use tokio::sync::{OwnedRwLockReadGuard, RwLock};
@@ -51,25 +50,9 @@ pub(super) struct Control(PathBuf);
 
 impl Control {
     pub fn resolve() -> CoreResult<Self> {
-        let executable = std::env::current_exe()?;
+        let executable = crate::installed_storage::program_identity()?;
         let baseline = storage::debug_root().unwrap_or(executable);
-        let fingerprint = hex::encode(Sha256::digest(baseline.as_os_str().as_encoded_bytes()));
-        #[cfg(windows)]
-        let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
-        #[cfg(target_os = "macos")]
-        let base = std::env::var_os("HOME")
-            .map(|home| PathBuf::from(home).join("Library/Application Support"));
-        #[cfg(all(not(windows), not(target_os = "macos")))]
-        let base = std::env::var_os("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .or_else(|| {
-                std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share"))
-            });
-        let path = base
-            .ok_or_else(|| problem("无法定位程序控制目录"))?
-            .join("io.github.mozhi-t.islune")
-            .join("desktop-storage")
-            .join(fingerprint);
+        let path = crate::installed_storage::control_directory(&baseline)?;
         fs::create_dir_all(&path)?;
         Ok(Self(files::active_directory(&path)?))
     }
@@ -601,7 +584,7 @@ fn run_maintenance(control: Control, job: Job, input: Option<Handoff>) {
         Ok(session) => session,
         Err(error) => {
             if !from_parent {
-                platform::startup_error(&format!("无法接入星序开发进程。{error}"));
+                platform::startup_error(&format!("无法接入 Islune 开发进程。{error}"));
             }
             return;
         }
@@ -653,7 +636,7 @@ fn run_maintenance(control: Control, job: Job, input: Option<Handoff>) {
                 WINDOW,
                 tauri::WebviewUrl::App("index.html".into()),
             )
-            .title("星序 · 数据维护")
+            .title("Islune · 数据维护")
             .min_inner_size(420., 360.)
             .inner_size(920., 660.)
             .decorations(false)
@@ -688,7 +671,7 @@ fn run_maintenance(control: Control, job: Job, input: Option<Handoff>) {
         .build(tauri::generate_context!())
     else {
         if !from_parent {
-            platform::startup_error("无法打开数据维护窗口，请重新启动星序");
+            platform::startup_error("无法打开数据维护窗口，请重新启动 Islune");
         }
         return;
     };
@@ -727,7 +710,7 @@ fn run_maintenance(control: Control, job: Job, input: Option<Handoff>) {
                 .spawn()
         });
         if result.is_err() {
-            platform::startup_error("星序未能重新启动，请手动打开软件");
+            platform::startup_error("Islune 未能重新启动，请手动打开软件");
         }
     }
 }
