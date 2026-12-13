@@ -66,6 +66,11 @@ jobs:
         name: Install Windows native build tools
         shell: pwsh
         run: |
+          # The Windows launcher and packager use the Cargo layout before 1.100.
+          $toolchain = '1.99.1'
+          rustup toolchain install $toolchain --profile minimal --no-self-update
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "RUSTUP_TOOLCHAIN=$toolchain" -Encoding utf8
           choco install nasm strawberryperl --yes --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $nasm = Join-Path $env:ProgramFiles 'NASM'
