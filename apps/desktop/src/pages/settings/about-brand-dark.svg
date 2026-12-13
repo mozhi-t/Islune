@@ -1,0 +1,33 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs>
+    <filter id="background-diffusion" x="-.60" y="-.60" width="2.2" height="2.2"
+      color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="71"/>
+    </filter>
+    <filter id="background-center-light" x="-.60" y="-.60" width="2.2" height="2.2"
+      color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="49"/>
+    </filter>
+    <mask id="split-star" x="0" y="0" width="1024" height="1024" maskUnits="userSpaceOnUse">
+      <path d="M 499 222 C 502 208 522 208 525 222 C 561 379 623 445 791 499 C 806 503 806 521 791 525 C 623 572 561 645 525 802 C 522 816 502 816 499 802 C 463 645 401 579 233 525 C 218 521 218 503 233 499 C 401 452 463 379 499 222 Z" fill="#FFFFFF"/>
+      <path d="M 622 324 C 575 392 599 464 512 512 C 425 560 449 632 402 700" fill="none" stroke="#000000" stroke-width="24"/>
+      <path d="M 730 425 Q 682 497 661 590" fill="none" stroke="#000000" stroke-width="22"/>
+      <path d="M 730 425 Q 682 497 661 590" transform="rotate(180 512 512)" fill="none" stroke="#000000" stroke-width="22"/>
+    </mask><clipPath id="islunemodularstar-clip"><rect width="1024" height="1024" rx="224"/></clipPath></defs>
+<g clip-path="url(#islunemodularstar-clip)">
+
+    <g filter="url(#background-diffusion)">
+      <ellipse cx="332" cy="453" rx="180" ry="189" fill="#A4C7FC" opacity=".65"/>
+      <ellipse cx="660" cy="397" rx="185" ry="181" fill="#C9AFF6" opacity=".58"/>
+      <ellipse cx="644" cy="625" rx="173" ry="141" fill="#F7CFD2" opacity=".58"/>
+      <ellipse cx="369" cy="660" rx="144" ry="123" fill="#BAE9F0" opacity=".50"/>
+    </g>
+    <ellipse cx="499" cy="456" rx="113" ry="107" fill="#FFFFFF" opacity=".84" filter="url(#background-center-light)"/>
+
+    <g mask="url(#split-star)">
+      <path d="M 499 222 C 502 208 522 208 525 222 C 561 379 623 445 791 499 C 806 503 806 521 791 525 C 623 572 561 645 525 802 C 522 816 502 816 499 802 C 463 645 401 579 233 525 C 218 521 218 503 233 499 C 401 452 463 379 499 222 Z" fill="#474B56"/>
+      <path d="M 622 324 C 575 392 599 464 512 512 C 425 560 449 632 402 700 L 380 1024 H 1024 V 0 H 720 Z" fill="#646A77"/>
+      <path d="M 730 425 Q 682 497 661 590 H 1024 V 425 Z" fill="#838995"/>
+      <path d="M 730 425 Q 682 497 661 590 H 1024 V 425 Z" transform="rotate(180 512 512)" fill="#474B56"/>
+    </g></g>
+</svg>

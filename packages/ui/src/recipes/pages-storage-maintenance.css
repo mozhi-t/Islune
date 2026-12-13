@@ -1,0 +1,381 @@
+.backup-restore-dialog {
+  width: min(460px, calc(100vw - 32px));
+  padding: 24px;
+  display: grid;
+  gap: 18px;
+}
+
+.backup-restore-dialog .backup-restore-dialog__heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+.backup-restore-dialog__heading svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.backup-restore-dialog__key {
+  min-width: 0;
+}
+
+.backup-restore-dialog__key p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.backup-restore-dialog__key p[data-invalid] {
+  color: var(--danger);
+}
+
+.backup-restore-dialog__key-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.backup-restore-dialog__key-row input[aria-invalid='true'] {
+  outline: 1px solid var(--danger);
+  outline-offset: -1px;
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+}
+
+.storage-operation-dialog {
+  width: min(464px, calc(100vw - 32px));
+  border-radius: 12px;
+}
+
+.storage-operation-dialog__body {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  line-height: 1.65;
+}
+
+.storage-operation-dialog__body strong,
+.storage-operation-dialog__error {
+  color: color-mix(in srgb, var(--danger) 85%, #5b1720);
+}
+
+.storage-operation-dialog__paths {
+  display: grid;
+  width: 100%;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-hover);
+}
+
+.storage-operation-dialog__paths dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.storage-operation-dialog__paths dd {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.storage-maintenance {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.storage-preview-backdrop,
+.storage-preview-backdrop .modal__container,
+.storage-preview-backdrop .modal__dialog {
+  animation: none;
+  transform: none;
+  overflow: visible;
+}
+
+.storage-preview-backdrop .modal__dialog {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.storage-maintenance__surface {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  padding: 24px;
+}
+
+.storage-maintenance__content {
+  width: min(100%, 520px);
+  text-align: center;
+}
+
+.storage-maintenance__content[inert] {
+  opacity: 0;
+}
+
+.storage-maintenance__content[data-appearance='clear'] {
+  animation: storage-maintenance-clarify 220ms var(--ease-out) both;
+}
+
+.storage-maintenance__content[data-appearance='fade'] {
+  animation: storage-maintenance-fade 150ms var(--ease-out) both;
+}
+
+.storage-maintenance__content h1 {
+  margin: 0 0 28px;
+  font-size: clamp(30px, 4.6vw, 42px);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.17;
+  outline: none;
+  text-wrap: balance;
+}
+
+.storage-maintenance__description {
+  margin-top: -13px;
+  color: var(--muted);
+  line-height: 1.65;
+}
+
+.storage-maintenance__description + .storage-maintenance__progress {
+  margin-top: 20px;
+}
+
+.storage-maintenance__progress-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.storage-maintenance__percent {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.storage-maintenance__percent .storage-digit {
+  --storage-digit-step: var(--storage-progress-digit-step);
+}
+
+.storage-maintenance__progress .progress-bar,
+.storage-maintenance__progress .progress-bar__track {
+  width: 100%;
+}
+
+.storage-maintenance__progress .progress-bar__track {
+  height: 6px;
+}
+
+.storage-maintenance__progress [aria-valuenow] .progress-bar__fill {
+  width: 100% !important;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: none;
+}
+
+.storage-maintenance__actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 24px;
+  font-variant-numeric: tabular-nums;
+}
+
+.storage-maintenance__particles {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+@keyframes storage-maintenance-clarify {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+@keyframes storage-maintenance-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.storage-maintenance.reduce-motion .progress-bar[data-indeterminate] .progress-bar__fill {
+  animation: none;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .storage-maintenance__particles {
+    display: none;
+  }
+  .storage-maintenance__content[data-appearance='clear'] {
+    animation: storage-maintenance-fade 150ms var(--ease-out) both;
+  }
+  .storage-maintenance .progress-bar[data-indeterminate] .progress-bar__fill {
+    animation: none;
+    transform: none;
+  }
+}
+
+.database-maintenance-steps,
+.storage-maintenance__progress[data-inline] {
+  width: min(100%, 320px);
+  margin-inline: auto;
+}
+
+.database-maintenance-steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 34px;
+  column-gap: 4px;
+  text-align: start;
+}
+
+.storage-maintenance__progress[data-inline] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  margin-top: 12px;
+}
+
+.storage-maintenance__progress[data-inline] .storage-maintenance__progress-label {
+  display: contents;
+}
+
+.storage-maintenance__progress[data-inline] .storage-maintenance__percent {
+  grid-column: 2;
+  grid-row: 1;
+  min-inline-size: 4ch;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.storage-maintenance__progress[data-inline] .progress-bar {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.storage-maintenance__description + .database-maintenance-steps {
+  margin-top: 20px;
+}
+
+.database-maintenance-steps__announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.database-maintenance-steps__viewport {
+  min-width: 0;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  transition: height 220ms var(--ease-out);
+}
+
+.database-maintenance-steps__viewport::-webkit-scrollbar {
+  display: none;
+}
+
+.database-maintenance-steps[data-expanded] .database-maintenance-steps__viewport {
+  overflow-y: auto;
+}
+
+.database-maintenance-steps:not([data-expanded]) .database-maintenance-steps__viewport {
+  overflow: hidden;
+}
+
+.database-maintenance-steps__list {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.database-maintenance-steps__row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  line-height: 1.35;
+}
+
+.database-maintenance-steps__row[data-state='pending'] {
+  color: var(--muted);
+}
+
+.database-maintenance-steps__icon {
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+}
+
+.database-maintenance-steps__icon[data-state='complete'] {
+  color: var(--positive, #258146);
+}
+
+.database-maintenance-steps__icon[data-state='failed'] {
+  color: var(--danger);
+}
+
+.database-maintenance-steps__toggle {
+  grid-column: 2;
+  align-self: start;
+}
+
+.database-maintenance-steps__toggle button {
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.database-maintenance-steps__toggle svg {
+  transition: transform 180ms var(--ease-out);
+}
+
+.database-maintenance-steps__toggle [aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.storage-maintenance.reduce-motion .database-maintenance-steps__toggle svg,
+.storage-maintenance.reduce-motion .database-maintenance-steps__viewport,
+.storage-maintenance.reduce-motion .database-maintenance-steps .progress-circle * {
+  animation: none;
+  transition: none;
+}

@@ -1,0 +1,56 @@
+.animated-page-heading {
+  min-inline-size: 0;
+}
+
+.animated-title-change {
+  position: relative;
+  display: inline-block;
+  max-inline-size: 100%;
+}
+.animated-title-shared {
+  display: inline-block;
+  max-inline-size: 100%;
+}
+.animated-title-incoming {
+  display: block;
+  min-block-size: 1lh;
+  animation: animated-title-enter 215ms var(--ease-out) 55ms both;
+}
+.animated-title-outgoing {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: max-content;
+  pointer-events: none;
+  user-select: none;
+  animation: animated-title-exit 185ms var(--ease-in-out) both;
+}
+@keyframes animated-title-enter {
+  from {
+    opacity: 0;
+    transform: translateY(60%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes animated-title-exit {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-55%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animated-title-incoming {
+    animation-duration: 1ms;
+    animation-delay: 0ms;
+  }
+  .animated-title-outgoing {
+    display: none;
+  }
+}

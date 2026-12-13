@@ -1,0 +1,17 @@
+pub mod application;
+pub mod capture;
+pub mod data;
+pub mod developer_avatar;
+pub mod notes;
+pub mod plugins;
+pub mod sync;
+
+pub async fn blocking<T: Send + 'static>(
+    task: impl FnOnce() -> crate::core::error::CoreResult<T> + Send + 'static,
+) -> crate::core::error::CoreResult<T> {
+    tauri::async_runtime::spawn_blocking(task)
+        .await
+        .map_err(|_| {
+            crate::core::error::CoreError::new("SERVICE_UNAVAILABLE", "后台操作未能完成，请重试")
+        })?
+}

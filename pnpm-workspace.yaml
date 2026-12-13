@@ -1,0 +1,13 @@
+packages:
+  - apps/*
+  - packages/*
+  - plugins/examples/*
+allowBuilds:
+  esbuild: true
+  '@tailwindcss/oxide': true
+  edgedriver: false
+  geckodriver: false
+overrides:
+  '@radix-ui/react-tabs': '^1.1.0'
+patchedDependencies:
+  react-grid-layout@2.3.0: patches/react-grid-layout@2.3.0.patch

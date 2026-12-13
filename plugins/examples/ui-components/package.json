@@ -1,0 +1,21 @@
+{
+  "name": "com.example.uicomponents",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "workspace-plugin build .",
+    "pack": "workspace-plugin pack .",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@workspace/plugin-sdk": "workspace:*",
+    "lucide-react": "^1.61.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@workspace/plugin-cli": "workspace:*",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0"
+  }
+}

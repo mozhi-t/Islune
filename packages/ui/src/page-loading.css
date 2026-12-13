@@ -1,0 +1,48 @@
+.page-loading {
+  --page-loading-size: 88px;
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: var(--page-loading-size);
+}
+
+.islune-star {
+  display: block;
+  block-size: auto;
+  fill: light-dark(#474b56, #c2c6d0);
+}
+
+.page-loading .islune-star {
+  inline-size: min(100%, var(--page-loading-size));
+  opacity: 0.76;
+  overflow: visible;
+}
+
+.page-loading-bottom {
+  fill: light-dark(#646a77, #a8aebb);
+}
+
+.page-loading-right {
+  fill: light-dark(#838995, #8f97a7);
+}
+
+.islune-star > path {
+  transform-box: view-box;
+}
+
+.page-loading-left {
+  --entry-transform: translateX(-12%);
+}
+
+.page-loading-top {
+  --entry-transform: translateY(-12%);
+}
+
+.page-loading-bottom {
+  --entry-transform: translateY(12%);
+}
+
+.page-loading-right {
+  --entry-transform: translateX(12%);
+}

@@ -1,0 +1,17 @@
+{
+  "name": "@workspace/plugin-protocol",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./manifest.schema.json": "./schemas/manifest.schema.json"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "generate:schema": "node src/generate-schema.mjs"
+  },
+  "dependencies": {
+    "zod": "^4.3.6"
+  }
+}

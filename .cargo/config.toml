@@ -1,0 +1,3 @@
+[build]
+# AWS SDK and Wasmtime are large; keep desktop builds within 16 GB machines.
+jobs = 2

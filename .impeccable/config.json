@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "packages/ui/src/recipes/pages-notes.css"
+        ],
+        "createdAt": "2026-10-30T12:34:57.031Z",
+        "reason": "Agent: DESIGN.md specifies semantic colored borders for history additions, deletions and structural changes. These are document diff indicators, not decorative card accents, and predate the task-list alignment fix."
+      }
+    ]
+  }
+}

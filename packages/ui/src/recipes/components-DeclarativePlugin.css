@@ -1,0 +1,185 @@
+.plugin-ui-host {
+  width: 100%;
+  min-height: 40px;
+}
+.plugin-ui-card h3 {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0 0 7px;
+}
+.plugin-ui-description {
+  font-size: 11px;
+  line-height: 1.7;
+  margin: 0 0 14px;
+}
+.plugin-ui-card-content {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+.plugin-ui-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+  line-height: 1.7;
+}
+.plugin-ui-text-caption {
+  font-size: 10px;
+}
+.plugin-ui-text-heading {
+  font-size: 17px;
+  font-weight: 600;
+}
+.plugin-ui-text-display {
+  font-size: 37px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 1px;
+  font-weight: 500;
+  text-align: center;
+  padding: 5px 0 9px;
+}
+.plugin-ui-layout {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.plugin-ui-layout > .plugin-ui-field {
+  flex: 1;
+  min-width: 100px;
+}
+.plugin-ui-list {
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+}
+.plugin-ui-list > li {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 10px;
+}
+.plugin-ui-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  color: var(--muted);
+}
+.plugin-ui-progress > span {
+  width: 100%;
+  font-size: 10px;
+}
+.plugin-ui-progress progress {
+  height: 6px;
+  flex: 1;
+  border: 0;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
+  overflow: hidden;
+  accent-color: var(--accent);
+  background: var(--border);
+}
+.plugin-ui-progress progress::-webkit-progress-bar {
+  background: var(--border);
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
+}
+.plugin-ui-progress progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
+}
+.plugin-ui-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 11px;
+}
+.plugin-ui-field select {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
+  padding: 8px;
+  max-width: 100%;
+}
+.plugin-ui-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 11px;
+}
+.plugin-ui-checkbox input {
+  accent-color: var(--accent);
+}
+.plugin-ui-error {
+  padding: 14px 4px;
+  text-align: center;
+  font-size: 11px;
+}
+.plugin-ui-error strong {
+  font-weight: 550;
+}
+.plugin-ui-error p {
+  font-size: 10px;
+  color: var(--muted);
+  line-height: 1.7;
+  margin: 9px 0;
+}
+.plugin-ui-error .button {
+  margin: auto;
+  font-size: 10px;
+}
+.plugin-ui-action-error {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 10px;
+  line-height: 1.6;
+  margin-top: 12px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
+  padding: 10px;
+  background: color-mix(in srgb, #b65945 9%, var(--surface));
+}
+.plugin-ui-action-error .button {
+  margin-left: auto;
+  padding: 3px;
+  min-height: 22px;
+  font-size: 10px;
+}
+.plugin-ui-loading {
+  font-size: 11px;
+  text-align: center;
+  padding: 15px;
+}
+.plugin-ui-chart {
+  margin: 0;
+}
+.plugin-ui-chart svg {
+  display: block;
+  width: 100%;
+  max-height: 160px;
+}
+.plugin-ui-chart figcaption {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  font-size: 9px;
+  color: var(--muted);
+}
+.plugin-ui-chart figcaption > span {
+  padding: 3px 6px;
+  border-radius: var(--radius);
+  corner-shape: var(--ui-corner-shape);
+  background: var(--background);
+}
+.plugin-ui-chart figcaption strong {
+  font-weight: 500;
+  color: var(--text);
+  margin-left: 5px;
+}

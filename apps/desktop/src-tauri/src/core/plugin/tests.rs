@@ -1,0 +1,689 @@
+use super::{
+    installer::InstallJournal, manager::PluginManager, registry::ContributionRegistry,
+    runtime::HostBridge,
+};
+use crate::core::database::Database;
+use serde_json::{Value, json};
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, RwLock},
+};
+
+fn manifest(version: &str) -> Value {
+    json!({"id":"com.example.test","name":"Test","version":version,"apiVersion":"1.x","dbNamespace":"example","entrypoints":{"wasm":"engine.wasm"},"permissions":["storage.own"],"contributes":{"commands":[{"id":"run","name":"Run","entrypoint":"run"}]}})
+}
+fn schema(version: u32) -> Value {
+    json!({"schemaVersion":version,"tables":[{"name":"items","columns":[{"name":"title","type":"TEXT","default":""}]}]})
+}
+fn package(root: &Path, manifest: &Value, schema: &Value) -> PathBuf {
+    let target = root.join(format!(
+        "test-{}.workspace-plugin",
+        manifest["version"].as_str().unwrap()
+    ));
+    let mut zip = zip::ZipWriter::new(fs::File::create(&target).unwrap());
+    let options = zip::write::SimpleFileOptions::default();
+    zip.start_file("manifest.json", options).unwrap();
+    zip.write_all(&serde_json::to_vec(manifest).unwrap())
+        .unwrap();
+    zip.start_file("database/schema.json", options).unwrap();
+    zip.write_all(&serde_json::to_vec(schema).unwrap()).unwrap();
+    zip.start_file("engine.wasm", options).unwrap();
+    zip.write_all(b"\0asm\x01\0\0\0").unwrap();
+    zip.finish().unwrap();
+    target
+}
+fn setup() -> (tempfile::TempDir, Arc<Database>, PluginManager) {
+    let temp = tempfile::tempdir().unwrap();
+    let db = Arc::new(Database::open(&temp.path().join("app.db")).unwrap());
+    let manager = PluginManager::new(temp.path().join("plugins"), db.clone()).unwrap();
+    (temp, db, manager)
+}
+
+#[test]
+#[ignore = "requires the independently built signed v1.0.0 packages"]
+fn signed_official_packages_migrate_legacy_rows_and_keep_uninstalled_plugins() {
+    let (_temp, db, manager) = setup();
+    db.seed_official_plugins().unwrap();
+    db.dispatch(
+        "official.notes",
+        "settings.set",
+        json!({"key":"historyEnabled","value":true}),
+    )
+    .unwrap();
+    db.seed_official_plugins().unwrap();
+    assert_eq!(
+        db.plugin_setting_options("official.notes", None).unwrap(),
+        json!({})
+    );
+    db.set_plugin_enabled("official.notes", false).unwrap();
+    manager.uninstall("official.whiteboard", false).unwrap();
+    let root = PathBuf::from(std::env::var_os("ISLUNE_TEST_OFFICIAL_PLUGIN_PACKAGES").unwrap());
+    for (id, _) in super::official::IDENTITIES {
+        let path = root.join(format!("{id}-1.0.0.islune-plugin"));
+        assert!(manager.inspect(&path).unwrap().official, "{id}");
+        let expected = *id != "official.whiteboard";
+        assert_eq!(
+            manager
+                .install_official_package(&path, id, "1.0.0", None, |_| {})
+                .unwrap_or_else(|error| panic!("{id}: {error}")),
+            expected
+        );
+        assert!(
+            !manager
+                .install_official_package(&path, id, "1.0.0", None, |_| {})
+                .unwrap()
+        );
+    }
+    db.seed_official_plugins().unwrap();
+    let plugins = manager.list().unwrap();
+    let items = plugins.as_array().unwrap();
+    assert_eq!(items.len(), 4);
+    assert!(items.iter().all(|item| item["version"] == "1.0.0"));
+    let note_settings = db.plugin_setting_options("official.notes", None).unwrap();
+    assert_eq!(note_settings["historyEnabled"], true);
+    assert_eq!(note_settings["typography.title"], 36);
+    let contributions = manager.contributions().unwrap();
+    assert!(contributions["pages"].as_array().unwrap().iter().any(|page| {
+        page["pluginId"] == "official.task-list" && page["id"] == "task-list"
+    }));
+    assert_eq!(
+        items
+            .iter()
+            .find(|item| item["id"] == "official.notes")
+            .unwrap()["enabled"],
+        false
+    );
+    assert!(
+        db.plugin_install_record("official.task-list")
+            .unwrap()
+            .unwrap()
+            .packaged
+    );
+    assert!(
+        db.plugin_install_record("official.fragments")
+            .unwrap()
+            .unwrap()
+            .packaged
+    );
+    if let Some(update) = std::env::var_os("ISLUNE_TEST_OFFICIAL_PLUGIN_UPDATE") {
+        let id = "official.notes";
+        let update = PathBuf::from(update);
+        db.set_plugin_permissions(id, &[]).unwrap();
+        assert!(
+            manager
+                .install_official_package(&update, id, "1.0.1", Some("wrong digest"), |_| {})
+                .is_err()
+        );
+        assert_eq!(
+            db.plugin_install_record(id).unwrap().unwrap().version,
+            "1.0.0"
+        );
+        assert!(
+            manager
+                .install_official_package(&update, id, "1.0.1", None, |_| {})
+                .unwrap()
+        );
+        assert!(
+            !manager
+                .install_official_package(
+                    &root.join("official.notes-1.0.0.islune-plugin"),
+                    id,
+                    "1.0.0",
+                    None,
+                    |_| {}
+                )
+                .unwrap()
+        );
+        assert_eq!(
+            db.plugin_install_record(id).unwrap().unwrap().version,
+            "1.0.1"
+        );
+        assert!(db.plugin_permissions(id).unwrap().is_empty());
+    }
+}
+
+#[test]
+fn market_uses_valid_local_packages_and_detects_newer_versions() {
+    let (temp, db, manager) = setup();
+    assert_eq!(manager.market_catalog().unwrap()["allowThirdParty"], false);
+    let directory = temp.path().join("plugins/market");
+    fs::create_dir(&directory).unwrap();
+    package(&directory, &manifest("1.2.0"), &schema(1));
+    package(&directory, &manifest("1.10.0"), &schema(1));
+    fs::write(directory.join("invalid.workspace-plugin"), b"bad archive").unwrap();
+    assert_eq!(manager.market_catalog().unwrap()["thirdParty"], json!([]));
+    db.set_setting("ui.pluginPreferences", json!({"allowThirdParty": true}))
+        .unwrap();
+    let catalog = manager.market_catalog().unwrap();
+    assert_eq!(catalog["official"].as_array().unwrap().len(), 5);
+    assert_eq!(catalog["thirdParty"].as_array().unwrap().len(), 1);
+    assert_eq!(catalog["thirdParty"][0]["manifest"]["version"], "1.10.0");
+    let old = package(temp.path(), &manifest("1.2.0"), &schema(1));
+    manager
+        .install(&old, &["storage.own".into()], true)
+        .unwrap();
+    assert_eq!(
+        manager.available_updates().unwrap()["com.example.test"]["version"],
+        "1.10.0"
+    );
+    db.set_setting("ui.pluginPreferences", json!({"allowThirdParty": false}))
+        .unwrap();
+    assert_eq!(manager.available_updates().unwrap(), json!({}));
+}
+
+#[test]
+fn bundled_plugins_can_be_removed_and_reinstalled_without_losing_records() {
+    let (_temp, db, manager) = setup();
+    db.seed_official_plugins().unwrap();
+    let id = "official.notes";
+    let item = db
+        .dispatch(
+            id,
+            "insert",
+            json!({"table":"documents","values":{"title":"Kept"}}),
+        )
+        .unwrap();
+    manager.uninstall(id, false).unwrap();
+    db.seed_official_plugins().unwrap();
+    assert!(
+        !manager
+            .list()
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|plugin| plugin["id"] == id)
+    );
+    manager.install_official(id).unwrap();
+    assert_eq!(
+        db.dispatch(
+            id,
+            "select",
+            json!({"table":"documents","where":{"id":item["id"]}})
+        )
+        .unwrap()[0]["title"],
+        "Kept"
+    );
+}
+
+#[test]
+fn manifest_settings_use_defaults_and_the_plugins_existing_storage_namespace() {
+    let (temp, db, manager) = setup();
+    let mut draft = manifest("1.0.0");
+    draft["settingsOptions"] = json!([
+        {"key":"compact","label":"Compact","type":"boolean","default":false},
+        {"key":"view","label":"View","type":"select","default":"list","choices":[{"value":"list","label":"List"}]},
+    ]);
+    let path = package(temp.path(), &draft, &schema(1));
+    manager
+        .install(&path, &["storage.own".into()], true)
+        .unwrap();
+    let id = "com.example.test";
+    assert_eq!(
+        db.plugin_setting_options(id, None).unwrap(),
+        json!({"compact":false,"view":"list"})
+    );
+    assert!(
+        db.plugin_setting_options(id, Some(("view".into(), json!("invalid"))))
+            .is_err()
+    );
+    assert!(
+        db.plugin_setting_options(id, Some(("undeclared".into(), json!(true))))
+            .is_err()
+    );
+    db.plugin_setting_options(id, Some(("compact".into(), json!(true))))
+        .unwrap();
+    assert_eq!(
+        db.dispatch(id, "settings.get", json!({"key":"compact"}))
+            .unwrap(),
+        true
+    );
+}
+
+#[test]
+fn install_requires_confirmation_and_owns_its_tables() {
+    let (temp, db, manager) = setup();
+    let path = package(temp.path(), &manifest("1.0.0"), &schema(1));
+    assert_eq!(
+        manager
+            .install(&path, &["storage.own".into()], false)
+            .unwrap_err()
+            .code,
+        "UNSIGNED_PLUGIN"
+    );
+    manager
+        .install(&path, &["storage.own".into()], true)
+        .unwrap();
+    let row = db
+        .dispatch(
+            "com.example.test",
+            "insert",
+            json!({"table":"items","values":{"title":"persisted"}}),
+        )
+        .unwrap();
+    manager.set_enabled("com.example.test", false).unwrap();
+    assert!(
+        manager
+            .invoke("com.example.test", "run", Value::Null)
+            .is_err()
+    );
+    manager.set_enabled("com.example.test", true).unwrap();
+    assert_eq!(
+        db.dispatch(
+            "com.example.test",
+            "select",
+            json!({"table":"items","where":{"id":row["id"]}})
+        )
+        .unwrap()[0]["title"],
+        "persisted"
+    );
+    manager.uninstall("com.example.test", false).unwrap();
+    assert!(manager.list().unwrap().as_array().unwrap().is_empty());
+    manager
+        .install(&path, &["storage.own".into()], true)
+        .unwrap();
+    manager.set_enabled("com.example.test", true).unwrap();
+    assert_eq!(
+        db.dispatch("com.example.test", "select", json!({"table":"items"}))
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn failed_upgrade_restores_previous_files_and_database() {
+    let (temp, db, manager) = setup();
+    let original = package(temp.path(), &manifest("1.0.0"), &schema(1));
+    manager
+        .install(&original, &["storage.own".into()], true)
+        .unwrap();
+    let mut invalid_schema = schema(2);
+    invalid_schema["tables"][0]["columns"][0]["type"] = json!("INTEGER");
+    let update = package(temp.path(), &manifest("1.1.0"), &invalid_schema);
+    assert!(
+        manager
+            .install(&update, &["storage.own".into()], true)
+            .is_err()
+    );
+    assert_eq!(db.plugin_list().unwrap()[0]["version"], "1.0.0");
+    let installed: Value = serde_json::from_slice(
+        &fs::read(temp.path().join("plugins/com.example.test/manifest.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(installed["version"], "1.0.0");
+    assert!(
+        manager
+            .install(&original, &["storage.own".into()], true)
+            .is_err()
+    );
+}
+
+#[test]
+fn uncommitted_install_is_recovered_after_restart() {
+    let (temp, db, manager) = setup();
+    let path = package(temp.path(), &manifest("1.0.0"), &schema(1));
+    manager
+        .install(&path, &["storage.own".into()], true)
+        .unwrap();
+    drop(manager);
+    let root = temp.path().join("plugins");
+    let old = root.join(".rollback/old-version");
+    fs::rename(root.join("com.example.test"), &old).unwrap();
+    fs::create_dir(root.join("com.example.test")).unwrap();
+    let record = InstallJournal {
+        id: "com.example.test".into(),
+        version: "2.0.0".into(),
+        old_exists: true,
+        rollback_name: "old-version".into(),
+        operation: "install".into(),
+    };
+    super::installer::write_journal(&root.join(".journal/com.example.test.json"), &record).unwrap();
+    let manager = PluginManager::new(root.clone(), db).unwrap();
+    assert_eq!(manager.list().unwrap()[0]["version"], "1.0.0");
+    assert!(root.join("com.example.test/engine.wasm").exists());
+    assert!(!old.exists());
+}
+
+#[test]
+fn bridge_ignores_spoofed_identity_and_checks_revocation_each_call() {
+    let (_temp, db, _manager) = setup();
+    db.register_plugin_with_grants(
+        &manifest("1.0.0"),
+        &schema(1),
+        &["storage.own".into()],
+        None,
+    )
+    .unwrap();
+    let bridge = HostBridge {
+        database: db.clone(),
+        registry: Arc::new(Mutex::new(ContributionRegistry::default())),
+        service: RwLock::new(None),
+    };
+    let request=json!({"apiVersion":"1.x","requestId":"test","pluginId":"official.notes","operation":"storage.set","payload":{"key":"own","value":42}}).to_string();
+    let answer: Value =
+        serde_json::from_str(&bridge.dispatch("com.example.test", &request).unwrap()).unwrap();
+    assert_eq!(answer["ok"], true);
+    db.set_plugin_permissions("com.example.test", &[]).unwrap();
+    let answer: Value =
+        serde_json::from_str(&bridge.dispatch("com.example.test", &request).unwrap()).unwrap();
+    assert_eq!(answer["error"]["code"], "PERMISSION_DENIED");
+    db.set_plugin_enabled("com.example.test", false).unwrap();
+    let answer: Value =
+        serde_json::from_str(&bridge.dispatch("com.example.test", &request).unwrap()).unwrap();
+    assert_eq!(answer["error"]["code"], "PLUGIN_DISABLED");
+}
+
+#[test]
+fn bound_window_does_not_accept_another_window_or_token() {
+    let (temp, _db, manager) = setup();
+    let path = package(temp.path(), &manifest("1.0.0"), &schema(1));
+    manager
+        .install(&path, &["storage.own".into()], true)
+        .unwrap();
+    let token = manager
+        .bind_window("plugin-example", "com.example.test")
+        .unwrap();
+    assert!(
+        manager
+            .invoke_bound("main", &token, "run", Value::Null)
+            .is_err()
+    );
+    assert!(
+        manager
+            .invoke_bound("plugin-example", "wrong", "run", Value::Null)
+            .is_err()
+    );
+    manager.set_enabled("com.example.test", false).unwrap();
+    assert!(
+        manager
+            .invoke_bound("plugin-example", &token, "run", Value::Null)
+            .is_err()
+    );
+}
+
+#[test]
+#[ignore = "Build Focus Timer with pnpm plugin build plugins/examples/focus-timer first"]
+fn compiled_focus_timer_runs_without_recompiling_host() {
+    let (temp, db, manager) = setup();
+    let focus_package = Path::new(env!("CARGO_MANIFEST_DIR")).join(
+        "../../../plugins/examples/focus-timer/dist/com.example.focus-1.0.0.workspace-plugin",
+    );
+    manager
+        .install(&focus_package, &["storage.own".into()], true)
+        .unwrap();
+    let view = manager
+        .invoke("com.example.focus", "render", Value::Null)
+        .unwrap();
+    assert_eq!(view["type"], "Card");
+    let started = manager
+        .invoke("com.example.focus", "start", json!({"minutes":1}))
+        .unwrap();
+    assert_eq!(
+        started["running"], true,
+        "start must dispatch to the start export"
+    );
+    drop(manager);
+    let manager = PluginManager::new(temp.path().join("plugins"), db.clone()).unwrap();
+    manager
+        .invoke("com.example.focus", "pause", Value::Null)
+        .unwrap();
+    let state = db
+        .dispatch("com.example.focus", "storage.get", json!({"key":"timer"}))
+        .unwrap();
+    assert_eq!(state["duration"], 60);
+    assert_eq!(state["running"], false);
+    manager
+        .invoke(
+            "com.example.focus",
+            "render_settings",
+            json!({"save":true,"values":{"minutes":"35"}}),
+        )
+        .unwrap();
+    assert_eq!(
+        db.dispatch(
+            "com.example.focus",
+            "settings.get",
+            json!({"key":"durationMinutes"})
+        )
+        .unwrap(),
+        35
+    );
+    db.dispatch("com.example.focus", "insert", json!({"table":"sessions","values":{"id":"searchable-session","started_at":"2026-10-24T09:00:00Z","completed_at":"2026-10-24T09:25:00Z","duration_seconds":1500}})).unwrap();
+    let mut broken = manifest("1.0.0");
+    broken["contributes"]["search"] =
+        json!([{"id":"broken-search","name":"Broken","entrypoint":"run"}]);
+    let broken_package = package(temp.path(), &broken, &schema(1));
+    manager
+        .install(&broken_package, &["storage.own".into()], true)
+        .unwrap();
+    let found = super::search::search(&manager, "2026-10-24").unwrap();
+    assert_eq!(found["results"][0]["id"], "searchable-session");
+    assert_eq!(found["results"][0]["pluginId"], "com.example.focus");
+    assert_eq!(found["failures"][0]["pluginId"], "com.example.test");
+    let history = manager
+        .invoke(
+            "com.example.focus",
+            "render_history",
+            found["results"][0]["payload"].clone(),
+        )
+        .unwrap();
+    assert_eq!(
+        history["children"][0]["children"][0]["id"],
+        "searchable-session"
+    );
+    manager.set_permissions("com.example.focus", &[]).unwrap();
+    assert!(
+        manager
+            .invoke("com.example.focus", "render", Value::Null)
+            .is_err()
+    );
+}
+
+#[test]
+#[ignore = "Build and pack plugins/examples/ui-components first"]
+fn compiled_shared_ui_plugin_saves_through_the_bound_window() {
+    let (temp, db, manager) = setup();
+    let package = Path::new(env!("CARGO_MANIFEST_DIR")).join(
+        "../../../plugins/examples/ui-components/dist/com.example.uicomponents-1.0.0.workspace-plugin",
+    );
+    let id = "com.example.uicomponents";
+    manager
+        .install(&package, &["storage.own".into()], true)
+        .unwrap();
+    for asset in ["ui/index.html", "ui/plugin-ui.js", "ui/plugin-ui.css"] {
+        assert!(manager.ui_asset(id, asset).unwrap().is_file(), "{asset}");
+    }
+    let view = manager.invoke(id, "render", Value::Null).unwrap();
+    assert_eq!(view["type"], "Surface");
+    assert_eq!(view["children"][1]["props"]["checked"], true);
+    let token = manager.bind_window("plugin-shared-ui", id).unwrap();
+    let saved = manager
+        .invoke_bound(
+            "plugin-shared-ui",
+            &token,
+            "save",
+            json!({"enabled":false,"value":37,"name":"Shared UI"}),
+        )
+        .unwrap();
+    assert_eq!(saved["message"], "插件设置已保存");
+    manager
+        .invoke(
+            id,
+            "save",
+            json!({"fieldId":"value","value":38,"values":{"value":38}}),
+        )
+        .unwrap();
+    drop(manager);
+    let manager = PluginManager::new(temp.path().join("plugins"), db).unwrap();
+    let view = manager.invoke(id, "render", Value::Null).unwrap();
+    assert_eq!(view["children"][1]["type"], "Switch");
+    assert_eq!(view["children"][1]["props"]["checked"], false);
+    assert_eq!(view["children"][2]["type"], "Slider");
+    assert_eq!(view["children"][2]["props"]["value"], 38);
+}
+
+#[test]
+#[ignore = "Build and pack plugins/examples/mobile-ui first"]
+fn compiled_mobile_ui_plugin_shares_page_and_dashboard_values() {
+    let (temp, db, manager) = setup();
+    let package = Path::new(env!("CARGO_MANIFEST_DIR")).join(
+        "../../../plugins/examples/mobile-ui/dist/com.example.mobileui-1.0.0.workspace-plugin",
+    );
+    let id = "com.example.mobileui";
+    manager
+        .install(&package, &["storage.own".into()], true)
+        .unwrap();
+    assert!(manager.ui_asset(id, "ui/plugin-ui.js").unwrap().is_file());
+    let token = manager.bind_window("plugin-mobile-sample", id).unwrap();
+    let saved = json!({"name":"手机组件","enabled":false,"level":73,"accent":"green"});
+    assert_eq!(
+        manager
+            .invoke_bound("plugin-mobile-sample", &token, "save", saved.clone())
+            .unwrap(),
+        saved
+    );
+    drop(manager);
+    let manager = PluginManager::new(temp.path().join("plugins"), db).unwrap();
+    assert_eq!(manager.invoke(id, "load", Value::Null).unwrap(), saved);
+    let widget = manager
+        .invoke(id, "render", json!({"settings":{"title":"主页组件"}}))
+        .unwrap();
+    assert_eq!(widget["children"][0]["props"]["text"], "主页组件");
+    assert_eq!(widget["children"][2]["props"]["value"], 73);
+    manager.set_permissions(id, &[]).unwrap();
+    assert!(manager.invoke(id, "load", Value::Null).is_err());
+}
+
+#[test]
+#[ignore = "Build Focus Timer with pnpm plugin build plugins/examples/focus-timer first"]
+fn compiled_focus_timer_scheduler_survives_restart_and_respects_revocation() {
+    use crate::core::services::CoreServices;
+    use chrono::{Duration, Utc};
+
+    let (temp, db, manager) = setup();
+    let grants = vec![
+        "storage.own".into(),
+        "scheduler.own".into(),
+        "notifications.send".into(),
+    ];
+    let package = Path::new(env!("CARGO_MANIFEST_DIR")).join(
+        "../../../plugins/examples/focus-timer/dist/com.example.focus-1.0.0.workspace-plugin",
+    );
+    let services = Arc::new(CoreServices::new(temp.path().to_path_buf(), db.clone()).unwrap());
+    let dispatcher = services.clone();
+    manager
+        .set_service_dispatcher(Arc::new(move |caller, operation, payload| {
+            dispatcher.request(caller, operation, payload)
+        }))
+        .unwrap();
+    manager.install(&package, &grants, true).unwrap();
+    let started = manager
+        .invoke("com.example.focus", "start", json!({"minutes":1}))
+        .unwrap();
+    assert_eq!(started["running"], true);
+    assert!(started["warning"].is_null());
+    let pending: i64 = db
+        .lock()
+        .unwrap()
+        .query_row(
+            "SELECT count(*) FROM core_plugin_jobs WHERE plugin_id='com.example.focus' AND job_id='focus-complete' AND status='pending'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(pending, 1, "The WASM must persist a real Core timer job");
+    assert!(services.due_plugin_jobs().unwrap().is_empty());
+    drop(manager);
+    drop(services);
+
+    // Recreate both services rather than invoking an in-memory browser timer.
+    let services = Arc::new(CoreServices::new(temp.path().to_path_buf(), db.clone()).unwrap());
+    let manager = PluginManager::new(temp.path().join("plugins"), db.clone()).unwrap();
+    let dispatcher = services.clone();
+    manager
+        .set_service_dispatcher(Arc::new(move |caller, operation, payload| {
+            dispatcher.request(caller, operation, payload)
+        }))
+        .unwrap();
+    let mut timer = db
+        .dispatch("com.example.focus", "storage.get", json!({"key":"timer"}))
+        .unwrap();
+    assert_eq!(timer["running"], true);
+    // Move only fixture deadlines into the past to make delivery deterministic and fast.
+    timer["endsAt"] = json!((Utc::now() - Duration::seconds(2)).timestamp_millis());
+    db.dispatch(
+        "com.example.focus",
+        "storage.set",
+        json!({"key":"timer","value":timer}),
+    )
+    .unwrap();
+    services
+        .request(
+            "com.example.focus",
+            "scheduler.schedule",
+            json!({"id":"focus-complete","at":(Utc::now()-Duration::seconds(1)).to_rfc3339(),"entrypoint":"handle_event","payload":{"event":"timer.complete"}}),
+        )
+        .unwrap();
+
+    manager
+        .set_permissions(
+            "com.example.focus",
+            &["storage.own".into(), "notifications.send".into()],
+        )
+        .unwrap();
+    assert!(
+        services.due_plugin_jobs().unwrap().is_empty(),
+        "Revoking scheduling must stop delivery of already queued jobs"
+    );
+    manager
+        .set_permissions("com.example.focus", &grants)
+        .unwrap();
+    manager.set_enabled("com.example.focus", false).unwrap();
+    assert!(services.due_plugin_jobs().unwrap().is_empty());
+    manager.set_enabled("com.example.focus", true).unwrap();
+    let jobs = services.due_plugin_jobs().unwrap();
+    assert_eq!(jobs.len(), 1);
+    assert_eq!(jobs[0]["entrypoint"], "handle_event");
+    let completed = manager
+        .invoke(
+            "com.example.focus",
+            jobs[0]["entrypoint"].as_str().unwrap(),
+            jobs[0]["payload"].clone(),
+        )
+        .unwrap();
+    assert_eq!(completed["completed"], true);
+    services
+        .mark_plugin_job(jobs[0]["id"].as_str().unwrap(), true)
+        .unwrap();
+    assert!(services.due_plugin_jobs().unwrap().is_empty());
+    let sessions = db
+        .dispatch("com.example.focus", "select", json!({"table":"sessions"}))
+        .unwrap();
+    assert_eq!(sessions.as_array().unwrap().len(), 1);
+    let notices = services.due_notifications().unwrap();
+    assert!(
+        notices
+            .iter()
+            .any(|notice| notice["pluginId"] == "com.example.focus")
+    );
+    // A duplicate callback after a crash cannot add a second session or notification.
+    assert_eq!(
+        manager
+            .invoke("com.example.focus", "handle_event", Value::Null)
+            .unwrap()["completed"],
+        false
+    );
+    assert_eq!(
+        db.dispatch("com.example.focus", "select", json!({"table":"sessions"}))
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}

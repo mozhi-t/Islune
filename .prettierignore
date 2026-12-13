@@ -1,0 +1,6 @@
+Cargo.lock
+pnpm-lock.yaml
+packages/plugin-protocol/schemas/manifest.schema.json
+docs/requirements.md
+*.ps1
+*.rs

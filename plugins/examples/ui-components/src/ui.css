@@ -1,0 +1,27 @@
+.ui-example {
+  max-width: 720px;
+  margin: 32px auto;
+  padding: 24px;
+  display: grid;
+  gap: 24px;
+}
+.ui-example-fields {
+  display: grid;
+  gap: 20px;
+}
+.ui-example-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.ui-example-editor {
+  width: 100%;
+  min-height: 100px;
+  resize: vertical;
+  padding: 12px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}

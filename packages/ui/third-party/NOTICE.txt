@@ -1,0 +1,13 @@
+Islune: floating action animation
+
+The retained FloatingSpring behavior in
+apps/desktop/src/components/floating-physics.ts references the damped animation
+behavior of AndroidLiquidGlass by Kyant, Copyright 2025 Kyant, under Apache-2.0.
+Source: https://github.com/Kyant0/AndroidLiquidGlass
+Reference revision: 65ab177e90e5c1d8c62e70cf7755841982da65f6
+
+Modifications: exact damped spring stepping, interruptible targets, idle stopping
+and reduced-motion support for the desktop floating action menu.
+The complete Apache-2.0 license is provided in AndroidLiquidGlass-LICENSE.txt.
+The former optical renderer, shaders, background capture and control gestures
+are no longer included. Shared plugin UI does not include this desktop animation.

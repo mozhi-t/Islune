@@ -1,0 +1,1798 @@
+import { expect, test, type Page } from '@playwright/test';
+import { mkdir } from 'node:fs/promises';
+
+const menus = [
+  ['general', '通用', ['语言与地区', '启动与退出', '窗口', '性能']],
+  ['appearance', '外观', ['界面主题', '界面与材质', '辅助功能']],
+  ['home-navigation', '首页与导航', ['导航入口', '排列顺序']],
+  ['shortcuts', '快捷键', ['搜索', '页面导航', '通知']],
+  ['notifications', '通知', ['接收与显示', '暂停与勿扰', '自动勿扰']],
+  ['data', '数据管理', ['存储分析', '本地存储', '维护与清理', '导出与恢复']],
+  ['privacy', '隐私与数据安全', ['隐私安全', '数据安全']],
+  ['sync', '同步与备份', ['恢复密钥', '历史备份']],
+  ['plugins', '插件管理', ['插件市场与更新']],
+  ['update', '软件更新', ['软件版本', '更新偏好']],
+  ['about', '关于', ['应用信息', '开发者', '项目与社区', '使用的项目']],
+] as const;
+
+async function syncFixture(page: Page, configured = true) {
+  await page.addInitScript((configured) => {
+    const previewKey = 'ui.developer.previewTransitions';
+    const storageCalls: string[] = [];
+    const original = {
+      vaultId: 'preview',
+      endpoint: configured ? 'https://s3.example.com' : '',
+      region: 'local',
+      bucket: configured ? 'preview' : '',
+      prefix: 'personal/',
+      pathStyle: true,
+      storageSourceEnabled: configured,
+      storageSourceName: '',
+      enabled: false,
+      syncIntervalMinutes: 15,
+      localBackupEnabled: true,
+      localBackupIntervalHours: 12,
+      cloudBackupEnabled: false,
+      cloudBackupIntervalHours: 24,
+    };
+    let config: typeof original =
+      JSON.parse(sessionStorage.getItem('sync.config') ?? 'null') ?? original;
+    let health = JSON.parse(sessionStorage.getItem('sync.health') ?? 'null') ?? {
+      state: configured ? 'healthy' : 'unverified',
+    };
+    const status = () => ({
+      config: { ...config, storageSourceVerification: health },
+      configured: !!config.bucket,
+      storageSourceHealth: health,
+      deviceId: 'preview',
+      phase: 'idle',
+      pendingChanges: 2,
+      conflicts: 1,
+      lastSyncAt: null,
+      lastBackupAt: null,
+      lastCloudBackupAt: null,
+    });
+    const persist = () => {
+      sessionStorage.setItem('sync.config', JSON.stringify(config));
+      sessionStorage.setItem('sync.health', JSON.stringify(health));
+    };
+    const verify = (activate = false) => {
+      health =
+        config.endpoint === 'https://offline.example.com'
+          ? { state: 'connectionFailed', message: '对象存储请求失败' }
+          : { state: 'healthy' };
+      if (health.state !== 'healthy') config.storageSourceEnabled = false;
+      else if (activate) {
+        config.storageSourceEnabled = true;
+        config.enabled = true;
+      }
+      persist();
+    };
+    const handlers = new Map<number, (event: unknown) => void>();
+    const events = new Map<number, string>();
+    let nextId = 1;
+    let recordingShortcut = false;
+    const progress = (id: string | undefined, step: string, count?: [number, number]) => {
+      for (const [handler, event] of events) {
+        if (event === 'storage-verification-progress') {
+          handlers.get(handler)?.({ id: handler, event, payload: { id, step, count } });
+        }
+      }
+    };
+    Object.assign(window, {
+      isTauri: true,
+      __storagePreviewCalls: storageCalls,
+      __pressRegisteredShortcut: () => {
+        if (!recordingShortcut) return;
+        for (const [handler, event] of events) {
+          if (event === 'record-global-shortcut') handlers.get(handler)?.({ id: handler, event });
+        }
+      },
+      __warnStorageExit: () => {
+        const event = 'storage-verification-exit-blocked';
+        for (const [handler, name] of events) {
+          if (name === event) {
+            handlers.get(handler)?.({
+              id: handler,
+              event,
+              payload: '强制退出会中断迁移或首次同步，请等待当前步骤完成。',
+            });
+          }
+        }
+      },
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
+      __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+        transformCallback: (handler: (event: unknown) => void) => {
+          handlers.set(nextId, handler);
+          return nextId++;
+        },
+        async invoke(
+          command: string,
+          args: {
+            key?: string;
+            value?: unknown;
+            patch?: Record<string, unknown>;
+            id?: string;
+            accelerator?: string | null;
+            active?: boolean;
+            target?: { label?: string };
+            event?: string;
+            handler?: number;
+            eventId?: number;
+            jobId?: string;
+            request?: {
+              action?: string;
+              recoveryKey?: string;
+              change?: { setting: string; value: unknown };
+              config?: typeof original;
+            };
+          } = {},
+        ) {
+          if (
+            [
+              'sync_configure',
+              'storage_source_delete',
+              'storage_verify',
+              'storage_adoption_dismiss',
+            ].includes(command)
+          ) {
+            storageCalls.push(command);
+          }
+          switch (command) {
+            case 'plugin:event|listen':
+              if (args.event !== 'record-global-shortcut' || args.target?.label === 'main') {
+                events.set(args.handler!, args.event!);
+              }
+              return args.handler;
+            case 'plugin:event|unlisten':
+              events.delete(args.eventId!);
+              handlers.delete(args.eventId!);
+              return null;
+            case 'privacy_password_status':
+              return { enabled: false, locked: false };
+            case 'setting_get':
+              if (args.key === previewKey) return sessionStorage.getItem(previewKey) === 'true';
+              if (args.key === 'ui.shortcuts')
+                return JSON.parse(sessionStorage.getItem(args.key) ?? 'null');
+              return args.key === 'onboarding.completed' ? true : null;
+            case 'setting_set':
+              if (args.key === previewKey) sessionStorage.setItem(previewKey, String(args.value));
+              return null;
+            case 'notification_settings_get':
+            case 'notification_settings_update': {
+              const key = 'notifications.preferences';
+              const preferences = {
+                ...JSON.parse(sessionStorage.getItem(key) ?? '{}'),
+                ...args.patch,
+              };
+              if (command === 'notification_settings_update') {
+                sessionStorage.setItem(key, JSON.stringify(preferences));
+              }
+              return { preferences, disturb: preferences.doNotDisturb ? 'manual' : 'off' };
+            }
+            case 'shortcut_recording':
+              recordingShortcut = !!args.active;
+              return null;
+            case 'shortcut_set': {
+              if (args.accelerator === 'CommandOrControl+Shift+F10') {
+                throw { code: 'SHORTCUT_UNAVAILABLE', message: '快捷键服务暂不可用' };
+              }
+              const shortcuts = JSON.parse(sessionStorage.getItem('ui.shortcuts') ?? '{}');
+              shortcuts.desktop ??= {};
+              if (args.accelerator === null) {
+                delete shortcuts[args.id!];
+                delete shortcuts.desktop[args.id!];
+              } else {
+                shortcuts.desktop[args.id!] = args.accelerator;
+              }
+              sessionStorage.setItem('ui.shortcuts', JSON.stringify(shortcuts));
+              return shortcuts;
+            }
+            case 'plugin_list':
+            case 'backup_list':
+              return [];
+            case 'sync_status':
+              return status();
+            case 'storage_adoption_status':
+              return { id: 'resume-job', phase: 'ready', message: null };
+            case 'retained_databases':
+              return [
+                {
+                  id: 'retained-db',
+                  createdAt: new Date(Date.now() - 86_400_000).toISOString(),
+                  expiresAt: new Date(Date.now() + 5.5 * 86_400_000).toISOString(),
+                },
+              ];
+            case 'storage_verify':
+              if (args.request?.action === 'setPassphrase') {
+                progress(args.jobId, 'passphrase');
+                return { state: 'ready' };
+              }
+              if (args.request?.action === 'recoveryKey') {
+                progress(args.jobId, 'key');
+                if (args.request.recoveryKey !== 'test-recovery-key') {
+                  throw { message: '恢复密钥不匹配' };
+                }
+                verify();
+                return { state: 'confirmSync', vaultId: 'preview', changesRoot: false };
+              }
+              if (args.request?.action === 'confirmSync' || args.request?.action === 'resume') {
+                if (args.request.action === 'confirmSync') {
+                  for (const step of ['trySnapshot', 'tryBackup', 'replayLogs']) {
+                    progress(args.jobId, step);
+                    await new Promise((resolve) => setTimeout(resolve, 1200));
+                  }
+                }
+                progress(args.jobId, 'firstSync', [52, 1123]);
+                await new Promise((resolve) => setTimeout(resolve, 900));
+                verify(true);
+                return { state: 'ready' };
+              }
+              progress(args.jobId, 'connection');
+              await new Promise((resolve) => setTimeout(resolve, 550));
+              if (config.endpoint === 'https://existing.example.com') {
+                progress(args.jobId, 'bucket');
+                return { state: 'recoveryKey', vaultId: 'preview' };
+              }
+              verify();
+              if (health.state !== 'healthy') throw { message: health.message };
+              progress(args.jobId, 'initialize');
+              progress(args.jobId, 'firstSync', [0, 2]);
+              await new Promise((resolve) => setTimeout(resolve, 450));
+              verify(true);
+              return { state: 'synced', conflicts: 0 };
+            case 'sync_configure': {
+              const next = args.request!.config!;
+              if (config.syncIntervalMinutes !== next.syncIntervalMinutes) {
+                await new Promise((resolve) => setTimeout(resolve, 150));
+              }
+              if (config.endpoint !== next.endpoint || config.bucket !== next.bucket) {
+                health = { state: 'unverified' };
+                next.storageSourceEnabled = false;
+              } else if (next.storageSourceEnabled && health.state !== 'healthy') {
+                throw { message: '请先验证存储源，再启用' };
+              }
+              config = next;
+              persist();
+              return status();
+            }
+            case 'storage_source_delete':
+              config = {
+                ...config,
+                endpoint: '',
+                bucket: '',
+                region: 'us-east-1',
+                prefix: 'islune',
+                pathStyle: true,
+                storageSourceName: '',
+                storageSourceEnabled: false,
+                enabled: false,
+              };
+              health = { state: 'unverified' };
+              persist();
+              return status();
+            case 'backup_configure': {
+              const { setting, value } = args.request!.change!;
+              config = { ...config, [setting]: value };
+              persist();
+              return status();
+            }
+            case 'sync_conflicts':
+              return [
+                {
+                  id: 'preview-conflict',
+                  plugin_id: 'official.notes',
+                  local_payload: { title: '当前版本' },
+                  remote_payload: { title: '传入版本' },
+                },
+              ];
+            default:
+              return null;
+          }
+        },
+      },
+    });
+  }, configured);
+}
+
+async function waitForStorageSheet(page: Page) {
+  await page.waitForFunction(() => {
+    const sheet = document.querySelector('.storage-source-sheet [data-slot="sheet-dialog"]');
+    const bounds = sheet?.getBoundingClientRect();
+    return bounds && bounds.top >= 0 && bounds.bottom <= window.innerHeight + 1;
+  });
+}
+
+test('settings navigation reaches the bottom and stays fixed while content scrolls', async ({
+  page,
+}) => {
+  await page.goto('/settings');
+  const navigation = page.getByRole('navigation', { name: '设置分类' });
+  await navigation.getByRole('button').first().waitFor();
+  const widths = await navigation
+    .getByRole('button')
+    .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().width));
+  await mkdir('.test-runtime/ui', { recursive: true });
+  await page.screenshot({
+    path: `.test-runtime/ui/settings-layout-${process.env.ISLUNE_PALETTE_PROFILE ?? 'current'}.png`,
+    animations: 'disabled',
+  });
+  expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
+  await expect(navigation).toHaveCSS('border-inline-end-width', '1px');
+  await expect(navigation.getByRole('button').first()).toHaveCSS('justify-content', 'flex-start');
+  const generalButton = navigation.getByRole('button', { name: '通用', exact: true });
+  await expect(generalButton).toHaveCSS('border-top-width', '0px');
+  await expect(generalButton).toHaveCSS('box-shadow', 'none');
+  for (const viewport of [
+    { width: 1440, height: 720 },
+    { width: 780, height: 600 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect(navigation.getByRole('button', { name: '关于', exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+    await navigation.getByRole('button', { name: '首页与导航', exact: true }).click();
+    const shell = page.locator('main.content');
+    const content = page
+      .getByRole('region', { name: '首页与导航内容', exact: true })
+      .locator('.settings-menu-content');
+    const firstButton = navigation.getByRole('button').first();
+    const before = (await navigation.boundingBox())!;
+    const buttonBefore = await firstButton.boundingBox();
+    const { y, height } = (await shell.boundingBox())!;
+    expect(before.y + before.height).toBeCloseTo(y + height, 0);
+    await expect(navigation).toHaveCSS('flex-direction', 'column');
+    await expect(navigation).toHaveCSS('border-inline-end-width', '1px');
+    await content.hover();
+    await page.mouse.wheel(0, 720);
+    await expect.poll(() => content.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    expect(await shell.evaluate((element) => element.scrollTop)).toBe(0);
+    expect(await navigation.boundingBox()).toEqual(before);
+    expect(await firstButton.boundingBox()).toEqual(buttonBefore);
+    await navigation.getByRole('button', { name: '数据管理', exact: true }).click();
+    const data = page.getByRole('region', { name: '数据管理内容', exact: true });
+    await expect
+      .poll(() => data.locator('.settings-menu-content').evaluate((element) => element.scrollTop))
+      .toBe(0);
+    await expect(data.getByRole('heading', { name: '数据管理', exact: true })).toBeInViewport();
+  }
+});
+
+test('settings content tapers toward the exit edge in both navigation directions', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 780, height: 600 });
+  await page.goto('/settings');
+  await page.addStyleTag({
+    content: '.animated-title-incoming, .animated-title-outgoing { animation-play-state: paused; }',
+  });
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (frames, options) {
+      const animation = animate.call(this, frames, options);
+      if (this.matches('.settings-menu-content, [data-settings-outgoing]')) {
+        animation.pause();
+        animation.currentTime = (animation.effect!.getTiming().duration as number) / 2;
+      }
+      return animation;
+    };
+  });
+
+  const stage = page.locator('[data-settings-stage]');
+  const outgoing = stage.locator('[data-settings-outgoing]');
+  const live = stage.locator('.settings-menu-content');
+  const shape = () =>
+    outgoing.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const matrix = new DOMMatrixReadOnly(style.transform);
+      const originY = parseFloat(style.transformOrigin.split(' ')[1]);
+      const top = matrix.transformPoint({ y: -originY });
+      const bottom = matrix.transformPoint({ y: element.clientHeight - originY });
+      return {
+        top: element.clientWidth / top.w,
+        bottom: element.clientWidth / bottom.w,
+        heightRatio: (bottom.y / bottom.w - top.y / top.w) / element.clientHeight,
+      };
+    });
+
+  await page.getByRole('button', { name: '首页与导航', exact: true }).click();
+  const heading = page.getByRole('heading', { name: '首页与导航', exact: true });
+  await expect(heading.locator('.animated-title-outgoing')).toHaveText('通用');
+  await expect(heading.locator('.animated-title-incoming')).toHaveText('首页与导航');
+  await expect(stage).toHaveCSS('overflow', 'clip');
+  await expect(outgoing).toHaveAttribute('inert', '');
+  await expect(outgoing).toHaveCSS('filter', 'blur(1.25px)');
+  await expect(live).toHaveCSS('filter', 'none');
+  const upward = await shape();
+  expect(upward.top / upward.bottom).toBeCloseTo(0.92, 1);
+  expect(upward.heightRatio).toBeCloseTo(1, 1);
+
+  const travel = await outgoing.evaluate((element) => {
+    const [animation] = element.getAnimations();
+    const duration = animation.effect!.getTiming().duration as number;
+    const bounds = element.parentElement!.getBoundingClientRect();
+    return [0.25, 0.75].map((time) => {
+      animation.currentTime = duration * time;
+      return (bounds.bottom - element.getBoundingClientRect().bottom) / bounds.height;
+    });
+  });
+  expect(travel[0]).toBeGreaterThan(0.08);
+  expect(travel[0]).toBeLessThan(0.2);
+  expect(travel[1]).toBeGreaterThan(0.8);
+  expect(travel[1]).toBeLessThan(0.92);
+  await live.evaluate((element) => element.getAnimations()[0].finish());
+  await expect(outgoing).toHaveCount(0);
+  const scrollTop = await live.evaluate((element) => {
+    element.scrollTop = 160;
+    return element.scrollTop;
+  });
+  expect(scrollTop).toBeGreaterThan(0);
+
+  await page.goBack();
+  const downward = await shape();
+  expect(await outgoing.evaluate((element) => element.scrollTop)).toBe(scrollTop);
+  expect(await live.evaluate((element) => element.scrollTop)).toBe(0);
+  expect(downward.bottom / downward.top).toBeCloseTo(0.92, 1);
+  expect(downward.heightRatio).toBeCloseTo(1, 1);
+  await stage.evaluate((element) => {
+    for (const layer of element.children) layer.getAnimations()[0].currentTime = 65;
+  });
+  await page.getByRole('button', { name: '关于', exact: true }).click();
+  await expect(page.getByRole('region', { name: '关于内容' })).toBeVisible();
+  await expect(outgoing.getByText('导航入口', { exact: true })).toHaveCount(1);
+  expect(await live.evaluate((element) => element.getAnimations()[0].currentTime)).toBe(65);
+  await live.evaluate((element) => element.getAnimations()[0].finish());
+  await expect(outgoing).toHaveCount(0);
+  await expect(live).toHaveCSS('transform', 'none');
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('.animated-title-incoming')).toHaveCount(0);
+  await page.getByRole('button', { name: '通用', exact: true }).click();
+  await expect(outgoing).toHaveCount(0);
+  await expect(live).toHaveCSS('transform', 'none');
+  await expect(page.getByRole('heading', { name: '通用', exact: true })).toBeVisible();
+});
+
+test('every settings menu groups its existing functions into labeled white panels', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/settings');
+  const navigation = page.getByRole('navigation', { name: '设置分类' });
+  await expect(navigation.getByRole('button')).toHaveText(menus.map(([, menu]) => menu));
+  for (const [, menu, groups] of menus) {
+    const button = navigation.getByRole('button', { name: menu, exact: true });
+    await button.click();
+    await expect(button).toHaveAttribute('aria-current', 'page');
+    const icon = button.locator('svg[aria-hidden="true"]');
+    await expect(icon).toBeVisible();
+    const heading = page
+      .getByRole('region', { name: `${menu}内容`, exact: true })
+      .getByRole('heading', { name: menu, exact: true });
+    await expect(heading.locator('svg[aria-hidden="true"]')).toHaveAttribute(
+      'class',
+      (await icon.getAttribute('class'))!,
+    );
+    for (const title of groups) {
+      const group = page.getByRole('region', { name: title, exact: true });
+      await expect(group).toBeVisible();
+      const panel = group.locator(':scope > .setting-group-panel').first();
+      await expect(panel).toHaveCSS('border-radius', '12px');
+      await expect(panel).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+      await expect(panel).toHaveCSS('box-shadow', 'none');
+    }
+    expect(
+      await page
+        .locator('.settings-menu-content .setting-row')
+        .evaluateAll((rows) => rows.every((row) => !!row.closest('.setting-group-panel'))),
+    ).toBe(true);
+    expect(await page.locator('.settings-menu-content .setting-group .setting-group').count()).toBe(
+      0,
+    );
+  }
+  expect(errors).toEqual([]);
+});
+
+test('update settings keep each label on one line beside its dropdown', async ({ page }) => {
+  await page.goto('/settings?section=update');
+  await expect(page.getByRole('heading', { name: '软件更新', exact: true })).toBeVisible();
+  const preferences = page.getByRole('region', { name: '更新偏好' });
+  await expect(
+    preferences.locator('.software-update-select [data-slot="select-trigger"]'),
+  ).toHaveText(['GitHub', 'GitHub', '仅正式版']);
+  await expect(preferences.locator('#software-update-channel option[value="beta"]')).toHaveText(
+    '正式版+beta版',
+  );
+  const rows = preferences.locator('.setting-row');
+  for (const width of [1353, 780]) {
+    await page.setViewportSize({ width, height: 900 });
+    const layouts = await rows
+      .filter({ has: page.locator('.software-update-select') })
+      .evaluateAll((rows) =>
+        rows.map((row) => {
+          const label = row.querySelector('strong')!;
+          const control = row.querySelector('[data-slot="select-trigger"]')!;
+          const range = document.createRange();
+          range.selectNodeContents(label);
+          const rowBox = row.getBoundingClientRect();
+          const controlBox = control.getBoundingClientRect();
+          return {
+            lines: range.getClientRects().length,
+            labelEnd: range.getBoundingClientRect().right,
+            controlStart: controlBox.left,
+            rightMargin: rowBox.right - controlBox.right,
+            width: controlBox.width,
+          };
+        }),
+      );
+    expect(layouts).toHaveLength(3);
+    expect(layouts[0]!.width).toBeCloseTo(layouts[1]!.width);
+    expect(layouts[0]!.width).toBeCloseTo(layouts[2]!.width);
+    for (const layout of layouts) {
+      expect(layout.lines).toBe(1);
+      expect(layout.labelEnd).toBeLessThan(layout.controlStart);
+      expect(layout.rightMargin).toBeCloseTo(0, 0);
+    }
+  }
+});
+
+test('manual software update checks show a toast for each result', async ({ page }) => {
+  await syncFixture(page);
+  await page.goto('/settings?section=update');
+  const check = page.getByRole('button', { name: '检查更新', exact: true });
+  await expect(check).toHaveClass(/\bbutton--outline\b/);
+  await expect(check).toHaveAttribute('data-outline-tone', 'accent');
+  await page.evaluate(() => {
+    const { __TAURI_INTERNALS__: ipc } = window as Window & {
+      __TAURI_INTERNALS__: { invoke: (command: string, args?: unknown) => Promise<unknown> };
+    };
+    const invoke = ipc.invoke;
+    const results = [null, '1.5.4-beta.1'];
+    ipc.invoke = async (command, args) => {
+      if (command !== 'desktop_update_check') return invoke(command, args);
+      if (results.length) return results.shift();
+      throw { message: '无法连接 GitHub Releases，请稍后重试' };
+    };
+  });
+
+  const toasts = page.locator('[data-slot="toast"]:not([data-exiting])');
+  for (const title of ['当前已是最新版本', '发现新版本 v1.5.4-beta.1', '检查更新失败']) {
+    await check.click();
+    await expect(toasts.getByText(title, { exact: true })).toBeVisible();
+  }
+  await expect(toasts.getByText('无法连接 GitHub Releases，请稍后重试')).toBeVisible();
+  await expect(check).toBeEnabled();
+});
+
+test('about details stay fully visible in the outgoing settings snapshot', async ({ page }) => {
+  await page.goto('/settings?section=about');
+  await expect(page.locator('.about-version')).toHaveCSS('opacity', '1');
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const outgoing = document.querySelector('[data-settings-outgoing] .about-hero');
+      if (!outgoing) return;
+      document.documentElement.dataset.aboutOutgoing = JSON.stringify(
+        [...outgoing.querySelectorAll('[data-settings-snapshot-motion]')].map((item) => {
+          const style = getComputedStyle(item);
+          return [style.opacity, style.animationName];
+        }),
+      );
+      observer.disconnect();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+  await page
+    .getByRole('navigation', { name: '设置分类' })
+    .getByRole('button', { name: '通用' })
+    .click();
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-about-outgoing',
+    JSON.stringify(Array.from({ length: 4 }, () => ['1', 'none'])),
+  );
+});
+
+test('overflowing about project labels fade and loop when hovered', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/settings?section=about');
+  const font = page.getByRole('link', { name: 'HarmonyOS Sans 界面字体 · 华为字体许可' });
+  await expect(font).toHaveAttribute(
+    'href',
+    'https://developer.huawei.com/consumer/cn/doc/doccenter-ux-design/font-0000001828772001',
+  );
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const title = font.locator('strong .about-card-line');
+  const license = font.locator('small .about-card-line');
+  const track = license.locator('.about-card-track');
+  await expect(title).toHaveCSS('mask-image', 'none');
+  await expect(license).toHaveCSS('white-space', 'nowrap');
+  await expect(license).toHaveCSS('mask-image', /^linear-gradient/);
+  expect(await license.evaluate((line) => getComputedStyle(line, '::after').backdropFilter)).toBe(
+    'blur(2px)',
+  );
+  await expect(track).toHaveCSS('animation-name', 'none');
+
+  await font.hover();
+  await expect(track).toHaveCSS('animation-iteration-count', 'infinite');
+  await expect
+    .poll(() => track.evaluate((element) => new DOMMatrix(getComputedStyle(element).transform).m41))
+    .toBeLessThan(-8);
+  await page.mouse.move(0, 0);
+  await expect(track).toHaveCSS('transform', 'none');
+
+  await font.hover();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(track).toHaveCSS('animation-name', 'none');
+  await expect(license).toHaveCSS('mask-image', /^linear-gradient/);
+});
+
+test('groups keep the settings controls labeled and fit a compact desktop window', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 780, height: 600 });
+  await page.goto('/settings?section=appearance');
+  await expect(page.getByRole('slider', { name: '背景柔和度' })).toHaveCount(0);
+  const theme = page.getByRole('radiogroup', { name: '界面主题' });
+  await expect(theme.getByRole('radio')).toHaveCount(3);
+  await expect(theme.getByRole('radio', { name: '浅色' })).toBeChecked();
+  const accessibility = page.getByRole('region', { name: '辅助功能', exact: true });
+  for (const label of ['减少动态效果', '减少透明效果', '高对比度'])
+    await expect(accessibility.getByRole('switch', { name: label, exact: true })).toBeEnabled();
+  const describedHeight = (await accessibility.locator('.setting-row').first().boundingBox())!
+    .height;
+  await expect(page.getByRole('region', { name: '导航入口', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: '排列顺序', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: '首页与导航', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\?section=home-navigation$/);
+  const navigation = page.getByRole('region', { name: '导航入口' });
+  await expect(navigation.getByRole('switch')).toHaveCount(5);
+  const titleOnlyRows = await navigation.locator('.setting-row').evaluateAll((rows) =>
+    rows.map((row) => {
+      const bounds = row.getBoundingClientRect();
+      const center = bounds.top + bounds.height / 2;
+      const offset = (element: Element) => {
+        const box = element.getBoundingClientRect();
+        return Math.abs(box.top + box.height / 2 - center);
+      };
+      return {
+        height: bounds.height,
+        titleOffset: offset(row.querySelector('strong')!),
+        switchOffset: offset(row.querySelector('[data-slot="switch-control"]')!),
+      };
+    }),
+  );
+  for (const row of titleOnlyRows) {
+    expect(row.height).toBeCloseTo(describedHeight, 0);
+    expect(row.titleOffset).toBeLessThanOrEqual(1);
+    expect(row.switchOffset).toBeLessThanOrEqual(1);
+  }
+  await expect(page.getByRole('region', { name: '排列顺序' }).getByRole('button')).toHaveCount(10);
+  const reorderButtons = page.getByRole('region', { name: '排列顺序' });
+  const moveUp = reorderButtons.getByRole('button', { name: '上移笔记', exact: true });
+  const moveDown = reorderButtons.getByRole('button', { name: '下移笔记', exact: true });
+  await expect(moveUp).toBeDisabled();
+  await expect(moveUp).toHaveCSS('box-shadow', 'none');
+  await expect(moveDown).toHaveClass(/button--outline/);
+  await expect(moveDown).toHaveCSS('border-top-width', '1px');
+  await expect(moveDown).not.toHaveCSS('box-shadow', 'none');
+  await page.getByRole('button', { name: '快捷键', exact: true }).click();
+  const shortcut = page
+    .locator('#setting-shortcut-search')
+    .getByRole('button', { name: /^搜索与命令，/ });
+  await shortcut.click();
+  await expect(shortcut).toHaveText('请按下快捷键');
+  await expect(shortcut).toBeFocused();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(shortcut).toHaveText('Ctrl / ⌘ + Shift + F');
+  for (const [, menu] of menus) {
+    await page
+      .getByRole('navigation', { name: '设置分类' })
+      .getByRole('button', { name: menu, exact: true })
+      .click();
+    expect(
+      await page
+        .locator('.settings-menu-content')
+        .evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
+      menu,
+    ).toBe(true);
+    expect(
+      await page
+        .locator('.setting-group-panel')
+        .evaluateAll((panels) =>
+          panels.every((panel) => panel.scrollWidth <= panel.clientWidth + 1),
+        ),
+      menu,
+    ).toBe(true);
+  }
+  await page.getByRole('button', { name: '通知', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\?section=notifications$/);
+  for (const [group, label] of [
+    ['接收与显示', '通知提醒'],
+    ['暂停与勿扰', '勿扰模式'],
+  ]) {
+    const notificationSettings = page.getByRole('region', { name: group, exact: true });
+    await expect(
+      notificationSettings.getByRole('switch', { name: label, exact: true }),
+    ).toBeEnabled();
+  }
+  await page.getByRole('button', { name: '外观', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '外观', exact: true })).toBeVisible();
+  await mkdir('test-results/settings-groups', { recursive: true });
+  await page.screenshot({ path: 'test-results/settings-groups/appearance-compact.png' });
+});
+
+test('notification settings save the channel, count down, resume, and accept a custom pause', async ({
+  page,
+}) => {
+  await syncFixture(page);
+  await page.clock.install({ time: new Date(2026, 11, 2, 19) });
+  await page.goto('/settings?section=notifications');
+  const channel = page.locator('#setting-notification-channel').getByRole('button');
+  const duration = page.getByRole('button', { name: /暂停时长/ });
+  await expect(channel).toHaveText('Windows 通知');
+  await channel.click();
+  await page.getByRole('option', { name: '应用样式' }).click();
+  await expect(channel).toHaveText('应用样式');
+
+  await expect(duration).toHaveText('选择时长');
+  await duration.click();
+  const listbox = page.getByRole('listbox');
+  await expect(listbox.getByRole('option')).toHaveText([
+    '1 小时',
+    '3 小时',
+    '6 小时',
+    '12 小时',
+    '今天',
+    '自定义时长',
+  ]);
+  await listbox.getByRole('option', { name: '3 小时' }).click();
+  const timer = page.getByRole('timer');
+  const end = page.getByRole('button', { name: '结束', exact: true });
+  await expect(timer).toHaveText(/剩余\s*(03:00:00|02:59:\d{2})/);
+  await expect(duration).toHaveCount(0);
+  await expect(end).toBeFocused();
+  await page.reload();
+  await expect(channel).toHaveText('应用样式');
+  await expect(timer).toHaveText(/剩余\s*(03:00:00|02:59:\d{2})/);
+  await page.clock.fastForward(60 * 60_000 + 5000);
+  await expect(timer).toHaveText(/剩余\s*01:59:\d{2}/);
+
+  await end.click();
+  await expect(timer).toHaveCount(0);
+  await expect(duration).toBeFocused();
+  await duration.click();
+  await listbox.getByRole('option', { name: '今天' }).click();
+  await expect(timer).toHaveText(/剩余\s*03:59:\d{2}/);
+  await end.click();
+  await expect(timer).toHaveCount(0);
+
+  await duration.click();
+  await listbox.getByRole('option', { name: '自定义时长' }).click();
+  const dialog = page.getByRole('dialog', { name: '自定义暂停时长' });
+  const minutes = dialog.getByRole('spinbutton', { name: '暂停时长（分钟）' });
+  await expect(minutes).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(duration).toHaveText('选择时长');
+  await duration.click();
+  await listbox.getByRole('option', { name: '自定义时长' }).click();
+  await minutes.fill('7');
+  await dialog.getByRole('button', { name: '暂停', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(timer).toHaveText(/剩余\s*(00:07:00|00:06:\d{2})/);
+  const manual = page.getByRole('switch', { name: '勿扰模式', exact: true });
+  await manual.press('Space');
+  await expect(end).toBeDisabled();
+  await page.clock.fastForward(2 * 60_000 + 5000);
+  await expect(timer).toHaveText(/剩余\s*00:04:\d{2}/);
+  await page.clock.fastForward(5 * 60_000);
+  await expect(timer).toHaveCount(0);
+  await expect(duration).toBeDisabled();
+  await manual.press('Space');
+  await expect(duration).toBeEnabled();
+});
+
+test('automatic do-not-disturb schedules can be added, edited and enabled independently', async ({
+  page,
+}) => {
+  await syncFixture(page);
+  await page.goto('/settings?section=notifications');
+  const group = page.getByRole('region', { name: '自动勿扰', exact: true });
+  const automatic = group.getByRole('switch', { name: '按时段开启' });
+  await automatic.press('Space');
+  await expect(automatic).toBeChecked();
+  const add = group.getByRole('button', { name: '添加时段' });
+  for (const name of ['夜间时段', '工作日时段']) {
+    await add.click();
+    const dialog = page.getByRole('dialog', { name: '添加勿扰时段' });
+    await dialog.getByRole('textbox', { name: '名称' }).fill(name);
+    await expect(dialog.getByRole('button', { name: '选择开始时间，22:00' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: '选择结束时间，07:00' })).toBeVisible();
+    await expect(dialog.locator('[data-slot="checkbox-control"]').first()).toHaveCSS(
+      'border-radius',
+      '4px',
+    );
+    await expect(dialog.getByText('结束时间为次日 07:00。')).toBeVisible();
+    if (name === '工作日时段') {
+      await dialog.getByRole('checkbox', { name: '周六' }).press('Space');
+      await dialog.getByRole('checkbox', { name: '周日' }).press('Space');
+    }
+    await dialog.getByRole('button', { name: '保存' }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+  await page.reload();
+  await expect(automatic).toBeChecked();
+  await expect(group.getByRole('switch', { name: '夜间时段' })).toBeChecked();
+  await expect(group.getByText('周一、周二、周三、周四、周五 · 22:00–次日 07:00')).toBeVisible();
+  await group.getByRole('switch', { name: '夜间时段' }).press('Space');
+  await expect(group.getByRole('switch', { name: '夜间时段' })).not.toBeChecked();
+  await group.getByRole('button', { name: '编辑工作日时段' }).click();
+  const edit = page.getByRole('dialog', { name: '编辑勿扰时段' });
+  await edit.getByRole('textbox', { name: '名称' }).fill('工作日休息');
+  await edit.getByRole('button', { name: '保存' }).click();
+  await expect(group.getByRole('switch', { name: '工作日休息' })).toBeChecked();
+  const deleteSchedule = group.getByRole('button', { name: '删除工作日休息' });
+  await deleteSchedule.click();
+  await expect(group.getByRole('switch', { name: '工作日休息' })).toHaveCount(0);
+});
+
+test('the schedule time picker wraps, accepts keyboard input and rolls to the current time', async ({
+  page,
+}) => {
+  await syncFixture(page);
+  await page.clock.setFixedTime(new Date(2026, 11, 3, 13, 10, 15));
+  await page.goto('/settings?section=notifications');
+  await page.getByRole('button', { name: '添加时段' }).click();
+  const editor = page.getByRole('dialog', { name: '添加勿扰时段' });
+  await editor.getByRole('textbox', { name: '名称' }).fill('工作结束');
+  const trigger = editor.getByRole('button', { name: /^选择开始时间/ });
+  const input = editor.locator('.time-picker').first();
+  const hourInput = input.locator('[data-type="hour"]');
+  const minuteInput = input.locator('[data-type="minute"]');
+  await hourInput.click();
+  await page.keyboard.type('08');
+  await minuteInput.click();
+  await page.keyboard.type('42');
+  await expect(trigger).toHaveAccessibleName('选择开始时间，08:42');
+  const inlineParts = await input.locator('.time-picker-input').evaluate((field) =>
+    Array.from(field.children)
+      .sort((left, right) => left.getBoundingClientRect().left - right.getBoundingClientRect().left)
+      .map((part) => part.textContent),
+  );
+  expect(inlineParts).toEqual(['08', ':', '42']);
+  const picker = page.getByRole('dialog', { name: '选择开始时间' });
+  await expect(picker).toHaveCount(0);
+
+  const clockBounds = (await trigger.boundingBox())!;
+  await page.mouse.move(
+    clockBounds.x + clockBounds.width / 2,
+    clockBounds.y + clockBounds.height / 2,
+  );
+  await page.mouse.down();
+  await expect(trigger).toHaveCSS('transform', 'none');
+  await expect(trigger).toHaveCSS('scale', 'none');
+  await page.mouse.up();
+  const hours = picker.getByRole('spinbutton', { name: '小时' });
+  const minutes = picker.getByRole('spinbutton', { name: '分钟' });
+  await expect(picker.getByRole('spinbutton')).toHaveCount(2);
+  await picker.getByRole('spinbutton').evaluateAll(([hour, minute]) => {
+    hour.dispatchEvent(new WheelEvent('wheel', { deltaY: 30, cancelable: true }));
+    minute.dispatchEvent(new WheelEvent('wheel', { deltaY: -30, cancelable: true }));
+    hour.dispatchEvent(new WheelEvent('wheel', { deltaY: -30, cancelable: true }));
+  });
+  await expect(hours).toHaveAttribute('aria-valuenow', '8');
+  await expect(minutes.locator('[data-center]')).toHaveText('41');
+  const overnightHint = editor.getByText('结束时间为次日 07:00。');
+  await expect(overnightHint).toBeVisible();
+  const expandedHeight = await editor.evaluate((element: HTMLElement) => element.offsetHeight);
+
+  await hours.press('End');
+  await hours.hover();
+  await page.mouse.wheel(0, 30);
+  await expect(hours).toHaveAttribute('aria-valuenow', '0');
+  await expect(hours.locator('[data-center]')).toHaveText('00');
+  await expect(overnightHint).toHaveCount(0);
+  await expect
+    .poll(() => editor.evaluate((element: HTMLElement) => element.offsetHeight))
+    .toBeLessThan(expandedHeight);
+
+  const bounds = (await hours.boundingBox())!;
+  const x = bounds.x + bounds.width / 2;
+  const y = bounds.y + bounds.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 30, { steps: 5 });
+  await expect(hours.locator('[data-center]')).toHaveText('23');
+  await page.waitForTimeout(120);
+  await page.mouse.up();
+  await expect(hours).toHaveAttribute('aria-valuenow', '23');
+
+  await minutes.press('5');
+  await minutes.press('9');
+  await expect(minutes).toHaveAttribute('aria-valuenow', '59');
+  await picker.getByRole('button', { name: '现在' }).click();
+  await expect(hours).toHaveAttribute('aria-valuenow', '13');
+  await expect(minutes.locator('[data-center]')).toHaveText('10');
+  await page.keyboard.press('Escape');
+  await expect(picker).toHaveCount(0);
+  await expect(editor).toBeVisible();
+  await expect(trigger).toHaveAccessibleName('选择开始时间，13:10');
+  await editor.getByRole('button', { name: '保存' }).click();
+  await expect(page.getByText('每天 · 13:10–次日 07:00')).toBeVisible();
+});
+
+test('shortcuts record in place, preserve conflicting bindings and activate saved actions', async ({
+  page,
+}) => {
+  await syncFixture(page);
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('ui.shortcuts')) {
+      sessionStorage.setItem(
+        'ui.shortcuts',
+        JSON.stringify({
+          search: 'CommandOrControl+K',
+          close: 'CommandOrControl+Alt+Q',
+          capture: 'CommandOrControl+Shift+F9',
+        }),
+      );
+    }
+  });
+  await page.goto('/settings?section=shortcuts');
+  const shortcuts = page.getByRole('region', { name: '快捷键内容' });
+  await expect(shortcuts.getByText('点击按键可修改应用快捷键。')).toBeVisible();
+  await expect(shortcuts.getByRole('img', { name: '全局快捷键' })).toHaveCount(0);
+  await expect(shortcuts.getByText('快速收集', { exact: true })).toHaveCount(0);
+  await expect(shortcuts.getByText('撤销 / 重做', { exact: true })).toHaveCount(0);
+
+  const notificationRow = shortcuts.locator('#setting-shortcut-notifications');
+  const notification = notificationRow.getByRole('button', { name: /^打开通知中心，/ });
+  await expect(notification).toHaveText('Ctrl / ⌘ + Alt + D');
+  await notification.focus();
+  await page.keyboard.press('Enter');
+  await expect(notification).toHaveText('请按下快捷键');
+  await expect(async () => {
+    await page.evaluate(() => {
+      (
+        window as typeof window & { __pressRegisteredShortcut: () => void }
+      ).__pressRegisteredShortcut();
+    });
+    await expect(notificationRow.getByText('已用于「快速收集」')).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await expect(notification).toHaveText('Ctrl / ⌘ + Shift + F9');
+  await page.keyboard.press('Control+Shift+f');
+  await expect(notificationRow.getByText('已用于「搜索与命令」')).toBeVisible();
+  await expect(notification.locator('svg')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect(notificationRow.getByText('已用于「撤销 / 重做」')).toBeVisible();
+  await page.keyboard.press('Control+Shift+F10');
+  await expect(notificationRow.getByText('快捷键服务暂不可用')).toBeVisible();
+  await page.keyboard.press('Control+Shift+8');
+  await expect(notification).toHaveText('Ctrl / ⌘ + Shift + 8');
+  await expect(page.getByText('快捷键设置成功', { exact: true })).toBeVisible();
+  await page.keyboard.press('Control+Shift+8');
+  const panel = page.getByRole('dialog', { name: '通知中心' });
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  const home = shortcuts.getByRole('button', { name: /^返回主页，/ });
+  await home.click();
+  await page.keyboard.press('Tab');
+  await expect(home).toHaveText('Ctrl / ⌘ + Alt + A');
+  await page.keyboard.press('Control+Alt+a');
+  await expect(page.getByRole('heading', { name: '主页', exact: true })).toBeVisible();
+
+  await page.keyboard.press('Control+Alt+s');
+  await expect(page.getByRole('heading', { name: '设置', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '快捷键', exact: true }).click();
+  await expect(notification).toHaveText('Ctrl / ⌘ + Shift + 8');
+  await page.reload();
+  await expect(notification).toHaveText('Ctrl / ⌘ + Shift + 8');
+
+  const close = shortcuts.getByRole('button', { name: /^关闭当前页面，/ });
+  await expect(close).toHaveText('Ctrl / ⌘ + Alt + Q');
+  await close.click();
+  await page.keyboard.press('Control+Alt+d');
+  await expect(close).toHaveText('Ctrl / ⌘ + Alt + D');
+  const resetNotification = notificationRow.getByRole('button', {
+    name: '重置打开通知中心快捷键',
+  });
+  await resetNotification.click();
+  await expect(notificationRow.getByText('默认快捷键已用于「关闭当前页面」')).toBeVisible();
+  await expect(notification).toHaveText('Ctrl / ⌘ + Shift + 8');
+
+  await shortcuts.getByRole('button', { name: '重置关闭当前页面快捷键' }).click();
+  await expect(close).toHaveText('Ctrl / ⌘ + W');
+  await resetNotification.focus();
+  await page.keyboard.press('Enter');
+  await expect(notification).toHaveText('Ctrl / ⌘ + Alt + D');
+  await page.reload();
+  await expect(close).toHaveText('Ctrl / ⌘ + W');
+  await expect(notification).toHaveText('Ctrl / ⌘ + Alt + D');
+  await page.keyboard.press('Control+Alt+d');
+  await expect(panel).toBeVisible();
+});
+
+test('legacy settings links still open their groups in the merged pages', async ({ page }) => {
+  for (const [section, menu, group] of [
+    ['sidebar', '首页与导航', '导航入口'],
+    ['privacy', '隐私与数据安全', '隐私安全'],
+    ['permissions', '插件管理', '插件市场与更新'],
+  ]) {
+    await page.goto(`/settings?section=${section}`);
+    const navigation = page.getByRole('navigation', { name: '设置分类' });
+    await expect(navigation.getByRole('button', { name: menu, exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await expect(page.getByRole('region', { name: group, exact: true })).toBeVisible();
+  }
+});
+
+test('sync settings and conflicts appear before backup settings and history', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await syncFixture(page);
+  await page.goto('/settings?section=sync');
+  const content = page.getByRole('region', { name: '同步与备份内容', exact: true });
+  await expect(content.getByRole('heading', { name: '同步与备份', exact: true })).toBeVisible();
+  await expect(content.getByRole('heading', { level: 3 })).toHaveText([
+    '存储源设置',
+    '同步设置',
+    '同步状态',
+    '需要你决定的冲突',
+    '恢复密钥',
+    '备份设置',
+    '备份状态',
+    '历史备份',
+  ]);
+  await expect(content.locator('.setting-group-description')).toHaveCount(0);
+  const syncSettings = content.getByRole('region', { name: '同步设置', exact: true });
+  const backupSettings = content.getByRole('region', { name: '备份设置', exact: true });
+  const autoSync = syncSettings.getByRole('switch', { name: '自动同步', exact: true });
+  const autoLocal = backupSettings.getByRole('switch', { name: '自动本地备份', exact: true });
+  const autoCloud = backupSettings.getByRole('switch', { name: '自动云端备份', exact: true });
+  const syncInterval = syncSettings.getByRole('textbox', { name: '同步间隔（分钟）' });
+  const localInterval = backupSettings.getByRole('textbox', { name: '本地备份间隔（小时）' });
+  const cloudInterval = backupSettings.getByRole('textbox', { name: '云端备份间隔（小时）' });
+  const storageSource = content.getByRole('region', { name: '存储源设置', exact: true });
+  await expect(storageSource.getByText('preview', { exact: true })).toBeVisible();
+  await expect(storageSource.getByRole('status')).toHaveText('正常');
+  await expect(autoSync).not.toBeChecked();
+  await expect(autoLocal).toBeChecked();
+  await expect(autoCloud).not.toBeChecked();
+  await expect(syncInterval).toHaveValue('15');
+  await expect(localInterval).toHaveValue('12');
+  await expect(cloudInterval).toHaveValue('24');
+  await syncInterval.click();
+  await expect(syncInterval).toBeFocused();
+  await syncInterval.hover();
+  await page.mouse.wheel(0, 80);
+  await expect(syncInterval).toHaveValue('16');
+  await expect(syncInterval).toBeFocused();
+  await page.mouse.wheel(0, 80);
+  await expect(syncInterval).toHaveValue('17');
+  await page.mouse.wheel(0, -80);
+  await expect(syncInterval).toHaveValue('16');
+  await expect
+    .poll(() =>
+      page.evaluate(() => ({
+        calls: (Reflect.get(window, '__storagePreviewCalls') as string[]).filter(
+          (command) => command === 'sync_configure',
+        ).length,
+        interval: JSON.parse(sessionStorage.getItem('sync.config') ?? '{}').syncIntervalMinutes,
+      })),
+    )
+    .toEqual({ calls: 3, interval: 16 });
+  await expect(syncInterval).toBeFocused();
+  await expect(
+    content.getByRole('region', { name: '同步状态', exact: true }).getByRole('button', {
+      name: '立即同步',
+    }),
+  ).toBeEnabled();
+  await expect(
+    content
+      .getByRole('region', { name: '备份状态', exact: true })
+      .locator('.setting-group-panel > .setting-row')
+      .first()
+      .getByRole('button', { name: '立即备份', exact: true }),
+  ).toBeEnabled();
+  await storageSource.getByRole('button', { name: '编辑配置' }).click();
+  await waitForStorageSheet(page);
+  const sheet = page.getByRole('dialog', { name: '编辑存储源' });
+  const cancelEdit = sheet.getByRole('button', { name: '取消', exact: true });
+  await expect(cancelEdit).toBeInViewport({ ratio: 1 });
+  await expect(sheet.getByRole('textbox', { name: /^Endpoint/ })).toHaveValue(
+    'https://s3.example.com',
+  );
+  await expect(sheet.getByRole('textbox', { name: 'Access Key', exact: true })).toHaveValue('');
+  await sheet.getByRole('textbox', { name: /^Endpoint/ }).fill('https://changed.example.com');
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(backupSettings.getByRole('button', { name: /保存/ })).toHaveCount(0);
+  await expect(
+    page
+      .getByRole('region', { name: '恢复密钥' })
+      .getByRole('button', { name: '导入密钥', exact: true }),
+  ).toBeEnabled();
+  await mkdir('test-results/settings-groups', { recursive: true });
+  await page.screenshot({ path: 'test-results/settings-groups/sync.png', fullPage: true });
+  await autoCloud.press('Space');
+  await expect(autoCloud).toBeChecked();
+  await expect(autoLocal).toBeChecked();
+  await cloudInterval.fill('0');
+  await cloudInterval.press('Enter');
+  await expect(cloudInterval).toHaveAttribute('aria-invalid', 'true');
+  await cloudInterval.fill('48');
+  await cloudInterval.press('Tab');
+  await expect(backupSettings.getByRole('status')).toHaveCount(0);
+  const navigation = page.getByRole('navigation', { name: '设置分类' });
+  await navigation.getByRole('button', { name: '通用', exact: true }).click();
+  await navigation.getByRole('button', { name: '同步与备份', exact: true }).click();
+  await expect(autoCloud).toBeChecked();
+  await expect(cloudInterval).toHaveValue('48');
+  await expect(localInterval).toHaveValue('12');
+  await storageSource.getByRole('button', { name: '编辑配置' }).click();
+  await waitForStorageSheet(page);
+  await expect(cancelEdit).toBeInViewport({ ratio: 1 });
+  await expect(sheet.getByRole('textbox', { name: /^Endpoint/ })).toHaveValue(
+    'https://s3.example.com',
+  );
+  await cancelEdit.click();
+  await backupSettings.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/settings-groups/backup.png' });
+  await page.setViewportSize({ width: 780, height: 600 });
+  const viewport = content.locator('.settings-menu-content');
+  expect(
+    await viewport.evaluate((element) => element.scrollWidth - element.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  for (const interval of [syncInterval, localInterval, cloudInterval]) {
+    await expect(interval).toHaveCSS('text-align', 'center');
+    const geometry = await interval.evaluate((element) => {
+      const control = element.closest('.settings-interval-input')!.getBoundingClientRect();
+      const row = element.closest('.setting-row')!.getBoundingClientRect();
+      return { width: control.width, rightInset: row.right - control.right };
+    });
+    expect(geometry.width).toBeLessThanOrEqual(80);
+    expect(Math.abs(geometry.rightInset)).toBeLessThanOrEqual(1);
+  }
+  await backupSettings.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/settings-groups/backup-compact.png' });
+});
+
+test('disabled sync interval cannot focus the input or outline the settings panel', async ({
+  page,
+}) => {
+  await syncFixture(page, false);
+  await page.goto('/settings?section=sync');
+  const row = page.locator('#setting-sync-interval');
+  const input = row.getByRole('textbox', { name: '同步间隔（分钟）' });
+  const panel = page.locator('.settings-menu-content');
+  await expect(input).toHaveValue('15');
+  await expect(input).toBeDisabled();
+  const buttons = row.getByRole('button');
+  await expect(buttons).toHaveCount(2);
+  for (const target of [input, buttons.first(), buttons.last()]) {
+    await expect(target).toBeDisabled();
+    const box = (await target.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 25);
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Delete');
+    await expect(input).not.toBeFocused();
+    await expect(panel).not.toBeFocused();
+    await expect(panel).toHaveCSS('outline-style', 'none');
+  }
+  await expect(input).toHaveValue('15');
+
+  const local = page.locator('#setting-backup-interval');
+  const localInput = local.getByRole('textbox', { name: '本地备份间隔（小时）' });
+  await localInput.hover();
+  await page.mouse.wheel(0, 25);
+  await expect(localInput).toHaveValue('12');
+  await local.locator('[slot="increment"]').click();
+  await expect(localInput).toHaveValue('13');
+  await localInput.press('ArrowDown');
+  await expect(localInput).toHaveValue('12');
+  await localInput.hover();
+  await page.mouse.wheel(0, 80);
+  await expect(localInput).toHaveValue('13');
+  await page.mouse.wheel(0, -80);
+  await expect(localInput).toHaveValue('12');
+  await localInput.fill('721');
+  await localInput.press('Enter');
+  await expect(localInput).toHaveAttribute('aria-invalid', 'true');
+  await expect(localInput).toHaveAccessibleDescription('请输入 1 到 720 之间的整数。');
+  await localInput.press('Escape');
+  await expect(localInput).toBeFocused();
+  await expect(localInput).toHaveValue('12');
+});
+
+test('storage source can be added, verified, disabled, enabled and deleted', async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await syncFixture(page, false);
+  await page.goto('/settings');
+  await page.getByRole('combobox', { name: '搜索设置' }).fill('Access Key');
+  await page.getByRole('option', { name: /存储源设置/ }).click();
+  const group = page.getByRole('region', { name: '存储源设置' });
+  const sync = page.getByRole('button', { name: '立即同步' });
+  const history = page.getByRole('button', { name: '查看云端备份' });
+  const autoCloud = page.getByRole('switch', { name: '自动云端备份', exact: true });
+  const cloudInterval = page.getByRole('textbox', { name: '云端备份间隔（小时）' });
+  const autoLocal = page.getByRole('switch', { name: '自动本地备份', exact: true });
+  const setup = group.getByRole('button', { name: '点击此处立即配置存储源' });
+  await expect(group.getByText(/当前还未添加任何存储源/)).toHaveCSS('text-align', 'center');
+  await expect(group.getByRole('heading')).toHaveCSS('text-align', 'start');
+  await expect(setup).toHaveCSS('border-top-width', '0px');
+  await expect(setup).toHaveClass(/button--ghost/);
+  await expect(setup).toHaveCSS('box-shadow', 'none');
+  await expect(setup).toBeFocused();
+  await expect(sync).toBeDisabled();
+  await expect(history).toBeDisabled();
+  await expect(autoCloud).toBeDisabled();
+  await expect(cloudInterval).toBeDisabled();
+  await expect(autoLocal).toBeEnabled();
+  await page.screenshot({ path: testInfo.outputPath('empty.png'), animations: 'disabled' });
+  await setup.hover();
+  const setupBounds = (await setup.boundingBox())!;
+  await page.mouse.down();
+  await expect(setup).toHaveAttribute('data-pressed', 'true');
+  await expect(setup).toHaveCSS('transform', 'none');
+  expect((await setup.boundingBox())!.y).toBeCloseTo(setupBounds.y, 1);
+  await page.mouse.up();
+  await waitForStorageSheet(page);
+  const add = page.getByRole('dialog', { name: '添加存储源' });
+  const bucketNotice = add.getByText(/^首次配置同步时/);
+  await expect(add.getByRole('button', { name: '取消', exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(add.getByRole('button', { name: '保存配置', exact: true })).toBeDisabled();
+  await expect(add.getByRole('textbox', { name: '配置名称' })).toHaveCount(0);
+  await expect(bucketNotice).toHaveCount(0);
+  const driverOnlyHeight = (await add.boundingBox())!.height;
+  await expect(add.locator('.islune-sheet-body')).toHaveJSProperty(
+    'scrollHeight',
+    await add.locator('.islune-sheet-body').evaluate((body) => body.clientHeight),
+  );
+  const driver = add.getByRole('button', { name: '驱动' });
+  await expect(driver).toBeInViewport({ ratio: 1 });
+  await driver.click();
+  const objectStorage = page.getByRole('option', { name: '对象存储（S3）' });
+  await expect(objectStorage).toBeInViewport({ ratio: 1 });
+  await objectStorage.click();
+  const sourceName = add.getByRole('textbox', { name: '配置名称' });
+  const bucket = add.getByRole('textbox', { name: 'Bucket', exact: true });
+  await expect(bucketNotice).toBeVisible();
+  await expect(bucketNotice).toHaveCSS('font-size', '13px');
+  await expect(
+    add.getByRole('group', { name: 'Bucket', exact: true }).getByText('存放数据的存储桶名称。'),
+  ).toBeVisible();
+  expect((await bucketNotice.boundingBox())!.y).toBeLessThan((await sourceName.boundingBox())!.y);
+  await sourceName.fill('我的云备份');
+  await bucket.fill('personal-backups');
+  await expect(add.getByLabel('存储路径前缀')).toHaveCount(0);
+  const credentials = add.getByRole('region', { name: '对象存储服务商凭据' });
+  const accessKey = credentials.getByRole('textbox', { name: 'Access Key', exact: true });
+  await expect(accessKey).toHaveCSS('font-size', '16px');
+  await accessKey.fill('test-access');
+  await credentials.getByLabel('Secret Key').locator('input').fill('test-secret');
+  await page.setViewportSize({ width: 780, height: 600 });
+  await waitForStorageSheet(page);
+  expect((await add.boundingBox())!.height).toBeGreaterThan(driverOnlyHeight);
+  await page.screenshot({ path: testInfo.outputPath('sheet-compact.png'), animations: 'disabled' });
+  await add.getByRole('button', { name: '保存配置', exact: true }).click();
+  await expect(add).toHaveCount(0);
+  await expect(group.getByText('我的云备份')).toBeVisible();
+  await expect(group.getByRole('status')).toHaveText('未验证');
+  const verifySource = group.getByRole('button', { name: '验证', exact: true });
+  const enableSource = group.getByRole('button', { name: '启用', exact: true });
+  const disableSource = group.getByRole('button', { name: '停用', exact: true });
+  const autoSync = page.getByRole('switch', { name: '自动同步', exact: true });
+  await expect(group.getByText(/已停用/)).toBeVisible();
+  await expect(group.getByText(/首次同步完成后自动启用/)).toBeVisible();
+  await expect(enableSource).toBeDisabled();
+  await expect(sync).toBeDisabled();
+  await expect(autoCloud).toBeDisabled();
+  await expect(cloudInterval).toBeDisabled();
+  await verifySource.click();
+  const flow = page.getByRole('dialog', { name: '验证存储源' });
+  await expect(flow.getByText('正在验证配置，请稍候')).toBeVisible();
+  await expect(flow.locator('.dialog-footer')).toBeHidden();
+  await expect(flow.getByRole('progressbar', { name: '验证连接' })).not.toHaveAttribute(
+    'aria-valuenow',
+  );
+  await expect(flow.getByRole('progressbar', { name: '同步云端数据' })).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => JSON.parse(sessionStorage.getItem('sync.config')!).storageSourceEnabled,
+    ),
+  ).toBe(false);
+  await expect(flow.getByRole('heading', { name: '首次同步完成' })).toBeVisible();
+  await expect(flow.locator('.dialog-footer')).toHaveCSS('border-top-width', '1px');
+  await flow.getByRole('button', { name: '设置恢复口令' }).click();
+  await flow.getByLabel('恢复口令').locator('input').fill('test recovery phrase');
+  await flow.getByRole('button', { name: '保存恢复口令' }).click();
+  await expect(flow.getByRole('heading', { name: '云端恢复口令已设置' })).toBeVisible();
+  await flow.getByRole('button', { name: '完成', exact: true }).click();
+  await expect(group.getByRole('status')).toHaveText('正常');
+  await expect(verifySource).toHaveCount(0);
+  await expect(sync).toBeEnabled();
+  await expect(autoSync).toBeChecked();
+  await expect(autoCloud).toBeEnabled();
+  await expect(cloudInterval).toBeEnabled();
+  await autoCloud.press('Space');
+  await expect(autoCloud).toBeChecked();
+
+  const edit = page.getByRole('dialog', { name: '编辑存储源' });
+  const verify = edit.getByRole('button', { name: '保存并验证配置' });
+  await group.getByRole('button', { name: '编辑配置' }).click();
+  await waitForStorageSheet(page);
+  await expect(verify).toHaveCount(0);
+  await expect(edit.getByLabel('Secret Key').locator('input')).toHaveValue('');
+  await edit.getByRole('textbox', { name: /^Endpoint/ }).fill('https://offline.example.com');
+  await expect(verify).toBeInViewport({ ratio: 1 });
+  await verify.click();
+  await expect(edit).toHaveCount(0);
+  await expect(flow.getByRole('alert')).toContainText('对象存储请求失败');
+  await expect(flow.locator('.dialog-footer')).toHaveCSS('border-top-width', '1px');
+  await expect(flow.getByRole('progressbar', { name: '验证连接' })).toBeVisible();
+  await flow.getByRole('button', { name: '关闭', exact: true }).last().click();
+  await expect(group.getByRole('status')).toHaveText('连接失败');
+  await expect(group.getByText('对象存储请求失败')).toBeVisible();
+  await expect(enableSource).toBeDisabled();
+  await expect(sync).toBeDisabled();
+  await expect(autoCloud).toBeDisabled();
+  await expect(cloudInterval).toBeDisabled();
+  await expect(verifySource).toBeEnabled();
+  await group.getByRole('button', { name: '编辑配置' }).click();
+  await waitForStorageSheet(page);
+  await expect(verify).toBeInViewport({ ratio: 1 });
+  await edit.getByRole('textbox', { name: /^Endpoint/ }).fill('https://s3.example.com');
+  await verify.click();
+  await expect(flow.getByRole('heading', { name: '首次同步完成' })).toBeVisible();
+  await flow.getByRole('button', { name: '完成', exact: true }).click();
+  await expect(group.getByRole('status')).toHaveText('正常');
+  await expect(page.locator('.storage-source-sheet')).toHaveCount(0);
+  await expect(sync).toBeEnabled();
+  await expect(autoSync).toBeChecked();
+  await page.screenshot({
+    path: testInfo.outputPath('configured-compact.png'),
+    animations: 'disabled',
+  });
+
+  await expect(disableSource).toHaveCSS('color', 'rgb(200, 70, 80)');
+  await disableSource.click();
+  const pause = page.getByRole('dialog', { name: '停用存储源？' });
+  await expect(pause.getByText(/暂停同步和云端备份/)).toBeVisible();
+  await pause.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(sync).toBeEnabled();
+  await disableSource.click();
+  await pause.getByRole('button', { name: '确认停用', exact: true }).click();
+  await expect(group.getByText(/已停用/)).toBeVisible();
+  await expect(sync).toBeDisabled();
+  await expect(autoSync).not.toBeChecked();
+  await expect(history).toBeDisabled();
+  await expect(autoCloud).toBeDisabled();
+  await expect(autoCloud).not.toBeChecked();
+  await expect(cloudInterval).toBeDisabled();
+  await expect(page.getByRole('button', { name: '立即备份' })).toBeEnabled();
+  await page.reload();
+  await expect(group.getByRole('status')).toHaveText('正常');
+  await expect(sync).toBeDisabled();
+  await enableSource.click();
+  await expect(sync).toBeEnabled();
+  await expect(history).toBeEnabled();
+  await expect(autoSync).toBeChecked();
+  await expect(autoCloud).toBeChecked();
+  await expect(cloudInterval).toBeEnabled();
+
+  const deleteSource = group.getByRole('button', { name: '删除', exact: true });
+  const remove = page.getByRole('dialog', { name: '删除存储源？' });
+  await deleteSource.click();
+  await expect(remove.getByText(/配置和凭据/)).toBeVisible();
+  await remove.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(group.getByText('我的云备份')).toBeVisible();
+  await deleteSource.click();
+  await remove.getByRole('button', { name: '确认删除', exact: true }).click();
+  await expect(setup).toBeVisible();
+  await expect(autoSync).not.toBeChecked();
+  await expect(sync).toBeDisabled();
+  await expect(autoCloud).toBeDisabled();
+  await expect(cloudInterval).toBeDisabled();
+  await expect(autoLocal).toBeChecked();
+  await page.reload();
+  await expect(setup).toBeVisible();
+});
+
+test('existing storage validates the recovery key and syncs in the same dialog', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 800, height: 670 });
+  await syncFixture(page);
+  await page.goto('/settings?section=sync');
+  await page.getByRole('button', { name: '编辑配置' }).click();
+  await waitForStorageSheet(page);
+  const edit = page.getByRole('dialog', { name: '编辑存储源' });
+  await edit.getByRole('textbox', { name: /^Endpoint/ }).fill('https://existing.example.com');
+  await edit.getByRole('button', { name: '保存并验证配置' }).click();
+  const flow = page.getByRole('dialog', { name: '验证存储源' });
+  await expect(flow.getByText(/查看密钥/)).toBeVisible();
+  await expect(flow.getByRole('button', { name: '关闭', exact: true })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(flow).toBeVisible();
+  await expect(flow.locator('.dialog-footer')).toHaveCSS('border-top-width', '0px');
+  await flow.getByRole('textbox', { name: '恢复密钥' }).fill('wrong-key');
+  await flow.getByRole('button', { name: '验证密钥' }).click();
+  await expect(flow.getByRole('alert')).toContainText('恢复密钥不匹配');
+  await flow.getByRole('button', { name: '重试' }).click();
+  await flow.getByRole('textbox', { name: '恢复密钥' }).fill('test-recovery-key');
+  await flow.getByRole('button', { name: '验证密钥' }).click();
+  await expect(flow.getByRole('heading', { name: '恢复密钥已验证。现在同步数据？' })).toBeVisible();
+  await page.evaluate(() =>
+    (window as Window & { __warnStorageExit: () => void }).__warnStorageExit(),
+  );
+  await expect(flow.getByRole('alert')).toContainText('强制退出会中断迁移或首次同步');
+  await expect(flow.locator('.dialog-footer')).toHaveCSS('border-top-width', '0px');
+  await flow.getByRole('button', { name: '立即同步' }).click();
+  await expect(flow.getByRole('status')).toContainText('正在尝试从快照同步（方式A）');
+  await expect(flow.getByRole('status')).toContainText('正在尝试从备份同步（方式B）');
+  await expect(flow.getByRole('note')).toContainText('存储服务商可能按请求计费');
+  await expect(flow.getByRole('status')).toContainText('同步云端数据（方式C）');
+  await expect(flow.getByRole('status')).toContainText('52/1123');
+  await expect(flow.getByRole('progressbar')).toHaveAttribute('aria-valuemin', '0');
+  await flow.screenshot({ path: test.info().outputPath('sync-method-c.png') });
+  await expect(flow.getByRole('heading', { name: '首次同步完成' })).toBeVisible();
+  await expect(flow.getByRole('alert')).toHaveCount(0);
+  await flow.getByRole('button', { name: '完成', exact: true }).click();
+  await expect(page.getByRole('switch', { name: '自动同步', exact: true })).toBeChecked();
+});
+
+test('storage migration resumes the dialog and lists the old database', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await syncFixture(page);
+  await page.addInitScript(() => Object.assign(window, { __ISLUNE_STORAGE_ADOPTION__: true }));
+  await page.goto('/');
+  const flow = page.getByRole('dialog', { name: '验证存储源' });
+  await expect(page).toHaveURL(/\/settings\?section=sync$/);
+  await expect(flow.getByRole('heading', { name: '首次同步完成' })).toBeVisible();
+  await flow.getByRole('button', { name: '完成', exact: true }).click();
+  await expect(page.getByRole('switch', { name: '自动同步', exact: true })).toBeChecked();
+  await page
+    .getByRole('navigation', { name: '设置分类' })
+    .getByRole('button', { name: '数据管理' })
+    .click();
+  await expect(page.getByRole('region', { name: '迁移保留的旧数据库' })).toContainText(
+    '还有 6 天自动删除',
+  );
+});
+
+test('developer mode previews partial plugin update, retry, and restart', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await syncFixture(page, false);
+  await page.goto('/settings?section=about&page=developer');
+  await page.getByRole('switch', { name: '仅预演设置动效' }).press('Space');
+  await page.getByRole('button', { name: '部分失败', exact: true }).click();
+  const pending = page.getByRole('dialog', { name: '插件需要更新', exact: true });
+  await expect(pending.getByText('更新后需要重启 Islune，可展开查看更新日志。')).toBeVisible();
+  const notesLog = pending.locator('details').filter({ hasText: '笔记' });
+  const opener = notesLog.getByText('更新日志', { exact: true });
+  const arrow = opener.locator('svg');
+  await expect(opener).toHaveCSS('text-decoration-line', 'none');
+  await expect(arrow).toHaveCSS('transform', 'none');
+  await opener.click();
+  await expect(arrow).toHaveCSS('transform', /^matrix\(-1,/);
+  await expect(notesLog.getByRole('heading', { name: '新增', exact: true })).toBeVisible();
+  const labelColor = await opener.evaluate((label) => getComputedStyle(label).color);
+  const logStyle = await notesLog.evaluate((details) => {
+    const heading = details.querySelector('h4')!;
+    const listItem = details.querySelector('li')!;
+    const text = document.createRange();
+    text.selectNodeContents(heading);
+    const headingTextStart = text.getBoundingClientRect().left;
+    text.selectNodeContents(listItem);
+    return {
+      marker: getComputedStyle(listItem, '::marker').color,
+      groupIndent: heading.getBoundingClientRect().left - details.getBoundingClientRect().left,
+      itemIndent: text.getBoundingClientRect().left - headingTextStart,
+    };
+  });
+  expect(logStyle.marker).toBe(labelColor);
+  expect(logStyle.groupIndent).toBeGreaterThanOrEqual(24);
+  expect(logStyle.itemIndent).toBeGreaterThanOrEqual(23);
+  await expect(notesLog.getByRole('heading', { name: '其他', exact: true })).toHaveCount(0);
+  const whiteboardLog = pending.locator('details').filter({ hasText: '白板' });
+  await whiteboardLog.getByText('更新日志', { exact: true }).click();
+  await expect(whiteboardLog.getByRole('heading', { name: '修复', exact: true })).toBeVisible();
+  await expect(whiteboardLog.getByRole('heading', { name: '新增', exact: true })).toHaveCount(0);
+  await expect(pending.getByText('无', { exact: true })).toHaveCount(0);
+  const update = pending.getByRole('button', { name: '立即更新' });
+  await expect(update).toHaveClass(/button--outline/);
+  await expect(update).toHaveAttribute('data-outline-tone', 'accent');
+  await expect(pending.getByRole('button', { name: '稍后更新' })).toHaveClass(/button--outline/);
+  await update.click();
+  const working = page.getByRole('dialog', { name: '正在更新插件' });
+  const download = working.getByRole('progressbar', { name: '笔记 · 正在下载' });
+  await expect(download).toBeVisible();
+  const headingColor = await working
+    .getByRole('heading')
+    .evaluate((heading) => getComputedStyle(heading).color);
+  await expect(working.locator('.official-update-meta').first()).toHaveCSS('color', headingColor);
+  await expect
+    .poll(() =>
+      download.evaluate((element) => {
+        const value = Number(element.getAttribute('aria-valuenow'));
+        const track = element.querySelector('[data-slot="progress-bar-track"]')!;
+        const fill = element.querySelector('[data-slot="progress-bar-fill"]')!;
+        const transition = parseFloat(getComputedStyle(fill).transitionDuration);
+        const expectedWidth = (track.getBoundingClientRect().width * value) / 100;
+        return (
+          value > 0 &&
+          transition < 0.001 &&
+          Math.abs(fill.getBoundingClientRect().width - expectedWidth) < 1
+        );
+      }),
+    )
+    .toBe(true);
+  await expect(working.locator('.official-update-percent .storage-rolling-value')).toHaveCount(0);
+  const failed = page.getByRole('dialog', { name: '部分插件更新失败' });
+  await failed.getByRole('button', { name: '重试失败项' }).click();
+  await expect(failed).toBeVisible({ timeout: 12_000 });
+  await failed.getByRole('button', { name: '继续' }).click();
+  const finished = page.getByRole('dialog', { name: '部分插件更新成功' });
+  await expect(finished).toContainText('自动重启');
+  await expect(finished).toContainText('保留原版本');
+  await expect(finished).toContainText('白板');
+  const restart = finished.getByRole('button', { name: /^立即重启.*\d+ 秒/ });
+  await expect(restart).toHaveClass(/button--outline/);
+  await restart.click();
+  await expect(page.getByRole('dialog', { name: '重启预演完成' })).toBeVisible();
+});
+
+test('plugin update preview rolls the percentage beside the bar and restarts at zero', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.setViewportSize({ width: 460, height: 620 });
+  await syncFixture(page, false);
+  await page.goto('/settings?section=about&page=developer');
+  await page.getByRole('switch', { name: '仅预演设置动效' }).press('Space');
+  await page.getByRole('button', { name: '成功', exact: true }).click();
+  await page.getByRole('button', { name: '立即更新' }).click();
+
+  const working = page.getByRole('dialog', { name: '正在更新插件' });
+  const download = working.getByRole('progressbar', { name: '笔记 · 正在下载' });
+  await expect(download).toBeVisible();
+  const row = working.locator('.official-update-row').filter({ hasText: '笔记' });
+  const rollingOnes = row.locator('.storage-digit:last-child [data-roll-in]');
+  await expect(rollingOnes).not.toHaveCount(0);
+  const placement = await row.evaluate((element) => {
+    const name = element.querySelector('strong')!.getBoundingClientRect();
+    const track = element
+      .querySelector('[data-slot="progress-bar-track"]')!
+      .getBoundingClientRect();
+    const percent = element.querySelector('.official-update-percent')!.getBoundingClientRect();
+    return {
+      width: track.width,
+      nameToTrack: track.left - name.right,
+      trackToPercent: percent.left - track.right,
+    };
+  });
+  expect(placement.width).toBeGreaterThan(40);
+  expect(placement.nameToTrack).toBeGreaterThan(0);
+  expect(placement.trackToPercent).toBeGreaterThan(0);
+  await expect(working.getByRole('progressbar', { name: '笔记 · 正在安装' })).toBeVisible();
+  await expect(rollingOnes).not.toHaveCount(0);
+
+  const finished = page.getByRole('dialog', { name: '插件更新成功' });
+  const restart = finished.getByRole('button', { name: /立即重启/ });
+  await expect(restart).toHaveAccessibleName('立即重启（15 秒）');
+  await page.clock.install();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 200));
+  await page.clock.fastForward(1_000);
+  await expect(restart).toHaveAccessibleName('立即重启（14 秒）');
+  const seconds = restart.locator('.official-update-countdown-number');
+  await expect(seconds).toHaveText('14');
+  await expect(seconds.locator('*')).toHaveCount(0);
+  await expect(seconds).toHaveCSS('animation-name', 'none');
+  await page.clock.fastForward(4_000);
+  await expect(restart).toHaveAccessibleName('立即重启（10 秒）');
+  await expect(seconds).toHaveText('10');
+  const twoDigitWidth = (await restart.boundingBox())!.width;
+  await expect(seconds).toHaveCSS('transition-duration', '0.18s');
+  await page.clock.fastForward(1_000);
+  await expect(restart).toHaveAccessibleName('立即重启（9 秒）');
+  await expect(seconds).toHaveText('9');
+  await expect
+    .poll(async () => twoDigitWidth - (await restart.boundingBox())!.width)
+    .toBeGreaterThan(4);
+  await page.clock.fastForward(9_000);
+  await expect(page.getByRole('dialog', { name: '重启预演完成' })).toBeVisible();
+});
+
+test('developer mode previews verification without saving or calling storage', async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 780, height: 600 });
+  await syncFixture(page, false);
+  await page.goto('/settings?section=about&page=developer');
+  const launcher = page.getByRole('button', { name: '预演验证', exact: true });
+  await expect(launcher).toBeDisabled();
+  const previewSwitch = page.getByRole('switch', { name: '仅预演设置动效' });
+  await previewSwitch.press('Space');
+  await expect(previewSwitch).toBeChecked();
+  await expect(launcher).toBeEnabled();
+  await launcher.click();
+
+  const flow = page.getByRole('dialog', { name: '验证存储源（预演）' });
+  await flow.getByRole('textbox', { name: '恢复密钥' }).fill('wrong-demo-value');
+  await flow.getByRole('button', { name: '验证密钥' }).click();
+  await expect(flow.getByRole('alert')).toContainText('演示密钥不匹配');
+  await flow.getByRole('button', { name: '重试' }).click();
+  await flow.getByRole('button', { name: '填入演示值' }).click();
+  await flow.getByRole('button', { name: '验证密钥' }).click();
+  await expect(flow.getByRole('heading', { name: '如何处理本地数据？' })).toBeVisible();
+  await expect(flow.getByRole('button', { name: '舍弃本地数据' })).toBeInViewport({ ratio: 1 });
+  await expect(flow.getByRole('button', { name: '合并并同步' })).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath('storage-adoption-choice.png') });
+  await flow.getByRole('button', { name: '合并并同步' }).click();
+  await expect(flow.locator('[role="progressbar"][aria-valuenow]')).toBeVisible();
+  await expect(flow.getByRole('heading', { name: '首次同步完成' })).toBeVisible();
+  await expect(flow.getByText(/还有 2 条记录需要你选择版本/)).toBeVisible();
+  await flow.getByRole('button', { name: '完成', exact: true }).click();
+
+  await page
+    .getByRole('navigation', { name: '设置分类' })
+    .getByRole('button', { name: '同步与备份' })
+    .click();
+  await page.getByRole('button', { name: '点击此处立即配置存储源' }).click();
+  await waitForStorageSheet(page);
+  const add = page.getByRole('dialog', { name: '添加存储源' });
+  await add.getByRole('button', { name: '驱动' }).click();
+  await page.getByRole('option', { name: '对象存储（S3）' }).click();
+  await add.getByRole('textbox', { name: '配置名称' }).fill('预演配置');
+  await add.getByRole('textbox', { name: 'Bucket', exact: true }).fill('demo');
+  const credentials = add.getByRole('region', { name: '对象存储服务商凭据' });
+  await credentials.getByRole('textbox', { name: 'Access Key', exact: true }).fill('demo-access');
+  await credentials.getByLabel('Secret Key').locator('input').fill('demo-secret');
+  await add.getByRole('button', { name: '保存并验证配置' }).click();
+  await expect(flow.getByRole('heading', { name: '验证恢复密钥' })).toBeVisible();
+  await flow.getByRole('button', { name: '结束验证' }).click();
+  await expect(page.getByText(/当前还未添加任何存储源/)).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => (window as Window & { __storagePreviewCalls: string[] }).__storagePreviewCalls,
+    ),
+  ).toEqual([]);
+});
+
+test('sync settings show partial completion separately from a fatal error', async ({
+  page,
+}, testInfo) => {
+  await page.addInitScript(() => {
+    const issues = {
+      count: 1,
+      firstCode: 'ATTACHMENT_CONFLICT',
+      firstMessage: '发现同路径附件内容冲突，已保留本地文件',
+    };
+    let attempts = 0;
+    let lastSyncAt: string | null = null;
+    let lastSyncIssues: typeof issues | null = null;
+    let error: string | null = null;
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
+      __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+        transformCallback: () => 1,
+        async invoke(command: string, args: { key?: string } = {}) {
+          switch (command) {
+            case 'plugin:event|listen':
+              return 1;
+            case 'privacy_password_status':
+              return { enabled: false, locked: false };
+            case 'setting_get':
+              return args.key === 'onboarding.completed' ? true : null;
+            case 'plugin_list':
+            case 'backup_list':
+            case 'sync_conflicts':
+              return [];
+            case 'sync_status':
+              return {
+                config: {
+                  vaultId: 'preview',
+                  endpoint: 'http://127.0.0.1:9000',
+                  region: 'us-east-1',
+                  bucket: 'preview',
+                  prefix: 'test',
+                  pathStyle: true,
+                  storageSourceEnabled: true,
+                  storageSourceVerification: { state: 'healthy' },
+                  enabled: false,
+                  syncIntervalMinutes: 5,
+                  localBackupEnabled: false,
+                  localBackupIntervalHours: 24,
+                  cloudBackupEnabled: false,
+                  cloudBackupIntervalHours: 24,
+                },
+                configured: true,
+                pendingChanges: 0,
+                conflicts: 0,
+                lastSyncAt,
+                lastSyncIssues,
+                lastBackupAt: null,
+                lastCloudBackupAt: null,
+                error,
+              };
+            case 'sync_now':
+              attempts += 1;
+              if (attempts === 2) {
+                error = '无法连接对象存储';
+                throw { code: 'S3_REQUEST_FAILED', message: error };
+              }
+              error = null;
+              lastSyncAt = `2026-11-24T09:0${attempts}:00+08:00`;
+              lastSyncIssues = attempts === 1 ? issues : null;
+              return { issues: lastSyncIssues };
+            default:
+              return null;
+          }
+        },
+      },
+    });
+  });
+  await page.goto('/settings?section=sync');
+  const status = page.getByRole('region', { name: '同步状态', exact: true });
+  const sync = status.getByRole('button', { name: '立即同步' });
+  const time = status.locator('#setting-sync-now p');
+  await sync.click();
+  await expect(
+    page.locator('[data-slot="toast"]:not([data-exiting])').getByText('同步部分完成，1 项未完成'),
+  ).toBeVisible();
+  await expect(time).toContainText('2026-11-24T09:01:00+08:00 · 1 项未完成');
+  await expect(time).toContainText('已保留本地文件');
+  await expect(status.locator('.error-panel')).toHaveCount(0);
+  await status.screenshot({
+    path: testInfo.outputPath('partial-sync.png'),
+    animations: 'disabled',
+  });
+
+  await sync.click();
+  await expect(status.locator('.error-panel')).toHaveText('无法连接对象存储');
+  await expect(time).toContainText('2026-11-24T09:01:00+08:00');
+
+  await sync.click();
+  await expect(time).toHaveText('2026-11-24T09:03:00+08:00');
+  await expect(status.locator('.error-panel')).toHaveCount(0);
+});
+
+test('settings rows and groups use compact vertical spacing', async ({ page }) => {
+  await page.goto('/settings?section=general');
+  const groups = page.locator('.setting-group');
+  await expect(groups).toHaveCount(4);
+  const boxes = await groups.evaluateAll((elements) =>
+    elements.map((element) => {
+      const title = element.querySelector('.setting-group-heading')!.getBoundingClientRect();
+      const panel = element.querySelector('.setting-group-panel')!.getBoundingClientRect();
+      return {
+        headingTop: title.top,
+        headingBottom: title.bottom,
+        panelTop: panel.top,
+        panelBottom: panel.bottom,
+      };
+    }),
+  );
+  const headingGap = boxes[0]!.panelTop - boxes[0]!.headingBottom;
+  const groupGap = boxes[1]!.headingTop - boxes[0]!.panelBottom;
+  expect(headingGap).toBeGreaterThanOrEqual(6);
+  expect(headingGap).toBeLessThanOrEqual(10);
+  expect(groupGap).toBeGreaterThan(headingGap);
+  expect(groupGap).toBeLessThanOrEqual(20);
+  expect((await groups.first().locator('.setting-row').boundingBox())!.height).toBeLessThan(65);
+  await mkdir('test-results/settings-groups', { recursive: true });
+  await page.screenshot({ path: 'test-results/settings-groups/general.png' });
+});
