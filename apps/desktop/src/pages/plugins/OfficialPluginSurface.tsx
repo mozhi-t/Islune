@@ -474,11 +474,12 @@ export function OfficialPluginSurface({
         ) : (
           <PageLoading size={widget || configureWidget ? 48 : undefined} />
         ))}
+      {/* Dispatch form events inside official plugins. The protocol CSP still blocks form navigation. */}
       <iframe
         ref={iframe}
         title={widget ? widget.widgetId : (frameTitle[id] ?? id)}
         src={url}
-        sandbox="allow-scripts allow-same-origin"
+        sandbox="allow-scripts allow-same-origin allow-forms"
         allow="clipboard-read; clipboard-write"
         className="official-plugin-frame"
         data-ready={ready}
