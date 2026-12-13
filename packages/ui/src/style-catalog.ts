@@ -590,7 +590,6 @@ export const uiClassNames = [
   "settings-search-options",
   "settings-search-popover",
   "settings-search-show-all",
-  "settings-shortcuts-description",
   "sheet__content",
   "sheet__dialog",
   "shortcut-actions",

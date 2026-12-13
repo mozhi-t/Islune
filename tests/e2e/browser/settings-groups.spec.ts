@@ -943,7 +943,8 @@ test('shortcuts record in place, preserve conflicting bindings and activate save
   });
   await page.goto('/settings?section=shortcuts');
   const shortcuts = page.getByRole('region', { name: '快捷键内容' });
-  await expect(shortcuts.getByText('点击按键可修改应用快捷键。')).toBeVisible();
+  await expect(shortcuts.getByRole('heading', { name: '快捷键', exact: true })).toBeVisible();
+  await expect(shortcuts.locator('[data-settings-heading] > p')).toHaveCount(0);
   await expect(shortcuts.getByRole('img', { name: '全局快捷键' })).toHaveCount(0);
   await expect(shortcuts.getByText('快速收集', { exact: true })).toHaveCount(0);
   await expect(shortcuts.getByText('撤销 / 重做', { exact: true })).toHaveCount(0);
@@ -973,7 +974,8 @@ test('shortcuts record in place, preserve conflicting bindings and activate save
   await expect(notificationRow.getByText('快捷键服务暂不可用')).toBeVisible();
   await page.keyboard.press('Control+Shift+8');
   await expect(notification).toHaveText('Ctrl / ⌘ + Shift + 8');
-  await expect(page.getByText('快捷键设置成功', { exact: true })).toBeVisible();
+  const activeToasts = page.locator('[data-slot="toast"]:not([data-exiting])');
+  await expect(activeToasts.getByText('快捷键设置成功', { exact: true })).toBeVisible();
   await page.keyboard.press('Control+Shift+8');
   const panel = page.getByRole('dialog', { name: '通知中心' });
   await expect(panel).toBeVisible();

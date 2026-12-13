@@ -1118,7 +1118,7 @@
     "apps/desktop/src/pages/settings/BackupRestore.tsx": "ae4e578d5451d0fc65cf64d6a2955fdb9002cab556ed9dbf115ef971411c96f0",
     "apps/desktop/src/pages/settings/DeveloperSettings.tsx": "48e3b2c80514a4c5f3c9909a5d27556a2c814abbbadddd2adec8370e1c172d5f",
     "apps/desktop/src/pages/settings/NotificationSettings.tsx": "909d39bb4e5d3a4909938ca75d15e731ef278c178e0148977e8d0dfd921ee486",
-    "apps/desktop/src/pages/settings/Settings.tsx": "14b5ae33f9c993a93fceacae89a2ceb3432b15623b8987cb0394596fec8bcc64",
+    "apps/desktop/src/pages/settings/Settings.tsx": "c6c727a4769766b9560cbaf60e318771198df757539a4a887e6aa34fd93b4eab",
     "apps/desktop/src/pages/settings/SettingsContent.tsx": "9bd8b82ebfab025276ccacb8efef94157bff9f43992c6e7812c8cb6d2eade916",
     "apps/desktop/src/pages/settings/SettingsSearch.tsx": "1d7ebe219223845c0254366d7e76cd755826517737880576e1236d1b25adea98",
     "apps/desktop/src/pages/settings/StorageActions.tsx": "2183a62d09584ebe33acbd649f376908deaa6c41bc471ed104818930a1a1ab46",

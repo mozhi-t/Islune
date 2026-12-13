@@ -26,7 +26,6 @@ import {
   type NotificationSettingsSnapshot,
 } from '../../services/notification-preferences';
 import { resolveSettingsSection, settingsSections } from '../../services/settings-sections';
-import { shortcutDefinitions, shortcutIds } from '../../services/shortcuts';
 import { useAppStore } from '../../stores/app';
 import { SyncSettings, useSyncStatus } from './SyncSettings';
 import { SettingsContent } from './SettingsContent';
@@ -58,7 +57,6 @@ import {
 } from '../../shell/window-material';
 
 const highlightHold = 1000;
-const hasGlobalShortcuts = shortcutIds.some((id) => shortcutDefinitions[id].global);
 const settingWrites = new Map<
   string,
   {
@@ -372,12 +370,6 @@ export default function SettingsPage() {
         )}
         <AnimatedHeadingText title={pageTitle} />
       </h2>
-      {!resultsPage && section === 'shortcuts' && (
-        <p className="settings-shortcuts-description">
-          点击按键可修改应用快捷键。
-          {hasGlobalShortcuts && '灰色星号表示全局快捷键，Islune 在后台运行时也能使用。'}
-        </p>
-      )}
     </div>
   );
   return (
