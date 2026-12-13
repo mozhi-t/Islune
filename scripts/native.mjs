@@ -48,7 +48,7 @@ if (
   if (!existsSync(manifestPath)) {
     throw new Error('请设置 ISLUNE_OFFICIAL_PLUGIN_DIR 指向包含全部五个官方插件的签名发布目录');
   }
-  const { plugins } = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  const { schemaVersion, plugins } = JSON.parse(readFileSync(manifestPath, 'utf8'));
   const officialIds = ['notes', 'task-list', 'fragments', 'subscriptions', 'whiteboard'].map(
     (name) => `official.${name}`,
   );
@@ -64,7 +64,12 @@ if (
     return entry.asset;
   });
   bundleResources = Object.fromEntries(
-    ['manifest.json', 'manifest.json.sig', ...assets].map((name) => {
+    [
+      'manifest.json',
+      'manifest.json.sig',
+      ...(schemaVersion === 2 ? ['official-plugins.json'] : []),
+      ...assets,
+    ].map((name) => {
       const input = join(officialDirectory, name);
       if (!existsSync(input)) throw new Error(`签名发布目录缺少随安装器附带的官方插件文件 ${name}`);
       return [input, `official-plugins/${name}`];

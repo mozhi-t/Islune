@@ -1,0 +1,195 @@
+use super::{Changes, MAX_MANIFEST, Manifest, Package, failure, validate_manifest};
+use crate::{core::error::CoreResult, core::plugin::official};
+use semver::{Version, VersionReq};
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
+
+pub(super) const CATALOG: &str = "official-plugins.json";
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Catalog {
+    schema_version: u32,
+    release_tag: String,
+    plugins: Vec<CatalogEntry>,
+}
+
+#[derive(Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct CatalogEntry {
+    id: String,
+    name: String,
+    name_en: String,
+    version: Version,
+    description: String,
+    minimum_host_version: Version,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ReleaseManifest {
+    schema_version: u32,
+    version: String,
+    beta: bool,
+    release_date: String,
+    official_catalog_sha256: String,
+    plugins: Vec<Archive>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Archive {
+    #[serde(flatten)]
+    entry: CatalogEntry,
+    asset: String,
+    size: u64,
+    sha256: String,
+    changes: Option<LocalizedChanges>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LocalizedChanges {
+    #[serde(rename = "zh-CN")]
+    zh_cn: Changes,
+    en: Changes,
+}
+
+pub(super) fn parse_manifest(
+    value: serde_json::Value,
+    catalog: Option<&[u8]>,
+    tag: Option<&str>,
+) -> CoreResult<Manifest> {
+    let manifest = match value["schemaVersion"].as_u64() {
+        Some(1) => serde_json::from_value(value)?,
+        Some(2) => with_catalog(serde_json::from_value(value)?, catalog)?,
+        _ => return Err(failure("官方发布清单版本不受支持")),
+    };
+    validate_manifest(&manifest, tag.unwrap_or(&manifest.release_tag))?;
+    Ok(manifest)
+}
+
+fn with_catalog(manifest: ReleaseManifest, catalog: Option<&[u8]>) -> CoreResult<Manifest> {
+    let bytes = catalog.ok_or_else(|| failure("该发布缺少官方插件表"))?;
+    if bytes.len() as u64 > MAX_MANIFEST
+        || manifest.official_catalog_sha256 != hex::encode(Sha256::digest(bytes))
+    {
+        return Err(failure("官方插件表未通过签名清单的 SHA-256 校验"));
+    }
+    let catalog: Catalog = serde_json::from_slice(bytes)?;
+    if catalog.schema_version != 1
+        || catalog.release_tag != manifest.version
+        || manifest.beta
+        || catalog.plugins.len() != official::IDENTITIES.len()
+        || manifest.plugins.len() != catalog.plugins.len()
+    {
+        return Err(failure("官方插件表和发布清单不属于同一批次"));
+    }
+
+    let mut packages = Vec::with_capacity(manifest.plugins.len());
+    for item in manifest.plugins {
+        let entry = item.entry;
+        if !catalog.plugins.iter().any(|plugin| plugin == &entry)
+            || !entry.minimum_host_version.pre.is_empty()
+            || !entry.minimum_host_version.build.is_empty()
+            || entry.name_en.trim().is_empty()
+            || entry.name_en.len() > 300
+            || entry.description.trim().is_empty()
+            || entry.description.len() > 4000
+        {
+            return Err(failure("官方插件表与发布清单的插件信息不一致"));
+        }
+        let (changes, changes_en) = item
+            .changes
+            .map(|notes| (notes.zh_cn, Some(notes.en)))
+            .unwrap_or_default();
+        packages.push(Package {
+            id: entry.id,
+            name: entry.name,
+            version: entry.version,
+            host_version_range: VersionReq::STAR,
+            minimum_host_version: Some(entry.minimum_host_version),
+            asset: item.asset,
+            size: item.size,
+            sha256: item.sha256,
+            changes,
+            changes_en,
+        });
+    }
+    Ok(Manifest {
+        schema_version: manifest.schema_version,
+        release_tag: manifest.version,
+        date: manifest.release_date,
+        plugins: packages,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    fn batch() -> (Value, Vec<u8>) {
+        let entries: Vec<_> = official::IDENTITIES
+            .iter()
+            .enumerate()
+            .map(|(index, (id, _))| {
+                json!({
+                    "id": id, "name": "插件", "nameEn": "Plugin", "description": "描述",
+                    "version": "1.0.1",
+                    "minimumHostVersion": if index == 0 { "0.0.0" } else { "0.1.1" },
+                })
+            })
+            .collect();
+        let archives: Vec<_> = entries
+            .iter()
+            .cloned()
+            .map(|mut entry| {
+                entry["asset"] = json!(format!(
+                    "{}-1.0.1.islune-plugin",
+                    entry["id"].as_str().unwrap()
+                ));
+                entry["size"] = json!(42);
+                entry["sha256"] = json!("a".repeat(64));
+                entry["changes"] = json!({"zh-CN": {"added": ["新增"], "fixed": [], "other": []},
+                           "en": {"added": ["Added"], "fixed": [], "other": []}});
+                entry
+            })
+            .collect();
+        let catalog = serde_json::to_vec(&json!({
+            "schemaVersion": 1, "releaseTag": "plugins-2026-12-13", "plugins": entries,
+        }))
+        .unwrap();
+        let manifest = json!({
+            "schemaVersion": 2, "version": "plugins-2026-12-13", "beta": false,
+            "releaseDate": "2026-12-13", "officialCatalogSha256": hex::encode(Sha256::digest(&catalog)),
+            "plugins": archives,
+        });
+        (manifest, catalog)
+    }
+
+    #[test]
+    fn signed_catalog_metadata_controls_minimum_host_version() {
+        let (manifest, catalog) = batch();
+        let validated =
+            parse_manifest(manifest, Some(&catalog), Some("plugins-2026-12-13")).unwrap();
+        assert_eq!(validated.plugins.len(), official::IDENTITIES.len());
+        let unrestricted = &validated.plugins[0];
+        assert!(unrestricted.supports_host(&Version::parse("0.0.0-beta.1").unwrap()));
+        let bounded = &validated.plugins[1];
+        assert!(!bounded.supports_host(&Version::new(0, 1, 0)));
+        assert!(bounded.supports_host(&Version::parse("0.1.1-beta.1").unwrap()));
+        assert!(bounded.supports_host(&Version::new(0, 1, 1)));
+        assert_eq!(bounded.changes_en.as_ref().unwrap().added, ["Added"]);
+    }
+
+    #[test]
+    fn mismatched_catalog_or_archive_metadata_is_rejected() {
+        let (mut manifest, mut catalog) = batch();
+        catalog.push(b' ');
+        assert!(parse_manifest(manifest.clone(), Some(&catalog), None).is_err());
+        manifest["officialCatalogSha256"] = json!(hex::encode(Sha256::digest(&catalog)));
+        manifest["plugins"][0]["version"] = json!("1.0.2");
+        assert!(parse_manifest(manifest, Some(&catalog), None).is_err());
+    }
+}

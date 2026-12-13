@@ -1,3 +1,5 @@
+mod release;
+
 use crate::{
     core::{
         error::{CoreError, CoreResult},
@@ -10,7 +12,7 @@ use reqwest::{Client, Response, Url};
 use semver::{Version, VersionReq};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashSet},
     io::Write,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -22,7 +24,7 @@ const REPO: &str = "mozhi-t/Islune-plugins";
 const STATUS_EVENT: &str = "official-plugin-update-status";
 const MAX_MANIFEST: u64 = 1024 * 1024;
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Changes {
     added: Vec<String>,
@@ -37,14 +39,24 @@ pub struct Package {
     name: String,
     version: Version,
     host_version_range: VersionReq,
+    #[serde(skip)]
+    minimum_host_version: Option<Version>,
     asset: String,
     size: u64,
     sha256: String,
     changes: Changes,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    changes_en: Option<Changes>,
 }
 
 impl Package {
     fn supports_host(&self, host: &Version) -> bool {
+        if let Some(minimum) = &self.minimum_host_version {
+            return *minimum == Version::new(0, 0, 0)
+                || host >= minimum
+                || (host.pre.as_str().starts_with("beta.")
+                    && Version::new(host.major, host.minor, host.patch) >= *minimum);
+        }
         // Stable-only ranges describe the target version's plugin API on the beta channel.
         self.host_version_range.matches(host)
             || (host.pre.as_str().starts_with("beta.")
@@ -94,9 +106,7 @@ struct Release {
 
 #[derive(Deserialize)]
 struct Asset {
-    id: u64,
     name: String,
-    updated_at: String,
     browser_download_url: Url,
     size: u64,
 }
@@ -132,7 +142,6 @@ pub struct Batch {
 struct Scan {
     fetched: Option<Instant>,
     candidates: Vec<Candidate>,
-    manifests: HashMap<(u64, String, u64, String), Manifest>,
 }
 
 #[derive(Default)]
@@ -172,8 +181,13 @@ pub fn install_bundled(
         &bytes,
         &std::fs::read_to_string(directory.join("manifest.json.sig"))?,
     )?;
-    let manifest: Manifest = serde_json::from_slice(&bytes)?;
-    validate_manifest(&manifest, &manifest.release_tag)?;
+    let value: serde_json::Value = serde_json::from_slice(&bytes)?;
+    let catalog = if value["schemaVersion"] == 2 {
+        Some(std::fs::read(directory.join(release::CATALOG))?)
+    } else {
+        None
+    };
+    let manifest = release::parse_manifest(value, catalog.as_deref(), None)?;
     let mut pending = Vec::new();
     let mut legacy = false;
     for package in manifest.plugins {
@@ -291,7 +305,7 @@ async fn read(mut response: Response, max: u64) -> CoreResult<Vec<u8>> {
 
 fn validate_manifest(manifest: &Manifest, tag: &str) -> CoreResult<()> {
     let expected_tag = format!("plugins-{}", manifest.date);
-    if manifest.schema_version != 1
+    if !matches!(manifest.schema_version, 1 | 2)
         || tag != manifest.release_tag
         || tag != expected_tag
         || chrono::NaiveDate::parse_from_str(&manifest.date, "%Y-%m-%d").is_err()
@@ -307,6 +321,7 @@ fn validate_manifest(manifest: &Manifest, tag: &str) -> CoreResult<()> {
             || package.name.trim().is_empty()
             || package.name.len() > 300
             || !package.version.pre.is_empty()
+            || !package.version.build.is_empty()
             || package.asset != format!("{}-{}.islune-plugin", package.id, package.version)
             || package.size == 0
             || package.size > MAX_ARCHIVE_BYTES
@@ -318,17 +333,15 @@ fn validate_manifest(manifest: &Manifest, tag: &str) -> CoreResult<()> {
         {
             return Err(failure("官方插件发布条目格式无效"));
         }
-        for lines in [
-            &package.changes.added,
-            &package.changes.fixed,
-            &package.changes.other,
-        ] {
-            if lines.len() > 100
-                || lines.iter().any(|line| {
-                    line.trim().is_empty() || line.len() > 4000 || line.contains(['\r', '\n'])
-                })
-            {
-                return Err(failure("官方更新日志格式无效"));
+        for notes in std::iter::once(&package.changes).chain(package.changes_en.as_ref()) {
+            for lines in [&notes.added, &notes.fixed, &notes.other] {
+                if lines.len() > 100
+                    || lines.iter().any(|line| {
+                        line.trim().is_empty() || line.len() > 4000 || line.contains(['\r', '\n'])
+                    })
+                {
+                    return Err(failure("官方更新日志格式无效"));
+                }
             }
         }
     }
@@ -349,26 +362,12 @@ fn release_asset<'a>(release: &'a Release, name: &str) -> Option<&'a Asset> {
     .then_some(asset)
 }
 
-async fn remote_manifest(
-    client: &Client,
-    release: &Release,
-    cache: &mut Scan,
-) -> CoreResult<Option<Manifest>> {
-    let Some(data) = release_asset(release, "manifest.json") else {
-        return Ok(None);
+async fn remote_manifest(client: &Client, release: &Release) -> CoreResult<Manifest> {
+    let asset = |name| {
+        release_asset(release, name).ok_or_else(|| failure("官方插件发布页缺少签名清单或插件表"))
     };
-    let Some(signature) = release_asset(release, "manifest.json.sig") else {
-        return Ok(None);
-    };
-    let key = (
-        data.id,
-        data.updated_at.clone(),
-        signature.id,
-        signature.updated_at.clone(),
-    );
-    if let Some(manifest) = cache.manifests.get(&key) {
-        return Ok(Some(manifest.clone()));
-    }
+    let data = asset("manifest.json")?;
+    let signature = asset("manifest.json.sig")?;
     let bytes = read(
         request(client, data.browser_download_url.clone()).await?,
         MAX_MANIFEST,
@@ -383,10 +382,39 @@ async fn remote_manifest(
         &bytes,
         std::str::from_utf8(&signature).map_err(|_| failure("发布签名格式无效"))?,
     )?;
-    let manifest: Manifest = serde_json::from_slice(&bytes)?;
-    validate_manifest(&manifest, &release.tag_name)?;
-    cache.manifests.insert(key, manifest.clone());
-    Ok(Some(manifest))
+    let value: serde_json::Value = serde_json::from_slice(&bytes)?;
+    let catalog = if value["schemaVersion"] == 2 {
+        Some(
+            read(
+                request(
+                    client,
+                    asset(release::CATALOG)?.browser_download_url.clone(),
+                )
+                .await?,
+                MAX_MANIFEST,
+            )
+            .await?,
+        )
+    } else {
+        None
+    };
+    release::parse_manifest(value, catalog.as_deref(), Some(&release.tag_name))
+}
+
+async fn latest_release(client: &Client) -> CoreResult<Option<Release>> {
+    let response = client
+        .get(format!(
+            "https://api.github.com/repos/{REPO}/releases/latest"
+        ))
+        .send()
+        .await
+        .map_err(network)?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    let response = response.error_for_status().map_err(network)?;
+    let latest: Release = serde_json::from_slice(&read(response, 16 * MAX_MANIFEST).await?)?;
+    Ok((!latest.draft && !latest.prerelease).then_some(latest))
 }
 
 #[tauri::command]
@@ -430,66 +458,28 @@ pub async fn official_plugin_updates_check(
     }
     let host = &app.package_info().version;
     let http = client()?;
-    let mut updates = BTreeMap::<String, Candidate>::new();
-    let mut issue = None;
-    for page in 1.. {
-        let url = Url::parse(&format!(
-            "https://api.github.com/repos/{REPO}/releases?per_page=100&page={page}"
-        ))
-        .map_err(|_| failure("官方发布地址无效"))?;
-        let releases: Vec<Release> =
-            serde_json::from_slice(&read(request(&http, url).await?, 16 * MAX_MANIFEST).await?)?;
-        for release in &releases {
-            if release.draft || release.prerelease {
+    let mut updates = Vec::new();
+    if let Some(release) = latest_release(&http).await? {
+        let manifest = remote_manifest(&http, &release).await?;
+        for package in manifest.plugins {
+            let Some(old) = local_versions.get(&package.id) else {
+                continue;
+            };
+            if *old >= package.version || !package.supports_host(host) {
                 continue;
             }
-            let manifest = match remote_manifest(&http, release, &mut scan).await {
-                Ok(Some(manifest)) => manifest,
-                Ok(None) => continue,
-                Err(error) => {
-                    log::warn!("Skipped official release {}: {}", release.tag_name, error);
-                    issue = Some(error);
-                    continue;
-                }
-            };
-            for package in manifest.plugins {
-                let Some(old) = local_versions.get(&package.id) else {
-                    continue;
-                };
-                if *old >= package.version || !package.supports_host(host) {
-                    continue;
-                }
-                let Some(asset) = release_asset(release, &package.asset)
-                    .filter(|asset| asset.size == package.size)
-                else {
-                    issue = Some(failure("官方发布清单中有缺失或大小不符的安装包"));
-                    continue;
-                };
-                if updates
-                    .get(&package.id)
-                    .is_none_or(|update| update.package.version < package.version)
-                {
-                    updates.insert(
-                        package.id.clone(),
-                        Candidate {
-                            package,
-                            current_version: old.clone(),
-                            url: asset.browser_download_url.clone(),
-                        },
-                    );
-                }
-            }
-        }
-        if releases.len() < 100 {
-            break;
+            let asset = release_asset(&release, &package.asset)
+                .filter(|asset| asset.size == package.size)
+                .ok_or_else(|| failure("官方发布清单中有缺失或大小不符的安装包"))?;
+            updates.push(Candidate {
+                package,
+                current_version: old.clone(),
+                url: asset.browser_download_url.clone(),
+            });
         }
     }
-    if updates.is_empty()
-        && let Some(error) = issue
-    {
-        return Err(error);
-    }
-    scan.candidates = updates.into_values().collect();
+    updates.sort_by(|left, right| left.package.id.cmp(&right.package.id));
+    scan.candidates = updates;
     scan.fetched = Some(Instant::now());
     Ok(scan.candidates.clone())
 }

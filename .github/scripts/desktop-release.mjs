@@ -299,10 +299,10 @@ function rpmConfig(version) {
 async function validatePlugins(directory, tag) {
   const contents = await readFile(join(directory, 'manifest.json'));
   const sig = await readFile(join(directory, 'manifest.json.sig'), 'utf8');
-  const key = (
-    await readFile('apps/desktop/src-tauri/src/core/plugin/official-release-key.txt', 'utf8')
-  ).trim();
-  const raw = Buffer.from(key, 'base64');
+  const trustSource = await readFile('apps/desktop/src-tauri/src/core/plugin/official.rs', 'utf8');
+  const key = trustSource.match(/pub const PUBLIC_KEY: &str = "([A-Za-z0-9+/]{43}=)";/);
+  requireCondition(key, 'Could not read the official plugin public key from the desktop program.');
+  const raw = Buffer.from(key[1], 'base64');
   const publicKey = createPublicKey({
     key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), raw]),
     format: 'der',
@@ -313,12 +313,28 @@ async function validatePlugins(directory, tag) {
     'Official plugin manifest signature is invalid.',
   );
   const manifest = JSON.parse(contents);
+  const catalogName = 'official-plugins.json';
+  const expectedIds = ['notes', 'task-list', 'fragments', 'subscriptions', 'whiteboard'].map(
+    (name) => 'official.' + name,
+  );
+  const catalog = manifest.schemaVersion === 2 ? await json(join(directory, catalogName)) : null;
   requireCondition(
-    manifest.releaseTag === tag,
+    (manifest.schemaVersion === 1 && manifest.releaseTag === tag) ||
+      (manifest.schemaVersion === 2 &&
+        manifest.version === tag &&
+        manifest.beta === false &&
+        tag === 'plugins-' + manifest.releaseDate &&
+        validReleaseDate(manifest.releaseDate) &&
+        catalog?.schemaVersion === 1 &&
+        catalog.releaseTag === tag &&
+        (await hash(join(directory, catalogName))).toString('hex') ===
+          manifest.officialCatalogSha256 &&
+        Array.isArray(catalog.plugins) &&
+        catalog.plugins.length === expectedIds.length &&
+        manifest.plugins?.length === expectedIds.length),
     'Official plugin release tag does not match its manifest.',
   );
-  for (const name of ['notes', 'task-list', 'fragments', 'subscriptions', 'whiteboard']) {
-    const id = `official.${name}`;
+  for (const id of expectedIds) {
     const item = manifest.plugins.find((plugin) => plugin.id === id);
     requireCondition(
       item &&
@@ -326,6 +342,16 @@ async function validatePlugins(directory, tag) {
         item.asset === `${id}-${item.version}.islune-plugin`,
       `Official plugin manifest is missing ${id}.`,
     );
+    if (catalog) {
+      const fields = ['id', 'name', 'nameEn', 'version', 'description', 'minimumHostVersion'];
+      const entry = catalog.plugins.find((plugin) => plugin.id === id);
+      requireCondition(
+        entry &&
+          stableVersionPattern.test(entry.minimumHostVersion) &&
+          fields.every((field) => item[field] === entry[field]),
+        `Official plugin metadata differs from the catalog for ${id}.`,
+      );
+    }
     const path = join(directory, item.asset);
     requireCondition(
       (await stat(path)).size === item.size && (await hash(path)).toString('hex') === item.sha256,

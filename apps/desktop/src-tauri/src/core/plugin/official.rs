@@ -3,8 +3,8 @@ use crate::core::error::{CoreError, CoreResult};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signature, VerifyingKey};
 
-pub const KEY_ID: &str = "islune-official-1";
-pub const PUBLIC_KEY: &str = include_str!("official-release-key.txt");
+pub const KEY_ID: &str = "islune-official-public-key";
+pub const PUBLIC_KEY: &str = "SLKPp+/J5PgWZpTbtDlROSAsbKKFAgXEd2n4G9dkA7w=";
 
 pub const IDENTITIES: &[(&str, &str)] = &[
     ("official.notes", "notes"),
