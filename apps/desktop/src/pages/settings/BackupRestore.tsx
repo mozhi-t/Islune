@@ -1,7 +1,8 @@
+import { toast } from '../../services/feedback';
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import { Button, Field, Input, Modal, toast, useReducedUiMotion } from '@islune/ui';
+import { Button, Field, Input, Modal, useReducedUiMotion } from '@islune/ui';
 import { KeyRound, LoaderCircle } from 'lucide-react';
 import { MaintenanceProgress } from '../../app/MaintenanceProgress';
 import { call } from '../../services/core';

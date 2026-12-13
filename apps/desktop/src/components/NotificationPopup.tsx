@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import { Button, IconButton, Surface } from '@islune/ui';
+import { Button, Surface } from '@islune/ui';
 import { applyUiAppearance, useThemeScheme, type ThemeMode } from '@islune/ui/appearance';
 import { X } from 'lucide-react';
 import { call } from '../services/core';
+import appIcon from '../../src-tauri/icons/64x64.png';
+import appConfig from '../../src-tauri/tauri.conf.json';
 
 export const notificationPopupLabel = 'notification-popup';
 
@@ -18,6 +20,7 @@ interface PopupSnapshot {
   items: PopupItem[];
   theme?: ThemeMode;
   accentColor?: string;
+  reduceMotion?: boolean;
 }
 
 export default function NotificationPopup() {
@@ -59,18 +62,28 @@ export default function NotificationPopup() {
   }
 
   return (
-    <section className="notification-popup-list" aria-label="Islune 提醒" aria-live="polite">
+    <section
+      className="notification-popup-list"
+      data-reduced-motion={snapshot.reduceMotion}
+      aria-label="Islune 提醒"
+      aria-live="polite"
+    >
       {snapshot.items.map(({ id, title, body, taskId }) => (
         <Surface key={id} className="notification-popup-card">
+          <div className="notification-popup-brand">
+            <img src={appIcon} alt="" width={24} height={24} />
+            {appConfig.productName}
+          </div>
           <h1>{title}</h1>
-          <IconButton
+          <Button
+            isIconOnly
             aria-label="关闭提醒"
             className="notification-popup-close"
             variant="ghost"
             onClick={() => act(id, false)}
           >
             <X size={16} aria-hidden="true" />
-          </IconButton>
+          </Button>
           {body && <p>{body}</p>}
           {taskId && (
             <Button

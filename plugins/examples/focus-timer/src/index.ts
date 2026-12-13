@@ -182,7 +182,9 @@ export function complete() {
   state.recorded = true;
   persist(state);
   try {
-    context.notifications.send('专注完成', '这一段时间属于你。起身休息一下吧。');
+    context.notifications.send('专注完成', '这一段时间属于你。起身休息一下吧。', {
+      temporary: false,
+    });
   } catch {
     /* Permission revocation must not lose the completed session. */
   }

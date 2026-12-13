@@ -21,7 +21,7 @@ import {
   useParams,
   type Location,
 } from 'react-router';
-import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { listen } from '@tauri-apps/api/event';
 import { isTauri } from '@tauri-apps/api/core';
 import {
@@ -36,7 +36,6 @@ import {
   Search,
   Settings,
   Shapes,
-  Trash2,
   Wallet,
 } from 'lucide-react';
 import {
@@ -52,6 +51,11 @@ import {
   ToastViewport,
 } from '@islune/ui';
 import { call, settings, type PluginInfo } from '../services/core';
+import {
+  NotificationCenter,
+  notificationsQuery,
+  useNotificationDelivery,
+} from '../components/NotificationCenter';
 import { useAppStore } from '../stores/app';
 import { CommandPalette, QuickCapture } from '../shell/CommandPalette';
 import { flushAll } from '../services/autosave';
@@ -195,6 +199,7 @@ function CaptureWindow() {
             key={t.id}
             kind={t.kind}
             duration={t.duration}
+            description={t.description}
             action={t.action}
             onClose={() => store.dismissToast(t.id)}
           >
@@ -224,6 +229,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
   }, [navigate]);
   const [ready, setReady] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const unread = useNotificationDelivery();
   const privacyPassword = usePrivacyPasswordStatus();
   const locking = useRef(false);
   const prefs = useDesktopPreferences();
@@ -536,7 +542,10 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
             })}
             onClick={() => setNotificationsOpen(true)}
           >
-            <Bell size={20} />
+            <span className="notification-bell">
+              <Bell size={20} />
+              {unread > 0 && <i aria-label={unread + ' 条未读通知'} />}
+            </span>
           </NavigationItem>
           <div className="rail-divider" />
           {navigation.slice(6).map((item) => (
@@ -664,14 +673,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
           </PageBoundary>
         </main>
       </div>
-      <Dialog
-        open={notificationsOpen}
-        onOpenChange={setNotificationsOpen}
-        title="通知中心"
-        description="日程、任务和订阅的相关提醒。"
-      >
-        {notificationsOpen && <NotificationPanel close={() => setNotificationsOpen(false)} />}
-      </Dialog>
+      <NotificationCenter open={notificationsOpen} onOpenChange={setNotificationsOpen} />
       <CommandPalette />
       <QuickCapture />
       <Onboarding ready={ready && !onStartupReady} />
@@ -682,6 +684,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
             key={t.id}
             kind={t.kind}
             duration={t.duration}
+            description={t.description}
             action={t.action}
             onClose={() => store.dismissToast(t.id)}
           >
@@ -689,84 +692,6 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
           </Toast>
         ))}
       </div>
-    </div>
-  );
-}
-const notificationsQuery = queryOptions({
-  queryKey: ['notifications'],
-  queryFn: () =>
-    call<
-      {
-        id: string;
-        title: string;
-        body: string;
-        readAt?: string;
-        resourceRef?: { pluginId: string; resourceType: string; resourceId: string };
-      }[]
-    >('notification_list'),
-});
-
-function NotificationPanel({ close }: { close: () => void }) {
-  const navigate = useNavigate();
-  const notify = useAppStore((s) => s.notify);
-  const query = useQuery({ ...notificationsQuery, refetchInterval: 30_000 });
-  const paths: Record<string, string> = {
-    'official.notes': '/notes',
-    'official.task-list': '/task-list',
-    'official.fragments': '/fragments',
-    'official.subscriptions': '/subscriptions',
-    'official.whiteboard': '/whiteboard',
-  };
-  return (
-    <div className="notification-list">
-      {query.error ? (
-        <p className="muted">{query.error.message}</p>
-      ) : query.data?.length ? (
-        query.data.map((n) => (
-          <div className="notification-row" key={n.id}>
-            <Button
-              variant="ghost"
-              className="record-card"
-              onClick={async () => {
-                try {
-                  await call('notification_read', { id: n.id });
-                  await query.refetch();
-                  const ref = n.resourceRef;
-                  if (ref && paths[ref.pluginId]) {
-                    navigate(`${paths[ref.pluginId]}?id=${encodeURIComponent(ref.resourceId)}`);
-                    close();
-                  }
-                } catch (e) {
-                  notify((e as Error).message, 'error');
-                }
-              }}
-            >
-              <strong>
-                {!n.readAt && '• '}
-                {n.title}
-              </strong>
-              <p>{n.body}</p>
-            </Button>
-            <Button
-              variant="ghost"
-              aria-label="删除通知"
-              onClick={async () => {
-                try {
-                  await call('notification_delete', { id: n.id });
-                  useAppStore.getState().dismissToast(`notice:${n.id}`);
-                  await query.refetch();
-                } catch (e) {
-                  notify((e as Error).message, 'error');
-                }
-              }}
-            >
-              <Trash2 size={14} />
-            </Button>
-          </div>
-        ))
-      ) : (
-        <Empty title="目前没有新通知" description="日程、任务和订阅提醒会在这里汇集。" />
-      )}
     </div>
   );
 }

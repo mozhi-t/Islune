@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Dialog, DialogFooter, ProgressBar, useReducedUiMotion } from '@islune/ui';
 import { ChevronDown } from 'lucide-react';
-import { StorageDigits } from '../../components/StorageDigits';
+import { UpdateDigits } from '../../components/StorageDigits';
 import { call, settings } from '../../services/core';
 import { flushAll } from '../../services/autosave';
 import { useAppStore } from '../../stores/app';
@@ -124,29 +124,6 @@ const stages: Record<Stage, string> = {
   skipped: '已是最新版本或已卸载',
   failed: '更新失败',
 };
-
-function UpdateDigits({ value }: { value: number }) {
-  const [digits, setDigits] = useState({ from: value, to: value });
-  const advance = useEffectEvent(() => {
-    setDigits((current) => (current.to === value ? current : { from: current.to, to: value }));
-  });
-  useEffect(() => {
-    // Progress events can arrive faster than one roll. Each tick takes the latest value.
-    const timer = window.setInterval(() => advance(), 150);
-    return () => window.clearInterval(timer);
-  }, []);
-  const change = digits.to - digits.from;
-  // A jump of whole tens still passes through intervening ones digits.
-  const crossesDigitCycle = change !== 0 && change % 10 === 0;
-  const frames = crossesDigitCycle
-    ? [digits.from, digits.to - Math.sign(change), digits.to]
-    : [digits.from, digits.to];
-  return (
-    <span className="official-update-rolling" data-cycle={crossesDigitCycle || undefined}>
-      <StorageDigits value={String(digits.to)} frames={frames.map(String)} />
-    </span>
-  );
-}
 
 function UpdateDialog({
   updates,
@@ -374,7 +351,15 @@ function UpdateDialog({
 }
 
 export function OfficialPluginUpdateController() {
-  const { data } = useOfficialPluginUpdates();
+  const muted = useAppStore((s) => s.notificationsMuted);
+  const { data, error: checkError } = useOfficialPluginUpdates();
+  useEffect(() => {
+    if (checkError)
+      useAppStore.getState().notify('自动检查官方插件更新失败', 'error', {
+        temporary: false,
+        description: checkError.message,
+      });
+  }, [checkError]);
   const native = isTauri();
   const query = useQueryClient();
   const status = useQuery({
@@ -469,7 +454,8 @@ export function OfficialPluginUpdateController() {
   const open =
     batch !== null ||
     (updates.length > 0 &&
-      (manual || (dismissed !== deferred && localStorage.getItem(deferKey) !== deferred)));
+      (manual ||
+        (!muted && dismissed !== deferred && localStorage.getItem(deferKey) !== deferred)));
   return (
     <UpdateDialog
       updates={updates}

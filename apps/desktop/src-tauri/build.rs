@@ -90,6 +90,8 @@ fn main() {
             "file_export",
             "file_import",
             "notification_list",
+            "notification_send",
+            "notification_snapshot",
             "notification_read",
             "notification_delete",
             "notification_popup_snapshot",

@@ -1,4 +1,5 @@
-@import './recipes/styles-app.css';
+@import './recipes/desktop-shell.css';
+@import './recipes/software-update.css';
 @import './recipes/components-action-island.css';
 @import './recipes/components-bookmarks.css';
 @import './recipes/components-DeclarativePlugin.css';
@@ -17,3 +18,4 @@
 @import './recipes/pages-fragments.css';
 @import './recipes/vault-locked.css';
 @import './recipes/privacy-password.css';
+@import './recipes/notification-center.css';

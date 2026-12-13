@@ -210,7 +210,13 @@ impl CoreServices {
         database::ensure_active(&connection, caller)?;
         database::require_permission(&connection, caller, "notifications.send")?;
         let id = format!("manual:{}", uuid::Uuid::new_v4());
-        let data = json!({"title":title,"body":body,"resourceRef":payload["resourceRef"],"persistentInApp":payload["persistentInApp"].as_bool().unwrap_or(false)});
+        if payload["resourceRef"].is_object() && payload["resourceRef"]["pluginId"] != caller {
+            return Err(CoreError::new(
+                "PERMISSION_DENIED",
+                "通知只能关联自己的资源",
+            ));
+        }
+        let data = json!({"title":title,"body":body,"temporary":payload["temporary"]==true,"priority":payload["priority"].as_u64().filter(|p|*p<=9),"resourceRef":payload["resourceRef"],"persistentInApp":payload["persistentInApp"].as_bool().unwrap_or(false)});
         connection.execute("INSERT INTO core_notification_jobs(id,plugin_id,resource_id,scheduled_at,payload,status) VALUES(?1,?2,'manual',?3,?4,'pending')",params![id,caller,Utc::now().to_rfc3339(),serde_json::to_string(&data)?])?;
         Ok(json!({"id":id,"queued":true}))
     }

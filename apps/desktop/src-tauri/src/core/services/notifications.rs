@@ -43,10 +43,11 @@ impl CoreServices {
             let payload: Value = serde_json::from_str(&encoded)?;
             let title = payload["title"].as_str().unwrap_or("Islune 提醒");
             let body = payload["body"].as_str().unwrap_or_default();
-            let reference = serde_json::to_string(&payload["resourceRef"])?;
-            tx.execute("INSERT OR IGNORE INTO core_notifications(id,plugin_id,title,body,resource_ref,created_at) VALUES(?1,?2,?3,?4,?5,?6)",params![id,plugin,title,body,reference,Utc::now().to_rfc3339()])?;
             tx.execute("UPDATE core_notification_jobs SET status='delivering' WHERE id=?1 AND status='pending'",[&id])?;
-            notifications.push(json!({"id":id,"pluginId":plugin,"title":title,"body":body,"resourceRef":payload["resourceRef"],"scheduledAt":scheduled,"persistentInApp":payload["persistentInApp"].as_bool().unwrap_or(plugin=="official.task-list")}));
+            notifications.push(json!({"id":id,"pluginId":plugin,"title":title,"body":body,"resourceRef":payload["resourceRef"],"scheduledAt":scheduled,"temporary":payload["temporary"]==true,"priority":payload["priority"],"persistentInApp":payload["persistentInApp"].as_bool().unwrap_or(plugin=="official.task-list")}));
+        }
+        if notifications.iter().any(|n| n["temporary"] != true) {
+            self.record_notifications(&tx, &notifications, false)?;
         }
         tx.commit()?;
         Ok(notifications)
@@ -58,7 +59,7 @@ impl CoreServices {
             .lock()
             .map_err(|_| unavailable())?
             .execute(
-                "UPDATE core_notification_jobs SET status='delivered',delivered_at=?2 WHERE id=?1",
+                "UPDATE core_notification_jobs SET status='delivered',delivered_at=?2,payload='{}' WHERE id=?1",
                 params![id, Utc::now().to_rfc3339()],
             )?;
         Ok(())
@@ -67,48 +68,6 @@ impl CoreServices {
     pub fn mark_notification_failed(&self, id: &str) -> CoreResult<()> {
         self.db.connection.lock().map_err(|_|unavailable())?.execute("UPDATE core_notification_jobs SET status='pending' WHERE id=?1 AND status='delivering'",[id])?;
         Ok(())
-    }
-
-    pub(super) fn list_notifications(&self, unread_only: bool) -> CoreResult<Value> {
-        let connection = self.db.connection.lock().map_err(|_| unavailable())?;
-        let mut statement=connection.prepare("SELECT n.id,n.plugin_id,n.title,n.body,n.resource_ref,n.read_at,n.created_at,COALESCE(j.payload,'{}') FROM core_notifications n LEFT JOIN core_notification_jobs j ON j.id=n.id WHERE (?1=0 OR n.read_at IS NULL) ORDER BY n.created_at DESC LIMIT 500")?;
-        let values = statement
-            .query_map([unread_only], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, String>(3)?,
-                    row.get::<_, Option<String>>(4)?,
-                    row.get::<_, Option<String>>(5)?,
-                    row.get::<_, String>(6)?,
-                    row.get::<_, String>(7)?,
-                ))
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(Value::Array(values.into_iter().map(|(id,plugin,title,body,reference,read,created,payload)|json!({"id":id,"pluginId":plugin,"title":title,"body":body,"resourceRef":reference.and_then(|s|serde_json::from_str::<Value>(&s).ok()),"read":read.is_some(),"readAt":read,"createdAt":created,"persistentInApp":serde_json::from_str::<Value>(&payload).ok().and_then(|p|p["persistentInApp"].as_bool()).unwrap_or(plugin=="official.task-list")})).collect()))
-    }
-
-    pub(super) fn mark_notification_read(&self, id: Option<&str>) -> CoreResult<Value> {
-        let connection = self.db.connection.lock().map_err(|_| unavailable())?;
-        let updated = if let Some(id) = id {
-            connection.execute(
-                "UPDATE core_notifications SET read_at=?2 WHERE id=?1 AND read_at IS NULL",
-                params![id, Utc::now().to_rfc3339()],
-            )?
-        } else {
-            connection.execute(
-                "UPDATE core_notifications SET read_at=?1 WHERE read_at IS NULL",
-                [Utc::now().to_rfc3339()],
-            )?
-        };
-        Ok(json!({"updated":updated}))
-    }
-
-    pub(super) fn delete_notification(&self, id: &str) -> CoreResult<Value> {
-        let connection = self.db.connection.lock().map_err(|_| unavailable())?;
-        let deleted = connection.execute("DELETE FROM core_notifications WHERE id=?1", [id])?;
-        Ok(json!({"deleted":deleted}))
     }
 
     fn owned_rows(&self, plugin: &str, logical: &str) -> CoreResult<Vec<Value>> {

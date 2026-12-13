@@ -88,7 +88,7 @@ export function NotificationSettings({
         <SettingRow
           id="setting-system-notifications"
           title="通知提醒"
-          description="接收任务、日程、订阅和插件的桌面提醒"
+          description="前台使用轻提示，关闭提醒后仍保留长期通知"
         >
           <Toggle
             checked={value?.enabled !== false}
@@ -99,7 +99,7 @@ export function NotificationSettings({
         <SettingRow
           id="setting-notification-channel"
           title="通知渠道"
-          description="选择桌面右下角提醒的显示方式"
+          description="窗口在后台或托盘时，选择桌面右下角提醒的显示方式"
         >
           <Select
             className="notification-setting-select"

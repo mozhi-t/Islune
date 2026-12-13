@@ -1,15 +1,7 @@
+import { toast } from '../../services/feedback';
 import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  Button,
-  Dialog,
-  DialogFooter,
-  Select,
-  SettingGroup,
-  SettingRow,
-  Toggle,
-  toast,
-} from '@islune/ui';
+import { Button, Dialog, DialogFooter, Select, SettingGroup, SettingRow, Toggle } from '@islune/ui';
 import { NumberStepper } from '../../components/NumberStepper';
 import {
   PrivacyPasswordDialog,

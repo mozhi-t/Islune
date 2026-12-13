@@ -104,12 +104,6 @@
 .official-update-countdown-number[data-single-digit] {
   inline-size: 1ch;
 }
-.official-update-rolling .storage-digit {
-  --storage-digit-step: 140ms;
-}
-.official-update-rolling[data-cycle] .storage-digit {
-  --storage-digit-step: 70ms;
-}
 :root.reduce-motion .official-update-content {
   animation: none;
 }

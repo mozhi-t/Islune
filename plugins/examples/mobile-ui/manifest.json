@@ -6,7 +6,7 @@
   "dbNamespace": "mobileui",
   "description": "体验 Islune 的共享控件，并将已保存的值显示到主页。",
   "entrypoints": { "wasm": "engine.wasm", "ui": "ui/index.html" },
-  "permissions": ["storage.own"],
+  "permissions": ["storage.own", "notifications.send"],
   "contributes": {
     "pages": [{ "id": "controls", "name": "组件测试", "icon": "component" }],
     "sidebar": [

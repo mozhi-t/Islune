@@ -606,6 +606,11 @@ impl PluginManager {
         payload: Value,
     ) -> CoreResult<Value> {
         permissions::bounded_json(&payload)?;
+        let id = self.bound_identity(label, token)?;
+        self.invoke(&id, entrypoint, payload)
+    }
+
+    pub(crate) fn bound_identity(&self, label: &str, token: &str) -> CoreResult<String> {
         let id = {
             let mut bindings = self.bindings.lock().map_err(lock_error)?;
             let binding = bindings
@@ -624,7 +629,7 @@ impl PluginManager {
             }
             binding.plugin_id.clone()
         };
-        self.invoke(&id, entrypoint, payload)
+        Ok(id)
     }
 
     pub fn ui_asset(&self, id: &str, relative: &str) -> CoreResult<PathBuf> {

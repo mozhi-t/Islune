@@ -1,11 +1,5 @@
-import {
-  Button,
-  IsluneStar,
-  Spinner,
-  animateIsluneStar,
-  toast,
-  useReducedUiMotion,
-} from '@islune/ui';
+import { toast } from '../services/feedback';
+import { Button, IsluneStar, Spinner, animateIsluneStar, useReducedUiMotion } from '@islune/ui';
 import {
   useCallback,
   useEffect,
@@ -51,7 +45,7 @@ export function BundledPluginStartupWarning() {
           error.code === 'OFFICIAL_PLUGIN_SIGNATURE'
             ? '官方插件签名验证失败，请检查一下插件是否为官方插件'
             : '内置官方插件加载失败';
-        toast.warning(title, { description: error.message });
+        toast.warning(title, { description: error.message, temporary: false, priority: 8 });
       },
       () => {},
     );

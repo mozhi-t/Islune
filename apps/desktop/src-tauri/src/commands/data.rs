@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use std::{fs, path::PathBuf};
 use tauri::{Emitter, State};
 
-fn trusted_official(id: &str) -> CoreResult<()> {
+pub(crate) fn trusted_official(id: &str) -> CoreResult<()> {
     if !matches!(
         id,
         "official.notes"
@@ -447,20 +447,43 @@ pub async fn notification_list(
 pub async fn notification_read(
     _activity: crate::storage_maintenance::Activity,
     state: State<'_, AppState>,
-    id: String,
+    id: Option<String>,
 ) -> CoreResult<Value> {
     let services = state.services.clone();
-    super::blocking(move || services.request("core", "notifications.read", json!({"id":id}))).await
+    super::blocking(move || {
+        services.request(
+            "core",
+            if id.is_some() {
+                "notifications.read"
+            } else {
+                "notifications.readAll"
+            },
+            json!({"id":id}),
+        )
+    })
+    .await
 }
 #[tauri::command]
 pub async fn notification_delete(
+    app: tauri::AppHandle,
     _activity: crate::storage_maintenance::Activity,
     state: State<'_, AppState>,
-    id: String,
+    id: Option<String>,
+    ids: Option<Vec<String>>,
 ) -> CoreResult<Value> {
+    let ids: std::collections::HashSet<String> =
+        id.into_iter().chain(ids.unwrap_or_default()).collect();
+    if ids.is_empty() {
+        return Err(CoreError::new("INVALID_NOTIFICATION", "请选择要删除的通知"));
+    }
     let services = state.services.clone();
-    super::blocking(move || services.request("core", "notifications.delete", json!({"id":id})))
-        .await
+    let (result, ids) = super::blocking(move || {
+        let result = services.delete_notifications(&ids)?;
+        Ok((result, ids))
+    })
+    .await?;
+    crate::desktop_notifications::dismiss(&app, ids).await;
+    Ok(result)
 }
 #[tauri::command]
 pub async fn data_info(

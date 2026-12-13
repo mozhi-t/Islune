@@ -50,6 +50,8 @@
     "allow-file-export",
     "allow-file-import",
     "allow-notification-list",
+    "allow-notification-send",
+    "allow-notification-snapshot",
     "allow-notification-read",
     "allow-notification-delete",
     "allow-notification-settings-get",

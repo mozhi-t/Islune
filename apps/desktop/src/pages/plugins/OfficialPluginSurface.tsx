@@ -204,6 +204,7 @@ export function OfficialPluginSurface({
     const deferred: (() => void)[] = [];
     const chosenInputs = new Map<string, number>();
     const chosenOutputs = new Map<string, number>();
+    const notices = new Map<string, string>();
     const flushes = new Map<string, { resolve: () => void; reject: (error: Error) => void }>();
     const allowedOrigin = (event: MessageEvent) =>
       event.origin === origin || (origin.startsWith('islune-official:') && event.origin === 'null');
@@ -244,6 +245,53 @@ export function OfficialPluginSurface({
     }
 
     async function invoke(command: string, args: Record<string, unknown>) {
+      if (command === 'notification_send') {
+        if (typeof args.id !== 'string' || typeof args.title !== 'string')
+          throw new Error('通知内容不正确');
+        const key = args.id;
+        const label = typeof args.action === 'string' ? args.action.slice(0, 30) : undefined;
+        const localId = useAppStore
+          .getState()
+          .notify(
+            args.title,
+            args.kind === 'error' ? 'error' : args.kind === 'info' ? 'info' : 'success',
+            {
+              pluginId: id,
+              description: typeof args.description === 'string' ? args.description : undefined,
+              temporary: args.temporary !== false,
+              priority: typeof args.priority === 'number' ? args.priority : undefined,
+              duration:
+                typeof args.duration === 'number'
+                  ? Math.min(30000, Math.max(1500, args.duration))
+                  : 5000,
+              action: label
+                ? {
+                    label,
+                    onPress: () =>
+                      listening && send({ type: 'islune-notification-action', id: key }),
+                  }
+                : undefined,
+              onClose: () => {
+                notices.delete(key);
+                if (listening) send({ type: 'islune-notification-close', id: key });
+              },
+            },
+          );
+        notices.set(key, localId);
+        return;
+      }
+      if (command === 'notification_update') {
+        const localId = notices.get(String(args.id));
+        if (localId && typeof args.action === 'string')
+          useAppStore.getState().updateToast(localId, {
+            action: {
+              label: args.action.slice(0, 30),
+              disabled: args.disabled === true,
+              onPress: () => listening && send({ type: 'islune-notification-action', id: args.id }),
+            },
+          });
+        return;
+      }
       if (command === 'dialog_open')
         return allowPath(await open(args as OpenDialogOptions), chosenInputs);
       if (command === 'dialog_save')
@@ -408,6 +456,7 @@ export function OfficialPluginSurface({
         });
     return () => {
       listening = false;
+      for (const localId of notices.values()) useAppStore.getState().dismissToast(localId);
       resumeDeferred.current = undefined;
       deferred.length = 0;
       window.clearTimeout(quietTimer);

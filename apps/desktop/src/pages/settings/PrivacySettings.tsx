@@ -1,3 +1,4 @@
+import { toast } from '../../services/feedback';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { isTauri } from '@tauri-apps/api/core';
@@ -8,7 +9,6 @@ import {
   SettingGroup,
   SettingRow,
   Toggle,
-  toast,
   useReducedUiMotion,
 } from '@islune/ui';
 import StorageMaintenance from '../../app/StorageMaintenance';
@@ -269,7 +269,8 @@ export function PrivacySettings() {
                 )}
                 {enable ? (
                   <p>
-                    Islune 将使用现有密钥加密本地数据库中的数据。完成后，软件会重新启动。请先保存正在编辑的内容。
+                    Islune
+                    将使用现有密钥加密本地数据库中的数据。完成后，软件会重新启动。请先保存正在编辑的内容。
                   </p>
                 ) : final ? (
                   <>

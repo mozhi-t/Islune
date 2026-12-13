@@ -1,8 +1,9 @@
+import { toast } from '../services/feedback';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { Button, SettingGroup, toast } from '@islune/ui';
+import { Button, SettingGroup } from '@islune/ui';
 import { Asterisk, TriangleAlert } from 'lucide-react';
 import { call, settings } from '../services/core';
 import {

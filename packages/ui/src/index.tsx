@@ -19,9 +19,9 @@ import { FieldLabelContext, FieldVariantContext } from './field-context';
 import { Modal } from './modal';
 export { Button, type ButtonProps } from './button';
 export { IconButton, type IconButtonProps } from './icon-button';
-export { AnimatedHeadingText, AnimatedPageHeading } from './animated-page-heading';
+export { AnimatedHeadingText, AnimatedPageHeading, RollingHeading } from './animated-page-heading';
 export { useReducedUiMotion } from './reduced-motion';
-export { TimePicker, type TimePickerProps, type TimePickerUnit } from './time-picker';
+export { TimePicker, TimeWheel, type TimePickerProps, type TimePickerUnit } from './time-picker';
 export { NavigationItem, type NavigationItemProps } from './navigation-item';
 export {
   SegmentedControl,
@@ -38,7 +38,7 @@ export {
 } from './floating-menu';
 export { confirmDialog, type ConfirmDialogOptions } from './dialog-requests';
 export { Sheet } from './sheet';
-export { AlertDialog, Modal } from './modal';
+export { AlertDialog, Modal, ResizingModalDialog, ResizingAlertDialog } from './modal';
 export {
   Avatar,
   Calendar,

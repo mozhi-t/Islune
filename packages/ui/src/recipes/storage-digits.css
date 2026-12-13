@@ -64,3 +64,10 @@
     --storage-digit-leave: storage-digit-exit;
   }
 }
+
+.official-update-rolling .storage-digit {
+  --storage-digit-step: 140ms;
+}
+.official-update-rolling[data-cycle] .storage-digit {
+  --storage-digit-step: 70ms;
+}

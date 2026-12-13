@@ -204,7 +204,6 @@ pub fn run() {
             }
             app.manage(vault_window::Controller::new(workspace));
             setup_tray(app.handle())?;
-            desktop_updates::start(app.handle().clone());
             vault_window::begin(app.handle());
             Ok(())
         })
@@ -314,6 +313,8 @@ pub fn run() {
                 commands::data::note_export,
                 commands::data::file_import,
                 commands::data::notification_list,
+                desktop_notifications::notification_send,
+                desktop_notifications::notification_snapshot,
                 commands::data::notification_read,
                 commands::data::notification_delete,
                 desktop_notifications::notification_popup_snapshot,
@@ -562,6 +563,7 @@ fn build_state(
 }
 
 fn start_workers(app: &tauri::AppHandle) {
+    desktop_updates::start(app.clone());
     desktop_notifications::monitor_visible_popups(app);
     privacy_password::start_worker(app);
     let state = app.state::<AppState>();
@@ -703,12 +705,16 @@ fn start_workers(app: &tauri::AppHandle) {
     };
     tauri::async_runtime::spawn(async move {
         let mut next_retention_check = std::time::Instant::now();
+        let mut next_sync_notice = std::time::Instant::now();
         loop {
             let Ok(activity) = handle.state::<storage_maintenance::Normal>().activity() else {
                 tokio::time::sleep(Duration::from_secs(5)).await;
                 continue;
             };
             if std::time::Instant::now() >= next_retention_check {
+                if let Err(error) = handle.state::<AppState>().services.unread_count() {
+                    log::warn!("Notification cleanup failed: {}", error.code);
+                }
                 if let Err(error) = cleanup_workspace.retained_databases() {
                     log::warn!("Retained database cleanup: {}", error.code);
                 }
@@ -717,6 +723,10 @@ fn start_workers(app: &tauri::AppHandle) {
             if let Err(error) = sync.run_scheduled().await {
                 if error.code != "SYNC_BUSY" {
                     log::warn!("Background sync: {}", error.code);
+                    if std::time::Instant::now() >= next_sync_notice {
+                        next_sync_notice = std::time::Instant::now() + Duration::from_secs(3600);
+                        desktop_notifications::notify(&handle,json!({"title":"自动同步或备份失败","body":error.message,"action":"sync","kind":"error","priority":8})).await;
+                    }
                     let _ = handle.emit("data-changed", ());
                 }
             } else {

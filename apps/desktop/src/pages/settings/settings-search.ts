@@ -132,6 +132,7 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
       false,
       'developer',
     ],
+    ['notification-test', '通知测试', '开发者选项 临时 长期 发送 延迟 托盘', false, 'developer'],
     ['copy-runtime', '运行环境', '开发者选项 诊断 版本 WebView', false, 'developer'],
     [
       'preview-plugin-updates',

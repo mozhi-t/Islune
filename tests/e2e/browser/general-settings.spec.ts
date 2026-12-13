@@ -487,3 +487,29 @@ test('retained pages expire after ten minutes in the background and reopening re
   await expect(notes).toHaveCount(0);
   await expect(taskList).toBeVisible();
 });
+
+test('official plugin requests host feedback and receives the undo action', async ({ page }) => {
+  await mockDesktopPreferences(page, ['notes']);
+  await mockOfficialPages(page);
+  await page.goto('/notes');
+  const frame = page.frameLocator('iframe[title="笔记"]');
+  await frame.locator('h1').waitFor();
+  await frame.locator('h1').evaluate((node) => {
+    window.addEventListener('message', (e) => {
+      if (e.data.type === 'islune-notification-action' && e.data.id === 'undo')
+        node.textContent = '已撤回';
+    });
+    window.parent.postMessage(
+      {
+        type: 'islune-plugin-request',
+        id: 'n1',
+        command: 'notification_send',
+        args: { id: 'undo', title: '笔记已移入回收站', action: '撤回', temporary: true },
+      },
+      '*',
+    );
+  });
+  const toast = page.locator('[data-slot="toast"]').filter({ hasText: '笔记已移入回收站' });
+  await toast.getByRole('button', { name: '撤回' }).click();
+  await expect(frame.locator('h1')).toHaveText('已撤回');
+});

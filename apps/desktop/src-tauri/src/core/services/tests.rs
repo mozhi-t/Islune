@@ -511,3 +511,156 @@ fn scheduling_rejects_invalid_owner_dates_deleted_tasks_and_revoked_permissions(
         .unwrap();
     assert_eq!(count, 0);
 }
+
+#[test]
+fn notification_history_migrates_expires_orders_and_survives_restart() {
+    use chrono::{Duration, Utc};
+    let (directory, db, services) = workspace();
+    for (id, days) in [("expired", 16), ("old", 14)] {
+        db.connection.lock().unwrap().execute(
+            "INSERT INTO core_notifications(id,plugin_id,title,body,created_at) VALUES(?1,'official.notes','old','note',?2)",
+            rusqlite::params![id,(Utc::now()-Duration::days(days)).to_rfc3339()]
+        ).unwrap();
+    }
+    for notice in [
+        json!({"id":"low","title":"saved","priority":1}),
+        json!({"id":"downloading","type":1,"title":"download"}),
+        json!({"id":"high","action":"sync","priority":9,"title":"sync"}),
+        json!({"id":"temp","temporary":true,"title":"temp"}),
+    ] {
+        services.save_notification(&notice).unwrap();
+    }
+    let items = services.list_notifications(false).unwrap();
+    assert_eq!(items.as_array().unwrap().len(), 4);
+    assert_eq!(items[0]["priority"], 0);
+    assert_eq!(items[1]["type"], 2);
+    assert_eq!(items[2]["source"], "official.notes");
+    assert_eq!(items[3]["source"], "Islune");
+    assert!(
+        items
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item.get("deviceId").is_none())
+    );
+    let path = directory.path().join("local/notifications.json");
+    let mut legacy = items.clone();
+    legacy[0]["deviceId"] = json!("old-device");
+    std::fs::write(&path, legacy.to_string()).unwrap();
+    assert_eq!(services.unread_count().unwrap(), 4);
+    assert!(!std::fs::read_to_string(path).unwrap().contains("deviceId"));
+    services.mark_notification_read(Some("old")).unwrap();
+    services.delete_notification("low").unwrap();
+    let reopened = CoreServices::new(directory.path().to_path_buf(), db).unwrap();
+    assert_eq!(reopened.unread_count().unwrap(), 2);
+    assert_eq!(reopened.list_notifications(false).unwrap()[0]["id"], "high");
+    reopened.mark_notification_read(None).unwrap();
+    assert_eq!(reopened.unread_count().unwrap(), 0);
+    assert_eq!(
+        reopened
+            .list_notifications(false)
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+}
+
+#[test]
+fn temporary_plugin_notifications_skip_history_and_retries_preserve_read_state() {
+    let (_directory, db, services) = workspace();
+    register_worker(&db);
+    for temporary in [true, false] {
+        services
+            .request(
+                "com.example.worker",
+                "notifications.send",
+                json!({"title":"message","priority":8,"temporary":temporary}),
+            )
+            .unwrap();
+    }
+    let notices = services.due_notifications().unwrap();
+    assert_eq!(notices.len(), 2);
+    let items = services.list_notifications(false).unwrap();
+    assert_eq!(items.as_array().unwrap().len(), 1);
+    assert_eq!(items[0]["source"], "com.example.worker");
+    assert_eq!(items[0]["priority"], 8);
+    services.mark_notification_read(None).unwrap();
+    services
+        .mark_notification_failed(items[0]["id"].as_str().unwrap())
+        .unwrap();
+    assert_eq!(services.due_notifications().unwrap().len(), 1);
+    assert_eq!(services.unread_count().unwrap(), 0);
+}
+
+#[test]
+fn notification_batch_delete_preserves_other_and_new_entries() {
+    let (_directory, _db, services) = workspace();
+    for id in ["a", "b", "read", "new"] {
+        services
+            .save_notification(&json!({"id":id,"title":id}))
+            .unwrap();
+    }
+    services.mark_notification_read(Some("read")).unwrap();
+    let ids = ["a".to_string(), "b".to_string()].into_iter().collect();
+    assert_eq!(services.delete_notifications(&ids).unwrap()["deleted"], 2);
+    assert_eq!(services.list_notifications(true).unwrap()[0]["id"], "new");
+    assert_eq!(services.unread_count().unwrap(), 1);
+    assert_eq!(
+        services
+            .list_notifications(false)
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
+#[test]
+fn notification_history_migrates_sealed_files_to_plain_json_and_rejects_damage() {
+    use crate::core::{sync::encryption, vault::VaultKey};
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let directory = tempfile::tempdir().unwrap();
+    let key = Arc::new(
+        VaultKey::new(uuid::Uuid::new_v4().to_string(), encryption::random_key()).unwrap(),
+    );
+    let path = directory
+        .path()
+        .join("local")
+        .join(&key.id)
+        .join("notifications.json");
+    let db = Arc::new(
+        Database::initialize_keyed(
+            &directory.path().join("user_data/workspace.db"),
+            key.clone(),
+        )
+        .unwrap(),
+    );
+    let s = CoreServices::new(directory.path().to_path_buf(), db).unwrap();
+    s.save_notification(&json!({"id":"one","title":"plain text"}))
+        .unwrap();
+    let raw = fs::read(&path).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&raw).unwrap()[0]["title"],
+        "plain text"
+    );
+    let sealed = encryption::seal(&key.staging, &raw, b"islune/local-notifications/v1").unwrap();
+    fs::write(
+        &path,
+        json!({"version":1,"sealed":STANDARD.encode(sealed)}).to_string(),
+    )
+    .unwrap();
+    assert_eq!(
+        s.list_notifications(false).unwrap()[0]["title"],
+        "plain text"
+    );
+    assert_eq!(
+        serde_json::from_slice::<Value>(&fs::read(&path).unwrap()).unwrap()[0]["title"],
+        "plain text"
+    );
+    fs::write(&path, b"{}").unwrap();
+    assert!(s.save_notification(&json!({"id":"two"})).is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), "{}");
+}

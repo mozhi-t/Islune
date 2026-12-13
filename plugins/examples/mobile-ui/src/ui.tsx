@@ -11,8 +11,7 @@ import {
   Slider,
   Surface,
   Switch,
-  Toast,
-  ToastViewport,
+  notify,
 } from '@workspace/plugin-sdk/ui';
 import { invokePlugin } from '@workspace/plugin-sdk/web';
 import '@workspace/plugin-sdk/ui/styles.css';
@@ -24,7 +23,6 @@ function Page() {
   const [busy, setBusy] = useState(true);
   const [loaded, setLoaded] = useState(false);
   const [dialog, setDialog] = useState(false);
-  const [notice, setNotice] = useState<{ text: string; kind: 'success' | 'error' }>();
 
   async function load() {
     setBusy(true);
@@ -32,7 +30,7 @@ function Page() {
       setValues(await invokePlugin<typeof defaults>('load'));
       setLoaded(true);
     } catch (error) {
-      setNotice({ text: String(error), kind: 'error' });
+      void notify(String(error), { kind: 'error', temporary: true }).catch(console.error);
     } finally {
       setBusy(false);
     }
@@ -46,9 +44,11 @@ function Page() {
     setBusy(true);
     try {
       setValues(await invokePlugin<typeof defaults>('save', values));
-      setNotice({ text: '已保存，主页组件会显示这些值。', kind: 'success' });
+      void notify('已保存，主页组件会显示这些值。', { kind: 'success', temporary: true }).catch(
+        console.error,
+      );
     } catch (error) {
-      setNotice({ text: String(error), kind: 'error' });
+      void notify(String(error), { kind: 'error', temporary: true }).catch(console.error);
     } finally {
       setBusy(false);
     }
@@ -137,13 +137,6 @@ function Page() {
           </Button>
         </DialogFooter>
       </Dialog>
-      <ToastViewport aria-live="polite">
-        {notice && (
-          <Toast kind={notice.kind} onClose={() => setNotice(undefined)}>
-            {notice.text}
-          </Toast>
-        )}
-      </ToastViewport>
     </main>
   );
 }

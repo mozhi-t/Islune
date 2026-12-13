@@ -1,6 +1,61 @@
 {
   "schemaVersion": 1,
   "compositions": {
+    "apps/desktop/src/shell/SoftwareUpdate.tsx#UpdateProgress": {
+      "presentation": ["ProgressBar", "UpdateDigits"],
+      "styles": "./ui/recipes.css",
+      "note": "在软件更新和通知中心显示下载进度。"
+    },
+    "apps/desktop/src/shell/SoftwareUpdate.tsx#SoftwareUpdateProvider": {
+      "presentation": ["Button", "Checkbox", "Dialog", "DialogFooter", "ProgressBar"],
+      "styles": "./ui/recipes.css",
+      "note": "协调软件更新和通知中心操作。"
+    },
+    "apps/desktop/src/shell/SoftwareUpdate.tsx#ReleaseNotes": {
+      "presentation": ["Button", "Checkbox", "Dialog", "DialogFooter", "ProgressBar"],
+      "styles": "./ui/recipes.css",
+      "note": "显示版本说明。"
+    },
+    "apps/desktop/src/pages/settings/UpdateSettings.tsx#UpdateSettings": {
+      "presentation": ["ReleaseNotes", "UpdateProgress", "Button", "Select", "SettingGroup", "SettingRow", "Toggle"],
+      "styles": "./ui/recipes.css",
+      "note": "配置软件更新并显示安装包下载状态。"
+    },
+    "apps/desktop/src/components/StorageDigits.tsx#UpdateDigits": {
+      "presentation": ["StorageDigits"],
+      "styles": "./ui/recipes.css",
+      "note": "滚动显示安装包和插件的下载百分比。"
+    },
+    "apps/desktop/src/pages/plugins/OfficialPluginUpdates.tsx#UpdateDialog": {
+      "presentation": ["UpdateDigits", "Button", "Dialog", "DialogFooter", "ProgressBar"],
+      "styles": "./ui/recipes.css",
+      "note": "显示更新进度、失败和重试操作。"
+    },
+    "apps/desktop/src/pages/plugins/OfficialPluginUpdates.tsx#OfficialPluginUpdatePreview": {
+      "presentation": ["UpdateDigits", "Button", "Dialog", "DialogFooter", "ProgressBar"],
+      "styles": "./ui/recipes.css",
+      "note": "使用演示数据预览插件更新提示。"
+    },
+    "apps/desktop/src/pages/plugins/OfficialPluginUpdates.tsx#OfficialPluginUpdateController": {
+      "presentation": ["UpdateDigits", "Button", "Dialog", "DialogFooter", "ProgressBar"],
+      "styles": "./ui/recipes.css",
+      "note": "整合插件更新状态和自动检查失败通知。"
+    },
+    "apps/desktop/src/pages/plugins/OfficialPluginUpdates.tsx#CheckOfficialPluginUpdatesButton": {
+      "presentation": ["UpdateDigits", "Button", "Dialog", "DialogFooter", "ProgressBar"],
+      "styles": "./ui/recipes.css",
+      "note": "手动检查插件更新并反馈结果。"
+    },
+    "apps/desktop/src/pages/plugins/OfficialPluginUpdates.tsx#Changelog": {
+      "presentation": ["UpdateDigits", "Button", "Dialog", "DialogFooter", "ProgressBar"],
+      "styles": "./ui/recipes.css",
+      "note": "插件更新说明支持按语言展示。"
+    },
+    "apps/desktop/src/components/NotificationPopup.tsx#NotificationPopup": {
+      "presentation": ["Button", "Surface"],
+      "styles": "./ui/recipes.css",
+      "note": "后台应用样式通知和任务跳转。"
+    },
     "apps/desktop/src/app/App.tsx#App": {
       "presentation": [
         "Button",
@@ -47,20 +102,20 @@
       "styles": "./ui/recipes.css",
       "note": "应用编排、数据和路由保留在宿主；其导航、通知、空状态、弹窗和引导界面使用开放的组件与样式。"
     },
-    "apps/desktop/src/app/App.tsx#NotificationPanel": {
-      "presentation": [
-        "Button",
-        "Dialog",
-        "DialogFooter",
-        "Empty",
-        "Switch",
-        "NavigationItem",
-        "PageHeader",
-        "Toast",
-        "ToastViewport"
-      ],
+    "apps/desktop/src/components/NotificationCenter.tsx#NotificationCenter": {
+      "presentation": ["Modal", "Panel"],
       "styles": "./ui/recipes.css",
-      "note": "应用编排、数据和路由保留在宿主；其导航、通知、空状态、弹窗和引导界面使用开放的组件与样式。"
+      "note": "宿主负责前台通知投递和本机消息列表。"
+    },
+    "apps/desktop/src/components/NotificationCenter.tsx#Panel": {
+      "presentation": ["Modal", "Button", "Tabs", "AnimatePresence", "motion", "UpdateProgress"],
+      "styles": "./ui/recipes.css",
+      "note": "按阅读状态筛选提醒，显示下载进度和资源操作。"
+    },
+    "apps/desktop/src/pages/settings/DeveloperSettings.tsx#NotificationTest": {
+      "presentation": ["Button", "SettingRow", "Dialog", "Field", "Input", "Select", "DialogFooter"],
+      "styles": "./ui/recipes.css",
+      "note": "通知测试使用宿主的真实投递渠道。"
     },
     "apps/desktop/src/app/App.tsx#Onboarding": {
       "presentation": [
@@ -1028,15 +1083,20 @@
     }
   },
   "presentations": {
+    "apps/desktop/src/shell/SoftwareUpdate.tsx": "24f64893e1db27e06fca91f6a88d9cb5d42b9416ad7e7830b386461b89ef0951",
+    "apps/desktop/src/pages/settings/UpdateSettings.tsx": "e6f435662719c68bd0c61d97b7b5682463e17d10ff4f4867853d28c13f9d5acf",
+    "apps/desktop/src/pages/plugins/OfficialPluginUpdates.tsx": "4477b89c356d338236799558aed1f3d992cb3ce7b31e3f72c6ff13fbafda86d7",
+    "apps/desktop/src/components/NotificationPopup.tsx": "8c55dceee3fedf3f24d8f35edb6e8bf1d66317fa33aa6d62e94ae62a97814cfa",
+    "apps/desktop/src/components/NotificationCenter.tsx": "1697dfa6a08a70cf361f7be04ed895773095506c147b8a6c56f3d8fe5c49bd5a",
     "apps/desktop/src/pages/plugins/PluginSettingsActions.tsx": "b28b733b6ec21388d8973c0243480cd14911beed22a2e6dee5f0f5504abe0a02",
-    "apps/desktop/src/shell/WindowCloseFlow.tsx": "fd049d3a05ff37860f735c304cf34984c7c2b6f7daf294aeaca6f7d2d1f874d7",
-    "apps/desktop/src/pages/settings/GeneralSettings.tsx": "e05234ea5a29d4adb40f13f77495b7b40beafc2314ca7d255ce48568c47d7780",
-    "apps/desktop/src/app/App.tsx": "30a689d5d01a62d77f078b13c3874624c5987cede770e52ccfb8010454ca71cb",
+    "apps/desktop/src/shell/WindowCloseFlow.tsx": "a85756a330cf9d48bdcb901e353c61c7d8068509d751f89a643fa168df2ca8bb",
+    "apps/desktop/src/pages/settings/GeneralSettings.tsx": "897e4892e1b921f377db011598dab0b8479567d236c7c4c3ca2b9a887089c756",
+    "apps/desktop/src/app/App.tsx": "392aba15ca9fd25ab3ed6292f116eaaad6b91c98531a283e2d204f77dc1d325f",
     "apps/desktop/src/app/DatabaseMaintenanceSteps.tsx": "2a2be3896d39bdd98c925ac5ff52df3118ae33054868f76f28fc92f88eb7d155",
-    "apps/desktop/src/pages/settings/PrivacySettings.tsx": "03c445b933acc7390d82e2f6d6abfbb649d9ebf59f1c4e50130df7c7b3511c8d",
+    "apps/desktop/src/pages/settings/PrivacySettings.tsx": "3edd5f3699b732452016f87cc8e9a142e258780987b300fcdcf626700a81716c",
     "apps/desktop/src/app/MaintenanceProgress.tsx": "ed472f5975a2c1ed30c985113789729e3dad76dce28fa8c60064969c70df704c",
     "apps/desktop/src/app/StorageExitWarning.tsx": "a9c146bf81bfad5ce18080d46cc2af1927f82e0c108c5b5884b25764ed4cfc81",
-    "apps/desktop/src/app/StorageMaintenance.tsx": "982066163366ccfc068a6ad021b1bb374f11d3cf23f53a3a13bc751777ae6678",
+    "apps/desktop/src/app/StorageMaintenance.tsx": "554e9aef0314cfec8e9244cdd0f23e95bb871b281d4ecb12d0fadcbd6faf12f3",
     "apps/desktop/src/app/VaultLocked.tsx": "0119c766a8311b61eafdbb67f3d29f36e58c25483378f85ca4bf7e00507aa5bd",
     "apps/desktop/src/components/Bookmarks.tsx": "66ea21d5557bf3114ee3620edc62fa28b63cc71c5f2fc963ddc4983a511ac27f",
     "apps/desktop/src/components/DeclarativePlugin.tsx": "1d31277c090e1059467e451df30b8e707dac064445e2e10878afe26cd0783081",
@@ -1044,40 +1104,44 @@
     "apps/desktop/src/components/PageHeader.tsx": "092473a14fadaa129145e36353a6c3ac8a19782465a684dbbb135d3542548519",
     "apps/desktop/src/components/PluginContributions.tsx": "12caf20cf7b088d19eb4307794d3bffea7851680c2ba37c48417cd1c39d4219d",
     "apps/desktop/src/components/ShortcutSettings.tsx": "9bef2088668e2f51b477f830a9f714275c2b3245592b960aae0767687fde59af",
-    "apps/desktop/src/components/StorageDigits.tsx": "9c380bae6b3118ed516c2895b996abf231f05ecfa9e9ce9bbec909476c04c0ea",
-    "apps/desktop/src/pages/dashboard/Dashboard.tsx": "dc9ce2a36ef9cf532465ca46b05f5a57f8da2ed8df52c76a20884bd9bdc558da",
+    "apps/desktop/src/components/StorageDigits.tsx": "431c22033e17faf1934cf95efe595ea7b54523d57fc270c46b094df45540616e",
+    "apps/desktop/src/pages/dashboard/Dashboard.tsx": "63afde5c5bac570967462adf85bc7a8b9d69ad6ebe71aafbc3833ac71ab0798d",
     "apps/desktop/src/pages/plugins/Plugins.tsx": "16a841aed9e9949e82256f734bc9f1b31c2409313035ae681506d698bf3c6f24",
-    "apps/desktop/src/pages/plugins/PluginControls.tsx": "398d95df8008947369d268fcb71c677da7f6354ca289ea84f12ad293371b8e1f",
+    "apps/desktop/src/pages/plugins/PluginControls.tsx": "e1abddf16bb9d7b7ccceb9db52909b6bccd53bb395cf0cecd37de6b6ca03508c",
     "apps/desktop/src/pages/plugins/PluginInstall.tsx": "b0ed7bfe91656d479f42a83c8803363446626c56f283b9af9ecd2c4526784cd3",
-    "apps/desktop/src/pages/plugins/OfficialPluginSurface.tsx": "ebb85721060e3f37ee5a314b7f60db41c065b8f3eecf2fc2fa031a9065087302",
+    "apps/desktop/src/pages/plugins/OfficialPluginSurface.tsx": "6bdd725dfa1821a70aed1062fe42cccd840d4c60935adaa70cf9f0c9538843e8",
     "apps/desktop/src/pages/plugins/PluginMarketplace.tsx": "714f9edc5dbfa4e38423575fc98c18ed8b2650dc365bafb7a2f54bb702d8a568",
     "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx": "d32e58fc5d68908d85375e9b224bcccf8ab0f5c8b778b4bdf1900d904bf50e68",
-    "apps/desktop/src/pages/settings/AboutSettings.tsx": "7904203f8e25fd5d2c0f91f570a2e884f1afe83e95f784355de0538594573a46",
+    "apps/desktop/src/pages/settings/AboutSettings.tsx": "cd4eaa9ab8589c55f28234ba5170f7f18e6e1156f880237093d42861aee39202",
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "9f63367c567cb6f4af5d90eb5adaa705de4e81d3521487bffbc5cef4e61f86be",
     "apps/desktop/src/pages/settings/AutomaticDisturbSettings.tsx": "62fc08beaee453090f2012243e956b6a09f1f91dea23854dcf32ef78e8a45c1f",
     "apps/desktop/src/pages/settings/BackupRestore.tsx": "ae4e578d5451d0fc65cf64d6a2955fdb9002cab556ed9dbf115ef971411c96f0",
-    "apps/desktop/src/pages/settings/DeveloperSettings.tsx": "144472572709a52625571773af2b0ad3cc95ecb8228533f0294c477a465decdb",
-    "apps/desktop/src/pages/settings/NotificationSettings.tsx": "2166667e1140828b51842289f0e66e1a5fa7b499c81d4c8c66fa29cfce8124f5",
-    "apps/desktop/src/pages/settings/Settings.tsx": "173ba58127108e20204e53972a30e5b71e73630436cf01ac31eb9727ee727833",
+    "apps/desktop/src/pages/settings/DeveloperSettings.tsx": "48e3b2c80514a4c5f3c9909a5d27556a2c814abbbadddd2adec8370e1c172d5f",
+    "apps/desktop/src/pages/settings/NotificationSettings.tsx": "909d39bb4e5d3a4909938ca75d15e731ef278c178e0148977e8d0dfd921ee486",
+    "apps/desktop/src/pages/settings/Settings.tsx": "14b5ae33f9c993a93fceacae89a2ceb3432b15623b8987cb0394596fec8bcc64",
     "apps/desktop/src/pages/settings/SettingsContent.tsx": "9bd8b82ebfab025276ccacb8efef94157bff9f43992c6e7812c8cb6d2eade916",
     "apps/desktop/src/pages/settings/SettingsSearch.tsx": "1d7ebe219223845c0254366d7e76cd755826517737880576e1236d1b25adea98",
-    "apps/desktop/src/pages/settings/StorageActions.tsx": "7376900848cfd6245d49129a27bd051c604250e1223f4e4e676263adecc5de7f",
+    "apps/desktop/src/pages/settings/StorageActions.tsx": "2183a62d09584ebe33acbd649f376908deaa6c41bc471ed104818930a1a1ab46",
     "apps/desktop/src/pages/settings/StorageAnalysis.tsx": "db8a701d3bb63178acd2864dc5fe7991cd8d1503afa1c805c45193673d8e8030",
     "apps/desktop/src/pages/settings/StorageSourceSettings.tsx": "91c90a414ee938855b1b24aeda32987a3c38964c2c38df5354808eb727ce685d",
-    "apps/desktop/src/pages/settings/StorageVerification.tsx": "d846733a5722a9077504fa73f7c50c602f63032931b7ab1b2958999df315d22c",
+    "apps/desktop/src/pages/settings/StorageVerification.tsx": "6e864d3667fe1e74598c4fc54c9851292c893791c3ef7b48c84c4f4ce492683a",
     "apps/desktop/src/pages/settings/RetainedDatabases.tsx": "5686d8300a257f5a5eba8ba7026f804f2590894f5428fc30a57923f94d2cd9fc",
     "apps/desktop/src/pages/settings/SyncSettings.tsx": "21e879ac800708b82f39450c3f47af2634501db759a6a6de6b839b0ceb4185cd",
     "apps/desktop/src/shell/CommandPalette.tsx": "6ee2c6c9eec7a1127ceb3eb771587c20c7bb5c860d27344f479b322c651f0b9b",
-    "apps/desktop/src/shell/WindowChrome.tsx": "404d7b244a23ff457a50760ed28146ce87161d0d7d2e510e82c0476084031638",
+    "apps/desktop/src/shell/WindowChrome.tsx": "fa208b925f2fe60886bba9a1f8a8a0ba2b6e594a74d44ecf1b3890b22ea26af6",
     "apps/desktop/src/app/PrivacyGate.tsx": "03d09bc8a72960aaf7c9c43ed006840a626d95a2607a199ae1e6763056ae0cee",
     "apps/desktop/src/components/PrivacyPasswordInput.tsx": "fa3bff354b473591fe75f908a4b06d71c269806fd31815d4d6d4695c52fdfa8e",
-    "apps/desktop/src/app/StartupGate.tsx": "b6b7cf32f3e74149b315be0096cc09fc250227aa79704bc23814fe9c6165f466",
-    "apps/desktop/src/main.tsx": "e7f34f2501ece9f1a39eaef3726491ea37de03e13c70ff4b09b0366ff7342c5d",
+    "apps/desktop/src/app/StartupGate.tsx": "909d6c811aa3536b860217603e9ae4e5d766d1dad273dd3b0c922173739fbac2",
+    "apps/desktop/src/main.tsx": "275524bd9d195324620ec3f7f12ffa38e53d937fdffa7cbcfe5f827e9ccb86ee",
     "apps/desktop/src/pages/plugins/usePluginInstallProtection.tsx": "ab8de3538c67b04ab43481f04e475e582ec73e0e5bbe8675446e2e5974ed0583",
-    "apps/desktop/src/pages/settings/PrivacyPasswordSettings.tsx": "3bf2c6cd97c73ee5a1c8864ea3c9afd5cf6c40b2aec62981439bfa3d2a85224c",
+    "apps/desktop/src/pages/settings/PrivacyPasswordSettings.tsx": "cefcffcfbde2f36902e3746f2e2cc3c7c36eddd95d86b5589eb313d597255969",
     "apps/desktop/src/components/NumberStepper.tsx": "07336ac43da128175998acf1d2aa5d545cc6360f94717446a81681774d8ff5de"
   },
   "dependencies": {
+    "@tanstack/react-query": {
+      "kind": "runtime",
+      "note": "查询缓存和数据请求上下文，无独立界面。"
+    },
     "lucide-react": {
       "entry": "./ui/icons",
       "kind": "ui"

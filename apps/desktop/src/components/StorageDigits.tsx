@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useEffect, useEffectEvent, useState, type CSSProperties } from 'react';
 import '@islune/ui/recipes/storage-digits.css';
 
 export function StorageDigits({ value, frames }: { value: string; frames?: readonly string[] }) {
@@ -47,6 +47,29 @@ export function StorageDigits({ value, frames }: { value: string; frames?: reado
           </span>
         );
       })}
+    </span>
+  );
+}
+
+export function UpdateDigits({ value }: { value: number }) {
+  const [digits, setDigits] = useState({ from: value, to: value });
+  const advance = useEffectEvent(() => {
+    setDigits((current) => (current.to === value ? current : { from: current.to, to: value }));
+  });
+  useEffect(() => {
+    // Progress events can arrive faster than one roll. Each tick takes the latest value.
+    const timer = window.setInterval(() => advance(), 150);
+    return () => window.clearInterval(timer);
+  }, []);
+  const change = digits.to - digits.from;
+  // A jump of whole tens still passes through intervening ones digits.
+  const crossesDigitCycle = change !== 0 && change % 10 === 0;
+  const frames = crossesDigitCycle
+    ? [digits.from, digits.to - Math.sign(change), digits.to]
+    : [digits.from, digits.to];
+  return (
+    <span className="official-update-rolling" data-cycle={crossesDigitCycle || undefined}>
+      <StorageDigits value={String(digits.to)} frames={frames.map(String)} />
     </span>
   );
 }

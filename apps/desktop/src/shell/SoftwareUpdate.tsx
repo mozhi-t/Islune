@@ -1,11 +1,21 @@
+import { useAppStore } from '../stores/app';
+import { toast } from '../services/feedback';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { Button, Checkbox, Dialog, DialogFooter, ProgressBar, toast } from '@islune/ui';
+import {
+  Button,
+  Checkbox,
+  Dialog,
+  DialogFooter,
+  ProgressBar,
+  useReducedUiMotion,
+} from '@islune/ui';
 import { flushAll } from '../services/autosave';
 import { call } from '../services/core';
 import { displayDesktopVersion } from '../services/desktop-version';
 import { usePrivacyPasswordStatus } from '../services/privacy-password';
+import { UpdateDigits } from '../components/StorageDigits';
 import './software-update.css';
 
 export interface UpdatePreferences {
@@ -122,12 +132,13 @@ export function ReleaseNotes({ changes }: { changes: LocalizedChanges }) {
 }
 
 export function UpdateProgress({ value }: { value: number }) {
+  const reduced = useReducedUiMotion();
   return (
     <ProgressBar className="software-update-progress" value={value} aria-label="安装包下载进度">
       <ProgressBar.Track>
         <ProgressBar.Fill />
       </ProgressBar.Track>
-      <span aria-hidden="true">{value}%</span>
+      <span aria-hidden="true">{reduced ? value : <UpdateDigits value={value} />}%</span>
     </ProgressBar>
   );
 }
@@ -140,6 +151,7 @@ export function SoftwareUpdateProvider({
   children: ReactNode;
 }) {
   const privacy = usePrivacyPasswordStatus();
+  const muted = useAppStore((s) => s.notificationsMuted);
   const allowPrompts = started && privacy.data?.locked === false;
   const [status, setStatus] = useState<UpdateStatus>();
   const [loadError, setLoadError] = useState<string>();
@@ -196,7 +208,7 @@ export function SoftwareUpdateProvider({
     allowPrompts &&
     !!update &&
     !status?.installedFrom &&
-    (manual || (savedSnooze !== snoozeValue && dismissed !== update.version));
+    (manual || (!muted && savedSnooze !== snoozeValue && dismissed !== update.version));
 
   function dismiss() {
     if (installing || !update) return;
@@ -355,7 +367,7 @@ export function SoftwareUpdateProvider({
       )}
       <Dialog
         title="更新成功"
-        open={allowPrompts && !!status?.installedFrom}
+        open={allowPrompts && !muted && !!status?.installedFrom}
         onOpenChange={(next) => {
           if (!next) void acknowledge();
         }}

@@ -112,6 +112,9 @@ export function createPluginContext(transport: HostTransport = wasmTransport) {
         body: string,
         options?: {
           resourceRef?: { pluginId: string; resourceType: string; resourceId: string };
+          /** True skips local history. Defaults to false for scheduled reminders. */
+          temporary?: boolean;
+          priority?: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
           persistentInApp?: boolean;
         },
       ) => request('notifications.send', { title, body, ...options }),

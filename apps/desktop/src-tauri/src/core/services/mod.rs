@@ -1,5 +1,6 @@
 mod attachments;
 mod calendar; // Legacy calendar.schedule adapter.
+mod notification_history;
 mod notifications;
 mod plugin_jobs;
 mod resources;
@@ -27,7 +28,13 @@ impl CoreServices {
             "UPDATE core_notification_jobs SET status='pending' WHERE status='delivering'",
             [],
         )?;
+        db.connection.lock().map_err(|_| unavailable())?.execute(
+            "UPDATE core_notification_jobs SET payload='{}' WHERE status='delivered' AND payload!='{}'", [],
+        )?;
         let service = Self { data_dir, db };
+        if let Err(error) = service.recover_downloads() {
+            log::warn!("Notification history unavailable: {}", error.code);
+        }
         service.initialize_plugin_jobs()?;
         Ok(service)
     }

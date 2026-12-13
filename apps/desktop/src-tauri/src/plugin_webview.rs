@@ -108,6 +108,14 @@ fn serve(
             return Err(CoreError::new("INVALID_REQUEST", "桥接请求无效或过大"));
         }
         let input: BridgeRequest = serde_json::from_slice(request.body())?;
+        if input.entrypoint == "notifications.send" {
+            let plugin = state.plugins.bound_identity(label, &input.token)?;
+            let message = serde_json::from_value(input.payload)?;
+            let foreground = tauri::async_runtime::block_on(
+                crate::desktop_notifications::send_from_ui(app, label, Some(plugin), message),
+            )?;
+            return Ok(("application/json", serde_json::to_vec(&foreground)?));
+        }
         let value =
             state
                 .plugins

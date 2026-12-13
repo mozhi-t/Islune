@@ -95,7 +95,7 @@ function useDialogSizeRef(ref: Ref<HTMLElement> | undefined) {
   return dialog;
 }
 
-function ResizingModalDialog({
+export function ResizingModalDialog({
   ref,
   ...props
 }: ComponentProps<typeof HeroModal.Dialog> & { ref?: Ref<HTMLElement> }) {
@@ -103,7 +103,7 @@ function ResizingModalDialog({
   return <HeroModal.Dialog {...props} {...{ ref: dialog }} />;
 }
 
-function ResizingAlertDialog({
+export function ResizingAlertDialog({
   ref,
   ...props
 }: ComponentProps<typeof HeroAlertDialog.Dialog> & { ref?: Ref<HTMLElement> }) {

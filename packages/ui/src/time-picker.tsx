@@ -212,7 +212,7 @@ interface Drag {
   moved: boolean;
 }
 
-function TimeWheel({
+export function TimeWheel({
   unit,
   value,
   onChange,

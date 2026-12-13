@@ -1,7 +1,8 @@
+import { toast } from '../../services/feedback';
 import { useQuery } from '@tanstack/react-query';
 import { getVersion } from '@tauri-apps/api/app';
 import { isTauri } from '@tauri-apps/api/core';
-import { Avatar, Button, SettingGroup, toast, useReducedUiMotion } from '@islune/ui';
+import { Avatar, Button, SettingGroup, useReducedUiMotion } from '@islune/ui';
 import { ExternalLink, FileText, Globe, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import '@islune/ui/recipes/pages-settings-about.css';

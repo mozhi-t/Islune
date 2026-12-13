@@ -19,6 +19,8 @@ use crate::core::{
 };
 
 use self::feed::Update;
+use crate::desktop_notifications::notify;
+use serde_json::json;
 
 const EVENT: &str = "desktop-update-status";
 const RECEIPT: &str = "installation.json";
@@ -198,6 +200,8 @@ impl DesktopUpdates {
             status.error = None;
             status.progress = Some(0);
         });
+        let id = format!("update:{}", update.version);
+        notify(app,json!({"id":id,"type":1,"version":update.version,"title":"正在下载更新包","body":format!("Islune v{}",update.version)})).await;
         let result = match current.preferences.download_source {
             Source::Github => self.download(app, &update).await,
         };
@@ -206,6 +210,15 @@ impl DesktopUpdates {
             status.ready = result.is_ok();
             status.error = result.as_ref().err().map(|error| error.message.clone());
         });
+        let notice = match &result {
+            Ok(()) => {
+                json!({"id":id,"title":"安装包已下载","body":format!("Islune v{} 已通过校验，可以继续升级。",update.version),"action":"update","version":update.version,"kind":"success"})
+            }
+            Err(error) => {
+                json!({"id":id,"title":"更新包下载失败","body":error.message,"action":"update","version":update.version,"kind":"error","priority":8})
+            }
+        };
+        notify(app, notice).await;
         result
     }
 
@@ -380,8 +393,16 @@ pub(super) fn cancel_launch(app: &AppHandle) {
 
 pub(super) fn start(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
-        if let Err(error) = app.state::<DesktopUpdates>().scan(&app).await {
-            log::info!("Desktop update startup check: {error}");
+        let updates = app.state::<DesktopUpdates>();
+        match updates.scan(&app).await {
+            Err(error) => {
+                log::info!("Desktop update startup check: {error}");
+                notify(&app,json!({"title":"自动检查更新失败","body":error.message,"action":"check","kind":"error","priority":7})).await;
+            }
+            Ok(Some(version)) if !updates.snapshot().preferences.auto_download => {
+                notify(&app,json!({"id":format!("update:{version}"),"title":"发现新版本","body":format!("Islune v{version} 已可下载。"),"action":"update","version":version})).await;
+            }
+            _ => {}
         }
     });
 }

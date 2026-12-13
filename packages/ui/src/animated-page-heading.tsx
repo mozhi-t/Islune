@@ -86,7 +86,7 @@ type HeadingTextProps = { title: string; reduce?: boolean };
 type TitleProps = HeadingTextProps & { reduce: boolean };
 type TitleState = { current: string; parts: TitlePart[] | null };
 
-class RollingHeading extends Component<TitleProps, TitleState, (DOMRect | null)[] | null> {
+export class RollingHeading extends Component<TitleProps, TitleState, (DOMRect | null)[] | null> {
   private heading = createRef<HTMLSpanElement>();
   state: TitleState = { current: this.props.title, parts: null };
 

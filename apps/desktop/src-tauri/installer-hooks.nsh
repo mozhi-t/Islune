@@ -193,5 +193,11 @@ FunctionEnd
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
+  ${If} $UpdateMode <> 1
+    DeleteRegValue HKCU "Software\Classes\AppUserModelId\${BUNDLEID}" "DisplayName"
+    DeleteRegValue HKCU "Software\Classes\AppUserModelId\${BUNDLEID}" "IconUri"
+    DeleteRegKey /ifempty HKCU "Software\Classes\AppUserModelId\${BUNDLEID}"
+    Delete "$LOCALAPPDATA\${BUNDLEID}\notification-icon.png"
+  ${EndIf}
   !insertmacro IsluneProgress 92
 !macroend

@@ -12,11 +12,13 @@ export function Toast({
   children,
   kind = 'success',
   duration = 5000,
+  description,
   action,
   onClose,
 }: Omit<HTMLAttributes<HTMLDivElement>, 'onClose'> & {
   kind?: string;
   duration?: number;
+  description?: string;
   action?: { label: string; onPress: () => void; disabled?: boolean };
   onClose?: () => void;
 }) {
@@ -40,12 +42,20 @@ export function Toast({
   useEffect(() => {
     if (!key.current) return;
     toast.update(key.current, children ?? '', {
-      variant: kind === 'error' ? 'danger' : kind === 'success' ? 'success' : 'default',
+      description,
+      variant:
+        kind === 'error'
+          ? 'danger'
+          : kind === 'success'
+            ? 'success'
+            : kind === 'warning'
+              ? 'warning'
+              : 'default',
       timeout: duration,
       actionProps: action
         ? { children: action.label, onPress: action.onPress, isDisabled: action.disabled }
         : undefined,
     });
-  }, [children, kind, duration, action]);
+  }, [children, kind, duration, description, action]);
   return null;
 }

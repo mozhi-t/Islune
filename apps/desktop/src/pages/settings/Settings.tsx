@@ -1,3 +1,4 @@
+import { toast } from '../../services/feedback';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -15,7 +16,6 @@ import {
   SettingGroup,
   SettingChildren,
   ThemeChoices,
-  toast,
   Toggle,
   useReducedUiMotion,
 } from '@islune/ui';
@@ -329,12 +329,13 @@ export default function SettingsPage() {
       const exporting = call('backup_export', { path }).then(() => {
         void client.invalidateQueries({ queryKey: storageAnalysisKey });
       });
-      toast.promise(exporting, {
-        loading: '正在导出备份…',
-        success: '加密备份已导出，请同时保管恢复密钥',
-        error: (error) => (error as Error).message,
-      });
-      await exporting.catch(() => undefined);
+      const toastId = toast.info('正在导出备份…');
+      try {
+        await exporting;
+        toast.success('加密备份已导出，请同时保管恢复密钥');
+      } finally {
+        toast.close(toastId);
+      }
     } catch (e) {
       toast.danger((e as Error).message);
     } finally {
