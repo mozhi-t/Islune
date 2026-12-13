@@ -10,6 +10,10 @@ const [command, ...args] = process.argv.slice(2);
 const stableVersionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const versionPattern = /^((0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))(?:-beta\.([1-9]\d*))?$/;
 const releaseManifestPattern = /^releases\/v([^/]+)\/manifest\.json$/;
+const releaseAutomation = new Set([
+  '.github/scripts/desktop-release.mjs',
+  '.github/workflows/desktop-release.yml',
+]);
 const windowsTypes = { exe: 'EXE', msi: 'MSI' };
 const linuxTypes = { appimage: 'AppImage', deb: 'DEB', rpm: 'RPM' };
 const macTypes = { dmg: 'DMG' };
@@ -172,24 +176,38 @@ async function validateRelease(pr, head, base, merged = head) {
   const tag = match[1];
   const { core, beta, version } = releaseTag(tag);
   requireCondition(sha.test(head) && sha.test(base) && sha.test(merged), 'Commit SHA is invalid.');
-  requireCondition(
-    git('rev-parse', '--verify', `refs/tags/${tag}^{commit}`) === head,
-    `Push the ${tag} tag pointing to the PR head commit.`,
-  );
+  const tagged = git('rev-parse', '--verify', `refs/tags/${tag}^{commit}`);
   const manifestPath = `releases/${tag}/manifest.json`;
   const previous = new Set(git('ls-tree', '-r', '--name-only', base, 'releases').split('\n'));
-  requireCondition(!previous.has(manifestPath), `${tag} already exists on main.`);
-  requireCondition(
-    !beta || !previous.has(`releases/v${core}/manifest.json`),
-    `v${core} is already finalized. Choose the next target version for this beta.`,
-  );
-  const releaseFiles = git('diff', '--name-only', base, merged, '--', 'releases')
-    .split('\n')
-    .filter((path) => versionPattern.test(releaseManifestPattern.exec(path)?.[1] ?? ''));
-  requireCondition(
-    releaseFiles.length === 1 && releaseFiles[0] === manifestPath,
-    'Add one versioned manifest and preserve the manifests for previous releases.',
-  );
+  const repair = previous.has(manifestPath);
+  if (repair) {
+    requireCondition(
+      pr.head.ref === `release/repair-${tag}` &&
+        git('merge-base', tagged, base) === tagged &&
+        git('log', '-1', '--format=%H', tagged, '--', manifestPath) === tagged,
+      'Release repair PRs require the original version commit on main and a release/repair-vX.Y.Z branch.',
+    );
+    for (const source of [base, tagged]) {
+      const changed = git('diff', '--no-renames', '--name-only', source, merged).split('\n');
+      requireCondition(
+        changed.every((path) => releaseAutomation.has(path)),
+        'Release repair PRs may only change desktop release automation. The tagged software and notes must stay identical.',
+      );
+    }
+  } else {
+    requireCondition(tagged === head, `Push the ${tag} tag pointing to the PR head commit.`);
+    requireCondition(
+      !beta || !previous.has(`releases/v${core}/manifest.json`),
+      `v${core} is already finalized. Choose the next target version for this beta.`,
+    );
+    const releaseFiles = git('diff', '--name-only', base, merged, '--', 'releases')
+      .split('\n')
+      .filter((path) => versionPattern.test(releaseManifestPattern.exec(path)?.[1] ?? ''));
+    requireCondition(
+      releaseFiles.length === 1 && releaseFiles[0] === manifestPath,
+      'Add one versioned manifest and preserve the manifests for previous releases.',
+    );
+  }
   const manifest = await validateManifest(tag, (path) => git('show', `${merged}:${path}`));
   return { tag, version, beta: manifest.beta };
 }
@@ -237,7 +255,7 @@ async function plan() {
   const release = await validateRelease(pr, pr.head.sha, event.before, after);
   requireCondition(
     git('rev-parse', `${pr.head.sha}^{tree}`) === git('rev-parse', `${after}^{tree}`),
-    'The merged source must match the tagged source. Update the release branch against main before merging.',
+    'The merged source must match the release PR head. Update the release branch against main before merging.',
   );
   const matrix = JSON.stringify({
     include: Object.entries(platforms).map(([target, { rustTarget, runner, types }]) => ({
