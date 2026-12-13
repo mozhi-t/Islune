@@ -23,6 +23,7 @@ export interface OfficialUpdate {
   version: string;
   currentVersion: string;
   changes: Changes;
+  changesEn?: Changes;
 }
 
 type Stage = 'queued' | 'downloading' | 'installing' | 'succeeded' | 'skipped' | 'failed';
@@ -87,14 +88,17 @@ export function CheckOfficialPluginUpdatesButton() {
   );
 }
 
-function Changelog({ changes }: { changes: Changes }) {
+function Changelog({ update }: { update: OfficialUpdate }) {
+  const english = /^en(?:-|$)/i.test(document.documentElement.lang);
+  const changes = english ? update.changesEn : update.changes;
+  if (!changes) return null;
   return (
-    <div className="official-changelog">
+    <div className="official-changelog" lang={english ? 'en' : 'zh-CN'}>
       {(
         [
-          ['added', '新增'],
-          ['fixed', '修复'],
-          ['other', '其他'],
+          ['added', english ? 'Added' : '新增'],
+          ['fixed', english ? 'Fixed' : '修复'],
+          ['other', english ? 'Other' : '其他'],
         ] as const
       )
         .filter(([group]) => changes[group].length > 0)
@@ -254,7 +258,7 @@ function UpdateDialog({
                       更新日志 <ChevronDown size={14} aria-hidden="true" />
                     </span>
                   </summary>
-                  <Changelog changes={update.changes} />
+                  <Changelog update={update} />
                 </details>
               </li>
             ))}
