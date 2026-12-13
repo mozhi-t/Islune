@@ -526,7 +526,16 @@ fn build_state(
         data_dir.join("plugins"),
         database.clone(),
     )?);
-    official_plugin_updates::install_bundled(app, &data_dir, &database, &plugins)?;
+    let bundled_plugin_error =
+        official_plugin_updates::install_bundled(app, &data_dir, &database, &plugins)
+            .err()
+            .map(|error| {
+                log::warn!(
+                    "Could not load bundled official plugins ({}): {error}",
+                    error.code
+                );
+                error
+            });
     let dispatcher = services.clone();
     plugins.set_service_dispatcher(Arc::new(move |caller, operation, payload| {
         if operation == "attachments.import" {
@@ -543,6 +552,7 @@ fn build_state(
         database,
         plugins,
         official_updates: official_plugin_updates::OfficialUpdates::default(),
+        bundled_plugin_error,
         services,
         sync,
         data_dir,

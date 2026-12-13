@@ -7,7 +7,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { App } from './app/App';
 import { PrivacyGate, ReportPrivacyActivity } from './app/PrivacyGate';
 import { StorageExitWarning } from './app/StorageExitWarning';
-import { shouldShowStartup, StartupGate } from './app/StartupGate';
+import { BundledPluginStartupWarning, shouldShowStartup, StartupGate } from './app/StartupGate';
 import { useDesktopAppearance } from './shell/appearance';
 import { SoftwareUpdateProvider } from './shell/SoftwareUpdate';
 import { WindowCloseFlow } from './shell/WindowCloseFlow';
@@ -53,6 +53,7 @@ function Workspace({ onStartupReady }: { onStartupReady?: () => void }) {
       ) : (
         <>
           <App onStartupReady={onStartupReady} />
+          {windowLabel === 'main' && !onStartupReady && <BundledPluginStartupWarning />}
           <StorageExitWarning />
         </>
       )}

@@ -1,11 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 
+type BundledPluginError = { code: string; message: string };
+
 declare global {
   interface Window {
     startupTest: {
       calls: string[];
       introFinished: boolean;
-      finishServices: () => void;
+      finishServices: (bundledPluginError?: BundledPluginError) => void;
       finishDashboard: () => void;
     };
   }
@@ -17,7 +19,7 @@ async function mockStartup(page: Page, locked = false, startupAnimation?: 'parti
       const state = {
         calls: [] as string[],
         introFinished: false,
-        finishServices: () => {},
+        finishServices: (_bundledPluginError?: BundledPluginError) => {},
         finishDashboard: () => {},
       };
       let callback = 0;
@@ -38,8 +40,8 @@ async function mockStartup(page: Page, locked = false, startupAnimation?: 'parti
                   title != null &&
                   getComputedStyle(title).opacity === '1' &&
                   document.querySelector('.startup-feedback svg') !== null;
-                return new Promise<void>((resolve) => {
-                  state.finishServices = resolve;
+                return new Promise<BundledPluginError | null>((resolve) => {
+                  state.finishServices = (error) => resolve(error ?? null);
                 });
               }
               case 'dashboard_load':
@@ -71,6 +73,57 @@ async function mockStartup(page: Page, locked = false, startupAnimation?: 'parti
     { locked, startupAnimation },
   );
 }
+
+test('a bundled plugin signature failure shows a warning after the workspace opens', async ({
+  page,
+}) => {
+  await mockStartup(page);
+  await page.goto('/');
+  const reason = '官方发布签名校验失败';
+  await expect.poll(() => page.evaluate(() => window.startupTest.introFinished)).toBe(true);
+  await page.evaluate(
+    (message) =>
+      window.startupTest.finishServices({
+        code: 'OFFICIAL_PLUGIN_SIGNATURE',
+        message,
+      }),
+    reason,
+  );
+  await expect
+    .poll(() => page.evaluate(() => window.startupTest.calls.includes('dashboard_load')))
+    .toBe(true);
+  await page.evaluate(() => window.startupTest.finishDashboard());
+  await expect(page.locator('.app')).toBeVisible();
+  await expect(page.locator('.startup-splash')).toHaveCount(0);
+  await expect(
+    page.getByText('官方插件签名验证失败，请检查一下插件是否为官方插件', { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText(reason, { exact: true })).toBeVisible();
+});
+
+test('the main window can show a signature warning without the startup animation', async ({
+  page,
+}) => {
+  await mockStartup(page);
+  await page.addInitScript(() => {
+    sessionStorage.setItem('islune.startup.complete', 'true');
+    Object.assign(window, { __ISLUNE_STARTUP_READY__: true });
+  });
+  await page.goto('/');
+  await expect
+    .poll(() => page.evaluate(() => window.startupTest.calls.includes('startup_load')))
+    .toBe(true);
+  await page.evaluate(() =>
+    window.startupTest.finishServices({
+      code: 'OFFICIAL_PLUGIN_SIGNATURE',
+      message: '官方发布签名校验失败',
+    }),
+  );
+  await expect(
+    page.getByText('官方插件签名验证失败，请检查一下插件是否为官方插件', { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator('.startup-splash')).toHaveCount(0);
+});
 
 test('startup starts services after the brand entrance and reveals the rendered workspace', async ({
   page,

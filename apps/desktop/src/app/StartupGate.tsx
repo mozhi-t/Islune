@@ -1,4 +1,11 @@
-import { Button, IsluneStar, Spinner, animateIsluneStar, useReducedUiMotion } from '@islune/ui';
+import {
+  Button,
+  IsluneStar,
+  Spinner,
+  animateIsluneStar,
+  toast,
+  useReducedUiMotion,
+} from '@islune/ui';
 import {
   useCallback,
   useEffect,
@@ -20,7 +27,40 @@ import { playStartupParticles } from './startup-particles';
 import '@islune/ui/recipes/startup.css';
 
 const completedKey = 'islune.startup.complete';
-let startupRequest: Promise<void> | undefined;
+type BundledPluginError = { code: string; message: string };
+let startupRequest: Promise<BundledPluginError | null> | undefined;
+let bundledPluginWarningShown = false;
+
+function loadStartup() {
+  startupRequest ??= call<BundledPluginError | null>('startup_load').catch((failure) => {
+    startupRequest = undefined;
+    throw failure;
+  });
+  return startupRequest;
+}
+
+export function BundledPluginStartupWarning() {
+  useEffect(() => {
+    if (!startupRequest && !('__ISLUNE_STARTUP_READY__' in window)) return;
+    let active = true;
+    void loadStartup().then(
+      (error) => {
+        if (!active || !error || bundledPluginWarningShown) return;
+        bundledPluginWarningShown = true;
+        const title =
+          error.code === 'OFFICIAL_PLUGIN_SIGNATURE'
+            ? '官方插件签名验证失败，请检查一下插件是否为官方插件'
+            : '内置官方插件加载失败';
+        toast.warning(title, { description: error.message });
+      },
+      () => {},
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+  return null;
+}
 
 // The four ellipses and Gaussian blur from brand.svg, in the same coordinate system as the star.
 const glowGeometry = [
@@ -74,11 +114,7 @@ export function StartupGate({ children }: { children: (onReady?: () => void) => 
   useEffect(() => {
     if (phase !== 'loading') return;
     let active = true;
-    startupRequest ??= call<void>('startup_load').catch((failure) => {
-      startupRequest = undefined;
-      throw failure;
-    });
-    void startupRequest.then(
+    void loadStartup().then(
       () => {
         if (active) setPhase('mounting');
       },

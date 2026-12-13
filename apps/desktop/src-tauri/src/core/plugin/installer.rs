@@ -189,13 +189,25 @@ fn prepare_bytes(
     let signature_path = staging.path().join("signature.json");
     let mut warnings = vec![];
     let signature = if signature_path.is_file() {
+        let signature_error = |message| {
+            if official_identity {
+                official::signature_error(message)
+            } else {
+                invalid(message)
+            }
+        };
         let signed: PackageSignature = serde_json::from_slice(&fs::read(signature_path)?)?;
+        if official_identity && signed.key_id != official::KEY_ID {
+            return Err(official::signature_error(
+                "官方插件必须使用官方发布密钥签名",
+            ));
+        }
         if signed.algorithm != "Ed25519" {
-            return Err(invalid("不支持此插件签名算法"));
+            return Err(signature_error("不支持此插件签名算法"));
         }
         checksums.remove("signature.json");
         if signed.files != checksums {
-            return Err(invalid("插件签名文件清单不匹配"));
+            return Err(signature_error("插件签名文件清单不匹配"));
         }
         let encoded = if signed.key_id == official::KEY_ID {
             official::PUBLIC_KEY.trim()
@@ -214,11 +226,11 @@ fn prepare_bytes(
         let signature = Signature::from_slice(
             &STANDARD
                 .decode(&signed.signature)
-                .map_err(|_| invalid("插件签名格式无效"))?,
+                .map_err(|_| signature_error("插件签名格式无效"))?,
         )
-        .map_err(|_| invalid("插件签名长度无效"))?;
+        .map_err(|_| signature_error("插件签名长度无效"))?;
         key.verify_strict(&serde_json::to_vec(&signed.files)?, &signature)
-            .map_err(|_| invalid("插件签名验证失败，文件可能被篡改"))?;
+            .map_err(|_| signature_error("插件签名验证失败，文件可能被篡改"))?;
         format!("verified:{}", signed.key_id)
     } else {
         warnings.push("此插件未签名；仅安装您信任来源的插件".into());
@@ -226,7 +238,9 @@ fn prepare_bytes(
     };
     let official = official_identity && signature == format!("verified:{}", official::KEY_ID);
     if manifest.id.starts_with("official.") && !official {
-        return Err(invalid("官方插件必须使用官方发布密钥签名"));
+        return Err(official::signature_error(
+            "官方插件必须使用官方发布密钥签名",
+        ));
     }
     Ok(PreparedPackage {
         inspection: PackageInspection {

@@ -170,13 +170,13 @@ pub(crate) fn begin(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub(crate) async fn startup_load(app: AppHandle) -> CoreResult<()> {
+pub(crate) async fn startup_load(app: AppHandle) -> CoreResult<Option<CoreError>> {
     let controller = app.state::<Controller>();
     let _busy = controller.busy.lock().await;
-    if ready(&app) {
-        return Ok(());
+    if !ready(&app) {
+        attempt_locked(&app, Action::Retry).await?;
     }
-    attempt_locked(&app, Action::Retry).await
+    Ok(app.state::<AppState>().bundled_plugin_error.clone())
 }
 
 enum Action {
@@ -322,7 +322,8 @@ fn open_main(handle: &AppHandle, state: Option<AppState>) -> CoreResult<()> {
             main_builder(handle).and_then(|builder| {
                 let builder = builder
                     .focused(false)
-                    .always_on_top(preferences.always_on_top);
+                    .always_on_top(preferences.always_on_top)
+                    .initialization_script("window.__ISLUNE_STARTUP_READY__ = true;");
                 let builder = if resume_adoption {
                     builder.initialization_script("window.__ISLUNE_STORAGE_ADOPTION__ = true;")
                 } else {
