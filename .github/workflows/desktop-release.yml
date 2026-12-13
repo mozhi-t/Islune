@@ -64,7 +64,19 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libxdo-dev libsoup-3.0-dev librsvg2-dev libfuse2 patchelf rpm
       - if: runner.os == 'Windows'
         name: Install Windows native build tools
-        run: choco install nasm strawberryperl --yes --no-progress
+        shell: pwsh
+        run: |
+          choco install nasm strawberryperl --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $nasm = Join-Path $env:ProgramFiles 'NASM'
+          if (-not (Test-Path -LiteralPath (Join-Path $nasm 'nasm.exe') -PathType Leaf)) {
+            throw 'Chocolatey did not install nasm.exe in Program Files.'
+          }
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value $nasm -Encoding utf8
+          $perl = Join-Path "$($env:SystemDrive)/" 'Strawberry/perl/bin'
+          if (Test-Path -LiteralPath (Join-Path $perl 'perl.exe') -PathType Leaf) {
+            Add-Content -LiteralPath $env:GITHUB_PATH -Value $perl -Encoding utf8
+          }
       - name: Install project dependencies
         run: |
           npm install --global pnpm@12.6.0
