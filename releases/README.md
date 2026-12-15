@@ -28,7 +28,7 @@
 - `desktop-release` 环境只开放给 `main`。其中的 `ISLUNE_RELEASE_SIGNING_KEY` 是 Base64 编码的 Ed25519 PKCS#8 私钥。[更新器源码](../apps/desktop/src-tauri/src/desktop_updates/feed.rs)里的公钥常量会编译进桌面程序，CI 也从该常量读取公钥。
 - CI 对待上传的实际安装包逐个计算 SHA-256，用私钥签名摘要的 32 字节，并签名完整发布清单。清单中的 `signature` 和安装包的 `.sig` 记录同一个 Base64 编码的签名，可公开验证。上传前，CI 重新计算包体摘要并用公钥核验全部签名。应用下载后执行同样的校验。
 - 当前安装包采用独立的 Ed25519 签名。Windows Authenticode、macOS Developer ID 签名及公证需要相应的平台证书与配置。
-- 仓库变量 `ISLUNE_OFFICIAL_PLUGIN_TAG` 应指向 `mozhi-t/Islune-plugins` 中已发布的签名插件批次。桌面打包会核验清单签名、官方插件表和五个安装包的大小与 SHA-256。官方表的 `minimumHostVersion` 决定插件支持的最低桌面版本，`0.0.0` 表示兼容所有版本。
+- 仓库变量 `ISLUNE_OFFICIAL_PLUGIN_TAG` 应指向 `mozhi-t/Islune-plugins` 中已发布的签名插件批次。桌面打包会核验清单签名、官方插件表和各插件包的大小与 SHA-256。官方表的 `minimumHostVersion` 决定插件支持的最低桌面版本，`0.0.0` 表示兼容所有版本。
 - CI 移除清单 `version` 的 `v` 前缀后，将完整 SemVer 注入主程序与自定义安装器的 Tauri 配置。Beta 的 MSI 和 macOS 系统元数据使用目标版的数字版本，DEB 使用 `X.Y.Z~beta.N`，RPM 使用 `X.Y.Z-0.beta.N`。应用内部使用完整版本排序，默认升级入口是各平台的自定义安装器。
 
-本轮的实际草稿发布测试和软件升级联调在发布文案与测试版版本号确认后进行。
+发布前请核对草稿中的版本号、更新说明和附件，并验证从上一版本升级的流程。

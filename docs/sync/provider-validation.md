@@ -1,6 +1,6 @@
 # Provider 兼容性与验证矩阵
 
-更新日期为 2026-11-24。下表记录适配范围和实测环境。AWS 与七牛尚未进行云端实测。
+下表记录适配范围和实测环境。AWS 与七牛尚未进行云端实测。
 
 | 服务/能力                     | 适配代码                                                       | 资料核对                                                | 实际网络验证                                                                               |
 | ----------------------------- | -------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -59,9 +59,9 @@ cargo test -p islune minio_ --locked -- --ignored --nocapture
 | `minio_deleted_attachment_reclaims_only_the_last_owner_bytes` | 部分所有者删除时保留共享文件，最后一个删除后回收设备文件和远端分块，新设备不会重新下载已删除附件 |
 | `minio_legacy_attachment_migrates_and_later_reclaims_its_chunks` | 读取旧版清单和分块，将删除发布到新版目录，回收旧版分块 |
 
-2026-11-24 运行 `scripts/test-sync.ps1`，10 项通过，脚本自动停止隔离 MinIO。新增协议路径已在该环境验证，实际云端供应商仍待分别验证。
+运行 `scripts/test-sync.ps1`，10 项通过，脚本自动停止隔离 MinIO。新增协议路径已在该环境验证，实际云端供应商仍待分别验证。
 
-2026-10-24 本机已验证官方固定源码构建、HTTP 健康检查、AWS Python SDK 建桶、重复启动复用、停止和重启，以及端口已有监听时拒绝启动。随后运行 `.\scripts\test-sync.ps1 -KeepRunning`，Windows x86_64 的 Rust test profile 三项真实集成全部通过：`3 passed; 0 failed; 0 ignored; 72 filtered out; finished in 14.41s`。src/main.rs 目标无匹配测试，正常返回成功。测试没有自动删除整套远端测试 Vault；专用测试 Bucket 的清理由测试环境维护者执行。
+早期测试覆盖了官方固定源码构建、HTTP 健康检查、AWS Python SDK 建桶、重复启动复用、停止和重启，以及端口已有监听时拒绝启动。随后运行 `.\scripts\test-sync.ps1 -KeepRunning`，Windows x86_64 的 Rust test profile 三项真实集成全部通过：`3 passed; 0 failed; 0 ignored; 72 filtered out; finished in 14.41s`。src/main.rs 目标无匹配测试，正常返回成功。测试没有自动删除整套远端测试 Vault；专用测试 Bucket 的清理由测试环境维护者执行。
 
 同日，在 FTS rowid 优化及后续 Core 集成之后，运行 `.\scripts\test-sync.ps1` 验证当前代码的全部六项：`6 passed; 0 failed; 0 ignored; 89 filtered out; finished in 13.24s`。三个新用例和原三个用例均实际通过，main 目标无匹配测试正常返回。脚本自动停止隔离 MinIO，测试 TCP 代理的线程和临时监听也已结束。新增用例没有增加生产故障开关或修改 Provider 接口。
 

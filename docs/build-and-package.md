@@ -42,11 +42,11 @@ pnpm test:desktop:windows
 
 插件编译工具的首次准备见 [插件工具安装脚本](plugin-development/install-tools.ps1)。原生测试使用 `.test-runtime/native-*` 隔离数据，先核验 `data_info` 才执行写入；不要把测试指向个人数据目录。普通发行程序不使用测试数据目录覆盖。
 
-人工验收时使用 `pnpm dev`，核对主页、五个工具、设置、插件、备份和重启恢复。开始前关闭自己之前启动的 Vite 预览，避免端口占用或复用旧缓存。测试范围与尚未验证事项见 [PROGRESS.md](../PROGRESS.md) 和 [验收矩阵](acceptance.md)；不能把未运行的用例算作通过。
+运行 `pnpm dev`，检查主页、设置、插件、备份和重启恢复。启动前先关闭已有的 Vite 预览服务，避免端口冲突。
 
 ## 3. 生成发行程序或安装包
 
-确认当前源码通过所需验收、应用已完全退出后，选择一种构建方式：
+从[插件发布页](https://github.com/mozhi-t/Islune-plugins/releases)获取同一批次的清单、签名、官方插件表和插件包，放在 `dist/official-plugins/` 中，或将 `ISLUNE_OFFICIAL_PLUGIN_DIR` 指向对应目录。退出应用后，按需选择构建命令。
 
 ```powershell
 # 仅生成 release EXE，不生成安装程序

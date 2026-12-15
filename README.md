@@ -1,71 +1,76 @@
-# Islune
+<p align="center">
+  <img src="apps/desktop/src-tauri/icons/128x128.png" width="104" height="104" alt="Islune">
+</p>
 
-本地优先的个人桌面应用，把笔记、任务清单、碎片笔记、订阅开销和白板放在同一处。采用 Tauri2、React、TypeScript Strict、HeroUI v3、Tailwind4、Rust 和 SQLite。
+<h1 align="center">Islune</h1>
 
-**当前源码0.1.0为Windows验收版。** 当前界面使用 HeroUI 实色组件与轻量交互，桌面构建和打包由用户手动执行。自行打包见 [Windows构建与打包说明](docs/build-and-package.md)；旧发行产物保留为历史交付。功能及验证边界见 [验收矩阵](docs/acceptance.md)。
+<p align="center"><strong>用插件，打造一款属于自己的 All In One 软件</strong></p>
 
-## 功能
+## 什么是 Islune？
 
-- 可编辑主页：添加/复制/配置组件，拖动缩放、网格吸附、断点布局、撤销重做及插件禁用占位。
-- 五个官方工具：Tiptap笔记、任务清单、想法收集转换、订阅付款统计、Excalidraw白板。
-- 应用外壳：图标侧栏与具体资源收藏、独立圆形页面操作、命令搜索、界面偏好、通知、快捷键、托盘和置顶收集窗。
-- 真实插件机制：本地包安装/更新回滚、权限撤销、受限WASM、声明式Widget、隔离WebView，以及协议/SDK/CLI和Focus Timer示例。
-- 单一SQLite：表所有权、声明式CRUD/迁移、资源授权、版本历史、中文搜索、附件与同事务同步日志。
-- 加密备份同步：Online Backup、S3增量日志、冲突保留、独立附件传输、系统keyring、恢复口令与恢复密钥。遗留附件支持保守扫描与确认清理。
+Islune 是一款以「万物皆可插件」为核心理念的开源软件。它可以是记录生活的笔记软件、处理工作的效率工具，也可以是规划日程的时间管理软件。您既可以只启用一款插件，也可以通过自由组合插件，打造一款适合自己生活和工作习惯的综合性软件。
 
-应用只管理当前用户的一份数据，没有工作空间创建、选择或切换。内部`workspace.db`文件名、pnpm workspace和`.islune-plugin`包格式均不是产品工作空间。
+以笔记插件为例，搭配碎片笔记，就能随手收集写作素材，再整理成文。搭配任务清单和白板，则可以用白板梳理项目思路，用笔记记录方案，再把待办事项列入清单，跟进项目进度。
 
-## 安装与运行
+## 核心特点
 
-调试程序位于 `target/debug/islune.exe`。确认功能后自行执行打包，生成 `target/release/bundle/nsis/Islune_0.1.0_x64-setup.exe`；当前旧安装文件不代表最新源码。历史安装与示例插件说明见 [Windows交付指南](docs/release/windows-0.1.0.md)。构建产物不进入Git。
+- **按需组合插件**。每个插件都能单独安装、启用和更新。除了[官方插件](https://github.com/mozhi-t/Islune-plugins/blob/dev/README.md#官方插件表)，您还可以安装第三方插件，或[自己开发插件](docs/plugin-development/getting-started.md)。
+- **个性化主页**。用不同插件提供的小组件搭建自己的主页，一眼就能看到关心的数据。自由调整组件的大小和位置，让布局既美观，又方便快速浏览。
+- **隐私保护**。新建数据库默认加密。您还可以设置隐私密码，选择哪些操作需要验证身份，或开启防截屏模式。
+- **本地优先**。数据直接保存在您的设备上，无需配置云服务，断网时也能查看和编辑本地内容。
+- **备份与同步**。您可以随时将加密备份导出到本地。需要在多台设备间同步数据时，可接入自己选择的 S3 兼容存储服务。
 
-源码需要Node24+、pnpm12.6、Rust及对应平台桌面依赖。Windows需要MSVC C++、Windows SDK和WebView2，本机工具链已验证。
+## 技术栈与架构
+
+Islune 采用主程序与插件分离的架构。主程序负责界面框架、数据管理和系统服务，插件实现具体功能。两者通过插件协议通信，可以分别开发和发布。
+
+| 模块         | 技术栈                             | 职责                                                   |
+| ------------ | ---------------------------------- | ------------------------------------------------------ |
+| 桌面端       | Tauri 2、React、TypeScript、HeroUI | 管理窗口和导航，展示主页、小组件和插件页面             |
+| 核心服务     | Rust、SQLite、SQLCipher            | 处理数据读写、权限校验、加密备份和同步                 |
+| 插件运行环境 | WebAssembly、Extism、WebView       | 运行插件逻辑，隔离独立页面，通过受控接口提供主程序服务 |
+
+更多技术细节见[架构说明](docs/architecture/overview.md)。
+
+## 下载与安装
+
+1. 前往 [GitHub Releases](https://github.com/mozhi-t/Islune/releases)，选择适合操作系统的安装包，按提示完成安装。
+2. 首次启动时，创建本地数据库或从备份恢复数据。请妥善保管恢复密钥或恢复口令。
+3. 打开「插件管理」，点击「插件市场」旁的「浏览」，安装或启用需要的插件。
+4. 回到主页，点击「编辑主页 → 添加组件」，调整好布局后点击「保存布局」。
+
+[个性化主页](docs/user-guide/dashboard.md) · [管理插件](docs/user-guide/plugins.md) · [备份与恢复](docs/user-guide/sync.md)
+
+## 从源码运行
+
+以 Windows 桌面端为例。先安装 Git、Node.js 24 或更高版本、pnpm 12.6.0 和 Rust stable，再按[构建说明](docs/build-and-package.md)配置 Windows 开发环境。在 PowerShell 中运行以下命令。
 
 ```powershell
+git clone --branch dev https://github.com/mozhi-t/Islune.git
+Set-Location Islune
 pnpm install --frozen-lockfile
 pnpm run doctor
 pnpm dev
 ```
 
-`pnpm dev:web`仅提供浏览器界面预览，真实数据操作需桌面宿主。`pnpm build:desktop`构建发行安装包。
+只需预览界面时，可以运行 `pnpm dev:web`。要在桌面端加载官方插件，请按[开发指南](DEVELOPMENT.md#代码与数据边界)配置插件包目录。Android 开发请参阅[移动端联调指南](apps/mobile/README.md)。
 
-## 验证
+## 开发插件
 
-```powershell
-pnpm check
-pnpm test:rust
-pnpm lint:rust
-pnpm test:e2e
-pnpm test:desktop:windows
-./scripts/test-sync.ps1
-```
+现有插件无法满足您的需求？您还可以自行开发插件，或借助 AI 把想法变成可用的插件。
 
-当前 HeroUI 组件、任务清单及其他功能的已执行检查见 [PROGRESS.md](PROGRESS.md)，包含类型检查、Vitest、共享 UI 审计、浏览器和 Windows 原生测试的分轮结果。旧玻璃实现的像素和动效测试仅为历史记录。Windows 测试入口可从管理员终端降至 Medium；Rust 的 ignored 用例需显式运行，不能计入默认通过数量。
+向 AI 描述您想实现的功能和使用场景，并提供[插件开发入门](docs/plugin-development/getting-started.md)和 [TypeScript SDK 文档](docs/plugin-development/sdk.md)，让它协助编写代码、配置插件清单和排查错误。完成后，用 CLI 打包成 `.islune-plugin` 文件，在 Islune 中核对权限并测试功能。
 
-仍未完成macOS/Linux实际构建、AWS/七牛账号验证和完整异常/性能矩阵；当前未配置 GitHub Actions 工作流。Excalidraw相关chunk仍有体积提示。各项证据与剩余事项见下列文档。
+如果您愿意分享自己的插件，发布后可填写[第三方插件提交表单](https://github.com/mozhi-t/Islune-plugins/issues/new?template=submit-plugin.yml)，申请收录到插件市场。
 
-## 工程与文档
+## 反馈与贡献
 
-```text
-apps/desktop/        React界面、Tauri与Rust Core
-packages/ui/         共享组件与设计样式
-packages/plugin-*/   协议、SDK与CLI
-plugins/             官方清单与真实第三方示例
-tests/               前端、浏览器、原生与安装验证
-docs/                需求、架构与使用指南
-```
+欢迎在 [Issues](https://github.com/mozhi-t/Islune/issues) 提出建议或报告问题。报告问题时，请注明操作系统、Islune 版本和复现步骤。分享截图或日志前，请移除个人信息。
 
-- [进度](PROGRESS.md)、[开发说明](DEVELOPMENT.md)、[逐项验收](docs/acceptance.md)、[性能基线](docs/performance.md)
-- [原始任务书](docs/requirements.md)、[架构决策](docs/architecture/decisions.md)、[总体架构](docs/architecture/overview.md)
-- [插件开发](docs/plugin-development/getting-started.md)、[数据库](docs/database/schema.md)、[S3验证](docs/sync/provider-validation.md)
-- [主页](docs/user-guide/dashboard.md)、[导航收藏](docs/user-guide/navigation.md)、[插件](docs/user-guide/plugins.md)、[同步恢复](docs/user-guide/sync.md)、[数据管理](docs/user-guide/data.md)
-
-通用 UI 组件统一使用 [HeroUI v3](docs/design-system/heroui.md)，由 `packages/ui` 向主程序和插件 SDK 提供共享实现。新增或修改 UI 组件前，必须使用 HeroUI React MCP 查阅对应版本的官方文档和示例，具体要求见 [开发说明](DEVELOPMENT.md#ui-组件开发)。视觉规则见 [DESIGN.md](DESIGN.md)，主题变量来自 `packages/ui/src/theme.css`、`@heroui/styles` 及共享 recipes。
-
-根`.gitignore`排除依赖、工具、构建产物、运行数据库、附件和凭据，保留锁文件、迁移、源码与必要夹具。沿用现有dev分支；仅在用户要求时创建本地提交，不自动推送Git。
+如果您想改进主程序、补充测试或完善文档，请阅读[贡献指南](CONTRIBUTING.md)和[社区行为准则](CODE_OF_CONDUCT.md)。修改官方插件请前往 [Islune-plugins](https://github.com/mozhi-t/Islune-plugins/blob/dev/CONTRIBUTING.md)。
 
 ## 开源许可
 
-Copyright © 2026 MoZhi.
+Islune 采用 [Apache License 2.0](LICENSE)。
 
-Islune 采用 Apache License 2.0，完整条款见 [LICENSE](LICENSE)。
+Copyright © 2026 MoZhi.

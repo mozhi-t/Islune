@@ -53,15 +53,15 @@ node scripts/rust.mjs test -p islune core_database_ten_thousand_chinese_notes_ba
 
 数据库大小分别报告主文件、WAL、SHM 及合计，备份文件单独报告；这些值包含索引、历史和同步日志，不能用纯文本字节数替代。记录的是单次开发构建实测，不能推导为其他机器或发行版的性能承诺。
 
-## 本机结果
+## 测试环境与结果
 
-记录日期：2026-10-24。Windows 11 专业工作站版 22621，x86_64，Intel Xeon E5-2673 v3 @ 2.40 GHz（12 个可见逻辑处理器），15.9 GiB 内存；Rust 1.99.1，Cargo `test` profile，未优化构建，启用 debug assertions。这是开发会话中的一次实测，未隔离其他系统负载。
+Windows 11 专业工作站版 22621，x86_64，Intel Xeon E5-2673 v3 @ 2.40 GHz（12 个可见逻辑处理器），15.9 GiB 内存；Rust 1.99.1，Cargo `test` profile，未优化构建，启用 debug assertions。测试时未隔离其他系统负载。
 
 执行结果：`1 passed; 0 failed; 0 ignored; 75 filtered out; finished in 234.06s`。随后顺序执行 `node scripts/rust.mjs clippy --workspace --all-targets --locked -- -D warnings`，通过且无警告。
 
 | 操作                                              |             实际耗时 |
 | ------------------------------------------------- | -------------------: |
-| 初始化数据库和五个官方插件 Schema                 |            40.140 ms |
+| 初始化数据库和官方插件 Schema                 |            40.140 ms |
 | 逐条插入 10,000 条笔记，总时间                    |            214.215 s |
 | 单条结构化插入 P50 / P95                          |   21.271 / 39.744 ms |
 | 分页读取并逐条核对 10,000 条，含末尾空页          |              2.742 s |
@@ -92,7 +92,7 @@ node scripts/rust.mjs test -p islune core_database_ten_thousand_chinese_notes_ba
 
 现由普通表 `core_search_keys` 的唯一业务键保存 FTS rowid；通过普通 B-tree 查询定位，再按 FTS rowid 删除和重新插入。映射与全文索引、业务修改、历史及同步日志由原事务一起提交。旧 v1 数据库和旧备份恢复时，`search_rowid_version` 触发一次性事务迁移，从已有全文表建立映射并去重；后续打开直接使用已完成的映射。内部搜索索引版本独立于业务 Schema 和同步记录版本。
 
-2026-10-24 在同一机器、相同构建 profile 和相同基线用例下重跑，所有原有完整性断言保持不变：`1 passed; 0 failed; 0 ignored; 79 filtered out; finished in 40.41s`。
+在同一机器、相同构建 profile 和相同基线用例下重跑，所有原有完整性断言保持不变：`1 passed; 0 failed; 0 ignored; 79 filtered out; finished in 40.41s`。
 
 | 操作                        |           第一次实测 |         rowid 定位后 |
 | --------------------------- | -------------------: | -------------------: |

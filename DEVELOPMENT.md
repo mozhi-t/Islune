@@ -1,16 +1,16 @@
 # 开发与验证
 
-记录日期：2026-10-24。Islune 采用单用户、单份当前数据模型；pnpm workspace 只用于组织代码。各项实际结果见 [验收矩阵](docs/acceptance.md) 和 [进度记录](PROGRESS.md)。
+本文介绍桌面端的开发环境、调试方法和测试命令。首次贡献请从[贡献指南](CONTRIBUTING.md)开始。
 
 ## 环境
 
-本机已安装 Node.js 24.21、pnpm 12.6.0、Rust 1.99.1、Visual Studio Community 2026 C++ 工具链和 Windows SDK，WebView2 为155.0.4283.62。`pnpm run doctor` 已通过。无需再次安装 MSVC。
+安装 Node.js 24 或更高版本、pnpm 12.6.0 和 Rust stable，并通过 rustup 安装 rustfmt 和 Clippy。Windows 还需 Visual Studio 的“使用 C++ 的桌面开发”工作负载、Windows SDK 和 WebView2。
 
 Windows 构建 SQLCipher 需要 MSVC、Windows 原生 Perl 和 NASM。项目的 Cargo 和 Tauri 入口会自动加载 MSVC，并把子进程的 `TEMP` 和 `TMP` 指向 `.tools/windows-build/temp`。构建会静态编译 OpenSSL，并使用 NASM 生成支持硬件加速的汇编例程。安装与便携工具路径见 [Windows 构建与打包说明](docs/build-and-package.md)。
 
 根目录 `.cargo/config.toml` 限制两个构建任务，debug/test 关闭调试符号，release 使用16个代码生成单元并关闭 LTO，避免 Wasmtime/AWS SDK 在16 GB机器上过量使用内存。锁文件必须提交，依赖安装使用 `--frozen-lockfile` / `--locked`。
 
-开发时使用本地检查和构建。桌面发版 PR 及合并后的安装包草稿由 [GitHub Actions 发布流程](releases/README.md)处理，验收结果以各平台实际执行记录为准。
+提交 PR 前按改动范围运行本地检查。桌面端发布流程见[桌面发行](releases/README.md)。
 
 ## UI 组件开发
 
@@ -66,9 +66,9 @@ Windows 的 GPU 硬件加速偏好存在程序控制目录的 `rendering.json` �
 
 `scripts/rust.mjs` 和 `scripts/native.mjs` 自动把当前用户 Cargo 目录加入子进程 PATH。直接运行 cargo 时使用已配置好原生工具的 Visual Studio Developer PowerShell。`pnpm run doctor` 会检查原生工具，须显式加 run 以调用项目脚本。
 
-Rust 默认86项已通过；另外6个真实 MinIO、2个编译插件及1个较慢的性能用例需要显式运行，9个ignored不能算作默认通过。这些显式入口在本轮也已实际执行通过。性能方法和实测数字见 [性能基线](docs/performance.md)。
+Rust 默认跳过标有 `#[ignore]` 的测试。插件、同步和性能测试的运行方式见下文和[性能基线](docs/performance.md)。
 
-## 真实插件
+## 构建和测试示例插件
 
 ```powershell
 ./docs/plugin-development/install-tools.ps1
@@ -78,7 +78,7 @@ pnpm plugin pack plugins/examples/focus-timer
 node scripts/rust.mjs test -p islune compiled_focus_timer_ --locked -- --ignored --test-threads=1
 ```
 
-工具脚本下载到 `.tools/`，校验官方发布 SHA-256，不更改系统 PATH。Focus Timer 的真实 WASM 安装、执行、贡献入口、后台完成、重启及撤权测试已通过。`src/plugin.d.ts` 必须声明全部导出；CLI 会拒绝声明与源码/Manifest 不一致的包。
+工具脚本下载到 `.tools/`，校验官方发布 SHA-256，不更改系统 PATH。这些测试覆盖示例插件的安装、执行、后台任务、重启和撤权。`src/plugin.d.ts` 必须声明全部导出；CLI 会拒绝声明与源码/Manifest 不一致的包。
 
 ## Windows 原生自动化
 
@@ -100,24 +100,20 @@ WebView2 150及以上的管理员宿主会忽略环境变量中的调试参数�
 ./scripts/test-sync.ps1
 ```
 
-脚本从固定 MinIO 官方源码提交构建，用校验过的 Go1.24.2 和独立 Python 环境，启动只监听 loopback 的隔离服务、建测试桶、执行全部三个 `minio_` 用例，最后停止自身创建的进程。无付费账号要求，不会停止端口上已有的未知服务。`-KeepRunning` 可供调试，之后使用 `-Action Stop`。
+脚本从固定 MinIO 官方源码提交构建，用校验过的 Go1.24.2 和独立 Python 环境，启动只监听 loopback 的隔离服务、建测试桶、执行 `minio_` 用例，最后停止自身创建的进程。无付费账号要求，不会停止端口上已有的未知服务。`-KeepRunning` 可供调试，之后使用 `-Action Stop`。
 
-最终6项真实联调已通过，13.24秒；包括独立设备数据库双向加密日志、并发与删除冲突、重复接收、大附件去重、损坏密文、错误恢复密钥、远端备份及恢复旧快照后继续同步、1017对象分页、错误凭据/不可达网络队列保留，以及真实PUT成功回包丢失后的幂等重试。AWS 与七牛尚无实际账号验证，记录在 [Provider 矩阵](docs/sync/provider-validation.md)。
+同步测试覆盖加密日志、冲突处理、附件去重、备份恢复以及网络中断后的重试。各存储服务的验证范围见[兼容性矩阵](docs/sync/provider-validation.md)。
 
 ## 代码与数据边界
 
-React 外壳位于 `apps/desktop/src`，Rust Core 位于 `apps/desktop/src-tauri/src/core`。Windows 发行包从 [Islune-plugins](https://github.com/mozhi-t/Islune-plugins) 取得五个签名插件包，安装到数据目录后加载各自的页面和小组件。浏览器和未配置插件包的桌面开发构建可继续使用旧版预览。插件页面在独立的浏览器源中运行，通过受控消息桥请求宿主能力，WASM 走绑定身份的 HostBridge。
+React 外壳位于 `apps/desktop/src`，Rust Core 位于 `apps/desktop/src-tauri/src/core`。Windows 发行包从 [Islune-plugins](https://github.com/mozhi-t/Islune-plugins) 获取已签名的官方插件包，安装到数据目录后加载各自的页面和小组件。插件页面在独立的浏览器源中运行，通过受控消息桥请求宿主能力，WASM 走绑定身份的 HostBridge。
 
-将 `ISLUNE_OFFICIAL_PLUGIN_DIR` 指向包含全部五个官方插件的签名批次目录后执行 `pnpm build:desktop`。安装器携带清单所列的 `.islune-plugin`、`manifest.json` 和 `manifest.json.sig`。应用启动时验证签名并把插件装到数据目录。`pnpm dev` 同样读取该目录，默认使用 `dist/official-plugins`。`pnpm dev:web` 预览宿主界面。插件的界面测试在 `Islune-plugins` 中运行，宿主的原生装包验收可用 `pnpm test:desktop:windows -Spec tests/e2e/native/official-plugins.e2e.mjs`，该用例使用隔离数据目录。
+将 `ISLUNE_OFFICIAL_PLUGIN_DIR` 指向包含发布清单、签名和全部插件包的目录后执行 `pnpm build:desktop`。安装器携带清单所列的 `.islune-plugin`、`manifest.json` 和 `manifest.json.sig`。应用启动时验证签名并把插件装到数据目录。`pnpm dev` 同样读取该目录，默认使用 `dist/official-plugins`。`pnpm dev:web` 预览宿主界面。插件的界面测试在 `Islune-plugins` 中运行，宿主的原生装包验收可用 `pnpm test:desktop:windows -Spec tests/e2e/native/official-plugins.e2e.mjs`，该用例使用隔离数据目录。
 
 业务修改、版本历史和同步日志在同一事务内提交。跨插件使用授权 Resource API，附件使用 Core API。插件不得获得 SQLite 连接、任意本机路径或主窗口 IPC。收集窗口仅允许受限的 `capture_create`。
 
-运行数据包含 `user_data/workspace.db`、`attachments/`、`plugins/`、`sync/`、`backups/`、`cache/`。内部数据库文件名不对应产品中的工作空间。凭据和随机密钥进入操作系统安全存储。完整备份不含第三方可执行包，恢复后按需重装。
+运行数据包含 `user_data/workspace.db`、`attachments/`、`plugins/`、`sync/`、`backups/`、`cache/`。凭据和随机密钥进入操作系统安全存储。完整备份不含第三方可执行包，恢复后按需重装。
 
-## 本地验证与提交
+## 提交改动
 
-目前不需要远程 CI，已移除 `.github/workflows/` 下的自动检查和手动原生集成测试工作流。开发时按上方命令在本地执行所需检查、构建及集成测试。删除配置的提交推送到对应 GitHub 分支后，该分支不再触发这些工作流。
-
-在现有 dev 分支开发，独立功能/修复完成后提交，提交消息只写中文标题。提交前检查暂存内容，排除工具、构建产物、运行数据库和凭据；保留源码、锁文件、迁移及必要夹具。
-
-当前Windows自行打包流程、产物位置与常见问题见 [构建与打包说明](docs/build-and-package.md)。按用户要求，桌面构建和打包由用户手动执行；小范围组件或文档修改只运行相关检查。
+从 `dev` 创建工作分支，提交前检查暂存内容并排除运行数据、凭据和构建产物。按[提交规范](GIT_COMMIT_CONVENTION.zh-CN.md)使用 `type(scope): 中文描述` 格式的标题和中文正文，在 PR 中说明测试结果。
