@@ -66,21 +66,6 @@ async function settleModal() {
 async function closeDialog() {
   await $('[role="dialog"]').waitForDisplayed({ reverse: true });
 }
-const bookmarksDialog = () => $('//*[@role="dialog"][.//h2[normalize-space(.)="我的收藏"]]');
-async function openBookmarks() {
-  if (!(await bookmarksDialog().isDisplayed())) await $('[aria-label="收藏入口"]').click();
-  await bookmarksDialog().waitForDisplayed();
-  await settleModal();
-}
-async function closeBookmarkEditor() {
-  await $(
-    '//*[@role="dialog"][.//h2[normalize-space(.)="收藏当前页面" or normalize-space(.)="编辑收藏"]]',
-  ).waitForDisplayed({ reverse: true });
-}
-async function closeBookmarks() {
-  await bookmarksDialog().$('[aria-label="关闭"]').click();
-  await bookmarksDialog().waitForDisplayed({ reverse: true });
-}
 async function movePointer(element, dx, dy, id) {
   element = await element;
   await element.scrollIntoView({ block: 'center', inline: 'nearest' });
@@ -239,7 +224,7 @@ describe('official application UI backed by real SQLite', () => {
     }
   });
 
-  it('autosaves Tiptap input, persists a resource bookmark and round-trips Markdown image assets', async () => {
+  it('autosaves Tiptap input, preserves legacy bookmarks and round-trips Markdown image assets', async () => {
     await navigate('/notes');
     await button('新建笔记').click();
     const title = `${marker}-note`;
@@ -255,22 +240,15 @@ describe('official application UI backed by real SQLite', () => {
     );
     assert.ok(note.version > 1);
     const notePath = `/notes?id=${encodeURIComponent(note.id)}`;
-    await openBookmarks();
-    await $('[aria-label="收藏当前页面"]').click();
-    await settleModal();
-    await $('[aria-label="收藏名称"]').setValue(`${marker}-bookmark`);
-    await dialogButton('保存收藏').click();
-    await closeBookmarkEditor();
-    await closeBookmarks();
-    assert.ok(
-      (await invoke('setting_get', { key: 'ui.bookmarks' })).some(
-        (entry) => entry.path === notePath,
-      ),
-    );
+    const legacy = [{ path: notePath, title }];
+    await invoke('setting_set', { key: 'ui.bookmarks', value: legacy });
+    const openNote = () =>
+      browser.execute((path) => {
+        history.pushState(null, '', path);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }, notePath);
     await navigate('/fragments');
-    await openBookmarks();
-    await $(`[aria-label="打开收藏：${marker}-bookmark"]`).click();
-    await bookmarksDialog().waitForDisplayed({ reverse: true });
+    await openNote();
     await $('[aria-label="笔记标题"]').waitForDisplayed();
     assert.equal(await $('[aria-label="笔记标题"]').getValue(), title);
     const png = Buffer.from(
@@ -344,30 +322,15 @@ describe('official application UI backed by real SQLite', () => {
     await screenshot('notes-real-tiptap-image');
     await browser.reloadSession();
     await completeOnboarding();
-    await openBookmarks();
-    await $(`[aria-label="打开收藏：${marker}-bookmark"]`).click();
-    await bookmarksDialog().waitForDisplayed({ reverse: true });
+    assert.deepEqual(await invoke('setting_get', { key: 'ui.bookmarks' }), legacy);
+    assert.equal(await $('[aria-label="收藏入口"]').isExisting(), false);
+    await openNote();
     await preview.waitForDisplayed();
     assert.equal(await $('[aria-label="笔记标题"]').getValue(), title);
-    await openBookmarks();
-    await $(`[aria-label="重命名收藏：${marker}-bookmark"]`).click();
-    await settleModal();
-    await $('[aria-label="收藏名称"]').setValue(`${marker}-renamed`);
-    await dialogButton('保存收藏').click();
-    await closeBookmarkEditor();
-    await $(`[aria-label="移除收藏：${marker}-renamed"]`).click();
-    await browser.waitUntil(
-      async () =>
-        !(await invoke('setting_get', { key: 'ui.bookmarks' })).some(
-          (entry) => entry.path === notePath,
-        ),
-    );
     assert.equal(
       (await records('official.notes', 'documents', { id: note.id }))[0].plain_text,
       body,
-      'Removing a bookmark must retain its note',
     );
-    await closeBookmarks();
   });
 
   it('creates a task through the sheet and persists completion and deletion undo', async () => {

@@ -1,24 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
-
-async function bookmarkFixture(page: Page, count: number) {
-  await page.evaluate(async (count) => {
-    // Use the already mounted application's exact module URL (including Vite's
-    // HMR timestamp), so this layout fixture neither remounts React nor adds an
-    // IPC mock. Browser preview never writes personal desktop data.
-    const source = Array.from(document.scripts).find((script) =>
-      script.src.includes('/src/main.tsx'),
-    )!.src;
-    const { queryClient } = await import(/* @vite-ignore */ source);
-    await queryClient.cancelQueries({ queryKey: ['bookmarks'] });
-    queryClient.setQueryData(
-      ['bookmarks'],
-      Array.from({ length: count }, (_, index) => ({
-        path: `/notes?id=bookmark-${index}`,
-        title: `第 ${index + 1} 个收藏 · ${'中文与长名称边界'.repeat(9)}`,
-      })),
-    );
-  }, count);
-}
+import { expect, test, type Locator } from '@playwright/test';
+import { seedPluginCache } from '../fixtures/plugin-cache';
 
 async function expectSingleScrollSurface(dialog: Locator) {
   await expect(dialog).toBeVisible();
@@ -55,28 +36,42 @@ async function expectSingleScrollSurface(dialog: Locator) {
 }
 
 for (const colorScheme of ['light', 'dark'] as const) {
-  test(`bookmark empty and long states keep one unclipped ${colorScheme} dialog surface`, async ({
+  test(`widget picker keeps one unclipped ${colorScheme} dialog surface`, async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 780, height: 600 });
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
-    await page.goto('/whiteboard');
-    await bookmarkFixture(page, 0);
-    await page.getByRole('button', { name: '收藏入口', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: '我的收藏', exact: true });
-    await expect(dialog.getByText('还没有收藏，点击上方星标收藏当前页面。')).toBeVisible();
+    await page.goto('/');
+    const pluginId = 'test.widgets';
+    await seedPluginCache(page, {
+      plugins: [{ id: pluginId, enabled: true }],
+      'plugin-contributions': { widgets: [] },
+    });
+    await page.getByRole('button', { name: '编辑主页', exact: true }).click();
+    const add = page.getByRole('button', { name: '添加组件', exact: true });
+    await add.click();
+    const dialog = page.getByRole('dialog', { name: '添加小组件' });
+    await expect(dialog.locator('.widget-option')).toHaveCount(0);
     await expectSingleScrollSurface(dialog);
     expect(
       await dialog.locator('.dialog-body').evaluate((element) => element.scrollHeight),
     ).toBeLessThanOrEqual(
       await dialog.locator('.dialog-body').evaluate((element) => element.clientHeight + 1),
     );
-    await testInfo.attach(`bookmarks-empty-${colorScheme}`, {
+    await testInfo.attach(`widgets-empty-${colorScheme}`, {
       body: await dialog.screenshot({ animations: 'disabled' }),
       contentType: 'image/png',
     });
-    await bookmarkFixture(page, 100);
-    await expect(dialog.locator('.bookmark-link')).toHaveCount(100);
+    await seedPluginCache(page, {
+      'plugin-contributions': {
+        widgets: Array.from({ length: 100 }, (_, index) => ({
+          pluginId,
+          id: `widget-${index}`,
+          name: `第 ${index + 1} 个组件 · ${'中文与长名称边界'.repeat(9)}`,
+        })),
+      },
+    });
+    await expect(dialog.locator('.widget-option')).toHaveCount(100);
     await expectSingleScrollSurface(dialog);
     const header = (await dialog.locator('.dialog-header').boundingBox())!;
     const body = dialog.locator('.dialog-body');
@@ -86,15 +81,15 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await body.evaluate((element) => {
       element.scrollTop = element.scrollHeight;
     });
-    await expect(dialog.locator('.bookmark-link').last()).toBeVisible();
+    await expect(dialog.locator('.widget-option').last()).toBeInViewport();
     expect((await dialog.locator('.dialog-header').boundingBox())!.y).toBeCloseTo(header.y, 1);
     await expectSingleScrollSurface(dialog);
-    await testInfo.attach(`bookmarks-last-item-${colorScheme}`, {
+    await testInfo.attach(`widgets-last-item-${colorScheme}`, {
       body: await dialog.screenshot({ animations: 'disabled' }),
       contentType: 'image/png',
     });
     await dialog.getByRole('button', { name: '关闭', exact: true }).click();
     await expect(dialog).toBeHidden();
-    await expect(page.getByRole('button', { name: '收藏入口', exact: true })).toBeFocused();
+    await expect(add).toBeFocused();
   });
 }
