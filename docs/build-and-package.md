@@ -10,7 +10,7 @@ pnpm install --frozen-lockfile
 pnpm run doctor
 ```
 
-需要 Node.js 24+、仓库指定的 pnpm、稳定 Rust、Visual Studio 的“使用 C++ 的桌面开发”、Windows SDK 和 WebView2。依赖版本以 `package.json`、`pnpm-lock.yaml`、`Cargo.lock` 为准。
+需要 Node.js 24+、仓库指定的 pnpm、rustup、Visual Studio 的“使用 C++ 的桌面开发”、Windows SDK 和 WebView2。Rust 和 Cargo 版本由根目录的 [`rust-toolchain.toml`](../rust-toolchain.toml) 固定，与 Windows 发布流程使用的版本一致。在仓库内运行 `cargo --version` 时，rustup 会按需安装指定工具链。依赖版本以 `package.json`、`pnpm-lock.yaml`、`Cargo.lock` 为准。
 
 Windows 原生构建还需要 NASM 和 Windows 原生 Perl。可将工具加入 PATH，或将 `nasm.exe` 放在 `.tools/windows-build/nasm/`，将便携版 Strawberry Perl 解压到 `.tools/windows-build/perl/`。普通 PowerShell 中运行项目命令时，脚本会加载已安装的 MSVC，并为子进程使用 `.tools/windows-build/temp`。[NASM 下载](https://www.nasm.us/) · [Strawberry Perl 下载](https://strawberryperl.com/) · [OpenSSL Windows 构建说明](https://github.com/openssl/openssl/blob/master/NOTES-WINDOWS.md)
 
