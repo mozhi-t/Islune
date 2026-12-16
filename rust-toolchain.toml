@@ -1,3 +1,4 @@
 [toolchain]
-channel = "stable"
+# Windows builds still rely on Cargo's pre-1.100 output layout.
+channel = "1.99.1"
 components = ["rustfmt", "clippy"]
