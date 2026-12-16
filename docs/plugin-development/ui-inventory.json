@@ -205,42 +205,6 @@
       "styles": "./ui/recipes.css",
       "note": "数据库解锁和恢复通过宿主 IPC 执行，表单控件与样式使用共享组件。"
     },
-    "apps/desktop/src/components/Bookmarks.tsx#BookmarkEditor": {
-      "presentation": [
-        "Button",
-        "Dialog",
-        "DialogFooter",
-        "Field",
-        "Input",
-        "NavigationItem"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
-    },
-    "apps/desktop/src/components/Bookmarks.tsx#BookmarksSidebar": {
-      "presentation": [
-        "Button",
-        "Dialog",
-        "DialogFooter",
-        "Field",
-        "Input",
-        "NavigationItem"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
-    },
-    "apps/desktop/src/components/Bookmarks.tsx#PageBookmarkToggle": {
-      "presentation": [
-        "Button",
-        "Dialog",
-        "DialogFooter",
-        "Field",
-        "Input",
-        "NavigationItem"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
-    },
     "apps/desktop/src/components/DeclarativePlugin.tsx#DeclarativeNode": {
       "presentation": [
         "Badge",
@@ -1091,14 +1055,13 @@
     "apps/desktop/src/pages/plugins/PluginSettingsActions.tsx": "b28b733b6ec21388d8973c0243480cd14911beed22a2e6dee5f0f5504abe0a02",
     "apps/desktop/src/shell/WindowCloseFlow.tsx": "a85756a330cf9d48bdcb901e353c61c7d8068509d751f89a643fa168df2ca8bb",
     "apps/desktop/src/pages/settings/GeneralSettings.tsx": "897e4892e1b921f377db011598dab0b8479567d236c7c4c3ca2b9a887089c756",
-    "apps/desktop/src/app/App.tsx": "392aba15ca9fd25ab3ed6292f116eaaad6b91c98531a283e2d204f77dc1d325f",
+    "apps/desktop/src/app/App.tsx": "e7dc2bbc1fa7e8d8fd21599f7e0fa2e9ddb8e44bda0c14edb4b94dd882119245",
     "apps/desktop/src/app/DatabaseMaintenanceSteps.tsx": "2a2be3896d39bdd98c925ac5ff52df3118ae33054868f76f28fc92f88eb7d155",
     "apps/desktop/src/pages/settings/PrivacySettings.tsx": "3edd5f3699b732452016f87cc8e9a142e258780987b300fcdcf626700a81716c",
     "apps/desktop/src/app/MaintenanceProgress.tsx": "ed472f5975a2c1ed30c985113789729e3dad76dce28fa8c60064969c70df704c",
     "apps/desktop/src/app/StorageExitWarning.tsx": "a9c146bf81bfad5ce18080d46cc2af1927f82e0c108c5b5884b25764ed4cfc81",
     "apps/desktop/src/app/StorageMaintenance.tsx": "554e9aef0314cfec8e9244cdd0f23e95bb871b281d4ecb12d0fadcbd6faf12f3",
     "apps/desktop/src/app/VaultLocked.tsx": "0119c766a8311b61eafdbb67f3d29f36e58c25483378f85ca4bf7e00507aa5bd",
-    "apps/desktop/src/components/Bookmarks.tsx": "66ea21d5557bf3114ee3620edc62fa28b63cc71c5f2fc963ddc4983a511ac27f",
     "apps/desktop/src/components/DeclarativePlugin.tsx": "1d31277c090e1059467e451df30b8e707dac064445e2e10878afe26cd0783081",
     "apps/desktop/src/components/PageActions.tsx": "0e319ea5563101291a2a9db14b631b40bbfa1d232362f5a8c175d3a23c3bc525",
     "apps/desktop/src/components/PageHeader.tsx": "092473a14fadaa129145e36353a6c3ac8a19782465a684dbbb135d3542548519",

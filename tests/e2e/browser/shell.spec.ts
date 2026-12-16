@@ -21,6 +21,34 @@ test('browser preview makes its storage boundary explicit and offers one persona
   await visualSnapshot(page, 'dashboard-light.png');
 });
 
+test('sidebar keeps plugin navigation and utilities without the bookmark entry', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const sidebar = page.locator('aside.sidebar');
+  await expect(sidebar.getByRole('link', { name: '主页' })).toBeVisible();
+  await seedPluginCache(page, {
+    plugins: [
+      { id: 'official.notes', enabled: true },
+      { id: 'com.example.timer', enabled: true },
+    ],
+    'plugin-contributions': {
+      sidebar: [{ pluginId: 'com.example.timer', id: 'timer', pageId: 'focus', name: '计时器' }],
+    },
+  });
+  await expect(sidebar.getByRole('link', { name: '计时器' })).toHaveAttribute(
+    'href',
+    '/plugin/com.example.timer/focus',
+  );
+  await expect(sidebar.getByRole('button', { name: '收藏入口' })).toHaveCount(0);
+  await expect(sidebar.getByRole('button', { name: '搜索与命令' })).toBeVisible();
+  await expect(sidebar.getByRole('button', { name: '通知中心' })).toBeVisible();
+  await sidebar.getByRole('link', { name: '笔记' }).click();
+  await expect(page).toHaveURL(/\/notes$/);
+  await sidebar.getByRole('link', { name: '设置' }).click();
+  await expect(page).toHaveURL(/\/settings/);
+});
+
 test('command palette and quick capture work from the keyboard', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: '主页', exact: true })).toBeVisible();

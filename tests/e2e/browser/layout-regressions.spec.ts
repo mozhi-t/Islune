@@ -107,9 +107,7 @@ test('dragging a dashboard widget across plugin frames keeps it under the pointe
   await expect.poll(async () => (await card.boundingBox())!.x).toBeCloseTo(before.x, 0);
 });
 
-test('widget choices fill equal columns and bookmark icon actions stay square', async ({
-  page,
-}) => {
+test('widget choices fill equal columns', async ({ page }) => {
   await page.goto('/');
   const pluginId = 'test.widgets';
   await seedPluginCache(page, {
@@ -135,30 +133,5 @@ test('widget choices fill equal columns and bookmark icon actions stay square', 
     animations: 'disabled',
   });
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: '收藏入口', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: '我的收藏', exact: true })).toBeVisible();
-  await page.evaluate(async () => {
-    const source = Array.from(document.scripts).find((script) =>
-      script.src.includes('/src/main.tsx'),
-    )!.src;
-    const { queryClient } = await import(/* @vite-ignore */ source);
-    await queryClient.cancelQueries({ queryKey: ['bookmarks'] });
-    queryClient.setQueryData(
-      ['bookmarks'],
-      [{ path: '/notes', title: '笔记', createdAt: new Date().toISOString() }],
-    );
-  });
-  const action = page.locator('.bookmark-row-actions button').first();
-  await expect(action).toBeVisible();
-  await page.getByRole('dialog', { name: '我的收藏', exact: true }).evaluate(async (element) => {
-    await Promise.all(
-      element
-        .closest('.islune-dialog-container')!
-        .getAnimations({ subtree: true })
-        .map((animation) => animation.finished.catch(() => {})),
-    );
-  });
-  const rect = (await action.boundingBox())!;
-  expect(rect.width).toBeCloseTo(32, 0);
-  expect(rect.height).toBeCloseTo(32, 0);
+  await expect(page.getByRole('dialog', { name: '添加小组件' })).toBeHidden();
 });

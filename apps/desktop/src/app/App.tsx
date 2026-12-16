@@ -76,7 +76,6 @@ import {
 } from '../services/shortcuts';
 import { PluginWidget } from '../components/DeclarativePlugin';
 import { pluginPagePath } from '../components/PluginContributions';
-import { BookmarksSidebar } from '../components/Bookmarks';
 import { WindowChrome } from '../shell/WindowChrome';
 import { useDesktopPreferences } from '../shell/appearance';
 import { useStartupPage } from '../shell/useStartupPage';
@@ -511,8 +510,6 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
               </NavigationItem>
             ))}
         </nav>
-        <div className="rail-divider" />
-        <BookmarksSidebar title={activePage.title} />
         <div className="sidebar-bottom">
           {privacyPassword.data?.enabled && (
             <NavigationItem
