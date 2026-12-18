@@ -302,6 +302,7 @@ pub fn run() {
                 commands::data::setting_get,
                 commands::data::setting_set,
                 commands::data::dashboard_load,
+                commands::data::dashboard_image,
                 commands::data::dashboard_save,
                 commands::data::search_resources,
                 commands::data::search_all,

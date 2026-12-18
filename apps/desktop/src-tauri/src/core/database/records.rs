@@ -203,6 +203,24 @@ pub(super) fn purge_plugin_data(connection: &rusqlite::Connection, id: &str) -> 
     Ok(())
 }
 
+fn dashboard_images(layout: &Value) -> std::collections::HashSet<&str> {
+    let mut ids = std::collections::HashSet::new();
+    let Some(tiles) = layout["board"].as_array() else {
+        return ids;
+    };
+    for tile in tiles {
+        if tile["pluginId"] == "system" && tile["widgetId"] == "photo" {
+            let settings = &tile["settings"];
+            if let Some(images) = settings["images"].as_array() {
+                ids.extend(images.iter().filter_map(|image| image["id"].as_str()));
+            } else if let Some(id) = settings["id"].as_str() {
+                ids.insert(id);
+            }
+        }
+    }
+    ids
+}
+
 impl Database {
     pub fn load_dashboard(&self, id: &str) -> CoreResult<Value> {
         if id.is_empty() || id.len() > 128 {
@@ -221,26 +239,59 @@ impl Database {
             .unwrap_or(Ok(json!({})))
     }
 
+    #[cfg(test)]
     pub fn save_dashboard(&self, id: &str, layout: Value) -> CoreResult<Value> {
-        if id.is_empty()
-            || id.len() > 128
-            || !layout.is_object()
-            || serde_json::to_vec(&layout)?.len() > 1024 * 1024
-        {
-            return Err(CoreError::new("INVALID_ARGUMENT", "主页布局格式或大小无效"));
+        self.write_dashboard(id, layout, None, Vec::new())
+    }
+
+    pub(crate) fn write_dashboard(
+        &self,
+        id: &str,
+        layout: Value,
+        data_dir: Option<&std::path::Path>,
+        discarded_images: Vec<String>,
+    ) -> CoreResult<Value> {
+        if id.is_empty() || id.len() > 128 || !layout.is_object() {
+            return Err(CoreError::new("INVALID_ARGUMENT", "主页布局格式无效"));
         }
+        let _publication = self.lock_attachments()?;
         let mut connection = self.lock()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let existing: Option<(String, i64)> = transaction
+        let existing: Option<(String, i64, String)> = transaction
             .query_row(
-                "SELECT created_at,version FROM core_dashboards WHERE id=?1",
+                "SELECT created_at,version,layouts FROM core_dashboards WHERE id=?1",
                 [id],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .optional()?;
         let time = now();
-        let base = existing.as_ref().map(|(_, version)| *version).unwrap_or(0);
-        let row = json!({"id":id,"name":"主页","layouts":layout,"created_at":existing.map(|(created,_)|created).unwrap_or_else(||time.clone()),"updated_at":time,"deleted_at":null,"version":super::next_version(base)?});
+        let mut paths = Vec::new();
+        if layout["board"].is_array() {
+            let previous = existing
+                .as_ref()
+                .map(|(_, _, raw)| serde_json::from_str::<Value>(raw))
+                .transpose()?
+                .unwrap_or_default();
+            let mut candidates = dashboard_images(&previous);
+            // Also cover imports removed during editing before the first save.
+            candidates.extend(discarded_images.iter().map(String::as_str));
+            let live = dashboard_images(&layout);
+            for image in candidates.difference(&live) {
+                let path: Option<String> = transaction.query_row(
+                    "UPDATE core_attachments SET deleted_at=?2
+                     WHERE id=?1 AND plugin_id='core.dashboard' AND deleted_at IS NULL RETURNING path",
+                    params![image, time], |row| row.get(0),
+                ).optional()?;
+                if let Some(path) = path {
+                    paths.push(path);
+                }
+            }
+        }
+        let base = existing
+            .as_ref()
+            .map(|(_, version, _)| *version)
+            .unwrap_or(0);
+        let row = json!({"id":id,"name":"主页","layouts":layout,"created_at":existing.map(|(created,_,_)|created).unwrap_or_else(||time.clone()),"updated_at":time,"deleted_at":null,"version":super::next_version(base)?});
         let table = dashboard_access()?;
         query::insert_row(&transaction, &table, row.as_object().unwrap(), true)?;
         sync::append_change(
@@ -252,6 +303,15 @@ impl Database {
             base,
         )?;
         transaction.commit()?;
+        if let Some(root) = data_dir {
+            for path in paths {
+                if let Err(error) =
+                    crate::core::sync::remove_deleted_attachment_file(root, &connection, &path)
+                {
+                    log::warn!("Dashboard attachment pending reclamation: {}", error.code);
+                }
+            }
+        }
         Ok(row["layouts"].clone())
     }
 

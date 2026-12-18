@@ -58,7 +58,46 @@ fn media_type(bytes: &[u8]) -> &'static str {
     }
 }
 
+// Only the main-window dashboard commands can construct the core owner.
+enum Owner<'a> {
+    Dashboard,
+    Plugin(&'a str),
+}
+
+impl Owner<'_> {
+    fn id(&self) -> &str {
+        match self {
+            Self::Dashboard => "core.dashboard",
+            Self::Plugin(id) => id,
+        }
+    }
+
+    fn authorize(&self, connection: &rusqlite::Connection) -> CoreResult<()> {
+        if let Self::Plugin(id) = self {
+            database::ensure_active(connection, id)?;
+            database::require_permission(connection, id, "storage.own")?;
+        }
+        Ok(())
+    }
+}
+
 impl CoreServices {
+    pub fn import_dashboard_image(&self, bytes: &[u8]) -> CoreResult<Value> {
+        if bytes.len() as u64 > MAX_PREVIEW || !media_type(bytes).starts_with("image/") {
+            return Err(CoreError::new("INVALID_ATTACHMENT", "请选择有效的图片"));
+        }
+        self.import_reader(
+            Owner::Dashboard,
+            None,
+            "主页图片",
+            &mut std::io::Cursor::new(bytes),
+        )
+    }
+
+    pub fn read_dashboard_image(&self, id: &str) -> CoreResult<Value> {
+        self.read_owned_attachment(Owner::Dashboard, id)
+    }
+
     pub(super) fn create_attachment(&self, plugin_id: &str, payload: &Value) -> CoreResult<Value> {
         let name = payload["name"].as_str().unwrap_or("attachment");
         let data_url = payload["dataUrl"]
@@ -122,7 +161,7 @@ impl CoreServices {
             .take(255)
             .collect::<String>();
         let mut input = File::open(source)?;
-        self.import_reader(plugin_id, note_id, &name, &mut input)
+        self.import_reader(Owner::Plugin(plugin_id), note_id, &name, &mut input)
     }
 
     /// A plugin host can accept bounded bytes, never a caller-supplied native path.
@@ -157,23 +196,28 @@ impl CoreServices {
                 "单个附件最多 256 MiB",
             ));
         }
-        self.import_reader(plugin_id, note_id, name, &mut std::io::Cursor::new(bytes))
+        self.import_reader(
+            Owner::Plugin(plugin_id),
+            note_id,
+            name,
+            &mut std::io::Cursor::new(bytes),
+        )
     }
 
     fn import_reader(
         &self,
-        plugin_id: &str,
+        owner: Owner<'_>,
         note_id: Option<&str>,
         name: &str,
         reader: &mut impl Read,
     ) -> CoreResult<Value> {
+        let plugin_id = owner.id();
         if note_id.is_some_and(|id| plugin_id != NOTES_PLUGIN || id.is_empty() || id.len() > 256) {
             return Err(CoreError::new("INVALID_ARGUMENT", "笔记附件归属无效"));
         }
         {
             let connection = self.db.connection.lock().map_err(|_| unavailable())?;
-            database::ensure_active(&connection, plugin_id)?;
-            database::require_permission(&connection, plugin_id, "storage.own")?;
+            owner.authorize(&connection)?;
         }
         let mut temporary = StagedAttachment::new(&self.data_dir, &self.db)?;
         let mut hash = Sha256::new();
@@ -217,14 +261,12 @@ impl CoreServices {
         let _publication = self.db.lock_attachments()?;
         {
             let connection = self.db.lock()?;
-            database::ensure_active(&connection, plugin_id)?;
-            database::require_permission(&connection, plugin_id, "storage.own")?;
+            owner.authorize(&connection)?;
         }
         temporary.publish(&self.data_dir, Path::new(&relative), size, &digest)?;
         let mut connection = self.db.connection.lock().map_err(|_| unavailable())?;
         let tx = connection.transaction()?;
-        database::ensure_active(&tx, plugin_id)?;
-        database::require_permission(&tx, plugin_id, "storage.own")?;
+        owner.authorize(&tx)?;
         let id = uuid::Uuid::new_v4().to_string();
         let time = chrono::Utc::now().to_rfc3339();
         let filename = if plugin_id == NOTES_PLUGIN {
@@ -248,11 +290,15 @@ impl CoreServices {
     }
 
     pub fn read_attachment(&self, plugin_id: &str, id: &str) -> CoreResult<Value> {
+        self.read_owned_attachment(Owner::Plugin(plugin_id), id)
+    }
+
+    fn read_owned_attachment(&self, owner: Owner<'_>, id: &str) -> CoreResult<Value> {
+        let plugin_id = owner.id();
         let _publication = self.db.lock_attachments()?;
         let (name, path, mime, size, hash) = {
             let connection = self.db.connection.lock().map_err(|_| unavailable())?;
-            database::ensure_active(&connection, plugin_id)?;
-            database::require_permission(&connection, plugin_id, "storage.own")?;
+            owner.authorize(&connection)?;
             connection.query_row("SELECT name,path,mime_type,size,sha256 FROM core_attachments WHERE id=?1 AND plugin_id=?2 AND deleted_at IS NULL",params![id,plugin_id],|row|Ok((row.get::<_,String>(0)?,row.get::<_,String>(1)?,row.get::<_,Option<String>>(2)?,row.get::<_,i64>(3)?,row.get::<_,String>(4)?))).optional()?.ok_or_else(||CoreError::new("ATTACHMENT_NOT_FOUND", "附件不存在或没有访问权限"))?
         };
         if size < 0 || size as u64 > MAX_PREVIEW {
@@ -355,7 +401,12 @@ mod cleanup_race_tests {
                 resume: resume_rx,
             };
             done_tx
-                .send(services.import_reader("official.notes", None, "file.txt", &mut reader))
+                .send(services.import_reader(
+                    Owner::Plugin("official.notes"),
+                    None,
+                    "file.txt",
+                    &mut reader,
+                ))
                 .unwrap();
         });
         // The initial permissions check and all streaming have finished. This

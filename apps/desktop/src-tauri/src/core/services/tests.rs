@@ -664,3 +664,73 @@ fn notification_history_migrates_sealed_files_to_plain_json_and_rejects_damage()
     assert!(s.save_notification(&json!({"id":"two"})).is_err());
     assert_eq!(fs::read_to_string(&path).unwrap(), "{}");
 }
+
+#[test]
+fn dashboard_images_are_not_owned_by_plugins() {
+    let (_dir, _db, services) = workspace();
+    assert!(services.import_dashboard_image(b"not an image").is_err());
+    let image = services.import_dashboard_image(b"RIFF0000WEBP").unwrap();
+    let id = image["id"].as_str().unwrap();
+    assert!(services.read_attachment("official.notes", id).is_err());
+    assert!(services.read_attachment("core.dashboard", id).is_err());
+    assert_eq!(
+        services.read_dashboard_image(id).unwrap()["mimeType"],
+        "image/webp"
+    );
+}
+
+#[test]
+fn dashboard_photos_reclaim_only_unreferenced_owned_files_after_save() {
+    let (dir, db, services) = workspace();
+    let legacy = services.import_dashboard_image(b"RIFF0000WEBP").unwrap();
+    let single = services.import_dashboard_image(b"RIFF1111WEBP").unwrap();
+    let shared = services.import_dashboard_image(b"RIFF2222WEBP").unwrap();
+    let plugin = services
+        .import_attachment_bytes("official.notes", "shared.webp", b"RIFF2222WEBP")
+        .unwrap();
+    let file = |image: &Value| {
+        let hash = image["sha256"].as_str().unwrap();
+        dir.path().join("attachments").join(&hash[..2]).join(hash)
+    };
+    let photo =
+        |settings: Value| json!({"pluginId":"system","widgetId":"photo","settings":settings});
+    let copy = photo(json!({"images":[legacy, single, shared]}));
+    let save = |board: Value, ids| {
+        db.write_dashboard("default", json!({"board":board}), Some(dir.path()), ids)
+            .unwrap()
+    };
+    save(json!([photo(legacy.clone()), copy]), vec![]);
+    save(
+        json!([copy]),
+        vec![legacy["id"].as_str().unwrap().to_owned()],
+    );
+    assert!(file(&legacy).exists());
+    assert!(
+        db.write_dashboard("default", Value::Null, Some(dir.path()), vec![])
+            .is_err()
+    );
+    assert!(file(&single).exists());
+    save(json!([photo(json!({"images":[shared]}))]), vec![]);
+    assert!(!file(&single).exists());
+    assert!(!file(&legacy).exists());
+    let transient = services.import_dashboard_image(b"RIFF3333WEBP").unwrap();
+    save(
+        json!([]),
+        vec![
+            transient["id"].as_str().unwrap().to_owned(),
+            plugin["id"].as_str().unwrap().to_owned(),
+        ],
+    );
+    assert!(!file(&transient).exists());
+    assert!(
+        services
+            .read_dashboard_image(shared["id"].as_str().unwrap())
+            .is_err()
+    );
+    assert!(file(&plugin).exists());
+    assert!(
+        services
+            .read_attachment("official.notes", plugin["id"].as_str().unwrap())
+            .is_ok()
+    );
+}

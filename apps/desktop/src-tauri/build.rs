@@ -81,6 +81,7 @@ fn main() {
             "official_plugin_update_clear",
             "official_plugin_update_restart",
             "dashboard_load",
+            "dashboard_image",
             "dashboard_save",
             "search_resources",
             "search_all",

@@ -120,6 +120,26 @@ pub async fn setting_set(
     Ok(())
 }
 #[tauri::command]
+pub async fn dashboard_image(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+    id: Option<String>,
+    encoded: Option<String>,
+) -> CoreResult<Value> {
+    let services = state.services.clone();
+    super::blocking(move || match (id, encoded) {
+        (Some(id), None) => services.read_dashboard_image(&id),
+        (None, Some(encoded)) => {
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(encoded)
+                .map_err(|_| CoreError::new("INVALID_ATTACHMENT", "图片数据无效"))?;
+            services.import_dashboard_image(&bytes)
+        }
+        _ => Err(CoreError::new("INVALID_ARGUMENT", "图片请求无效")),
+    })
+    .await
+}
+#[tauri::command]
 pub async fn dashboard_load(
     _activity: crate::storage_maintenance::Activity,
     state: State<'_, AppState>,
@@ -132,9 +152,19 @@ pub async fn dashboard_save(
     _activity: crate::storage_maintenance::Activity,
     state: State<'_, AppState>,
     layouts: Value,
+    discarded_images: Option<Vec<String>>,
 ) -> CoreResult<Value> {
     let db = state.database.clone();
-    super::blocking(move || db.save_dashboard("default", layouts)).await
+    let root = state.data_dir.clone();
+    super::blocking(move || {
+        db.write_dashboard(
+            "default",
+            layouts,
+            Some(&root),
+            discarded_images.unwrap_or_default(),
+        )
+    })
+    .await
 }
 #[tauri::command]
 pub async fn search_resources(

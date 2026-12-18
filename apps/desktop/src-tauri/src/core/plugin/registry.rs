@@ -89,7 +89,15 @@ fn validate_node(node: &Value, depth: usize, remaining: &mut usize) -> CoreResul
         "Card" => &["title", "description"],
         "List" => &["emptyText"],
         "Progress" => &["value", "max", "label"],
-        "Input" => &["label", "value", "placeholder", "inputType"],
+        "Input" => &[
+            "label",
+            "value",
+            "placeholder",
+            "inputType",
+            "min",
+            "max",
+            "step",
+        ],
         "Select" => &["label", "value", "options"],
         "Checkbox" => &["label", "checked"],
         "Chart" => &["labels", "values", "chartType"],
@@ -113,6 +121,19 @@ fn validate_node(node: &Value, depth: usize, remaining: &mut usize) -> CoreResul
             .ok_or_else(|| invalid("组件属性必须是对象"))?;
         if props.keys().any(|key| !allowed.contains(&key.as_str())) {
             return Err(invalid("组件包含未允许的属性"));
+        }
+        if component == "Input"
+            && ["min", "max", "step"]
+                .iter()
+                .any(|key| props.contains_key(*key))
+            && (props.get("inputType").and_then(Value::as_str) != Some("number")
+                || props
+                    .get("min")
+                    .and_then(Value::as_f64)
+                    .zip(props.get("max").and_then(Value::as_f64))
+                    .is_some_and(|(min, max)| min > max))
+        {
+            return Err(invalid("数字输入框的范围无效"));
         }
         for (key, val) in props {
             if serde_json::to_vec(val)?.len() > 8192 || !valid_prop(component, key, val) {
@@ -172,6 +193,9 @@ fn valid_prop(component: &str, key: &str, value: &Value) -> bool {
             )
         ),
         "layout" => matches!(value.as_str(), Some("list" | "toolbar")),
+        "min" | "max" | "step" if component == "Input" => value
+            .as_f64()
+            .is_some_and(|v| v.is_finite() && (key != "step" || v > 0.0)),
         "value" | "min" | "max" | "step" if component == "Slider" => {
             (key == "step" && value.as_str() == Some("any"))
                 || value
@@ -245,6 +269,7 @@ mod tests {
             json!({"type":"IconButton","props":{"label":"Save","variant":"primary"},"children":[{"type":"Icon","props":{"name":"check"}}],"action":{"entrypoint":"save"}}),
             json!({"type":"Slider","props":{"label":"Level","value":0,"min":-10,"max":10,"step":0.5}}),
             json!({"type":"Slider","props":{"step":"any"}}),
+            json!({"type":"Input","props":{"inputType":"number","value":"25","min":1,"max":240,"step":1}}),
             json!({"type":"Field","props":{"label":"Name","hint":"Required"}}),
             json!({"type":"Empty","props":{"title":"Empty","description":"Add an item"}}),
             json!({"type":"Dialog","props":{"open":true,"title":"Settings","size":"compact"},"children":[{"type":"DialogFooter"}]}),
@@ -261,6 +286,9 @@ mod tests {
             json!({"type":"Slider","props":{"value":"50"}}),
             json!({"type":"Slider","props":{"step":0}}),
             json!({"type":"Slider","props":{"step":-1}}),
+            json!({"type":"Input","props":{"inputType":"number","min":2,"max":1}}),
+            json!({"type":"Input","props":{"inputType":"number","step":0}}),
+            json!({"type":"Input","props":{"inputType":"text","min":0}}),
             json!({"type":"Dialog","props":{"open":"true"}}),
             json!({"type":"Dialog","props":{"size":"huge"}}),
             json!({"type":"FloatingMenu","props":{"placement":"outside"}}),

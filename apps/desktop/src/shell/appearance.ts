@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   applyUiAppearance,
   useThemeScheme,
@@ -34,6 +34,56 @@ export function useDesktopPreferences(enabled = true) {
     networkMode: 'always',
     enabled,
   });
+}
+
+const settingWrites = new Map<
+  string,
+  {
+    tail: Promise<void>;
+    saved: Record<string, unknown>;
+    pending: number;
+  }
+>();
+
+export function useSetDesktopPreferences() {
+  const client = useQueryClient();
+  const notify = useAppStore((s) => s.notify);
+  async function writeSetting(key: string, queryKey: string, values: Record<string, unknown>) {
+    // Reflect the gesture immediately. Serialize full-setting snapshots so rapid
+    // changes cannot overwrite one another while native IPC is still in flight.
+    const current = client.getQueryData<Record<string, unknown>>([queryKey]) || {};
+    let queue = settingWrites.get(key);
+    if (!queue) {
+      queue = { tail: Promise.resolve(), saved: current, pending: 0 };
+      settingWrites.set(key, queue);
+    }
+    if (!queue.pending) queue.saved = current;
+    void client.cancelQueries({ queryKey: [queryKey] });
+    const next = { ...current, ...values };
+    const optimistic = client.setQueryData([queryKey], next);
+    queue.pending++;
+    const write = queue.tail.then(async () => {
+      await settings.set(key, next);
+    });
+    queue.tail = write.catch(() => {});
+    try {
+      await write;
+      queue.saved = next;
+    } catch (e) {
+      if (client.getQueryData([queryKey]) === optimistic)
+        client.setQueryData([queryKey], queue.saved);
+      notify((e as Error).message, 'error');
+    } finally {
+      queue.pending--;
+      if (!queue.pending) {
+        settingWrites.delete(key);
+        void client.invalidateQueries({ queryKey: [queryKey] });
+      }
+    }
+  }
+  return function setPreference(values: Partial<DesktopPreferences>) {
+    return writeSetting('ui.preferences', 'preferences', { ...values });
+  };
 }
 
 const corners = ['0% 0%', '100% 0%', '0% 100%', '100% 100%'];

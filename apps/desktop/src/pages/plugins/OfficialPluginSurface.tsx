@@ -94,6 +94,7 @@ export function OfficialPluginSurface({
   widget,
   configureWidget,
   onWidgetSettings,
+  onWidgetMenu,
   onStartupReady,
   preloadRoute,
   preloadForIntent = false,
@@ -108,6 +109,7 @@ export function OfficialPluginSurface({
   widget?: WidgetView;
   configureWidget?: boolean;
   onWidgetSettings?: (settings: Record<string, unknown>) => void;
+  onWidgetMenu?: (x: number, y: number) => void;
   onStartupReady?: () => void;
   preloadRoute?: string;
   preloadForIntent?: boolean;
@@ -147,6 +149,8 @@ export function OfficialPluginSurface({
   const initialWidget = useRef(widgetPayload);
   const widgetSettingsCallback = useRef(onWidgetSettings);
   widgetSettingsCallback.current = onWidgetSettings;
+  const widgetMenu = useRef(onWidgetMenu);
+  widgetMenu.current = onWidgetMenu;
   const theme = useAppStore((state) => state.theme);
   const currentTheme = useRef(theme);
   currentTheme.current = theme;
@@ -323,6 +327,20 @@ export function OfficialPluginSurface({
     function receive(event: MessageEvent) {
       if (event.source !== iframe.current?.contentWindow || !allowedOrigin(event)) return;
       const input = record(event.data);
+      if (input.type === 'islune-widget-menu' && widgetMenu.current) {
+        const bounds = iframe.current?.getBoundingClientRect();
+        if (
+          bounds &&
+          typeof input.x === 'number' &&
+          typeof input.y === 'number' &&
+          input.x >= 0 &&
+          input.y >= 0 &&
+          input.x <= bounds.width &&
+          input.y <= bounds.height
+        ) {
+          widgetMenu.current(bounds.left + input.x, bounds.top + input.y);
+        }
+      }
       if (input.type === 'islune-plugin-ready') {
         setReady(true);
         setTimedOut(false);

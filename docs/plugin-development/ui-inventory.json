@@ -577,13 +577,245 @@
     },
     "apps/desktop/src/pages/dashboard/Dashboard.tsx#Dashboard": {
       "presentation": [
+        "PersonalDialog",
+        "LegacyTasks",
+        "LegacyDocuments",
         "Button",
         "Dialog",
         "DialogFooter",
-        "PageLoading"
+        "PageLoading",
+        "FloatingMenu",
+        "FloatingMenuItem",
+        "QueryError"
       ],
       "styles": "./ui/recipes.css",
-      "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
+      "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
+    },
+    "apps/desktop/src/pages/dashboard/SystemWidget.tsx#Action": {
+      "presentation": [
+        "Button"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
+    },
+    "apps/desktop/src/pages/dashboard/SystemWidget.tsx#Clock": {
+      "presentation": [],
+      "styles": "./ui/recipes.css",
+      "note": "时钟、日历、进度与金句采用共享样式绘制，按卡片尺寸自动调整内容。"
+    },
+    "apps/desktop/src/pages/dashboard/SystemWidget.tsx#Month": {
+      "presentation": [],
+      "styles": "./ui/recipes.css",
+      "note": "时钟、日历、进度与金句采用共享样式绘制，按卡片尺寸自动调整内容。"
+    },
+    "apps/desktop/src/pages/dashboard/SystemWidget.tsx#Notices": {
+      "presentation": [
+        "Action"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
+    },
+    "apps/desktop/src/pages/dashboard/SystemWidget.tsx#Protection": {
+      "presentation": [
+        "Action"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
+    },
+    "apps/desktop/src/pages/dashboard/SystemWidget.tsx#Storage": {
+      "presentation": [
+        "Action",
+        "ProgressCircle"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
+    },
+    "apps/desktop/src/pages/dashboard/SystemWidget.tsx#Sync": {
+      "presentation": [
+        "Action"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
+    },
+    "apps/desktop/src/pages/dashboard/SystemWidget.tsx#SystemWidget": {
+      "presentation": [
+        "Action",
+        "Photo",
+        "TextWidget",
+        "ThemeWidget"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
+    },
+    "apps/desktop/src/pages/dashboard/SystemWidget.tsx#Verse": {
+      "presentation": [],
+      "styles": "./ui/recipes.css",
+      "note": "时钟、日历、进度与金句采用共享样式绘制，按卡片尺寸自动调整内容。"
+    },
+    "apps/desktop/src/pages/dashboard/SystemWidget.tsx#Year": {
+      "presentation": [
+        "Action",
+        "RollingDigit"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
+    },
+    "apps/desktop/src/pages/dashboard/WidgetGrid.tsx#WidgetGrid": {
+      "presentation": [],
+      "styles": "./ui/recipes.css",
+      "note": "有边界的网格、四角缩放与落点预览需要共享指针坐标，使用专用布局和共享样式。"
+    },
+    "apps/desktop/src/pages/dashboard/WidgetPicker.tsx#Example": {
+      "presentation": [
+        "SystemWidget",
+        "CompactRows",
+        "TaskCompletion"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
+    },
+    "apps/desktop/src/pages/dashboard/WidgetPicker.tsx#WidgetPicker": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "SegmentedControl"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
+    },
+    "apps/desktop/src/pages/dashboard/CompactRows.tsx#CompactRows": {
+      "presentation": [
+        "Checkbox"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
+    },
+    "apps/desktop/src/pages/dashboard/CompactRows.tsx#LegacyDocuments": {
+      "presentation": [
+        "CompactRows"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
+    },
+    "apps/desktop/src/pages/dashboard/CompactRows.tsx#LegacyTasks": {
+      "presentation": [
+        "CompactRows",
+        "TaskCompletion"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
+    },
+    "apps/desktop/src/pages/dashboard/SystemWidget.tsx#DateTile": {
+      "presentation": [],
+      "styles": "./ui/recipes.css",
+      "note": "时钟、日历、进度与金句采用共享样式绘制，按卡片尺寸自动调整内容。"
+    },
+    "apps/desktop/src/pages/dashboard/SystemWidget.tsx#MiniClock": {
+      "presentation": [],
+      "styles": "./ui/recipes.css",
+      "note": "时钟、日历、进度与金句采用共享样式绘制，按卡片尺寸自动调整内容。"
+    },
+    "apps/desktop/src/pages/dashboard/SystemWidget.tsx#Periods": {
+      "presentation": [],
+      "styles": "./ui/recipes.css",
+      "note": "时钟、日历、进度与金句采用共享样式绘制，按卡片尺寸自动调整内容。"
+    },
+    "apps/desktop/src/pages/dashboard/SystemWidget.tsx#YearHeatmap": {
+      "presentation": [],
+      "styles": "./ui/recipes.css",
+      "note": "时钟、日历、进度与金句采用共享样式绘制，按卡片尺寸自动调整内容。"
+    },
+    "apps/desktop/src/pages/dashboard/CompactRows.tsx#TaskCompletion": {
+      "presentation": [],
+      "styles": "./ui/recipes.css",
+      "note": "时钟、日历、进度与金句采用共享样式绘制，按卡片尺寸自动调整内容。"
+    },
+    "apps/desktop/src/pages/dashboard/SystemWidget.tsx#RollingDigit": {
+      "presentation": [],
+      "styles": "./ui/recipes.css",
+      "note": "时钟、日历、进度与金句采用共享样式绘制，按卡片尺寸自动调整内容。"
+    },
+    "apps/desktop/src/pages/dashboard/PersonalWidgets.tsx#PersonalDialog": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "PhotoGallery",
+        "PhotoTray",
+        "SegmentedControl",
+        "Select",
+        "Slider",
+        "TextContent",
+        "Textarea"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
+    },
+    "apps/desktop/src/pages/dashboard/PersonalWidgets.tsx#Photo": {
+      "presentation": [
+        "PhotoInput",
+        "PhotoGallery"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
+    },
+    "apps/desktop/src/pages/dashboard/PersonalWidgets.tsx#PhotoInput": {
+      "presentation": [
+        "Button"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
+    },
+    "apps/desktop/src/pages/dashboard/PersonalWidgets.tsx#TextWidget": {
+      "presentation": [
+        "Button",
+        "TextContent"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
+    },
+    "apps/desktop/src/pages/dashboard/SystemWidget.tsx#ThemeWidget": {
+      "presentation": [
+        "Action",
+        "Button"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
+    },
+    "apps/desktop/src/pages/dashboard/PersonalWidgets.tsx#PhotoTray": {
+      "presentation": [
+        "PhotoImage",
+        "PhotoInput",
+        "Button"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
+    },
+    "apps/desktop/src/pages/dashboard/PersonalWidgets.tsx#TextContent": {
+      "presentation": [],
+      "styles": "./ui/recipes.css",
+      "note": "时钟、日历、进度与金句采用共享样式绘制，按卡片尺寸自动调整内容。"
+    },
+    "apps/desktop/src/pages/dashboard/PhotoGallery.tsx#PhotoGallery": {
+      "presentation": [
+        "PhotoImage",
+        "SwipePhotos"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
+    },
+    "apps/desktop/src/pages/dashboard/PhotoGallery.tsx#PhotoImage": {
+      "presentation": [],
+      "styles": "./ui/recipes.css",
+      "note": "时钟、日历、进度与金句采用共享样式绘制，按卡片尺寸自动调整内容。"
+    },
+    "apps/desktop/src/pages/dashboard/PhotoGallery.tsx#SwipePhotos": {
+      "presentation": [
+        "PhotoImage",
+        "Button"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
     },
     "apps/desktop/src/pages/plugins/PluginControls.tsx#PermissionChoices": {
       "presentation": [
@@ -1055,7 +1287,7 @@
     "apps/desktop/src/pages/plugins/PluginSettingsActions.tsx": "b28b733b6ec21388d8973c0243480cd14911beed22a2e6dee5f0f5504abe0a02",
     "apps/desktop/src/shell/WindowCloseFlow.tsx": "a85756a330cf9d48bdcb901e353c61c7d8068509d751f89a643fa168df2ca8bb",
     "apps/desktop/src/pages/settings/GeneralSettings.tsx": "897e4892e1b921f377db011598dab0b8479567d236c7c4c3ca2b9a887089c756",
-    "apps/desktop/src/app/App.tsx": "e7dc2bbc1fa7e8d8fd21599f7e0fa2e9ddb8e44bda0c14edb4b94dd882119245",
+    "apps/desktop/src/app/App.tsx": "ceb19645eabe0f336d04fd5b1e0904d498a957a19d56e28ba071c886e0b5acb4",
     "apps/desktop/src/app/DatabaseMaintenanceSteps.tsx": "2a2be3896d39bdd98c925ac5ff52df3118ae33054868f76f28fc92f88eb7d155",
     "apps/desktop/src/pages/settings/PrivacySettings.tsx": "3edd5f3699b732452016f87cc8e9a142e258780987b300fcdcf626700a81716c",
     "apps/desktop/src/app/MaintenanceProgress.tsx": "ed472f5975a2c1ed30c985113789729e3dad76dce28fa8c60064969c70df704c",
@@ -1068,8 +1300,14 @@
     "apps/desktop/src/components/PluginContributions.tsx": "12caf20cf7b088d19eb4307794d3bffea7851680c2ba37c48417cd1c39d4219d",
     "apps/desktop/src/components/ShortcutSettings.tsx": "9bef2088668e2f51b477f830a9f714275c2b3245592b960aae0767687fde59af",
     "apps/desktop/src/components/StorageDigits.tsx": "431c22033e17faf1934cf95efe595ea7b54523d57fc270c46b094df45540616e",
-    "apps/desktop/src/pages/dashboard/Dashboard.tsx": "63afde5c5bac570967462adf85bc7a8b9d69ad6ebe71aafbc3833ac71ab0798d",
-    "apps/desktop/src/pages/plugins/Plugins.tsx": "16a841aed9e9949e82256f734bc9f1b31c2409313035ae681506d698bf3c6f24",
+    "apps/desktop/src/pages/dashboard/Dashboard.tsx": "c8725a1445213532f5e582c9888df2c42597320e17c11abdd9e3f98a2db88f92",
+    "apps/desktop/src/pages/dashboard/SystemWidget.tsx": "c721426e25c7ee5311201f8d9794422c075328b4762c7b3df5b9daf73ba541c8",
+    "apps/desktop/src/pages/dashboard/WidgetGrid.tsx": "7fef7dd70f9761f70d4f10e78442ff67890ca0db9c2a0aa21e283dc4df07cbc2",
+    "apps/desktop/src/pages/dashboard/WidgetPicker.tsx": "911801fd2b67c7324ad41e331653fe1892d1f0107e40b277258a449d71b6d6de",
+    "apps/desktop/src/pages/dashboard/CompactRows.tsx": "94fdd1978fa3426a7fb2f3a7cf801cdbc1c6fbb59f2f341c2eea1d526f5ed3ee",
+    "apps/desktop/src/pages/dashboard/PersonalWidgets.tsx": "6d6f493aa01440f1e6bbf067961193b976f4a0d93d504b53392e21a8fec589a1",
+    "apps/desktop/src/pages/dashboard/PhotoGallery.tsx": "226fa8eed8743b665a00737ac1943f681622e12d4f5d218650a0c5066ea23b07",
+    "apps/desktop/src/pages/plugins/Plugins.tsx": "3313748fd6367f333f26630bc0854be26156ed78b7e8cf60a62c47df8c0a3f41",
     "apps/desktop/src/pages/plugins/PluginControls.tsx": "e1abddf16bb9d7b7ccceb9db52909b6bccd53bb395cf0cecd37de6b6ca03508c",
     "apps/desktop/src/pages/plugins/PluginInstall.tsx": "b0ed7bfe91656d479f42a83c8803363446626c56f283b9af9ecd2c4526784cd3",
     "apps/desktop/src/pages/plugins/OfficialPluginSurface.tsx": "6bdd725dfa1821a70aed1062fe42cccd840d4c60935adaa70cf9f0c9538843e8",

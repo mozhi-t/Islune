@@ -42,6 +42,7 @@
     "allow-official-plugin-update-clear",
     "allow-official-plugin-update-restart",
     "allow-dashboard-load",
+    "allow-dashboard-image",
     "allow-dashboard-save",
     "allow-search-resources",
     "allow-resource-request",

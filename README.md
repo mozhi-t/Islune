@@ -37,7 +37,7 @@ Islune 采用主程序与插件分离的架构。主程序负责界面框架、�
 1. 前往 [GitHub Releases](https://github.com/mozhi-t/Islune/releases)，选择适合操作系统的安装包，按提示完成安装。
 2. 首次启动时，创建本地数据库或从备份恢复数据。请妥善保管恢复密钥或恢复口令。
 3. 打开「插件管理」，点击「插件市场」旁的「浏览」，安装或启用需要的插件。
-4. 回到主页，点击「编辑主页 → 添加组件」，调整好布局后点击「保存布局」。
+4. 回到主页，点击「编辑主页 → 添加组件」，拖动组件或四角调整布局，退出编辑时自动保存。
 
 [个性化主页](docs/user-guide/dashboard.md) · [管理插件](docs/user-guide/plugins.md) · [备份与恢复](docs/user-guide/sync.md)
 

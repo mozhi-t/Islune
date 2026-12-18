@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "widgets": [
+    {
+      "id": "focus-timer",
+      "name": "专注计时器",
+      "description": "开始、暂停并记录一段专注时间",
+      "icon": "timer",
+      "entrypoint": "render",
+      "defaultSize": {
+        "w": 4,
+        "h": 4
+      },
+      "minSize": {
+        "w": 3,
+        "h": 3
+      },
+      "group": "计时",
+      "preview": {
+        "value": "25:00"
+      }
+    }
+  ]
+}

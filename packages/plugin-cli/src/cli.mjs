@@ -8,7 +8,7 @@ import { build as esbuild, transform } from 'esbuild';
 import { assertExportContract } from './export-contract.mjs';
 import { buildPluginUI } from './ui-build.mjs';
 import { zipSync, strToU8 } from 'fflate';
-import { ManifestSchema, parsePluginSettings } from '@workspace/plugin-protocol';
+import { ManifestSchema, WidgetsFileSchema, parsePluginSettings } from '@workspace/plugin-protocol';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const args = process.argv.slice(2);
@@ -34,7 +34,19 @@ const safePath = (path) =>
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 async function manifestAt(dir) {
-  const manifest = ManifestSchema.parse(await json(join(dir, 'manifest.json')));
+  const source = await json(join(dir, 'manifest.json'));
+  const file = await readFile(join(dir, 'widgets.json')).catch((error) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
+  if (file) {
+    if (file.length > 128 * 1024) throw new Error('widgets.json exceeds 128 KiB.');
+    if (source.contributes?.widgets?.length)
+      throw new Error('Use widgets.json or manifest.contributes.widgets, not both.');
+    const { widgets } = WidgetsFileSchema.parse(JSON.parse(file.toString('utf8')));
+    source.contributes = { ...source.contributes, widgets };
+  }
+  const manifest = ManifestSchema.parse(source);
   if (manifest.id.startsWith('app.islune.') || manifest.dbNamespace.startsWith('core'))
     throw new Error('The official namespace is reserved.');
   return manifest;
@@ -177,6 +189,7 @@ async function pack(dir) {
   const files = {};
   for (const path of [
     'manifest.json',
+    'widgets.json',
     'settings.json',
     manifest.entrypoints.wasm,
     'ui',
@@ -189,6 +202,12 @@ async function pack(dir) {
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
     }
+  }
+  // Compile the widget file into the host's signed contribution registry.
+  if (files['widgets.json']) {
+    const source = JSON.parse(new TextDecoder().decode(files['manifest.json']));
+    source.contributes = { ...source.contributes, widgets: manifest.contributes.widgets };
+    files['manifest.json'] = strToU8(JSON.stringify(source));
   }
   const names = new Set();
   let expanded = 0;
@@ -253,7 +272,6 @@ async function create(dir) {
     entrypoints: { wasm: 'engine.wasm', ...(withUi ? { ui: 'ui/index.html' } : {}) },
     permissions: ['storage.own'],
     contributes: {
-      widgets: [{ id: 'hello', name: 'Hello', entrypoint: 'render', defaultSize: { w: 4, h: 3 } }],
       ...(withUi ? { pages: [{ id: 'main', name: option('name') ?? 'My Plugin' }] } : {}),
     },
   };
@@ -261,6 +279,25 @@ async function create(dir) {
   await mkdir(join(dir, 'src'), { recursive: true });
   await mkdir(join(dir, 'database'), { recursive: true });
   await writeFile(join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+  await writeFile(
+    join(dir, 'widgets.json'),
+    JSON.stringify(
+      {
+        schemaVersion: 1,
+        widgets: [
+          {
+            id: 'hello',
+            name: 'Hello',
+            entrypoint: 'render',
+            defaultSize: { w: 2, h: 2 },
+            preview: { value: 'Hello' },
+          },
+        ],
+      },
+      null,
+      2,
+    ),
+  );
   await writeFile(
     join(dir, 'settings.json'),
     JSON.stringify({ schemaVersion: 1, groups: [] }, null, 2),
@@ -349,8 +386,14 @@ async function development(dir) {
     'Watching source; install the resulting package from Islune → Plugins. Bump version before an update.',
   );
   let pending = false;
-  for await (const event of watch(join(dir, 'src'), { recursive: true })) {
+  for await (const event of watch(dir, { recursive: true })) {
     if (!event.filename || pending) continue;
+    const path = event.filename.replaceAll('\\', '/');
+    if (
+      !path.startsWith('src/') &&
+      !['manifest.json', 'settings.json', 'widgets.json'].includes(path)
+    )
+      continue;
     pending = true;
     try {
       await compile(dir);

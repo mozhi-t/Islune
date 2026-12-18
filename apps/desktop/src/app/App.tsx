@@ -640,7 +640,15 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
             ) : activeKey ? null : (
               <Suspense fallback={<PageLoading />}>
                 <Routes>
-                  <Route path="/" element={<Dashboard onStartupReady={onPageReady} />} />
+                  <Route
+                    path="/"
+                    element={
+                      <Dashboard
+                        onStartupReady={onPageReady}
+                        onNotifications={() => setNotificationsOpen(true)}
+                      />
+                    }
+                  />
                   <Route
                     path="/calendar"
                     element={

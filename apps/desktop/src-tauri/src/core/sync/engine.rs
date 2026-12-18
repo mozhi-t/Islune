@@ -742,7 +742,13 @@ impl SyncService {
             use std::io::Write;
             let mut encoder =
                 flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
-            encoder.write_all(&serde_json::to_vec(&pack)?)?;
+            let bytes = serde_json::to_vec(&pack)?;
+            // A large dashboard can exceed the pack reader's decompression budget.
+            // Leave the individually readable changes intact in that case.
+            if bytes.len() > MAX_PACK_BYTES {
+                return Ok(());
+            }
+            encoder.write_all(&bytes)?;
             provider
                 .put(
                     &object,

@@ -2,7 +2,7 @@
 
 `.islune-plugin` 是 ZIP（宿主也可导入旧版 `.workspace-plugin`），根目录必须包含 `manifest.json` 和逻辑入口 WASM。可包含 `database/schema.json`、`ui/`、图标和 README。共享契约在 `@workspace/plugin-protocol`，原生宿主使用同包 JSON Schema 再检查路径、命名空间及扩展引用。
 
-Manifest 必填：`id`（反向域名）、`name`、`version`（SemVer）、`apiVersion: "1.x"`、`dbNamespace`、`entrypoints.wasm`、`permissions`、`contributes`。扩展组包括 pages、sidebar、widgets、commands、settings、search、resources、events。可执行扩展声明 WASM 导出的 `entrypoint`。Widget 声明 `defaultSize: {w,h}`。
+Manifest 必填：`id`（反向域名）、`name`、`version`（SemVer）、`apiVersion: "1.x"`、`dbNamespace`、`entrypoints.wasm`、`permissions`、`contributes`。扩展组包括 pages、sidebar、widgets、commands、settings、search、resources、events。可执行扩展声明 WASM 导出的 `entrypoint`。主页组件在插件根目录通过 [widgets.json](widgets.md) 声明，由 CLI 写入打包后的 widgets 扩展组。
 
 宿主拒绝绝对路径、`..`、反斜杠、Windows 保留名称、ADS、符号链接、重复或大小写冲突文件、超限 ZIP。压缩包上限 64 MiB，解压 128 MiB，最多 4096 项。数据库 Schema 限制为声明式表和列，禁止 SQL；Core 管理 id、版本、时间和软删除。
 

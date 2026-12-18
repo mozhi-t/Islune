@@ -163,6 +163,7 @@ export function Empty({
   );
 }
 export function Dialog({
+  headingActions,
   open,
   onOpenChange,
   title,
@@ -180,6 +181,7 @@ export function Dialog({
   size?: 'default' | 'compact';
   dismissable?: boolean;
   closeButtonVariant?: ButtonProps['variant'];
+  headingActions?: ReactNode;
 }) {
   const [footerTarget, setFooterTarget] = useState<HTMLDivElement | null>(null);
   const descriptionId = useId();
@@ -205,6 +207,7 @@ export function Dialog({
             <Modal.Header className="dialog-header">
               <div className="dialog-heading">
                 <Modal.Heading>{title}</Modal.Heading>
+                {headingActions}
                 <Button
                   variant={closeButtonVariant}
                   className="dialog-close"

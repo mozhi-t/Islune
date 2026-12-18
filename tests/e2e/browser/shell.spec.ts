@@ -17,7 +17,8 @@ test('browser preview makes its storage boundary explicit and offers one persona
   await expect(page.getByRole('heading', { name: '主页', exact: true })).toBeVisible();
   await expect(page.getByRole('navigation', { name: '主要导航' })).toBeVisible();
   await expect(page.getByRole('button', { name: /工作空间|切换空间|新建空间/ })).toHaveCount(0);
-  await expect(page.getByText('请通过 pnpm dev 启动 Islune 桌面程序。').first()).toBeVisible();
+  await expect(page.locator('.digital')).toBeVisible();
+  await expect(page.locator('.welcome-banner,.dashboard-footer')).toHaveCount(0);
   await visualSnapshot(page, 'dashboard-light.png');
 });
 
@@ -475,7 +476,7 @@ test('desktop renders official settings in the same sheet using the app font', a
 test('dashboard editing offers undo and restores its local preview state', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: '编辑主页', exact: true }).click();
-  await expect(page.getByRole('button', { name: '保存布局', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '保存布局', exact: true })).toHaveCount(0);
   for (const name of ['撤销', '重做']) {
     const button = page.getByRole('button', { name, exact: true });
     await expect(button).toBeDisabled();
@@ -488,7 +489,8 @@ test('dashboard editing offers undo and restores its local preview state', async
   await expect(page.locator('.widget-empty').filter({ hasText: '正在读取' })).toHaveCount(0);
   await visualSnapshot(page, 'dashboard-actions-opaque.png');
   const before = await page.locator('.widget').count();
-  await page.getByRole('button', { name: '删除组件', exact: true }).first().click();
+  await page.locator('.widget').first().click({ button: 'right' });
+  await page.getByRole('menuitem', { name: '删除小组件', exact: true }).click();
   await expect(page.locator('.widget')).toHaveCount(before - 1);
   await page.getByRole('button', { name: '撤销', exact: true }).click();
   await expect(page.locator('.widget')).toHaveCount(before);

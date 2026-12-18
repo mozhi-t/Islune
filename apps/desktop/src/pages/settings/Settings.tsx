@@ -19,7 +19,7 @@ import {
   Toggle,
   useReducedUiMotion,
 } from '@islune/ui';
-import { call, settings } from '../../services/core';
+import { call } from '../../services/core';
 import {
   notificationQueryKey,
   type NotificationPreferences,
@@ -47,7 +47,7 @@ import Plugins from '../plugins/Plugins';
 import {
   startupAnimation,
   useDesktopPreferences,
-  type DesktopPreferences,
+  useSetDesktopPreferences,
 } from '../../shell/appearance';
 import {
   previewWindowsTint,
@@ -57,15 +57,6 @@ import {
 } from '../../shell/window-material';
 
 const highlightHold = 1000;
-const settingWrites = new Map<
-  string,
-  {
-    tail: Promise<void>;
-    saved: Record<string, unknown>;
-    pending: number;
-  }
->();
-
 export default function SettingsPage() {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
@@ -128,6 +119,7 @@ export default function SettingsPage() {
   const [micaTint, setMicaTint] = useState(56);
   const [integrity, setIntegrity] = useState<{ ok: boolean; checkedAt?: string } | null>(null);
   const preferences = useDesktopPreferences();
+  const setPreference = useSetDesktopPreferences();
   const micaOpen =
     windowMaterial.supported &&
     !preferences.isPending &&
@@ -250,42 +242,6 @@ export default function SettingsPage() {
     enabled: !resultsPage && section === 'data',
     retry: false,
   });
-  async function writeSetting(key: string, queryKey: string, values: Record<string, unknown>) {
-    // Reflect the gesture immediately. Serialize full-setting snapshots so rapid
-    // changes cannot overwrite one another while native IPC is still in flight.
-    const current = client.getQueryData<Record<string, unknown>>([queryKey]) || {};
-    let queue = settingWrites.get(key);
-    if (!queue) {
-      queue = { tail: Promise.resolve(), saved: current, pending: 0 };
-      settingWrites.set(key, queue);
-    }
-    if (!queue.pending) queue.saved = current;
-    void client.cancelQueries({ queryKey: [queryKey] });
-    const next = { ...current, ...values };
-    const optimistic = client.setQueryData([queryKey], next);
-    queue.pending++;
-    const write = queue.tail.then(async () => {
-      await settings.set(key, next);
-    });
-    queue.tail = write.catch(() => {});
-    try {
-      await write;
-      queue.saved = next;
-    } catch (e) {
-      if (client.getQueryData([queryKey]) === optimistic)
-        client.setQueryData([queryKey], queue.saved);
-      store.notify((e as Error).message, 'error');
-    } finally {
-      queue.pending--;
-      if (!queue.pending) {
-        settingWrites.delete(key);
-        void client.invalidateQueries({ queryKey: [queryKey] });
-      }
-    }
-  }
-  function setPreference(values: Partial<DesktopPreferences>) {
-    return writeSetting('ui.preferences', 'preferences', { ...values });
-  }
   function openSearchResult(result: SettingsSearchResult) {
     setSuggestionQuery('');
     setParams(
