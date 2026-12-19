@@ -79,17 +79,19 @@ fn deleting_an_occurrence_and_purging_after_thirty_days_never_regenerates_it() {
         .unwrap()
         .with_timezone(&chrono::Utc);
     assert_eq!(
-        s.purge_expired_tasks(deleted + chrono::Duration::days(30) - chrono::Duration::seconds(1))
-            .unwrap(),
+        db.purge_expired_records(
+            deleted + chrono::Duration::days(30) - chrono::Duration::seconds(1)
+        )
+        .unwrap(),
         0
     );
     assert_eq!(
-        s.purge_expired_tasks(deleted + chrono::Duration::days(30))
+        db.purge_expired_records(deleted + chrono::Duration::days(30))
             .unwrap(),
         1
     );
     assert_eq!(
-        s.purge_expired_tasks(deleted + chrono::Duration::days(31))
+        db.purge_expired_records(deleted + chrono::Duration::days(31))
             .unwrap(),
         0
     );

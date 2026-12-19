@@ -56,9 +56,13 @@ pub(crate) fn access(
     let record:Option<(String,String,i64)>=connection.query_row("SELECT physical_name,schema_json,schema_version FROM core_plugin_tables WHERE plugin_id=?1 AND logical_name=?2",params![plugin_id,logical],|row|Ok((row.get(0)?,row.get(1)?,row.get(2)?))).optional()?;
     let (physical, encoded, schema_version) =
         record.ok_or_else(|| CoreError::new("PERMISSION_DENIED", "插件无权访问该数据表"))?;
+    let mut spec: TableSpec = serde_json::from_str(&encoded)?;
+    if spec.retention.is_none() && spec.columns.iter().any(|c| c.name == "purged_at") {
+        spec.retention = super::trash::legacy(plugin_id, logical, schema_version);
+    }
     Ok(TableAccess {
         physical,
-        spec: serde_json::from_str(&encoded)?,
+        spec,
         schema_version,
     })
 }
@@ -101,7 +105,7 @@ fn filtered(
     }
     let mut clauses = Vec::new();
     let mut values = Vec::new();
-    if table.physical == "notes_documents" && table.schema_version >= 5 && !include_deleted {
+    if table.spec.retention.is_some() && !include_deleted {
         clauses.push("purged_at IS NULL".into());
     }
     if payload["deletedOnly"].as_bool().unwrap_or(false) {
@@ -454,10 +458,8 @@ fn mutate_with_history(
             "标签索引由正文自动维护",
         ));
     }
-    if ((plugin_id == super::fragments::PLUGIN && logical == "items")
-        || (plugin_id == "official.notes" && logical == "documents")
-        || (plugin_id == super::task_list::PLUGIN && logical == "tasks"))
-        && supplied.contains_key("purged_at")
+    if table.spec.retention.is_some()
+        && (supplied.contains_key("purged_at") || supplied.contains_key("trash_expires_at"))
     {
         return Err(CoreError::new(
             "PERMISSION_DENIED",
@@ -553,8 +555,7 @@ fn mutate_with_history(
         if allow_all { 1_000_000 } else { 1000 },
     )?;
     if operation == "restore"
-        && ((plugin_id == super::fragments::PLUGIN && logical == "items")
-            || (plugin_id == super::task_list::PLUGIN && logical == "tasks"))
+        && table.spec.retention.is_some()
         && records
             .iter()
             .any(|row| row.get("purged_at").is_some_and(|value| !value.is_null()))
@@ -576,16 +577,28 @@ fn mutate_with_history(
             "数据已在另一处更新，请另存/重开比较",
         ));
     }
-    let has_expiry = matches!((plugin_id, logical), ("official.notes", "documents") | ("official.fragments", "items") | ("official.task-list", "tasks"))
-        && table.spec.columns.iter().any(|column| column.name == "trash_expires_at");
-    if operation == "restore" && has_expiry
-        && records.iter().any(|row| row["deleted_at"].as_str().is_some_and(|deleted|
-            super::trash::expiry(deleted, row["trash_expires_at"].as_str()).is_some_and(|at| at <= chrono::Utc::now())))
+    let retention = table.spec.retention.as_ref();
+    let has_expiry = retention.is_some()
+        && table
+            .spec
+            .columns
+            .iter()
+            .any(|column| column.name == "trash_expires_at");
+    if operation == "restore"
+        && let Some(rule) = retention
+        && records.iter().any(|row| {
+            row["deleted_at"].as_str().is_some_and(|deleted| {
+                rule.expires(deleted, row["trash_expires_at"].as_str())
+                    .is_some_and(|at| at <= chrono::Utc::now())
+            })
+        })
     {
         return Err(CoreError::new("RECORD_NOT_FOUND", "记录已超过回收站保留期限"));
     }
-    let expiry = if operation == "delete" && has_expiry {
-        super::trash::stamp(connection, plugin_id, &time)?
+    let expiry = if operation == "delete"
+        && let Some(rule) = retention
+    {
+        rule.stamp(connection, plugin_id, &time)?
     } else {
         None
     };

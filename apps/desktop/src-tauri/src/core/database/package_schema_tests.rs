@@ -18,8 +18,7 @@ fn empty_workspace_waits_for_plugin_installation() {
     let dir = tempfile::tempdir().unwrap();
     let db = Database::open(&dir.path().join("test.db")).unwrap();
     assert_eq!(db.plugin_list().unwrap(), json!([]));
-    assert_eq!(db.purge_expired_fragments(chrono::Utc::now()).unwrap(), 0);
-    assert_eq!(db.purge_expired_notes(chrono::Utc::now()).unwrap(), 0);
+    assert_eq!(db.purge_expired_records(chrono::Utc::now()).unwrap(), 0);
     let conn = db.lock().unwrap();
     for sql in [
         "SELECT count(*) FROM core_plugin_tables",
@@ -232,4 +231,49 @@ fn external_package_supports_install_and_upgrade() {
             assert_eq!(db.plugin_list().unwrap().as_array().unwrap().len(), 1);
         }
     }
+}
+
+#[test]
+fn third_party_retention_honors_expiry_and_preserves_only_declared_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Database::open(&dir.path().join("test.db")).unwrap();
+    let id = "org.example.survey";
+    let manifest = json!({"id":id,"name":"Survey","version":"1.0.0","dbNamespace":"survey","permissions":["storage.own"]});
+    let schema = json!({"schemaVersion":1,"tables":[{"name":"answers","columns":[
+        {"name":"code","type":"TEXT"},{"name":"answer","type":"TEXT"},
+        {"name":"purged_at","type":"TEXT"},{"name":"trash_expires_at","type":"TEXT"}],
+        "retention":{"days":2,"tombstone":true,"preserve":["code"]}}]});
+    db.register_plugin(&manifest, &schema).unwrap();
+    db.dispatch(
+        id,
+        "insert",
+        json!({"table":"answers","values":{"id":"a","code":"x","answer":"private"}}),
+    )
+    .unwrap();
+    let deleted = db
+        .dispatch(id, "delete", json!({"table":"answers","where":{"id":"a"}}))
+        .unwrap();
+    let at = deleted["deleted_at"]
+        .as_str()
+        .unwrap()
+        .parse::<chrono::DateTime<chrono::Utc>>()
+        .unwrap();
+    assert_eq!(
+        db.purge_expired_records(at + chrono::Duration::days(1))
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        db.purge_expired_records(at + chrono::Duration::days(2))
+            .unwrap(),
+        1
+    );
+    assert!(
+        db.dispatch(id, "restore", json!({"table":"answers","where":{"id":"a"}}))
+            .is_err()
+    );
+    let changes = db.pending_sync_changes().unwrap();
+    let payload = &changes.last().unwrap().payload;
+    assert_eq!(payload["code"], "x");
+    assert_eq!(payload["answer"], Value::Null);
 }

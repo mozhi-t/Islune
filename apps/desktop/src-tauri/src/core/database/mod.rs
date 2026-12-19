@@ -774,14 +774,6 @@ impl Database {
     }
 }
 
-pub(crate) fn has_column(connection: &Connection, plugin: &str, table: &str, column: &str) -> CoreResult<bool> {
-    Ok(connection.query_row(
-        "SELECT EXISTS(SELECT 1 FROM core_plugin_tables t, json_each(t.schema_json,'$.columns') c
-         WHERE t.plugin_id=?1 AND t.logical_name=?2 AND json_extract(c.value,'$.name')=?3)",
-        params![plugin, table, column], |row| row.get(0),
-    )?)
-}
-
 pub(crate) fn ensure_active(connection: &Connection, id: &str) -> CoreResult<()> {
     let active: Option<(bool, bool)> = connection
         .query_row(

@@ -471,6 +471,10 @@ fn trash_retention_uses_exact_30_day_boundary_and_keeps_restored_or_invalid_date
             json!({"table":"items","where":{"id":id}}),
         )
         .unwrap();
+        // Restore a freshly deleted row. Only the expiry scanner uses the simulated clock.
+        if id == "restored" {
+            continue;
+        }
         db.connection
             .lock()
             .unwrap()
@@ -488,18 +492,18 @@ fn trash_retention_uses_exact_30_day_boundary_and_keeps_restored_or_invalid_date
     .unwrap();
     let baseline = db.pending_sync_changes().unwrap().len();
     assert_eq!(
-        db.purge_expired_fragments(expiry - chrono::Duration::milliseconds(1))
+        db.purge_expired_records(expiry - chrono::Duration::milliseconds(1))
             .unwrap(),
         1
     );
-    assert_eq!(db.purge_expired_fragments(expiry).unwrap(), 1);
+    assert_eq!(db.purge_expired_records(expiry).unwrap(), 1);
     assert_eq!(
-        db.purge_expired_fragments(expiry + chrono::Duration::milliseconds(1))
+        db.purge_expired_records(expiry + chrono::Duration::milliseconds(1))
             .unwrap(),
         1
     );
     assert_eq!(
-        db.purge_expired_fragments(expiry + chrono::Duration::milliseconds(1))
+        db.purge_expired_records(expiry + chrono::Duration::milliseconds(1))
             .unwrap(),
         0
     );
@@ -554,7 +558,7 @@ fn synced_permanent_deletion_never_reappears_in_trash_or_echoes_cleanup_operatio
     );
     assert_eq!(
         other
-            .purge_expired_fragments(chrono::Utc::now() + chrono::Duration::days(31))
+            .purge_expired_records(chrono::Utc::now() + chrono::Duration::days(31))
             .unwrap(),
         0
     );
@@ -608,7 +612,7 @@ fn retention_failure_rolls_back_all_business_rows_and_sync_operations() {
         connection.execute("UPDATE fragments_items SET deleted_at='2026-01-02T00:00:00Z',trash_expires_at=NULL,version=?1 WHERE id='second'",[i64::MAX]).unwrap();
     }
     let baseline = db.pending_sync_changes().unwrap().len();
-    assert!(db.purge_expired_fragments(chrono::Utc::now()).is_err());
+    assert!(db.purge_expired_records(chrono::Utc::now()).is_err());
     assert_eq!(db.pending_sync_changes().unwrap().len(), baseline);
     assert_eq!(
         db.connection
@@ -670,7 +674,11 @@ fn fragment_expiry_is_stamped_at_trash_time_and_oldest_cursor_is_stable() {
         let parse = |key: &str| chrono::DateTime::parse_from_rfc3339(row[key].as_str().unwrap()).unwrap();
         (parse("trash_expires_at") - parse("deleted_at")).num_days()
     };
-    assert_eq!(difference(older),30);
-    assert_eq!(difference(later),1);
-    assert_eq!(db.purge_expired_fragments(chrono::Utc::now()+chrono::Duration::days(2)).unwrap(),1);
+    assert_eq!(difference(older), 30);
+    assert_eq!(difference(later), 1);
+    assert_eq!(
+        db.purge_expired_records(chrono::Utc::now() + chrono::Duration::days(2))
+            .unwrap(),
+        1
+    );
 }

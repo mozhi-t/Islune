@@ -569,38 +569,6 @@ impl CoreServices {
         Ok(ids.len())
     }
 
-    pub fn purge_expired_tasks(&self, at: chrono::DateTime<Utc>) -> CoreResult<usize> {
-        let mut c = self.db.connection.lock().map_err(|_| unavailable())?;
-        let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        if !database::has_column(&tx, PLUGIN, "tasks", "purged_at")? {
-            return Ok(0);
-        }
-        let mut count = 0;
-        for row in task_list::rows(&tx, "tasks", true)? {
-            if !row["purged_at"].is_null() {
-                continue;
-            }
-            if row["deleted_at"]
-                .as_str()
-                .and_then(|deleted| database::trash::expiry(deleted, row["trash_expires_at"].as_str()))
-                .is_some_and(|expiry| expiry <= at)
-            {
-                database::records::purge_in_transaction(
-                    &tx,
-                    PLUGIN,
-                    "tasks",
-                    row["id"].as_str().unwrap(),
-                    &at.to_rfc3339(),
-                )?;
-                count += 1;
-                if count >= 100 {
-                    break;
-                }
-            }
-        }
-        tx.commit()?;
-        Ok(count)
-    }
 }
 
 fn completed_count(connection: &Connection) -> CoreResult<i64> {

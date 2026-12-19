@@ -33,6 +33,8 @@ pub struct TableSpec {
     pub search: Option<SearchSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notification: Option<NotificationRule>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retention: Option<Retention>,
     #[serde(
         default,
         rename = "beforeUpdate",
@@ -96,6 +98,18 @@ pub struct NotificationRule {
     pub unit_minutes: Option<i64>,
     #[serde(default)]
     pub filter: std::collections::BTreeMap<String, Vec<Value>>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Retention {
+    pub days: i64,
+    #[serde(default)]
+    pub setting: Option<String>,
+    #[serde(default)]
+    pub tombstone: bool,
+    #[serde(default)]
+    pub preserve: Vec<String>,
 }
 
 pub fn invalid(message: impl Into<String>) -> CoreError {
@@ -250,6 +264,30 @@ pub fn normalize_schema(value: &Value) -> CoreResult<SchemaSpec> {
                 || search.fields.iter().any(|name| column(name).is_none()))
         {
             return Err(invalid("搜索字段无效"));
+        }
+        if let Some(rule) = &table.retention {
+            if !(1..=3650).contains(&rule.days)
+                || rule
+                    .setting
+                    .as_ref()
+                    .is_some_and(|s| s.is_empty() || s.len() > 96)
+                || ["purged_at", "trash_expires_at"].iter().any(|field| {
+                    column(field)
+                        .is_none_or(|c| c.kind != "TEXT" || c.not_null || c.default.is_some())
+                })
+                || (!rule.tombstone && !rule.preserve.is_empty())
+                || rule.preserve.iter().any(|field| {
+                    !table.columns.iter().skip(5).any(|c| c.name == *field)
+                        || matches!(field.as_str(), "purged_at" | "trash_expires_at")
+                })
+                || table
+                    .columns
+                    .iter()
+                    .skip(5)
+                    .any(|c| c.not_null && c.default.is_none() && !rule.preserve.contains(&c.name))
+            {
+                return Err(invalid("保留期限或清理字段无效"));
+            }
         }
         if let Some(rule) = &table.notification {
             if rule.title.trim().is_empty()

@@ -219,12 +219,12 @@ mod tests {
         .with_timezone(&chrono::Utc);
         let expiry = deleted + chrono::Duration::days(30);
         assert_eq!(
-            db.purge_expired_notes(expiry - chrono::Duration::milliseconds(1))
+            db.purge_expired_records(expiry - chrono::Duration::milliseconds(1))
                 .unwrap(),
             0
         );
-        assert_eq!(db.purge_expired_notes(expiry).unwrap(), 1);
-        assert_eq!(db.purge_expired_notes(expiry).unwrap(), 0);
+        assert_eq!(db.purge_expired_records(expiry).unwrap(), 1);
+        assert_eq!(db.purge_expired_records(expiry).unwrap(), 0);
         assert!(
             request(
                 "restore",

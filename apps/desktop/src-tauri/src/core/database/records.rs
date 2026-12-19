@@ -54,7 +54,6 @@ pub(crate) fn purge_row(
     before: &Value,
     time: &str,
 ) -> CoreResult<Value> {
-    let logical = table.spec.name.as_str();
     let id = before["id"].as_str().unwrap();
     let mut cleared = before.as_object().unwrap().clone();
     if before["deleted_at"].is_null() {
@@ -73,26 +72,18 @@ pub(crate) fn purge_row(
     }
     cleared.insert("updated_at".into(), json!(time));
     cleared.insert("version".into(), json!(super::next_version(base)?));
-    if plugin_id == super::fragments::PLUGIN && logical == "items" {
+    if let Some(rule) = &table.spec.retention {
         cleared.insert("purged_at".into(), json!(time));
-    }
-    if plugin_id == "official.notes" && logical == "documents" {
-        cleared.insert("purged_at".into(), json!(time));
-        let row = Value::Object(cleared);
-        query::insert_row(connection, &table, row.as_object().unwrap(), true)?;
-        sync::append_change(connection, plugin_id, &table, "delete", &row, base)?;
-        query::index_record(connection, plugin_id, &table, &row)?;
-        return Ok(json!({"id":id,"purged":true}));
-    }
-    if plugin_id == super::task_list::PLUGIN && logical == "tasks" {
-        cleared.insert("purged_at".into(), json!(time));
-        cleared.insert("series_id".into(), before["series_id"].clone());
-        cleared.insert("occurrence_at".into(), before["occurrence_at"].clone());
-        let row = Value::Object(cleared);
-        query::insert_row(connection, &table, row.as_object().unwrap(), true)?;
-        sync::append_change(connection, plugin_id, &table, "delete", &row, base)?;
-        query::index_record(connection, plugin_id, &table, &row)?;
-        return Ok(json!({"id":id,"purged":true}));
+        for field in &rule.preserve {
+            cleared.insert(field.clone(), before[field].clone());
+        }
+        if rule.tombstone {
+            let row = Value::Object(cleared);
+            query::insert_row(connection, table, row.as_object().unwrap(), true)?;
+            sync::append_change(connection, plugin_id, table, "delete", &row, base)?;
+            query::index_record(connection, plugin_id, table, &row)?;
+            return Ok(json!({"id":id,"purged":true}));
+        }
     }
     let row = Value::Object(cleared);
     sync::append_change(connection, plugin_id, &table, "delete", &row, base)?;
@@ -323,30 +314,44 @@ impl Database {
         Ok(result)
     }
 
-    /// Selection and purge share the writer transaction so a restored note is
-    /// never removed using an earlier snapshot. Invalid deletion dates stay put.
-    pub fn purge_expired_fragments(&self, at: chrono::DateTime<chrono::Utc>) -> CoreResult<usize> {
-        self.purge_expired_trash(super::fragments::PLUGIN, "items", "fragments_items", at)
-    }
-
-    pub fn purge_expired_notes(&self, at: chrono::DateTime<chrono::Utc>) -> CoreResult<usize> {
-        self.purge_expired_trash("official.notes", "documents", "notes_documents", at)
+    pub fn purge_expired_records(&self, at: chrono::DateTime<chrono::Utc>) -> CoreResult<usize> {
+        let tables = {
+            let conn = self.lock()?;
+            let mut stmt=conn.prepare(
+                "SELECT t.plugin_id,t.logical_name FROM core_plugin_tables t
+                 JOIN core_plugins p ON p.id=t.plugin_id
+                 JOIN core_plugin_permissions g ON g.plugin_id=t.plugin_id AND g.permission='storage.own'
+                 WHERE p.installed=1 AND p.enabled=1 AND g.granted=1 AND
+                 EXISTS(SELECT 1 FROM json_each(t.schema_json,'$.columns') c WHERE json_extract(c.value,'$.name')='purged_at')"
+            )?;
+            stmt.query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?
+        };
+        let mut count = 0;
+        for (plugin, logical) in tables {
+            count += self.purge_expired_trash(&plugin, &logical, at)?;
+        }
+        Ok(count)
     }
 
     fn purge_expired_trash(
         &self,
         plugin: &str,
         logical: &str,
-        physical: &str,
         at: chrono::DateTime<chrono::Utc>,
     ) -> CoreResult<usize> {
         let mut connection = self.lock()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if !super::has_column(&transaction, plugin, logical, "purged_at")? {
+        super::ensure_active(&transaction, plugin)?;
+        super::require_permission(&transaction, plugin, "storage.own")?;
+        let table = query::access(&transaction, plugin, logical)?;
+        let Some(rule) = &table.spec.retention else {
             return Ok(0);
-        }
+        };
+        let physical = &table.physical;
         let candidates = {
-            let table = query::access(&transaction, plugin, logical)?;
             let expiry = if table
                 .spec
                 .columns
@@ -374,7 +379,7 @@ impl Database {
         let ids: Vec<String> = candidates
             .into_iter()
             .filter_map(|(id, deleted, stored)| {
-                super::trash::expiry(&deleted, stored.as_deref())
+                rule.expires(&deleted, stored.as_deref())
                     .filter(|expiry| *expiry <= at)
                     .map(|_| id)
             })

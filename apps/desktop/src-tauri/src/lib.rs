@@ -630,7 +630,7 @@ fn start_workers(app: &tauri::AppHandle) {
             let state = handle.state::<AppState>();
             let trash_database = state.database.clone();
             match tauri::async_runtime::spawn_blocking(move || {
-                trash_database.purge_expired_fragments(chrono::Utc::now())
+                trash_database.purge_expired_records(chrono::Utc::now())
             })
             .await
             {
@@ -639,9 +639,9 @@ fn start_workers(app: &tauri::AppHandle) {
                 }
                 Ok(Ok(_)) => {}
                 Ok(Err(error)) => {
-                    log::warn!("Fragment trash cleanup failed: {}", error.code)
+                    log::warn!("Plugin trash cleanup failed: {}", error.code)
                 }
-                Err(error) => log::warn!("Fragment trash cleanup worker failed: {error}"),
+                Err(error) => log::warn!("Plugin trash cleanup worker failed: {error}"),
             }
             let task_services = handle.state::<AppState>().services.clone();
             match tauri::async_runtime::spawn_blocking(move || {
@@ -655,26 +655,6 @@ fn start_workers(app: &tauri::AppHandle) {
                 Ok(Err(error)) => log::warn!("Completed task cleanup failed: {}", error.code),
                 Err(error) => log::warn!("Completed task cleanup worker failed: {error}"),
                 _ => {}
-            }
-            match services.purge_expired_tasks(chrono::Utc::now()) {
-                Ok(count) if count > 0 => {
-                    let _ = handle.emit("data-changed", ());
-                }
-                Err(error) => log::warn!("Task trash cleanup failed: {}", error.code),
-                _ => {}
-            }
-            let notes_database = state.database.clone();
-            match tauri::async_runtime::spawn_blocking(move || {
-                notes_database.purge_expired_notes(chrono::Utc::now())
-            })
-            .await
-            {
-                Ok(Ok(count)) if count > 0 => {
-                    let _ = handle.emit("data-changed", ());
-                }
-                Ok(Ok(_)) => {}
-                Ok(Err(error)) => log::warn!("Note trash cleanup failed: {}", error.code),
-                Err(error) => log::warn!("Note trash cleanup worker failed: {error}"),
             }
             match services.due_plugin_jobs() {
                 Ok(jobs) => {
