@@ -40,6 +40,56 @@ fn restore(
 }
 
 #[test]
+fn paused_note_skips_document_and_block_snapshots_across_global_toggles() {
+    let (_dir, db, row) = setup();
+    let mut schema = super::official_schemas()
+        .into_iter()
+        .find(|(id, _)| id == "official.notes")
+        .unwrap()
+        .1;
+    // A test-only policy deliberately uses a different column from the real package.
+    schema["schemaVersion"] = json!(7);
+    schema["tables"][0]["columns"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name":"capture","type":"INTEGER","default":1,"notNull":true}));
+    schema["tables"][0]["history"] = json!({"setting":"historyEnabled","enabledColumn":"capture"});
+    let manifest = super::legacy_official_registrations()
+        .find(|m| m["id"] == "official.notes")
+        .unwrap();
+    db.register_legacy_official(&manifest, &schema).unwrap();
+    let count = || {
+        db.dispatch(
+            "official.notes",
+            "count",
+            json!({"table":"block_revisions"}),
+        )
+        .unwrap()["count"]
+            .as_i64()
+            .unwrap()
+    };
+    let initial = (list(&db).len(), count());
+    let mut row = edit(&db, &row, json!({"capture":0}));
+    for enabled in [false, true] {
+        db.dispatch(
+            "official.notes",
+            "settings.set",
+            json!({"key":"historyEnabled","value":enabled}),
+        )
+        .unwrap();
+        let mut content = row["content"].clone();
+        content["blocks"][0] = block("a", if enabled { "第二次" } else { "第一次" });
+        row = edit(&db, &row, json!({"content":content}));
+        assert_eq!((list(&db).len(), count()), initial);
+    }
+    row = edit(&db, &row, json!({"capture":1}));
+    let mut content = row["content"].clone();
+    content["blocks"][0] = block("a", "恢复");
+    edit(&db, &row, json!({"content":content}));
+    assert_eq!((list(&db).len(), count()), (initial.0 + 1, initial.1 + 1));
+}
+
+#[test]
 fn history_content_restore_keeps_metadata_and_writes_a_new_event_with_monotonic_block_revisions() {
     let (_dir, db, mut row) = setup();
     let baseline = list(&db)[0].clone();

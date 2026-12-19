@@ -170,9 +170,11 @@ fn archive(
 
 fn remember_revision(connection: &Connection, document: &str, block: &str, revision: i64) -> CoreResult<()> {
     connection.execute(
-        "INSERT INTO core_note_block_versions(document_id,block_id,revision) VALUES(?1,?2,?3)
-         ON CONFLICT(document_id,block_id) DO UPDATE SET revision=max(revision,excluded.revision)",
-        rusqlite::params![document, block, revision],
+        "INSERT INTO core_plugin_storage(plugin_id,kind,key,value,updated_at)
+         VALUES('official.notes','block-version:'||?1,?2,?3,?4)
+         ON CONFLICT(plugin_id,kind,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at
+         WHERE CAST(value AS INTEGER) < ?3",
+        rusqlite::params![document, block, revision, super::now()],
     )?;
     Ok(())
 }
@@ -203,6 +205,7 @@ pub(super) fn prepare(
     document: &str,
     before: Option<&Value>,
     values: &mut Map<String, Value>,
+    history: bool,
 ) -> CoreResult<()> {
     if let Some(locked) = values.get("locked")
         && !matches!(locked.as_i64(), Some(0 | 1))
@@ -228,9 +231,8 @@ pub(super) fn prepare(
             &mut previous,
         );
     }
-    let history = super::note_history::history_enabled(connection)?;
     let mut latest = HashMap::<String, i64>::new();
-    let mut statement = connection.prepare("SELECT block_id,MAX(revision) FROM (SELECT block_id,revision FROM notes_block_revisions WHERE document_id=?1 AND deleted_at IS NULL UNION ALL SELECT block_id,revision FROM core_note_block_versions WHERE document_id=?1) GROUP BY block_id")?;
+    let mut statement = connection.prepare("SELECT block_id,MAX(revision) FROM (SELECT block_id,revision FROM notes_block_revisions WHERE document_id=?1 AND deleted_at IS NULL UNION ALL SELECT key,CAST(value AS INTEGER) FROM core_plugin_storage WHERE plugin_id='official.notes' AND kind='block-version:'||?1) GROUP BY block_id")?;
     for row in statement.query_map([document], |row| {
         Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
     })? {

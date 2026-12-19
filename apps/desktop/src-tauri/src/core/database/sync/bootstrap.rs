@@ -134,28 +134,29 @@ fn restore_records(connection: &Connection) -> CoreResult<()> {
         let change = super::super::task_list::canonical_change(
             &super::super::fragments::canonical_change(&original),
         );
-        let table =
-            if change.plugin_id == "core.dashboard" && change.table_name == "core_dashboards" {
-                super::super::records::dashboard_access()?
-            } else {
-                let registered: Option<(String, i64)> = connection
+        let table = if change.plugin_id == "core.dashboard"
+            && change.table_name == "core_dashboards"
+        {
+            super::super::records::dashboard_access()?
+        } else {
+            let registered: Option<(String, i64, Option<i64>)> = connection
                     .query_row(
-                        "SELECT t.logical_name,t.schema_version FROM core_plugin_tables t
+                        "SELECT t.logical_name,t.schema_version,json_extract(p.schema_json,'$.syncFrom') FROM core_plugin_tables t
                  JOIN core_plugins p ON p.id=t.plugin_id
                  WHERE t.physical_name=?1 AND t.plugin_id=?2 AND p.installed=1",
                         params![change.table_name, change.plugin_id],
-                        |row| Ok((row.get(0)?, row.get(1)?)),
+                        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
                     )
                     .optional()?;
-                let (logical, version) = registered.ok_or_else(invalid_baseline)?;
-                if !compatible_schema(&change, version) {
-                    return Err(invalid_baseline());
-                }
-                if change.plugin_id == super::super::fragments::PLUGIN && logical != "items" {
-                    continue;
-                }
-                query::access(connection, &change.plugin_id, &logical)?
-            };
+            let (logical, version, sync_from) = registered.ok_or_else(invalid_baseline)?;
+            if !compatible_schema(&change, version, sync_from) {
+                return Err(invalid_baseline());
+            }
+            if change.plugin_id == super::super::fragments::PLUGIN && logical != "items" {
+                continue;
+            }
+            query::access(connection, &change.plugin_id, &logical)?
+        };
         let values = change.payload.as_object().ok_or_else(invalid_baseline)?;
         query::insert_row(connection, &table, values, true)?;
         query::index_record(connection, &change.plugin_id, &table, &change.payload)?;

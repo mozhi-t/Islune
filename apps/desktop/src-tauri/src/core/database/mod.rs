@@ -21,6 +21,8 @@ mod note_format_tests;
 #[cfg(test)]
 mod note_history_tests;
 #[cfg(test)]
+mod package_schema_tests;
+#[cfg(test)]
 mod performance;
 #[cfg(test)]
 mod tests;
@@ -43,7 +45,10 @@ use crate::core::{
 };
 
 pub(crate) use official::legacy_official_registrations;
+#[cfg(not(test))]
 pub use official::official_schemas;
+#[cfg(test)]
+use package_schema_tests::fixture_schemas as official_schemas;
 
 pub(crate) const DATABASE_DIRECTORY: &str = "user_data";
 pub(crate) const DATABASE_FILENAME: &str = "workspace.db";
@@ -191,6 +196,10 @@ impl Database {
     }
 
     pub fn seed_official_plugins(&self) -> CoreResult<()> {
+        self.seed_schemas(official_schemas())
+    }
+
+    fn seed_schemas(&self, schemas: Vec<(String, Value)>) -> CoreResult<()> {
         {
             let connection = self.lock()?;
             let legacy: bool = connection.query_row(
@@ -204,7 +213,6 @@ impl Database {
                 self.write_snapshot(&connection, &snapshot)?;
             }
         }
-        let schemas = official_schemas();
         for manifest in legacy_official_registrations() {
             let id = manifest["id"].as_str().unwrap_or_default();
             if !self

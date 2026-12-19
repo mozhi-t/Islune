@@ -222,19 +222,18 @@ impl Database {
         }
         let is_dashboard =
             change.plugin_id == "core.dashboard" && change.table_name == "core_dashboards";
-        let registered: Option<(String, i64, bool)> = if is_dashboard {
-            Some(("dashboards".into(), 1, true))
+        let registered: Option<(String, i64, bool, Option<i64>)> = if is_dashboard {
+            Some(("dashboards".into(), 1, true, None))
         } else {
-            transaction.query_row("SELECT t.logical_name,t.schema_version,p.installed FROM core_plugin_tables t JOIN core_plugins p ON p.id=t.plugin_id WHERE t.plugin_id=?1 AND t.physical_name=?2",params![change.plugin_id,change.table_name],|row|Ok((row.get(0)?,row.get(1)?,row.get(2)?))).optional()?
+            transaction.query_row("SELECT t.logical_name,t.schema_version,p.installed,json_extract(p.schema_json,'$.syncFrom') FROM core_plugin_tables t JOIN core_plugins p ON p.id=t.plugin_id WHERE t.plugin_id=?1 AND t.physical_name=?2",params![change.plugin_id,change.table_name],|row|Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?))).optional()?
         };
-        let Some((logical, schema_version, true)) = registered else {
+        let Some((logical, schema_version, true, sync_from)) = registered else {
             defer(&transaction, original, "plugin_unavailable")?;
             transaction.commit()?;
             return Ok(RemoteApplyOutcome::Deferred);
         };
-        // Notes v2-v5 only add fields/tables. Keep pending pre-upgrade changes
-        // replayable; missing fields receive defaults without changing lineage.
-        if !compatible_schema(change, schema_version) {
+        // Prefer the installed package declaration, preserving old packages' compatibility.
+        if !compatible_schema(change, schema_version, sync_from) {
             defer(&transaction, original, "schema_version_mismatch")?;
             transaction.commit()?;
             return Ok(RemoteApplyOutcome::Deferred);
@@ -763,7 +762,10 @@ impl Database {
     }
 }
 
-fn compatible_schema(change: &SyncChange, schema_version: i64) -> bool {
+fn compatible_schema(change: &SyncChange, schema_version: i64, sync_from: Option<i64>) -> bool {
+    if let Some(minimum) = sync_from {
+        return (minimum..=schema_version).contains(&change.schema_version);
+    }
     change.schema_version == schema_version
         || ((1..schema_version).contains(&change.schema_version)
             && match change.plugin_id.as_str() {

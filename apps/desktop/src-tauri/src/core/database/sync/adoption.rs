@@ -79,7 +79,6 @@ impl Database {
             connection.execute_batch(
                 "DELETE FROM core_attachments;
                  DELETE FROM core_plugin_storage;
-                 DELETE FROM core_note_block_versions;
                  DELETE FROM core_resource_links;
                  DELETE FROM core_notification_jobs;
                  DELETE FROM core_notifications;",

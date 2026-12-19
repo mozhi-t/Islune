@@ -24,6 +24,28 @@ pub(crate) struct TableAccess {
     pub schema_version: i64,
 }
 
+impl TableAccess {
+    // Evaluate the package's rule once, before any snapshots are written.
+    pub(super) fn records_history(
+        &self,
+        connection: &Connection,
+        plugin: &str,
+        before: Option<&Value>,
+        values: &Map<String, Value>,
+    ) -> CoreResult<bool> {
+        let Some(rule) = &self.spec.history else {
+            // Packages predating declarative history used a global setting only.
+            return Ok(
+                super::settings::plugin_value(connection, plugin, "historyEnabled")? == true,
+            );
+        };
+        let enabled = &rule.enabled_column;
+        Ok(before.is_none_or(|row| row[enabled.as_str()] != 0)
+            && values.get(enabled).is_none_or(|value| value != 0)
+            && super::settings::plugin_value(connection, plugin, &rule.setting)? == true)
+    }
+}
+
 pub(crate) fn access(
     connection: &Connection,
     plugin_id: &str,
@@ -307,6 +329,18 @@ pub(crate) fn validate_values(
                 format!("必填字段不能留空：{name}"),
             ));
         }
+        if table
+            .spec
+            .history
+            .as_ref()
+            .is_some_and(|rule| rule.enabled_column == *name)
+            && !matches!(value.as_i64(), Some(0 | 1))
+        {
+            return Err(CoreError::new(
+                "INVALID_ARGUMENT",
+                "历史记录开关只接受 0 或 1",
+            ));
+        }
         sql_value(value, &column.kind)?;
     }
     Ok(())
@@ -445,9 +479,11 @@ fn mutate_with_history(
         values.insert("created_at".into(), json!(time));
         values.insert("updated_at".into(), json!(time));
         values.insert("version".into(), json!(1));
+        let mut record_history = false;
         if plugin_id == "official.notes" && logical == "documents" {
             values.entry("content").or_insert(json!({}));
-            super::note_format::prepare(connection, &id, None, &mut values)?;
+            record_history = table.records_history(connection, plugin_id, None, &values)?;
+            super::note_format::prepare(connection, &id, None, &mut values, record_history)?;
         }
         if plugin_id == "official.notes" && logical == "folders" {
             super::note_format::validate_folder(connection, &id, &values)?;
@@ -468,7 +504,7 @@ fn mutate_with_history(
         .ok_or_else(|| CoreError::new("DATABASE_ERROR", "新记录读取失败"))?;
         super::sync::append_change(connection, plugin_id, &table, "insert", &row, 0)?;
         index_record(connection, plugin_id, &table, &row)?;
-        if plugin_id == "official.notes" && logical == "documents" {
+        if record_history {
             super::note_history::archive(connection, None, &row, "create", None)?;
         }
         return Ok(row);
@@ -559,10 +595,19 @@ fn mutate_with_history(
             super::note_tree::promote_children(connection, &before)?;
         }
         let mut supplied = supplied.clone();
+        let mut record_history = false;
         if operation == "update" && plugin_id == "official.notes" {
             let id = before["id"].as_str().unwrap();
             if logical == "documents" {
-                super::note_format::prepare(connection, id, Some(&before), &mut supplied)?;
+                record_history =
+                    table.records_history(connection, plugin_id, Some(&before), &supplied)?;
+                super::note_format::prepare(
+                    connection,
+                    id,
+                    Some(&before),
+                    &mut supplied,
+                    record_history,
+                )?;
             } else if logical == "folders" {
                 super::note_format::validate_folder(connection, id, &supplied)?;
             }
@@ -599,7 +644,7 @@ fn mutate_with_history(
         }
         insert_row(connection, &table, &after, true)?;
         let row = Value::Object(after);
-        if operation == "update" && plugin_id == "official.notes" && logical == "documents" {
+        if record_history {
             super::note_history::archive(
                 connection,
                 Some(&before),
@@ -642,9 +687,6 @@ pub(super) fn archive_revision(
     before: &Value,
 ) -> CoreResult<()> {
     let values = match (plugin_id, logical) {
-        ("official.notes", "documents") => {
-            json!({"document_id":before["id"],"title":before["title"],"content":before["content"],"plain_text":before["plain_text"],"document_version":before["version"]})
-        }
         ("official.whiteboard", "boards") => {
             if super::settings::plugin_value(connection, plugin_id, "historyEnabled")? == false {
                 return Ok(());

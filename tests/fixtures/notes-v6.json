@@ -1,0 +1,262 @@
+{
+  "schemaVersion": 6,
+  "tables": [
+    {
+      "name": "documents",
+      "columns": [
+        {
+          "name": "title",
+          "type": "TEXT",
+          "default": "",
+          "notNull": true
+        },
+        {
+          "name": "content",
+          "type": "JSON",
+          "default": {},
+          "notNull": true
+        },
+        {
+          "name": "plain_text",
+          "type": "TEXT",
+          "default": "",
+          "notNull": true
+        },
+        {
+          "name": "import_markdown",
+          "type": "TEXT"
+        },
+        {
+          "name": "folder_id",
+          "type": "TEXT"
+        },
+        {
+          "name": "tags",
+          "type": "JSON",
+          "default": [],
+          "notNull": true
+        },
+        {
+          "name": "favorite",
+          "type": "INTEGER",
+          "default": 0,
+          "notNull": true
+        },
+        {
+          "name": "archived",
+          "type": "INTEGER",
+          "default": 0,
+          "notNull": true
+        },
+        {
+          "name": "last_opened_at",
+          "type": "TEXT"
+        },
+        {
+          "name": "locked",
+          "type": "INTEGER",
+          "default": 0,
+          "notNull": true
+        },
+        {
+          "name": "sort_order",
+          "type": "INTEGER",
+          "default": 0,
+          "notNull": true
+        },
+        {
+          "name": "purged_at",
+          "type": "TEXT"
+        },
+        {
+          "name": "trash_expires_at",
+          "type": "TEXT"
+        }
+      ]
+    },
+    {
+      "name": "folders",
+      "columns": [
+        {
+          "name": "name",
+          "type": "TEXT",
+          "default": "",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "TEXT"
+        },
+        {
+          "name": "sort_order",
+          "type": "INTEGER",
+          "default": 0,
+          "notNull": true
+        }
+      ]
+    },
+    {
+      "name": "block_revisions",
+      "columns": [
+        {
+          "name": "document_id",
+          "type": "TEXT",
+          "default": "",
+          "notNull": true
+        },
+        {
+          "name": "block_id",
+          "type": "TEXT",
+          "default": "",
+          "notNull": true
+        },
+        {
+          "name": "revision",
+          "type": "INTEGER",
+          "default": 1,
+          "notNull": true
+        },
+        {
+          "name": "snapshot",
+          "type": "JSON",
+          "default": {},
+          "notNull": true
+        },
+        {
+          "name": "operation",
+          "type": "TEXT",
+          "default": "",
+          "notNull": true
+        }
+      ],
+      "indexes": [
+        {
+          "name": "identity",
+          "columns": [
+            "document_id",
+            "block_id",
+            "revision"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tags",
+      "columns": [
+        {
+          "name": "name",
+          "type": "TEXT",
+          "default": "",
+          "notNull": true
+        },
+        {
+          "name": "color",
+          "type": "TEXT",
+          "default": "",
+          "notNull": true
+        }
+      ]
+    },
+    {
+      "name": "revisions",
+      "columns": [
+        {
+          "name": "document_id",
+          "type": "TEXT",
+          "default": "",
+          "notNull": true
+        },
+        {
+          "name": "title",
+          "type": "TEXT",
+          "default": "",
+          "notNull": true
+        },
+        {
+          "name": "content",
+          "type": "JSON",
+          "default": {},
+          "notNull": true
+        },
+        {
+          "name": "plain_text",
+          "type": "TEXT",
+          "default": "",
+          "notNull": true
+        },
+        {
+          "name": "document_version",
+          "type": "INTEGER",
+          "default": 1,
+          "notNull": true
+        },
+        {
+          "name": "result_content",
+          "type": "JSON"
+        },
+        {
+          "name": "operation",
+          "type": "TEXT",
+          "default": "",
+          "notNull": true
+        },
+        {
+          "name": "source_revision_id",
+          "type": "TEXT"
+        },
+        {
+          "name": "summary",
+          "type": "JSON",
+          "default": {},
+          "notNull": true
+        }
+      ]
+    },
+    {
+      "name": "document_tags",
+      "columns": [
+        {
+          "name": "document_id",
+          "type": "TEXT",
+          "default": "",
+          "notNull": true
+        },
+        {
+          "name": "tag_id",
+          "type": "TEXT",
+          "default": "",
+          "notNull": true
+        }
+      ]
+    },
+    {
+      "name": "links",
+      "columns": [
+        {
+          "name": "source_id",
+          "type": "TEXT",
+          "default": "",
+          "notNull": true
+        },
+        {
+          "name": "target_plugin_id",
+          "type": "TEXT",
+          "default": "",
+          "notNull": true
+        },
+        {
+          "name": "target_type",
+          "type": "TEXT",
+          "default": "",
+          "notNull": true
+        },
+        {
+          "name": "target_id",
+          "type": "TEXT",
+          "default": "",
+          "notNull": true
+        }
+      ]
+    }
+  ]
+}
