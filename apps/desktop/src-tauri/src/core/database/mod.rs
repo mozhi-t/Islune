@@ -10,7 +10,7 @@ mod packages;
 mod legacy_fixtures;
 pub(crate) mod query;
 pub(crate) mod records;
-mod schema;
+pub(crate) mod schema;
 pub(crate) mod settings;
 mod sync;
 pub(crate) mod task_list;

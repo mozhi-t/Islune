@@ -31,6 +31,8 @@ pub struct TableSpec {
     pub history: Option<HistoryPolicy>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub search: Option<SearchSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notification: Option<NotificationRule>,
     #[serde(
         default,
         rename = "beforeUpdate",
@@ -78,6 +80,22 @@ pub struct SchemaSpec {
     pub tables: Vec<TableSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sync_from: Option<i64>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct NotificationRule {
+    pub at: String,
+    pub title: String,
+    pub body: String,
+    #[serde(default)]
+    pub local_time: Option<String>,
+    #[serde(default)]
+    pub advance: Option<String>,
+    #[serde(default)]
+    pub unit_minutes: Option<i64>,
+    #[serde(default)]
+    pub filter: std::collections::BTreeMap<String, Vec<Value>>,
 }
 
 pub fn invalid(message: impl Into<String>) -> CoreError {
@@ -232,6 +250,28 @@ pub fn normalize_schema(value: &Value) -> CoreResult<SchemaSpec> {
                 || search.fields.iter().any(|name| column(name).is_none()))
         {
             return Err(invalid("搜索字段无效"));
+        }
+        if let Some(rule) = &table.notification {
+            if rule.title.trim().is_empty()
+                || rule.title.len() > 512
+                || column(&rule.at).is_none_or(|c| c.kind != "TEXT")
+                || column(&rule.body).is_none_or(|c| c.kind != "TEXT")
+                || rule
+                    .advance
+                    .as_ref()
+                    .is_some_and(|name| column(name).is_none_or(|c| c.kind != "INTEGER"))
+                || !(1..=10080).contains(&rule.unit_minutes.unwrap_or(1))
+                || rule
+                    .local_time
+                    .as_ref()
+                    .is_some_and(|time| chrono::NaiveTime::parse_from_str(time, "%H:%M").is_err())
+                || rule.filter.len() > 16
+                || rule.filter.iter().any(|(field, choices)| {
+                    column(field).is_none() || choices.is_empty() || choices.len() > 32
+                })
+            {
+                return Err(invalid("通知时间、字段或过滤规则无效"));
+            }
         }
         if let Some(rule) = &table.before_update {
             let target = schema

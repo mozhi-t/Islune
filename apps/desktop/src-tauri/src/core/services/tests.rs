@@ -734,3 +734,35 @@ fn dashboard_photos_reclaim_only_unreferenced_owned_files_after_save() {
             .is_ok()
     );
 }
+
+#[test]
+fn third_party_notifications_follow_current_records_and_grants() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Arc::new(Database::open(&dir.path().join("db")).unwrap());
+    let services = CoreServices::new(dir.path().to_path_buf(), db.clone()).unwrap();
+    let id = "org.example.library";
+    let manifest = json!({"id":id,"name":"Library","dbNamespace":"library","version":"1.0.0","permissions":["storage.own","notifications.send"]});
+    let schema = json!({"schemaVersion":1,"tables":[{"name":"loans","columns":[
+        {"name":"book","type":"TEXT"},{"name":"due","type":"TEXT"},{"name":"returned","type":"INTEGER"},{"name":"lead","type":"INTEGER"}],
+        "notification":{"at":"due","title":"Return","body":"book","filter":{"returned":[0]},"advance":"lead","unitMinutes":60}}]});
+    db.register_plugin(&manifest, &schema).unwrap();
+    let due = (chrono::Utc::now() + chrono::Duration::minutes(30)).to_rfc3339();
+    for i in 0..2 {
+        db.dispatch(id,"insert",json!({"table":"loans","values":{"id":i.to_string(),"book":"Novel","due":due,"returned":i,"lead":1}})).unwrap();
+    }
+    db.register_plugin_with_grants(&manifest, &schema, &["storage.own".into()], None)
+        .unwrap();
+    assert!(services.due_notifications().unwrap().is_empty());
+    db.register_plugin_with_grants(
+        &manifest,
+        &schema,
+        &["storage.own".into(), "notifications.send".into()],
+        None,
+    )
+    .unwrap();
+    let jobs = services.due_notifications().unwrap();
+    assert_eq!(jobs.len(), 1);
+    assert_eq!(jobs[0]["body"], "Novel");
+    assert_eq!(jobs[0]["resourceRef"]["resourceId"], "0");
+    assert!(services.due_notifications().unwrap().is_empty());
+}

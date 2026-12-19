@@ -247,36 +247,10 @@ impl CoreServices {
                 }
             }
         }
-        for service in self.owned_rows("official.subscriptions", "services")? {
-            if !["active", "trial"].contains(&service["status"].as_str().unwrap_or("active")) {
-                continue;
-            }
-            let date = service["next_billing_date"]
-                .as_str()
-                .and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok());
-            if let Some(date) = date
-                && let Some(at) = timezone
-                    .from_local_datetime(&date.and_hms_opt(9, 0, 0).unwrap())
-                    .earliest()
-            {
-                let days = service["reminder_days"].as_i64().unwrap_or(3).clamp(0, 365);
-                add_candidate(
-                    &mut candidates,
-                    "official.subscriptions",
-                    "services",
-                    &service,
-                    at.with_timezone(&Utc) - Duration::days(days),
-                    (
-                        "订阅即将扣费",
-                        service["name"].as_str().unwrap_or("未命名订阅"),
-                    ),
-                    now,
-                );
-            }
-        }
         let mut connection = self.db.connection.lock().map_err(|_| unavailable())?;
         let tx = connection.transaction()?;
-        tx.execute("UPDATE core_notification_jobs SET status='cancelled' WHERE status='pending' AND id NOT LIKE 'manual:%' AND plugin_id IN ('official.task-list','official.subscriptions')",[])?;
+        collect_notifications(&tx, &mut candidates, timezone, now)?;
+        tx.execute("UPDATE core_notification_jobs SET status='cancelled' WHERE status='pending' AND id NOT LIKE 'manual:%'",[])?;
         for candidate in candidates {
             // A rename changes derived job hashes. Honor already-delivered legacy jobs.
             let delivered: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM core_notification_jobs WHERE plugin_id=?1 AND resource_id=?2 AND scheduled_at=?3 AND status IN ('delivered','delivering'))",params![candidate.plugin,candidate.resource_id,candidate.scheduled_at],|r|r.get(0))?;
@@ -411,4 +385,104 @@ fn add_candidate(
     };
     let identity = format!("{plugin}:{resource}:{id}:{}", at.timestamp());
     candidates.push(Candidate{id:hex::encode(Sha256::digest(identity.as_bytes())),plugin:plugin.into(),resource_id:id.into(),scheduled_at:at.to_rfc3339(),payload:json!({"title":message.0,"body":message.1,"resourceRef":{"pluginId":plugin,"resourceType":resource,"resourceId":id},"persistentInApp":plugin=="official.task-list"})});
+}
+
+fn collect_notifications(
+    tx: &rusqlite::Transaction<'_>,
+    candidates: &mut Vec<Candidate>,
+    timezone: chrono_tz::Tz,
+    now: DateTime<Utc>,
+) -> CoreResult<()> {
+    // Read only declared fields from the namespace that owns this rule. Require both
+    // grants on every pass, including after a permission change or a restore.
+    let mut tables = tx.prepare(
+        "SELECT t.plugin_id,t.logical_name FROM core_plugin_tables t
+         JOIN core_plugins p ON p.id=t.plugin_id
+         WHERE p.enabled=1 AND p.installed=1 AND (
+           json_type(t.schema_json,'$.notification')='object' OR
+           (p.id='official.subscriptions' AND t.logical_name='services' AND t.schema_version=1))
+         AND (SELECT count(*) FROM core_plugin_permissions g WHERE g.plugin_id=p.id
+           AND g.permission IN ('storage.own','notifications.send') AND g.granted=1)=2",
+    )?;
+    let mut cursor = tables.query([])?;
+    while let Some(record) = cursor.next()? {
+        let plugin: String = record.get(0)?;
+        let name: String = record.get(1)?;
+        let mut table = query::access(tx, &plugin, &name)?;
+        let rule = match table.spec.notification.take() {
+            Some(rule) => rule,
+            // Published v1 packages have no declaration.
+            None => database::schema::NotificationRule {
+                at: "next_billing_date".into(),
+                title: "订阅即将扣费".into(),
+                body: "name".into(),
+                local_time: Some("09:00".into()),
+                advance: Some("reminder_days".into()),
+                unit_minutes: Some(1440),
+                filter: [("status".into(), vec![json!("active"), json!("trial")])].into(),
+            },
+        };
+        table.spec.columns.retain(|c| {
+            c.name == "id"
+                || c.name == rule.at
+                || c.name == rule.body
+                || rule.advance.as_ref() == Some(&c.name)
+                || rule.filter.contains_key(&c.name)
+        });
+        let fields = table
+            .spec
+            .columns
+            .iter()
+            .map(|c| database::schema::quote(&c.name))
+            .collect::<Vec<_>>()
+            .join(",");
+        let mut stmt = tx.prepare(&format!(
+            "SELECT {fields} FROM {} WHERE deleted_at IS NULL",
+            database::schema::quote(&table.physical)
+        ))?;
+        let rows = stmt.query_map([], |row| query::row_values(row, &table.spec))?;
+        for row in rows {
+            let row = row?;
+            if !rule
+                .filter
+                .iter()
+                .all(|(key, allowed)| allowed.contains(&row[key]))
+            {
+                continue;
+            }
+            let Some(raw) = row[&rule.at].as_str() else {
+                continue;
+            };
+            let at = if raw.len() == 10 {
+                parse_datetime(
+                    &format!("{}T{}", raw, rule.local_time.as_deref().unwrap_or("00:00")),
+                    timezone,
+                )
+            } else {
+                parse_datetime(raw, timezone)
+            };
+            let minutes = rule
+                .advance
+                .as_ref()
+                .and_then(|field| row[field].as_i64())
+                .unwrap_or(0)
+                .saturating_mul(rule.unit_minutes.unwrap_or(1))
+                .clamp(0, 525600);
+            if let Some(time) = at.and_then(|t| t.checked_sub_signed(Duration::minutes(minutes))) {
+                let body = row[&rule.body].as_str().unwrap_or_default();
+                if body.len() <= 8192 {
+                    add_candidate(
+                        candidates,
+                        &plugin,
+                        &name,
+                        &row,
+                        time,
+                        (&rule.title, body),
+                        now,
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
 }
