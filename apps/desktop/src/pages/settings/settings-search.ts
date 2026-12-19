@@ -40,10 +40,14 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
     ['reduce-transparency', '减少透明效果', '实色 辅助功能'],
     ['high-contrast', '高对比度', '对比 辅助功能'],
   ],
-  'home-navigation': navigationTools.flatMap(([path, title]): SearchEntry[] => [
-    [`show-${path.slice(1)}`, `显示${title}`, '隐藏 侧边栏 左侧导航栏 导航入口'],
-    [`order-${path.slice(1)}`, `调整${title}顺序`, '排列 上移 下移 侧边栏 左侧导航栏 导航入口'],
-  ]),
+  'home-navigation': [
+    ['remove-home', '移除主页', '隐藏 移除 首页 侧边栏 左侧导航栏 跳过 精简 布局'],
+    ['expand-dashboard', '扩展主页摆放范围', '滚动 高度 行 无限 扩展 首页 组件 拖拽 布局'],
+    ...navigationTools.flatMap(([path, title]): SearchEntry[] => [
+      [`show-${path.slice(1)}`, `显示${title}`, '隐藏 侧边栏 左侧导航栏 导航入口'],
+      [`order-${path.slice(1)}`, `调整${title}顺序`, '排列 上移 下移 侧边栏 左侧导航栏 导航入口'],
+    ]),
+  ],
   shortcuts: shortcutIds.map((id): SearchEntry => [
     `shortcut-${id}`,
     shortcutDefinitions[id].label,

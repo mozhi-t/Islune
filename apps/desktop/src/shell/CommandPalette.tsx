@@ -23,6 +23,7 @@ import { useAppStore } from '../stores/app';
 import { navigation } from '../app/App';
 import { pluginPagePath } from '../components/PluginContributions';
 import { pluginManagementPath } from '../pages/plugins/plugin-management';
+import { useDesktopPreferences } from './appearance';
 
 function CommandGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -68,6 +69,8 @@ export function CommandPalette() {
   const store = useAppStore();
   const client = useQueryClient();
   const navigate = useNavigate();
+  const preferences = useDesktopPreferences();
+  const removeHome = preferences.data?.removeHome === true;
   const root = useRef<HTMLDivElement>(null);
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
@@ -153,7 +156,7 @@ export function CommandPalette() {
     (registry.data?.settings ?? []).map((item) => `${item.pluginId}:${item.id}`),
   );
   const destinations = [
-    ...navigation.slice(0, -1),
+    ...navigation.slice(0, -1).filter((item) => !(removeHome && item.path === '/')),
     { path: pluginManagementPath, title: '插件管理', icon: LayoutGrid },
     ...navigation.slice(-1),
   ].filter((item) => item.title.includes(query));

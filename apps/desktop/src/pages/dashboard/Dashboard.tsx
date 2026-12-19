@@ -28,10 +28,12 @@ import { PageHeader } from '../../components/PageHeader';
 import { call, type PluginInfo } from '../../services/core';
 import { registerSave } from '../../services/autosave';
 import { useAppStore } from '../../stores/app';
+import { useDesktopPreferences } from '../../shell/appearance';
 import { PluginWidget } from '../../components/DeclarativePlugin';
 import { OfficialPluginSurface, packagedOfficialUi } from '../plugins/OfficialPluginSurface';
 import {
   catalog,
+  contentRows as boardContentRows,
   defaults,
   definition,
   fits,
@@ -68,8 +70,11 @@ interface Props {
 export default function Dashboard({ onStartupReady, onNotifications }: Props) {
   const client = useQueryClient();
   const notify = useAppStore((s) => s.notify);
+  const preferences = useDesktopPreferences();
+  const expand = preferences.data?.expandDashboard === true;
   const grid = useRef<HTMLDivElement | null>(null);
   const [editing, setEditing] = useState(false);
+  const [grownRows, setGrownRows] = useState(0);
   const [menu, setMenu] = useState<Menu>();
   const [picker, setPicker] = useState<Widget | 'add'>();
   const [personal, setPersonal] = useState<Widget>();
@@ -125,8 +130,15 @@ export default function Dashboard({ onStartupReady, onNotifications }: Props) {
   );
   const all = useMemo(
     () =>
-      migrate(draft ? { board: draft } : (query.data ?? {}), initial, metrics.width, metrics, list),
-    [draft, query.data, initial, metrics, list],
+      migrate(
+        draft ? { board: draft } : (query.data ?? {}),
+        initial,
+        metrics.width,
+        metrics,
+        list,
+        expand,
+      ),
+    [draft, query.data, initial, metrics, list, expand],
   );
   const pages = useMemo(
     () => [...new Set(all.map((w) => w.page ?? 0))].sort((a, b) => a - b),
@@ -134,6 +146,18 @@ export default function Dashboard({ onStartupReady, onNotifications }: Props) {
   );
   const current = pages.includes(page) ? page : (pages[0] ?? 0);
   const items = useMemo(() => all.filter((w) => (w.page ?? 0) === current), [all, current]);
+  const usedRows = useMemo(() => boardContentRows(items, current), [items, current]);
+  const boardRows = expand ? Math.max(metrics.rows, usedRows, grownRows) : metrics.rows;
+  const boardMetrics = useMemo(
+    () => (boardRows === metrics.rows ? metrics : { ...metrics, rows: boardRows }),
+    [metrics, boardRows],
+  );
+  useEffect(() => {
+    setGrownRows(0);
+  }, [expand, current]);
+  useEffect(() => {
+    if (grid.current) grid.current.scrollTop = 0;
+  }, [current]);
   const pending = useRef<Layouts | null>(null);
   const writing = useRef<Promise<void> | null>(null);
   const visible = useRef(true);
@@ -180,8 +204,9 @@ export default function Dashboard({ onStartupReady, onNotifications }: Props) {
     const stop = registerSave('dashboard', flush);
     return () => {
       visible.current = false;
-      stop();
-      void flush().catch(() => {});
+      void flush()
+        .catch(() => {})
+        .finally(stop);
     };
   }, []);
   function edit(open: boolean) {
@@ -244,16 +269,17 @@ export default function Dashboard({ onStartupReady, onNotifications }: Props) {
       instanceId: crypto.randomUUID(),
       widgetId: d.id,
       pluginId: d.pluginId,
-      ...sized(old ?? d, d, metrics),
+      ...sized(old ?? d, d, boardMetrics),
       page: current,
       x: old?.x ?? 0,
       y: old?.y ?? 0,
       settings: {},
     };
-    const spot = fits(tile, rest, metrics)
+    const bounds = expand ? { ...boardMetrics, rows: boardRows + tile.h } : boardMetrics;
+    const spot = fits(tile, rest, bounds)
       ? tile
-      : (vacancy(tile, rest, old, metrics) ??
-        vacancy({ ...tile, ...sized({ w: 2, h: 2 }, d, metrics) }, rest, old, metrics));
+      : (vacancy(tile, rest, old, bounds) ??
+        vacancy({ ...tile, ...sized({ w: 2, h: 2 }, d, boardMetrics) }, rest, old, bounds));
     if (!spot) return false;
     change(old ? all.map((w) => (w.instanceId === old.instanceId ? spot : w)) : [...all, spot]);
     setPicker(undefined);
@@ -401,14 +427,18 @@ export default function Dashboard({ onStartupReady, onNotifications }: Props) {
         }
       />
       <WidgetGrid
-        metrics={metrics}
+        metrics={boardMetrics}
         observe={observe}
         items={items}
         definitions={list}
         editing={editing}
+        expandable={expand}
         selected={selected?.instanceId}
         onMenu={context}
         onRemove={remove}
+        onGrowRows={(rows) =>
+          setGrownRows((currentRows) => (rows === 0 ? 0 : Math.max(currentRows, rows)))
+        }
         onChange={(next) => change([...all.filter((w) => (w.page ?? 0) !== current), ...next])}
       >
         {body}
@@ -453,7 +483,7 @@ export default function Dashboard({ onStartupReady, onNotifications }: Props) {
                   { ...selected, instanceId: crypto.randomUUID() },
                   items,
                   undefined,
-                  metrics,
+                  expand ? { ...boardMetrics, rows: boardRows + selected.h } : boardMetrics,
                 );
                 if (copy) change([...all, copy]);
                 else notify('空位不足，请缩小或移除其他组件', 'info');

@@ -1,4 +1,6 @@
 import {
+  useCallback,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -15,8 +17,10 @@ interface Props {
   items: Widget[];
   definitions: Definition[];
   editing: boolean;
+  expandable?: boolean;
   selected?: string;
   onRemove: (item: Widget) => void;
+  onGrowRows?: (rows: number) => void;
   onChange: (items: Widget[]) => void;
   onMenu: (item: Widget, x: number, y: number) => void;
   children: (item: Widget) => ReactNode;
@@ -26,6 +30,9 @@ interface Gesture {
   node: HTMLElement;
   x: number;
   y: number;
+  px: number;
+  py: number;
+  scroll: number;
   item: Widget;
   corner: string;
   startX: number;
@@ -48,23 +55,46 @@ const arrows: Record<string, [number, number]> = {
   ArrowUp: [0, -1],
   ArrowDown: [0, 1],
 };
+const growDelay = 500;
+const scrollEdge = 44;
+const scrollSpeed = 5;
+function clamp(value: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, value));
+}
 export function WidgetGrid({
   metrics,
   observe,
   items,
   definitions,
   editing,
+  expandable = false,
   selected,
   onRemove,
+  onGrowRows,
   onChange,
   onMenu,
   children,
 }: Props) {
   const trash = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement | null>(null);
   const gesture = useRef<Gesture | null>(null);
+  const attach = useCallback(
+    (node: HTMLDivElement | null) => {
+      root.current = node;
+      return observe(node);
+    },
+    [observe],
+  );
 
   const [preview, setPreview] = useState<Preview>();
   const latest = useRef<Preview | undefined>(undefined);
+  const growTimer = useRef<number | null>(null);
+  const scrollFrame = useRef<number | null>(null);
+  const metricsRef = useRef(metrics);
+  metricsRef.current = metrics;
+  const onGrowRef = useRef(onGrowRows);
+  onGrowRef.current = onGrowRows;
+  const updateRef = useRef<(x: number, y: number) => void>(() => {});
   const { gap, stepX, stepY } = metrics;
   function position(w: Widget): CSSProperties {
     return {
@@ -73,9 +103,21 @@ export function WidgetGrid({
       transform: 'translate3d(' + w.x * stepX + 'px,' + w.y * stepY + 'px,0)',
     };
   }
+  function clearGrow() {
+    if (growTimer.current === null) return;
+    window.clearTimeout(growTimer.current);
+    growTimer.current = null;
+  }
+  function stopAutoScroll() {
+    if (scrollFrame.current === null) return;
+    window.cancelAnimationFrame(scrollFrame.current);
+    scrollFrame.current = null;
+  }
   function finish(commit: boolean) {
     const drag = gesture.current;
     if (!drag) return;
+    clearGrow();
+    stopAutoScroll();
     const pending = latest.current;
     gesture.current = null;
     latest.current = undefined;
@@ -93,6 +135,7 @@ export function WidgetGrid({
       drag.node.style.transform = position(landing).transform!;
     }
     setPreview(undefined);
+    onGrowRef.current?.(0);
     if (!commit || !pending) return;
     if (pending.removing) onRemove(drag.item);
     else if (!pending.blocked) onChange(pending.items);
@@ -114,8 +157,27 @@ export function WidgetGrid({
     return () => {
       window.removeEventListener('blur', cancel);
       window.removeEventListener('keydown', escape, true);
+      clearGrow();
+      stopAutoScroll();
     };
-  }, [editing, metrics, items]);
+  }, [editing, expandable, metrics.width, metrics.height, metrics.columns, stepX, stepY, items]);
+
+  useLayoutEffect(() => {
+    const drag = gesture.current;
+    if (drag) updateRef.current(drag.px, drag.py);
+  }, [metrics.rows, metrics.columns, stepX, stepY, expandable]);
+
+  useEffect(() => {
+    const node = root.current;
+    if (!node || !expandable) return;
+    const onScroll = () => {
+      const drag = gesture.current;
+      if (drag) updateRef.current(drag.px, drag.py);
+    };
+    node.addEventListener('scroll', onScroll, { passive: true });
+    return () => node.removeEventListener('scroll', onScroll);
+  }, [expandable]);
+
   function start(e: PointerEvent<HTMLElement>, w: Widget) {
     if (!editing || selected || gesture.current || e.button !== 0 || !e.isPrimary) return;
     e.preventDefault();
@@ -128,6 +190,9 @@ export function WidgetGrid({
       node,
       x: e.clientX,
       y: e.clientY,
+      px: e.clientX,
+      py: e.clientY,
+      scroll: root.current?.scrollTop ?? 0,
       corner,
       item: w,
       startX: w.x * stepX,
@@ -137,25 +202,79 @@ export function WidgetGrid({
       rect: trash.current!.getBoundingClientRect(),
       last: '',
     };
-    move(e);
+    update(e.clientX, e.clientY);
   }
-  function move(e: PointerEvent<HTMLElement>) {
+  function updateAutoScroll(clientY: number) {
+    const node = root.current;
     const drag = gesture.current;
-    if (!drag || drag.id !== e.pointerId) return;
+    if (!node || !expandable || !editing || !drag || drag.corner) {
+      stopAutoScroll();
+      return;
+    }
+    const rect = node.getBoundingClientRect();
+    const down = clientY > rect.bottom - scrollEdge;
+    const up = clientY < rect.top + scrollEdge;
+    const max = node.scrollHeight - node.clientHeight;
+    if ((!down && !up) || (down && node.scrollTop >= max - 0.5) || (up && node.scrollTop <= 0.5)) {
+      stopAutoScroll();
+      return;
+    }
+    if (scrollFrame.current !== null) return;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const active = gesture.current;
+      const target = root.current;
+      if (!active || !target || active.corner) {
+        scrollFrame.current = null;
+        return;
+      }
+      const bounds = target.getBoundingClientRect();
+      const direction =
+        active.py > bounds.bottom - scrollEdge ? 1 : active.py < bounds.top + scrollEdge ? -1 : 0;
+      if (!direction) {
+        scrollFrame.current = null;
+        return;
+      }
+      const delta = direction * scrollSpeed * clamp((now - last) / 16.667, 0.25, 2);
+      last = now;
+      const limit = target.scrollHeight - target.clientHeight;
+      const next = clamp(target.scrollTop + delta, 0, limit);
+      if (Math.abs(next - target.scrollTop) < 0.01) {
+        scrollFrame.current = null;
+        return;
+      }
+      target.scrollTop = next;
+      scrollFrame.current = requestAnimationFrame(tick);
+    };
+    scrollFrame.current = requestAnimationFrame(tick);
+  }
+  function update(clientX: number, clientY: number) {
+    const drag = gesture.current;
+    if (!drag) return;
+    drag.px = clientX;
+    drag.py = clientY;
     const { item, corner, rect } = drag;
-    const dx = e.clientX - drag.x,
-      dy = e.clientY - drag.y;
+    const rawDx = clientX - drag.x;
+    const rawDy = clientY - drag.y;
+    const scrollDelta = root.current ? root.current.scrollTop - drag.scroll : 0;
+    const dx = rawDx;
+    const dy = rawDy + scrollDelta;
     const removing =
       !corner &&
-      Math.hypot(dx, dy) > 5 &&
-      e.clientX >= rect.left &&
-      e.clientX <= rect.right &&
-      e.clientY >= rect.top &&
-      e.clientY <= rect.bottom;
+      Math.hypot(rawDx, rawDy) > 5 &&
+      clientX >= rect.left &&
+      clientX <= rect.right &&
+      clientY >= rect.top &&
+      clientY <= rect.bottom;
     const def = definition(definitions, item);
     if (!corner) {
-      drag.node.style.transform =
-        'translate3d(' + (drag.startX + dx) + 'px,' + (drag.startY + dy) + 'px,0)';
+      let liveY = drag.startY + dy;
+      if (expandable) {
+        const boardHeight = metrics.rows * stepY - gap;
+        const tileHeight = item.h * stepY - gap;
+        liveY = clamp(liveY, 0, Math.max(0, boardHeight - tileHeight));
+      }
+      drag.node.style.transform = 'translate3d(' + (drag.startX + dx) + 'px,' + liveY + 'px,0)';
     } else {
       const live = adjust(item, dx / drag.stepX, dy / drag.stepY, corner, def, metrics, false);
       drag.node.style.width = live.w * stepX - gap + 'px';
@@ -170,6 +289,19 @@ export function WidgetGrid({
       def,
       metrics,
     );
+    if (expandable && !corner && !removing) {
+      const wanted = item.y + Math.round(dy / drag.stepY) + item.h;
+      if (wanted > metrics.rows) {
+        if (growTimer.current === null) {
+          growTimer.current = window.setTimeout(() => {
+            growTimer.current = null;
+            onGrowRef.current?.(metricsRef.current.rows + 1);
+          }, growDelay);
+        }
+      } else clearGrow();
+    } else clearGrow();
+    if (removing) stopAutoScroll();
+    else updateAutoScroll(clientY);
     const key = [target.x, target.y, target.w, target.h, removing].join(',');
     if (key === drag.last) return;
     drag.last = key;
@@ -177,94 +309,101 @@ export function WidgetGrid({
     latest.current = { item: target, items: next ?? items, blocked: !next, removing, corner };
     setPreview(latest.current);
   }
+  updateRef.current = update;
+  const boardStyle =
+    expandable && metrics.width > 0 ? { height: metrics.rows * stepY - gap } : undefined;
   return (
     <div
-      ref={observe}
-      className={'dashboard-grid' + (editing ? ' editing' : '')}
+      ref={attach}
+      className={'dashboard-grid' + (editing ? ' editing' : '') + (expandable ? ' expandable' : '')}
       data-selected={!!selected}
       data-drag={!!preview}
     >
-      {preview && !preview.removing && (
-        <div className="landing" data-blocked={preview.blocked} style={position(preview.item)} />
-      )}
-      {metrics.width > 0 &&
-        items.map((item, index) => {
-          const active = item.instanceId === preview?.item.instanceId;
-          const view = active ? item : (preview?.items[index] ?? item);
-          const label = definition(definitions, item)?.title ?? item.widgetId;
-          return (
-            <section
-              key={item.instanceId}
-              className="widget"
-              data-id={item.widgetId}
-              data-instance={item.instanceId}
-              data-plugin={item.pluginId}
-              data-moving={active && !preview.corner}
-              data-active={active}
-              data-selected={selected === item.instanceId}
-              aria-label={label}
-              tabIndex={0}
-              style={{ ...position(view), animationDelay: Math.min(6, index) * 35 + 'ms' }}
-              onPointerDown={(e) => start(e, item)}
-              onPointerMove={move}
-              onPointerUp={(e) => {
-                if (gesture.current?.id === e.pointerId) {
-                  move(e);
-                  finish(true);
-                }
-              }}
-              onPointerCancel={() => finish(false)}
-              onLostPointerCapture={() => finish(false)}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                finish(false);
-                onMenu(item, e.clientX, e.clientY);
-              }}
-              onKeyDown={(e) => {
-                if (e.target !== e.currentTarget) return;
-                if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+      <div className="dashboard-board" style={boardStyle}>
+        {preview && !preview.removing && (
+          <div className="landing" data-blocked={preview.blocked} style={position(preview.item)} />
+        )}
+        {metrics.width > 0 &&
+          items.map((item, index) => {
+            const active = item.instanceId === preview?.item.instanceId;
+            const view = active ? item : (preview?.items[index] ?? item);
+            const label = definition(definitions, item)?.title ?? item.widgetId;
+            return (
+              <section
+                key={item.instanceId}
+                className="widget"
+                data-id={item.widgetId}
+                data-instance={item.instanceId}
+                data-plugin={item.pluginId}
+                data-moving={active && !preview.corner}
+                data-active={active}
+                data-selected={selected === item.instanceId}
+                aria-label={label}
+                tabIndex={0}
+                style={{ ...position(view), animationDelay: Math.min(6, index) * 35 + 'ms' }}
+                onPointerDown={(e) => start(e, item)}
+                onPointerMove={(e) => {
+                  if (gesture.current?.id === e.pointerId) update(e.clientX, e.clientY);
+                }}
+                onPointerUp={(e) => {
+                  if (gesture.current?.id === e.pointerId) {
+                    update(e.clientX, e.clientY);
+                    finish(true);
+                  }
+                }}
+                onPointerCancel={() => finish(false)}
+                onLostPointerCapture={() => finish(false)}
+                onContextMenu={(e) => {
                   e.preventDefault();
-                  const box = e.currentTarget.getBoundingClientRect();
-                  onMenu(item, box.left + box.width / 2, box.top + box.height / 2);
-                  return;
-                }
-                if (!editing || gesture.current) return;
-                if (e.key === 'Delete') {
-                  onRemove(item);
-                  return;
-                }
-                const vector = arrows[e.key];
-                if (!vector) return;
-                e.preventDefault();
-                const next = place(
-                  items,
-                  adjust(
-                    item,
-                    ...vector,
-                    e.shiftKey ? 'se' : '',
-                    definition(definitions, item),
+                  finish(false);
+                  onMenu(item, e.clientX, e.clientY);
+                }}
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return;
+                  if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+                    e.preventDefault();
+                    const box = e.currentTarget.getBoundingClientRect();
+                    onMenu(item, box.left + box.width / 2, box.top + box.height / 2);
+                    return;
+                  }
+                  if (!editing || gesture.current) return;
+                  if (e.key === 'Delete') {
+                    onRemove(item);
+                    return;
+                  }
+                  const vector = arrows[e.key];
+                  if (!vector) return;
+                  e.preventDefault();
+                  const next = place(
+                    items,
+                    adjust(
+                      item,
+                      ...vector,
+                      e.shiftKey ? 'se' : '',
+                      definition(definitions, item),
+                      metrics,
+                    ),
                     metrics,
-                  ),
-                  metrics,
-                );
-                if (next) onChange(next);
-              }}
-            >
-              <div className="tile-content" inert={editing}>
-                {children(item)}
-              </div>
-              {active && preview.corner && (
-                <span className="widget-dimensions" data-blocked={preview.blocked}>
-                  {preview.item.w} × {preview.item.h}
-                </span>
-              )}
-              {editing &&
-                ['nw', 'ne', 'se', 'sw'].map((corner) => (
-                  <span key={corner} className="size-grip" data-corner={corner} aria-hidden />
-                ))}
-            </section>
-          );
-        })}
+                  );
+                  if (next) onChange(next);
+                }}
+              >
+                <div className="tile-content" inert={editing}>
+                  {children(item)}
+                </div>
+                {active && preview.corner && (
+                  <span className="widget-dimensions" data-blocked={preview.blocked}>
+                    {preview.item.w} × {preview.item.h}
+                  </span>
+                )}
+                {editing &&
+                  ['nw', 'ne', 'se', 'sw'].map((corner) => (
+                    <span key={corner} className="size-grip" data-corner={corner} aria-hidden />
+                  ))}
+              </section>
+            );
+          })}
+      </div>
       <div
         className="trash-haze"
         data-visible={!!preview && !preview.corner}

@@ -3,6 +3,7 @@ import {
   adjust,
   catalog,
   builtins,
+  contentRows,
   measure,
   defaults,
   fits,
@@ -114,5 +115,31 @@ describe('fixed home board', () => {
     migrated.forEach((w, i) => expect(fits(w, migrated.slice(0, i))).toBe(true));
     expect(migrate({ board: migrated }, [], 1240)).toEqual(migrated);
     expect(migrate({ board: [], lg: old }, defaults([]), 900)).toEqual([]);
+  });
+});
+describe('expandable home board', () => {
+  it('keeps widgets below the viewport on the same page when rows can grow', () => {
+    const tall = [
+      { ...tile(0, 8), instanceId: 'low', h: 3 },
+      { ...tile(0, 0), instanceId: 'top' },
+    ];
+    const bounds = measure(800, 480);
+    const migrated = migrate({ board: tall }, [], 800, bounds, builtins, true);
+    expect(migrated.map((w) => [w.instanceId, w.y, w.page])).toEqual([
+      ['low', 8, 0],
+      ['top', 0, 0],
+    ]);
+    expect(contentRows(migrated)).toBe(11);
+    expect(fits(migrated[0], migrated.slice(1), { ...bounds, rows: 11 })).toBe(true);
+  });
+  it('computes used rows per page so trailing rows can be removed', () => {
+    const board = [
+      { ...tile(0, 0), page: 0 },
+      { ...tile(2, 4), page: 0, h: 3 },
+      { ...tile(0, 9), page: 1, h: 2 },
+    ];
+    expect(contentRows(board, 0)).toBe(7);
+    expect(contentRows(board, 1)).toBe(11);
+    expect(contentRows([], 0)).toBe(0);
   });
 });

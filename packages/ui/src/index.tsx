@@ -289,6 +289,13 @@ export function DialogHost() {
       title={shown.title}
       description={shown.description}
     >
+      {!!shown.items?.length && (
+        <ul className="confirm-dialog-list">
+          {shown.items.map((item, index) => (
+            <li key={`${index}:${item}`}>{item}</li>
+          ))}
+        </ul>
+      )}
       <DialogFooter>
         <Button autoFocus onClick={() => settle(false)}>
           {shown.cancelLabel ?? '取消'}

@@ -19,6 +19,25 @@ export function measure(width: number, height: number) {
     stepY: (height + gap) / rows,
   };
 }
+export function measureBoard() {
+  if (typeof document === 'undefined') return undefined;
+  const content = document.querySelector<HTMLElement>('.main .content');
+  if (!content) return undefined;
+  const rect = content.getBoundingClientRect();
+  const style = getComputedStyle(content);
+  const compact = window.matchMedia('(max-width: 900px)').matches;
+  const probe = document.createElement('div');
+  probe.className = 'page-header';
+  probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;margin:0;';
+  probe.innerHTML = '<div><h1>主页</h1></div>';
+  content.appendChild(probe);
+  const header = probe.getBoundingClientRect().height + 24;
+  probe.remove();
+  return measure(
+    rect.width - (parseFloat(style.paddingLeft) || 0) - (compact ? 84 : 92),
+    rect.height - (parseFloat(style.paddingTop) || 0) - (compact ? 16 : 24) - header,
+  );
+}
 export const system = 'system';
 export interface Size {
   w: number;
@@ -284,45 +303,65 @@ export function place(items: Widget[], target: Widget, bounds = minimum): Widget
   }
   return items.map((w) => occupied.find((o) => o.instanceId === w.instanceId)!);
 }
+export function contentRows(items: Widget[], page = 0) {
+  return items.reduce((rows, w) => ((w.page ?? 0) === page ? Math.max(rows, w.y + w.h) : rows), 0);
+}
 export function migrate(
   layouts: Layouts,
   fallback: Widget[],
   width: number,
   bounds = minimum,
   definitions: Definition[] = builtins,
+  growable = false,
 ) {
-  const { columns, rows } = bounds;
+  const { columns } = bounds;
   const key = width >= 1200 ? 'lg' : width >= 900 ? 'md' : width >= 600 ? 'sm' : 'xs';
   const source = [layouts.board, layouts[key], layouts.lg, layouts.md, layouts.sm, layouts.xs].find(
     Array.isArray,
   );
+  const items = source ?? fallback;
+  const board = { ...bounds };
+  const scaled = !source || Boolean(layouts.board);
+  if (growable) {
+    for (const item of items) {
+      if (!item || typeof item.widgetId !== 'string' || typeof item.pluginId !== 'string') continue;
+      const y = scaled ? item.y : Math.floor(item.y / 2);
+      const h = scaled ? item.h : Math.ceil(item.h / 2);
+      const bottom = (Number.isFinite(y) ? y : 0) + (Number.isFinite(h) ? h : 0);
+      if (bottom > board.rows) board.rows = bottom;
+    }
+  }
 
   const result: Widget[] = [];
-  for (const item of source ?? fallback) {
+  for (const item of items) {
     if (!item || typeof item.widgetId !== 'string' || typeof item.pluginId !== 'string') continue;
     const size = sized(
       { ...item, h: !source || layouts.board ? item.h : Math.ceil(item.h / 2) },
       definition(definitions, item),
-      bounds,
+      board,
     );
-    const page = clamp(item.page ?? 0, 0, (source ?? fallback).length);
+    const page = clamp(item.page ?? 0, 0, items.length);
     const tile = {
       ...item,
       ...size,
       settings: item.settings ?? {},
       page,
       x: clamp(item.x, 0, columns - size.w),
-      y: clamp(!source || layouts.board ? item.y : Math.floor(item.y / 2), 0, rows - size.h),
+      y: clamp(!source || layouts.board ? item.y : Math.floor(item.y / 2), 0, board.rows - size.h),
     };
     if (!tile.instanceId || result.some((w) => w.instanceId === tile.instanceId))
       tile.instanceId = crypto.randomUUID();
-    while (!fits(tile, result, bounds)) {
-      const spot = vacancy(tile, result, undefined, bounds);
+    while (!fits(tile, result, board)) {
+      const spot = vacancy(tile, result, undefined, board);
       if (spot) {
         Object.assign(tile, spot);
         break;
       }
-      tile.page++;
+      if (!growable) {
+        tile.page++;
+        continue;
+      }
+      board.rows += size.h;
     }
     result.push(tile);
   }

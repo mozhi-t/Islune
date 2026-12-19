@@ -21,6 +21,8 @@ export interface DesktopPreferences extends AppearancePreferences {
   windowsBackdropTint?: number;
   hiddenNavigation?: string[];
   navigationOrder?: string[];
+  removeHome?: boolean;
+  expandDashboard?: boolean;
 }
 
 export function startupAnimation(preferences?: DesktopPreferences | null): StartupAnimation {
