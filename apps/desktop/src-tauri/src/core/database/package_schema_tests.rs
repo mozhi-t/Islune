@@ -277,3 +277,28 @@ fn third_party_retention_honors_expiry_and_preserves_only_declared_keys() {
     assert_eq!(payload["code"], "x");
     assert_eq!(payload["answer"], Value::Null);
 }
+
+#[test]
+fn projected_pages_use_id_to_break_ties_and_validate_columns() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Database::open(&dir.path().join("test.db")).unwrap();
+    let id = "org.example.playlist";
+    db.register_plugin(&json!({"id":id,"name":"Playlist","version":"1.0.0","dbNamespace":"playlist","permissions":["storage.own"]}),
+        &json!({"schemaVersion":1,"tables":[{"name":"tracks","columns":[{"name":"rank","type":"INTEGER","notNull":true,"default":1}]}]})).unwrap();
+    for key in ["a", "b", "c"] {
+        db.dispatch(id, "insert", json!({"table":"tracks","values":{"id":key}}))
+            .unwrap();
+    }
+    let mut page = json!({"table":"tracks","fields":["id"],"ids":["a","b","c"],"orderBy":"rank","after":{"value":1,"id":"b"}});
+    assert_eq!(
+        db.dispatch(id, "select", page.clone()).unwrap(),
+        json!([{"id":"c"}])
+    );
+    page["descending"] = json!(true);
+    assert_eq!(
+        db.dispatch(id, "select", page.clone()).unwrap(),
+        json!([{"id":"a"}])
+    );
+    page["fields"] = json!(["not_a_field"]);
+    assert!(db.dispatch(id, "select", page).is_err());
+}

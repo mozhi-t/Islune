@@ -206,7 +206,25 @@ pub(crate) fn read_rows(
     include_deleted: bool,
     max_limit: usize,
 ) -> CoreResult<Vec<Value>> {
-    let (filter, values) = filtered(table, payload, include_deleted)?;
+    read_page(
+        connection,
+        table,
+        payload,
+        include_deleted,
+        max_limit,
+        false,
+    )
+}
+
+fn read_page(
+    connection: &Connection,
+    table: &TableAccess,
+    payload: &Value,
+    include_deleted: bool,
+    max_limit: usize,
+    project: bool,
+) -> CoreResult<Vec<Value>> {
+    let (mut filter, mut values) = filtered(table, payload, include_deleted)?;
     let order = payload
         .get("orderBy")
         .map(|value| {
@@ -246,8 +264,67 @@ pub(crate) fn read_rows(
     } else {
         format!("{} {direction},{} {direction}", quote(order), quote("id"))
     };
-    let columns = table
-        .spec
+    let invalid = || CoreError::new("INVALID_ARGUMENT", "查询字段、ID 列表或分页游标无效");
+    let mut add_condition = |condition: String| {
+        filter.push_str(if filter.is_empty() {
+            " WHERE "
+        } else {
+            " AND "
+        });
+        filter.push_str(&condition);
+    };
+    if project && let Some(ids) = payload.get("ids") {
+        let ids = ids
+            .as_array()
+            .filter(|ids| (1..=1000).contains(&ids.len()))
+            .ok_or_else(invalid)?;
+        add_condition(format!("id IN ({})", vec!["?"; ids.len()].join(",")));
+        for id in ids {
+            values.push(SqlValue::Text(id.as_str().ok_or_else(invalid)?.to_owned()));
+        }
+    }
+    if project && let Some(cursor) = payload.get("after") {
+        if offset != 0 {
+            return Err(invalid());
+        }
+        let cmp = if descending { "<" } else { ">" };
+        if order == "id" {
+            add_condition(format!("id {cmp} ?"));
+        } else {
+            let field = table
+                .spec
+                .columns
+                .iter()
+                .find(|c| c.name == order && c.not_null)
+                .ok_or_else(invalid)?;
+            if cursor["value"].is_null() {
+                return Err(invalid());
+            }
+            add_condition(format!("({},id) {cmp} (?,?)", quote(order)));
+            values.push(sql_value(&cursor["value"], &field.kind)?);
+        }
+        values.push(SqlValue::Text(
+            cursor["id"].as_str().ok_or_else(invalid)?.to_owned(),
+        ));
+    }
+    let mut subset;
+    let spec = if project && let Some(fields) = payload.get("fields") {
+        let fields = fields
+            .as_array()
+            .filter(|v| !v.is_empty())
+            .ok_or_else(invalid)?;
+        subset = table.spec.clone();
+        subset
+            .columns
+            .retain(|c| fields.iter().any(|field| field == &c.name));
+        if subset.columns.len() != fields.len() {
+            return Err(invalid());
+        }
+        &subset
+    } else {
+        &table.spec
+    };
+    let columns = spec
         .columns
         .iter()
         .map(|column| quote(&column.name))
@@ -259,8 +336,7 @@ pub(crate) fn read_rows(
     );
     guarded(connection, &table.physical, || {
         let mut statement = connection.prepare(&sql)?;
-        let rows =
-            statement.query_map(params_from_iter(values), |row| row_values(row, &table.spec))?;
+        let rows = statement.query_map(params_from_iter(values), |row| row_values(row, spec))?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
     })
 }
@@ -275,12 +351,13 @@ pub(crate) fn select(
         .as_str()
         .ok_or_else(|| CoreError::new("INVALID_ARGUMENT", "缺少逻辑表名"))?;
     let table = access(connection, plugin_id, logical)?;
-    Ok(Value::Array(read_rows(
+    Ok(Value::Array(read_page(
         connection,
         &table,
         payload,
         include_deleted,
         1000,
+        true,
     )?))
 }
 

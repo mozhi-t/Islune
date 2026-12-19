@@ -384,6 +384,9 @@ export type DatabaseReceipt = { id: string; version: number };
 
 export interface DatabaseQuery {
   table: string;
+  fields?: string[];
+  ids?: string[];
+  after?: { id: string; value?: Json };
   where?: Record<string, Json>;
   orderBy?: string;
   descending?: boolean;
