@@ -486,6 +486,22 @@ impl Database {
         Ok(())
     }
 
+    // Preserve catalog metadata for packages the user can re-enable, even when
+    // uninstalled. Do not advertise IDs without an installation record.
+    pub(crate) fn official_catalog(&self) -> CoreResult<Vec<Value>> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT manifest FROM core_plugins WHERE official=1 ORDER BY installed_at,id",
+        )?;
+        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+        rows.map(|row| {
+            let mut manifest: Value = serde_json::from_str(&row?)?;
+            manifest["official"] = json!(true);
+            Ok(manifest)
+        })
+        .collect()
+    }
+
     pub fn plugin_list(&self) -> CoreResult<Value> {
         let connection = self.lock()?;
         let mut statement = connection.prepare("SELECT id,manifest,enabled,schema_version,official,settings_json FROM core_plugins WHERE installed=1 ORDER BY official DESC,installed_at,id")?;

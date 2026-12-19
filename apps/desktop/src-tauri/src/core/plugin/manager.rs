@@ -150,29 +150,7 @@ impl PluginManager {
                 }
             }
         }
-        let official = official::IDENTITIES
-            .iter()
-            .map(|&(id, namespace)| {
-                let mut manifest = serde_json::json!({
-                    "id": id, "name": id, "dbNamespace": namespace, "apiVersion":"1.x"
-                });
-                if self
-                    .database
-                    .plugin_install_record(id)
-                    .ok()
-                    .flatten()
-                    .is_some_and(|record| record.packaged)
-                    && let Ok(installed) = self.read_manifest(id)
-                    && let Ok(value) = serde_json::to_value(installed)
-                {
-                    manifest = value;
-                } else {
-                    manifest["version"] = serde_json::json!("1.0.0");
-                }
-                manifest["official"] = serde_json::json!(true);
-                manifest
-            })
-            .collect::<Vec<_>>();
+        let official = self.database.official_catalog()?;
         Ok(serde_json::json!({
             "allowThirdParty": allow_third_party,
             "official": official,

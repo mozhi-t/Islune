@@ -148,6 +148,16 @@ fn signed_official_packages_migrate_legacy_rows_and_keep_uninstalled_plugins() {
 fn market_uses_valid_local_packages_and_detects_newer_versions() {
     let (temp, db, manager) = setup();
     assert_eq!(manager.market_catalog().unwrap()["allowThirdParty"], false);
+    assert_eq!(manager.market_catalog().unwrap()["official"], json!([]));
+    db.seed_official_plugins().unwrap();
+    manager.uninstall("official.whiteboard", false).unwrap();
+    assert!(
+        manager.market_catalog().unwrap()["official"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["id"] == "official.whiteboard" && entry["name"] == "白板")
+    );
     let directory = temp.path().join("plugins/market");
     fs::create_dir(&directory).unwrap();
     package(&directory, &manifest("1.2.0"), &schema(1));
