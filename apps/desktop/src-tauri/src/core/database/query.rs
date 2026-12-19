@@ -225,17 +225,33 @@ fn read_page(
     project: bool,
 ) -> CoreResult<Vec<Value>> {
     let (mut filter, mut values) = filtered(table, payload, include_deleted)?;
-    let order = payload
-        .get("orderBy")
-        .map(|value| {
-            value
-                .as_str()
-                .ok_or_else(|| CoreError::new("INVALID_ARGUMENT", "排序字段无效"))
-        })
-        .transpose()?
-        .unwrap_or("updated_at");
-    if !table.spec.columns.iter().any(|column| column.name == order) {
-        return Err(CoreError::new("INVALID_ARGUMENT", "排序字段不存在"));
+    let invalid = || CoreError::new("INVALID_ARGUMENT", "查询字段、条件或分页游标无效");
+    let field = |name: &str| {
+        table
+            .spec
+            .columns
+            .iter()
+            .find(|column| column.name == name)
+            .ok_or_else(invalid)
+    };
+    let mut order = match payload.get("orderBy") {
+        None => vec!["updated_at"],
+        Some(Value::String(name)) => vec![name.as_str()],
+        Some(Value::Array(fields)) if project && (2..=5).contains(&fields.len()) => fields
+            .iter()
+            .map(|v| v.as_str().ok_or_else(invalid))
+            .collect::<CoreResult<Vec<_>>>()?,
+        _ => return Err(invalid()),
+    };
+    if order.last() != Some(&"id") {
+        order.push("id");
+    }
+    let mut seen = HashSet::new();
+    for name in &order {
+        field(name)?;
+        if !seen.insert(name) {
+            return Err(invalid());
+        }
     }
     let descending = payload["descending"]
         .as_bool()
@@ -259,12 +275,11 @@ fn read_page(
         None => 0,
     };
     let direction = if descending { "DESC" } else { "ASC" };
-    let ordering = if order == "id" {
-        format!("{} {direction}", quote(order))
-    } else {
-        format!("{} {direction},{} {direction}", quote(order), quote("id"))
-    };
-    let invalid = || CoreError::new("INVALID_ARGUMENT", "查询字段、ID 列表或分页游标无效");
+    let ordering = order
+        .iter()
+        .map(|name| format!("{} {direction}", quote(name)))
+        .collect::<Vec<_>>()
+        .join(",");
     let mut add_condition = |condition: String| {
         filter.push_str(if filter.is_empty() {
             " WHERE "
@@ -283,25 +298,53 @@ fn read_page(
             values.push(SqlValue::Text(id.as_str().ok_or_else(invalid)?.to_owned()));
         }
     }
+    if project && let Some(conditions) = payload.get("conditions") {
+        for condition in conditions
+            .as_array()
+            .filter(|items| items.len() <= 32)
+            .ok_or_else(invalid)?
+        {
+            let column = field(condition["field"].as_str().ok_or_else(invalid)?)?;
+            let op = match condition["op"].as_str() {
+                Some("lt") => "<",
+                Some("lte") => "<=",
+                Some("gt") => ">",
+                Some("gte") => ">=",
+                Some("ne") => "<>",
+                _ => return Err(invalid()),
+            };
+            if condition["value"].is_null() {
+                return Err(invalid());
+            }
+            add_condition(format!("{} {op} ?", quote(&column.name)));
+            values.push(sql_value(&condition["value"], &column.kind)?);
+        }
+    }
     if project && let Some(cursor) = payload.get("after") {
         if offset != 0 {
             return Err(invalid());
         }
         let cmp = if descending { "<" } else { ">" };
-        if order == "id" {
-            add_condition(format!("id {cmp} ?"));
-        } else {
-            let field = table
-                .spec
-                .columns
-                .iter()
-                .find(|c| c.name == order && c.not_null)
-                .ok_or_else(invalid)?;
-            if cursor["value"].is_null() {
+        let keys = order
+            .iter()
+            .map(|name| quote(name))
+            .collect::<Vec<_>>()
+            .join(",");
+        add_condition(format!(
+            "({keys}) {cmp} ({})",
+            vec!["?"; order.len()].join(",")
+        ));
+        for (i, name) in order[..order.len() - 1].iter().enumerate() {
+            let column = field(name)?;
+            let value = if order.len() == 2 {
+                &cursor["value"]
+            } else {
+                &cursor["value"][i]
+            };
+            if !column.not_null || value.is_null() {
                 return Err(invalid());
             }
-            add_condition(format!("({},id) {cmp} (?,?)", quote(order)));
-            values.push(sql_value(&cursor["value"], &field.kind)?);
+            values.push(sql_value(value, &column.kind)?);
         }
         values.push(SqlValue::Text(
             cursor["id"].as_str().ok_or_else(invalid)?.to_owned(),

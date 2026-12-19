@@ -299,6 +299,17 @@ fn projected_pages_use_id_to_break_ties_and_validate_columns() {
         db.dispatch(id, "select", page.clone()).unwrap(),
         json!([{"id":"a"}])
     );
+    let first = db
+        .dispatch(
+            id,
+            "select",
+            json!({"table":"tracks","orderBy":["rank","created_at"],"limit":1}),
+        )
+        .unwrap();
+    let after = json!({"id":first[0]["id"],"value":[1,first[0]["created_at"]]});
+    let next=db.dispatch(id,"select",json!({"table":"tracks","orderBy":["rank","created_at"],"after":after,"conditions":[{"field":"id","op":"ne","value":"c"}]})).unwrap();
+    assert_eq!(next.as_array().unwrap().len(), 1);
+    assert_eq!(next[0]["id"], "b");
     page["fields"] = json!(["not_a_field"]);
     assert!(db.dispatch(id, "select", page).is_err());
 }

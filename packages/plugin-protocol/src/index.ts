@@ -387,8 +387,9 @@ export interface DatabaseQuery {
   fields?: string[];
   ids?: string[];
   after?: { id: string; value?: Json };
+  conditions?: { field: string; op: 'lt' | 'lte' | 'gt' | 'gte' | 'ne'; value: Json }[];
   where?: Record<string, Json>;
-  orderBy?: string;
+  orderBy?: string | string[];
   descending?: boolean;
   limit?: number;
   offset?: number;
