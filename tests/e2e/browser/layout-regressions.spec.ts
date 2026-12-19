@@ -36,27 +36,27 @@ test('dragging a dashboard widget across plugin frames keeps it under the pointe
   await expect(frame).toBeVisible();
   await page.getByRole('button', { name: '编辑主页', exact: true }).click();
 
-  const heading = card.locator('.widget-drag');
+  const heading = card;
   const start = (await heading.boundingBox())!;
   const before = (await card.boundingBox())!;
   const x = start.x + 40;
   const y = start.y + start.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await expect(card).toHaveClass(/react-draggable-dragging/);
+  await expect(card).toHaveAttribute('data-moving', 'true');
   await expect(frame).toHaveCSS('pointer-events', 'none');
   await page.mouse.move(x, y + 85);
   await expect.poll(async () => (await card.boundingBox())!.y - before.y).toBeCloseTo(85, 0);
-  await page.mouse.move(x + 7, y + 85);
-  await expect.poll(async () => (await card.boundingBox())!.x - before.x).toBeCloseTo(7, 0);
-  const placeholder = page.locator('.dashboard-grid .react-grid-placeholder');
+  await page.mouse.move(x - 7, y + 85);
+  await expect.poll(async () => (await card.boundingBox())!.x - before.x).toBeCloseTo(-7, 0);
+  const placeholder = page.locator('.dashboard-grid .landing');
   await expect(placeholder).toHaveCSS(
     'border-radius',
     await card.evaluate((el) => getComputedStyle(el).borderRadius),
   );
   const preview = (await placeholder.boundingBox())!;
-  expect(preview.width).toBe(before.width);
-  expect(preview.height).toBe(before.height);
+  expect(preview.width).toBeCloseTo(before.width, 2);
+  expect(preview.height).toBeCloseTo(before.height, 2);
   expect(await placeholder.evaluate((el) => getComputedStyle(el).backgroundColor)).toMatch(
     /^rgb\((\d+), \1, \1\)$/,
   );
@@ -64,15 +64,15 @@ test('dragging a dashboard widget across plugin frames keeps it under the pointe
     grid.addEventListener('transitionrun', (event) => {
       const { target, propertyName } = event as TransitionEvent;
       if (propertyName !== 'transform' || !(target instanceof HTMLElement)) return;
-      if (target.matches('.react-grid-placeholder, .widget:not(.react-draggable-dragging)')) {
+      if (target.matches('.landing, .widget[data-moving=false]')) {
         target.dataset.movedWithTransition = 'true';
       }
     });
   });
-  await page.mouse.move(x - before.width - 16, y + 12);
+  await page.mouse.move(x - before.width - 12, y - before.height - 12);
   await expect
     .poll(async () => (await card.boundingBox())!.x - before.x)
-    .toBeCloseTo(-before.width - 16, 0);
+    .toBeCloseTo(-before.width - 12, 0);
   await expect(placeholder).toHaveAttribute('data-moved-with-transition', 'true');
   await expect(
     page.locator('.dashboard-grid .widget[data-moved-with-transition]').first(),
@@ -84,7 +84,7 @@ test('dragging a dashboard widget across plugin frames keeps it under the pointe
   const originalUrl = await frame.getAttribute('src');
   await page.mouse.up();
   await expect(placeholder).toHaveCount(0);
-  await expect(frame).toHaveCSS('pointer-events', 'auto');
+  await expect(frame).toHaveCSS('pointer-events', 'none');
   await expect.poll(async () => (await card.boundingBox())!.x).toBeCloseTo(landing.x, 0);
   await expect.poll(async () => (await card.boundingBox())!.y).toBeCloseTo(landing.y, 0);
   await expect(frame).toHaveAttribute('src', originalUrl!);
@@ -121,6 +121,7 @@ test('widget choices fill equal columns', async ({ page }) => {
   });
   await page.getByRole('button', { name: '编辑主页', exact: true }).click();
   await page.getByRole('button', { name: '添加组件', exact: true }).click();
+  await page.getByRole('tab', { name: '插件组件' }).click();
   const choices = page.locator('.widget-option');
   await expect(choices.first()).toBeVisible();
   const widths = await choices.evaluateAll((elements) =>

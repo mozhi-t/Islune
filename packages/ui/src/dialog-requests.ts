@@ -1,6 +1,7 @@
 export interface ConfirmDialogOptions {
   title: string;
   description: string;
+  items?: string[];
   confirmLabel?: string;
   cancelLabel?: string;
   variant?: 'primary' | 'danger';

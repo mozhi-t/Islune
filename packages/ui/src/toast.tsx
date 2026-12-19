@@ -26,36 +26,44 @@ export function Toast({
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
-    let active = true;
-    key.current = toast(children ?? '', {
-      timeout: duration,
-      onClose: () => {
-        if (active) close.current?.();
-      },
-    });
     return () => {
-      active = false;
-      if (key.current) toast.close(key.current);
+      const id = key.current;
       key.current = null;
+      if (id) toast.close(id);
     };
   }, []);
   useEffect(() => {
-    if (!key.current) return;
-    toast.update(key.current, children ?? '', {
-      description,
-      variant:
-        kind === 'error'
-          ? 'danger'
-          : kind === 'success'
-            ? 'success'
-            : kind === 'warning'
-              ? 'warning'
-              : 'default',
-      timeout: duration,
-      actionProps: action
-        ? { children: action.label, onPress: action.onPress, isDisabled: action.disabled }
-        : undefined,
+    // Strict Mode replays mount effects. Don't enqueue a toast for the discarded mount.
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      const options = {
+        description,
+        variant:
+          kind === 'error'
+            ? 'danger'
+            : kind === 'success'
+              ? 'success'
+              : kind === 'warning'
+                ? 'warning'
+                : 'default',
+        timeout: duration,
+        actionProps: action
+          ? { children: action.label, onPress: action.onPress, isDisabled: action.disabled }
+          : undefined,
+      } satisfies NonNullable<Parameters<typeof toast.update>[2]>;
+      if (key.current) toast.update(key.current, children ?? '', options);
+      else
+        key.current = toast(children ?? '', {
+          ...options,
+          onClose: () => {
+            if (key.current) close.current?.();
+          },
+        });
     });
+    return () => {
+      cancelled = true;
+    };
   }, [children, kind, duration, description, action]);
   return null;
 }

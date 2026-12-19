@@ -27,17 +27,6 @@
       }
     ],
     "search": [{ "id": "focus-search", "name": "专注记录搜索", "entrypoint": "search_sessions" }],
-    "widgets": [
-      {
-        "id": "focus-timer",
-        "name": "专注计时器",
-        "description": "开始、暂停并记录一段专注时间",
-        "icon": "timer",
-        "entrypoint": "render",
-        "defaultSize": { "w": 4, "h": 4 },
-        "minSize": { "w": 3, "h": 3 }
-      }
-    ],
     "commands": [
       { "id": "focus-start", "name": "开始专注", "entrypoint": "start" },
       { "id": "focus-pause", "name": "暂停专注", "entrypoint": "pause" },

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./widgets.schema.json": "./schemas/widgets.schema.json",
     "./manifest.schema.json": "./schemas/manifest.schema.json"
   },
   "scripts": {

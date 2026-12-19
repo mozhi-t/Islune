@@ -39,6 +39,39 @@ const contribution = z.object({
 const size = z
   .object({ w: z.number().int().min(1).max(24), h: z.number().int().min(1).max(48) })
   .strict();
+export const WidgetSchema = contribution
+  .extend({
+    entrypoint,
+    defaultSize: size,
+    minSize: size.optional(),
+    maxSize: size.optional(),
+    group: z.string().trim().min(1).max(40).optional(),
+    preview: z
+      .object({
+        value: z.string().max(40).optional(),
+        rows: z.array(z.string().max(64)).max(4).optional(),
+        progress: z.number().min(0).max(100).optional(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict()
+  .refine(
+    ({ defaultSize, minSize, maxSize }) =>
+      (['w', 'h'] as const).every(
+        (key) =>
+          (minSize?.[key] ?? 1) <= defaultSize[key] && defaultSize[key] <= (maxSize?.[key] ?? 48),
+      ),
+    'Widget defaultSize must be within minSize and maxSize',
+  );
+export const WidgetsFileSchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    widgets: z.array(WidgetSchema).max(64),
+  })
+  .strict();
+export type PluginWidgetDefinition = z.infer<typeof WidgetSchema>;
+
 const optionBase = {
   key: z.string().regex(/^[a-zA-Z][a-zA-Z0-9._-]{0,95}$/),
   label: z.string().min(1).max(100),
@@ -157,19 +190,7 @@ export const ManifestSchema = z
           .array(contribution.extend({ pageId: z.string().max(96) }).strict())
           .max(32)
           .default([]),
-        widgets: z
-          .array(
-            contribution
-              .extend({
-                entrypoint,
-                defaultSize: size,
-                minSize: size.optional(),
-                maxSize: size.optional(),
-              })
-              .strict(),
-          )
-          .max(64)
-          .default([]),
+        widgets: z.array(WidgetSchema).max(64).default([]),
         commands: z
           .array(
             contribution.extend({ entrypoint, shortcut: z.string().max(64).optional() }).strict(),

@@ -2,6 +2,7 @@ import { toast } from '../../services/feedback';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { isTauri } from '@tauri-apps/api/core';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { ArrowDown, ArrowUp, ChevronRight, Download, FolderOpen, Upload } from 'lucide-react';
 import {
@@ -9,6 +10,7 @@ import {
   AlertDialog,
   AnimatedHeadingText,
   Button,
+  confirmDialog,
   PageHeader,
   Select,
   Slider,
@@ -19,7 +21,9 @@ import {
   Toggle,
   useReducedUiMotion,
 } from '@islune/ui';
-import { call, settings } from '../../services/core';
+import { call } from '../../services/core';
+import { flushSave } from '../../services/autosave';
+import { builtins, measureBoard, type Layouts, type Widget } from '../dashboard/layout';
 import {
   notificationQueryKey,
   type NotificationPreferences,
@@ -47,7 +51,7 @@ import Plugins from '../plugins/Plugins';
 import {
   startupAnimation,
   useDesktopPreferences,
-  type DesktopPreferences,
+  useSetDesktopPreferences,
 } from '../../shell/appearance';
 import {
   previewWindowsTint,
@@ -57,15 +61,6 @@ import {
 } from '../../shell/window-material';
 
 const highlightHold = 1000;
-const settingWrites = new Map<
-  string,
-  {
-    tail: Promise<void>;
-    saved: Record<string, unknown>;
-    pending: number;
-  }
->();
-
 export default function SettingsPage() {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
@@ -128,6 +123,7 @@ export default function SettingsPage() {
   const [micaTint, setMicaTint] = useState(56);
   const [integrity, setIntegrity] = useState<{ ok: boolean; checkedAt?: string } | null>(null);
   const preferences = useDesktopPreferences();
+  const setPreference = useSetDesktopPreferences();
   const micaOpen =
     windowMaterial.supported &&
     !preferences.isPending &&
@@ -250,42 +246,6 @@ export default function SettingsPage() {
     enabled: !resultsPage && section === 'data',
     retry: false,
   });
-  async function writeSetting(key: string, queryKey: string, values: Record<string, unknown>) {
-    // Reflect the gesture immediately. Serialize full-setting snapshots so rapid
-    // changes cannot overwrite one another while native IPC is still in flight.
-    const current = client.getQueryData<Record<string, unknown>>([queryKey]) || {};
-    let queue = settingWrites.get(key);
-    if (!queue) {
-      queue = { tail: Promise.resolve(), saved: current, pending: 0 };
-      settingWrites.set(key, queue);
-    }
-    if (!queue.pending) queue.saved = current;
-    void client.cancelQueries({ queryKey: [queryKey] });
-    const next = { ...current, ...values };
-    const optimistic = client.setQueryData([queryKey], next);
-    queue.pending++;
-    const write = queue.tail.then(async () => {
-      await settings.set(key, next);
-    });
-    queue.tail = write.catch(() => {});
-    try {
-      await write;
-      queue.saved = next;
-    } catch (e) {
-      if (client.getQueryData([queryKey]) === optimistic)
-        client.setQueryData([queryKey], queue.saved);
-      store.notify((e as Error).message, 'error');
-    } finally {
-      queue.pending--;
-      if (!queue.pending) {
-        settingWrites.delete(key);
-        void client.invalidateQueries({ queryKey: [queryKey] });
-      }
-    }
-  }
-  function setPreference(values: Partial<DesktopPreferences>) {
-    return writeSetting('ui.preferences', 'preferences', { ...values });
-  }
   function openSearchResult(result: SettingsSearchResult) {
     setSuggestionQuery('');
     setParams(
@@ -312,6 +272,98 @@ export default function SettingsPage() {
     if (at < 0 || target < 0 || target >= next.length) return;
     [next[at], next[target]] = [next[target], next[at]];
     await setPreference({ navigationOrder: next });
+  }
+  async function dashboardLayout() {
+    await flushSave('dashboard');
+    const cached = client.getQueryData<Layouts>(['dashboard']);
+    if (cached) return cached;
+    return client.fetchQuery({
+      queryKey: ['dashboard'],
+      queryFn: () => (isTauri() ? call<Layouts>('dashboard_load') : Promise.resolve<Layouts>({})),
+      networkMode: 'always',
+      staleTime: Infinity,
+    });
+  }
+  async function toggleExpandDashboard(value: boolean) {
+    if (value) {
+      await setPreference({ expandDashboard: true });
+      return;
+    }
+    let removed: Widget[] = [];
+    let nextLayouts: Layouts | undefined;
+    try {
+      const fixed = measureBoard();
+      const layouts = await dashboardLayout();
+      const key =
+        fixed &&
+        [
+          'board',
+          fixed.width >= 1200 ? 'lg' : fixed.width >= 900 ? 'md' : fixed.width >= 600 ? 'sm' : 'xs',
+          'lg',
+          'md',
+          'sm',
+          'xs',
+        ].find((name) => Array.isArray(layouts[name]));
+      if (fixed && key) {
+        const scaled = key === 'board';
+        const widgets = layouts[key];
+        const out = (w: Widget) => {
+          const y = scaled ? w.y : Math.floor(w.y / 2);
+          const h = scaled ? w.h : Math.ceil(w.h / 2);
+          return (Number.isFinite(y) ? y : 0) + (Number.isFinite(h) ? h : 0) > fixed.rows;
+        };
+        removed = widgets.filter(out);
+        if (removed.length) nextLayouts = { ...layouts, [key]: widgets.filter((w) => !out(w)) };
+      }
+    } catch (error) {
+      store.notify((error as Error).message, 'error');
+      return;
+    }
+    if (removed.length && nextLayouts) {
+      let contributions: {
+        widgets?: { pluginId: string; id: string; name?: string; title?: string }[];
+      } = {};
+      if (removed.some((item) => item.pluginId !== 'system')) {
+        try {
+          contributions = await call('plugin_contributions');
+        } catch {
+          contributions = {};
+        }
+      }
+      const counts = new Map<string, number>();
+      for (const item of removed) {
+        let label = item.widgetId;
+        if (item.pluginId === 'system') {
+          label = builtins.find((d) => d.id === item.widgetId)?.title ?? item.widgetId;
+        } else {
+          const declared = contributions.widgets?.find(
+            (d) => d.pluginId === item.pluginId && d.id === item.widgetId,
+          );
+          label = declared?.name || declared?.title || item.widgetId;
+        }
+        if (typeof item.settings.title === 'string' && item.settings.title.trim())
+          label = item.settings.title;
+        counts.set(label, (counts.get(label) ?? 0) + 1);
+      }
+      const confirmed = await confirmDialog({
+        title: '关闭扩展主页摆放范围？',
+        description: `关闭后，以下 ${removed.length} 个超出固定范围的小组件将被删除，且无法撤销：`,
+        items: [...counts].map(([label, count]) => (count > 1 ? `${label} × ${count}` : label)),
+        confirmLabel: '继续',
+        cancelLabel: '取消',
+        variant: 'danger',
+      });
+      if (!confirmed) return;
+      try {
+        await call('dashboard_save', { layouts: nextLayouts });
+        await client.cancelQueries({ queryKey: ['dashboard'], exact: true });
+        client.setQueryData(['dashboard'], nextLayouts);
+      } catch (error) {
+        store.notify((error as Error).message, 'error');
+        return;
+      }
+    }
+    await setPreference({ expandDashboard: false });
   }
   async function backupExport() {
     setDataAction('choose-export');
@@ -546,6 +598,28 @@ export default function SettingsPage() {
               )}
               {section === 'home-navigation' && (
                 <>
+                  <SettingGroup title="主页">
+                    <SettingRow
+                      id="setting-remove-home"
+                      title="移除主页"
+                      description="从侧栏移除主页入口并跳过主页，已保存的主页布局不会删除"
+                    >
+                      <Toggle
+                        checked={preferences.data?.removeHome === true}
+                        onChange={(value) => setPreference({ removeHome: value })}
+                      />
+                    </SettingRow>
+                    <SettingRow
+                      id="setting-expand-dashboard"
+                      title="扩展主页摆放范围"
+                      description="允许主页上下滚动放置更多组件，拖到最底部时逐行增加，移开后自动收起多余空间"
+                    >
+                      <Toggle
+                        checked={preferences.data?.expandDashboard === true}
+                        onChange={(value) => void toggleExpandDashboard(value)}
+                      />
+                    </SettingRow>
+                  </SettingGroup>
                   <SettingGroup title="导航入口" description="隐藏入口不会删除插件或数据">
                     {order.map((path) => {
                       const title = navigationTools.find(([id]) => id === path)![1];

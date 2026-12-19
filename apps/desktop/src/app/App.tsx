@@ -2,7 +2,9 @@ import {
   Component,
   lazy,
   Suspense,
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -228,6 +230,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
   }, [navigate]);
   const [ready, setReady] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const openNotifications = useCallback(() => setNotificationsOpen(true), []);
   const unread = useNotificationDelivery();
   const privacyPassword = usePrivacyPasswordStatus();
   const locking = useRef(false);
@@ -239,6 +242,29 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
     networkMode: 'always',
     enabled: isTauri(),
   });
+  const removeHome = prefs.data?.removeHome === true;
+  const visibleTools = useMemo(
+    () =>
+      navigation
+        .slice(1, 6)
+        .sort(
+          (a, b) =>
+            (prefs.data?.navigationOrder?.indexOf(a.path) ?? navigation.indexOf(a)) -
+            (prefs.data?.navigationOrder?.indexOf(b.path) ?? navigation.indexOf(b)),
+        )
+        .filter(
+          (item) =>
+            !prefs.data?.hiddenNavigation?.includes(item.path) &&
+            (!installed.isSuccess || installed.data.some((p) => p.id === item.plugin && p.enabled)),
+        ),
+    [
+      prefs.data?.navigationOrder,
+      prefs.data?.hiddenNavigation,
+      installed.isSuccess,
+      installed.data,
+    ],
+  );
+  const homeFallback = visibleTools[0]?.path ?? '/settings';
   const startupReady = useStartupPage(navigation, installed);
   const shortcuts = useQuery({
     queryKey: shortcutsQueryKey,
@@ -249,6 +275,42 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
     queryFn: () => call<Contributions>('plugin_contributions'),
     networkMode: 'always',
   });
+  const sidebarNav = useRef<HTMLElement | null>(null);
+  const sidebarPositions = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const nav = sidebarNav.current;
+    if (!nav) return;
+    const nodes = Array.from(nav.querySelectorAll<HTMLElement>('[data-nav-key]'));
+    const previous = sidebarPositions.current;
+    const next = new Map<string, number>();
+    const animate =
+      !prefs.data?.reduceMotion && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    for (const node of nodes) {
+      const key = node.dataset.navKey!;
+      const top = node.getBoundingClientRect().top;
+      next.set(key, top);
+      const before = previous.get(key);
+      if (!animate || before === undefined) continue;
+      const delta = before - top;
+      if (Math.abs(delta) < 0.5) continue;
+      for (const animation of node.getAnimations()) {
+        if (animation.id === 'sidebar-reflow') animation.cancel();
+      }
+      node.animate([{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }], {
+        duration: 220,
+        easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
+        id: 'sidebar-reflow',
+      });
+    }
+    sidebarPositions.current = next;
+  }, [
+    removeHome,
+    prefs.data?.hiddenNavigation,
+    prefs.data?.navigationOrder,
+    prefs.data?.reduceMotion,
+    installed.data,
+    contributions.data,
+  ]);
   const activePage = navigation.find((p) => p.path === location.pathname) ?? navigation[0];
   const isPluginPage =
     navigation.some(({ path, plugin }) => plugin && matchPath(path, location.pathname)) ||
@@ -302,6 +364,9 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
   );
   const [startupData] = useState(createPluginStartupData);
   const preloadEnabled = general.data?.preloadPlugins === true;
+  const atHome = location.pathname === '/';
+  const homeReady = startupReady && (!isTauri() || !prefs.isPending);
+  const mountDashboard = homeReady && !removeHome && (atHome || preloadEnabled);
   const preloads = usePluginPreloads(
     isTauri() &&
       startupReady &&
@@ -392,8 +457,9 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
     };
   }, [client, startupData]);
   useEffect(() => {
+    if (removeHome && location.pathname === '/') return;
     store.openTab(location.pathname, activePage.title);
-  }, [location.pathname]);
+  }, [location.pathname, removeHome]);
   useEffect(() => {
     if (ready && startupReady)
       void settings.set('ui.session', store.tabs).catch((e) => store.notify(e.message, 'error'));
@@ -466,32 +532,25 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
     <div className="app" data-plugin-page={isPluginPage ? '' : undefined}>
       <WindowChrome />
       <aside className="sidebar" aria-label="应用侧栏">
-        <nav aria-label="主要导航">
-          <NavigationItem asChild title="主页" aria-label="主页">
-            <NavLink to="/" end>
-              <Home size={20} />
-            </NavLink>
-          </NavigationItem>
-          {navigation
-            .slice(1, 6)
-            .sort(
-              (a, b) =>
-                (prefs.data?.navigationOrder?.indexOf(a.path) ?? navigation.indexOf(a)) -
-                (prefs.data?.navigationOrder?.indexOf(b.path) ?? navigation.indexOf(b)),
-            )
-            .filter(
-              (item) =>
-                !prefs.data?.hiddenNavigation?.includes(item.path) &&
-                (!installed.isSuccess ||
-                  installed.data.some((p) => p.id === item.plugin && p.enabled)),
-            )
-            .map((item) => (
-              <NavigationItem key={item.path} asChild title={item.title} aria-label={item.title}>
-                <NavLink to={pluginDestination(item.path)} {...pluginIntent(item.path)}>
-                  <item.icon size={20} />
-                </NavLink>
-              </NavigationItem>
-            ))}
+        <nav ref={sidebarNav} aria-label="主要导航">
+          {!removeHome && (
+            <NavigationItem asChild title="主页" aria-label="主页">
+              <NavLink to="/" end data-nav-key="/">
+                <Home size={20} />
+              </NavLink>
+            </NavigationItem>
+          )}
+          {visibleTools.map((item) => (
+            <NavigationItem key={item.path} asChild title={item.title} aria-label={item.title}>
+              <NavLink
+                to={pluginDestination(item.path)}
+                data-nav-key={item.path}
+                {...pluginIntent(item.path)}
+              >
+                <item.icon size={20} />
+              </NavLink>
+            </NavigationItem>
+          ))}
           {contributions.data?.sidebar
             ?.filter((n) => !n.pluginId.startsWith('official.'))
             .map((n) => (
@@ -503,6 +562,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
               >
                 <NavLink
                   to={pluginDestination(pluginPagePath(n.pluginId, n.pageId))}
+                  data-nav-key={`${n.pluginId}:${n.id}`}
                   {...pluginIntent(pluginPagePath(n.pluginId, n.pageId))}
                 >
                   <LayoutGrid size={20} />
@@ -561,6 +621,20 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
           </div>
         )}
         <main className="content" data-official-plugin={Boolean(activeFrame) || undefined}>
+          {mountDashboard && (
+            <div className="content dashboard-page" inert={!atHome}>
+              <PageBoundary onStartupReady={atHome ? onPageReady : undefined}>
+                <Suspense fallback={atHome ? <PageLoading /> : null}>
+                  <Dashboard
+                    active={atHome}
+                    expand={prefs.data?.expandDashboard === true}
+                    onStartupReady={atHome ? onPageReady : undefined}
+                    onNotifications={openNotifications}
+                  />
+                </Suspense>
+              </PageBoundary>
+            </div>
+          )}
           {officialPages.map(({ key, id, entry, version, path }) => {
             const last = retainedLocation(key);
             const speculative = warming?.intent === true && warming.key === key;
@@ -621,8 +695,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
             </PageBoundary>
           )}
           <PageBoundary key={location.pathname} onStartupReady={onPageReady}>
-            {(!startupReady && location.pathname === '/') ||
-            (isTauri() && activePage.plugin && installed.isPending) ? (
+            {(!homeReady && atHome) || (isTauri() && activePage.plugin && installed.isPending) ? (
               <PageLoading />
             ) : unavailable ? (
               <>
@@ -637,10 +710,19 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
                 />
                 <StartupRouteReady onReady={onPageReady} />
               </>
-            ) : activeKey ? null : (
+            ) : activeKey || (atHome && mountDashboard) ? null : (
               <Suspense fallback={<PageLoading />}>
                 <Routes>
-                  <Route path="/" element={<Dashboard onStartupReady={onPageReady} />} />
+                  <Route
+                    path="/"
+                    element={
+                      isTauri() && installed.isPending ? (
+                        <PageLoading />
+                      ) : (
+                        <Navigate to={homeFallback} replace />
+                      )
+                    }
+                  />
                   <Route
                     path="/calendar"
                     element={

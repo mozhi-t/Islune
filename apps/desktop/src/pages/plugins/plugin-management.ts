@@ -80,7 +80,13 @@ export function usePluginChangeEvents() {
           void client.invalidateQueries({ queryKey: [key] });
       }),
       listen('plugin-preferences-changed', () => {
-        for (const key of ['plugin-preferences', 'plugin-catalog', 'plugin-updates'])
+        for (const key of [
+          'plugin-preferences',
+          'plugin-catalog',
+          'plugin-updates',
+          'plugin-widget',
+          'records',
+        ])
           void client.invalidateQueries({ queryKey: [key] });
       }),
       listen('plugin-updates-changed', () => {

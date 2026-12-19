@@ -109,9 +109,10 @@ describe('official application UI backed by real SQLite', () => {
     await (await $$('.widget'))[0].waitForDisplayed();
     const before = await $$('.widget').length;
     await button('编辑主页').click();
-    await (await $$('[aria-label="复制组件"]'))[0].click();
+    await (await $$('.widget'))[0].click({ button: 'right' });
+    await $('//*[@role="menuitem" and contains(.,"复制组件")]').click();
     await browser.waitUntil(async () => (await $$('.widget')).length === before + 1);
-    await button('保存布局').click();
+    await button('收起主页操作').click();
     await button('编辑主页').waitForDisplayed();
     const copied = await invoke('dashboard_load');
     assert.ok(
@@ -133,9 +134,9 @@ describe('official application UI backed by real SQLite', () => {
       };
       requestAnimationFrame(sample);
     });
-    const heading = (await $$('.widget-drag'))[0];
-    await movePointer(heading, 190, 96, 'native-dashboard-drag');
-    await button('保存布局').click();
+    const heading = (await $$('.widget'))[0];
+    await movePointer(heading, 0, 160, 'native-dashboard-drag');
+    await button('收起主页操作').click();
     await button('编辑主页').waitForDisplayed();
     const dragged = (await invoke('dashboard_load'))[breakpoint].find(
       (widget) => widget.instanceId === originalWidget.instanceId,
@@ -148,14 +149,14 @@ describe('official application UI backed by real SQLite', () => {
     await button('编辑主页').click();
     const resizedWidget = (await $$('.widget'))[0];
     await resizedWidget.moveTo();
-    const handle = resizedWidget.$('.react-resizable-handle-se');
+    const handle = resizedWidget.$('[data-corner=se]');
     await handle.waitForDisplayed();
-    await movePointer(handle, 100, 48, 'native-dashboard-resize');
+    await movePointer(handle, -80, 0, 'native-dashboard-resize');
     const frameIntervals = await browser.execute(() => {
       window.__isluneDashboardFrames.active = false;
       return window.__isluneDashboardFrames.intervals;
     });
-    await button('保存布局').click();
+    await button('收起主页操作').click();
     await button('编辑主页').waitForDisplayed();
     const saved = await invoke('dashboard_load');
     const changedWidget = saved[breakpoint].find(
@@ -196,28 +197,30 @@ describe('official application UI backed by real SQLite', () => {
     await navigate('/');
     await browser.waitUntil(async () => (await $$('.widget')).length === before + 1);
     assert.deepEqual(await invoke('dashboard_load'), saved);
+    // The debug host can have built-in database schemas without signed plugin views.
+    // Exercise an actual disabled provider on either installation.
+    const disabled = structuredClone(saved);
+    const target =
+      disabled[breakpoint].find((w) => w.pluginId === 'official.fragments') ??
+      disabled[breakpoint][0];
+    Object.assign(target, { pluginId: 'official.fragments', widgetId: 'recent-fragments' });
     try {
-      await navigate('/plugins');
-      const toggle = await $('[role="switch"][aria-label="启用碎片笔记"]');
-      assert.equal(await toggle.isSelected(), true);
-      await toggle.click();
-      await browser.waitUntil(
-        async () =>
-          !(await invoke('plugin_list')).find((plugin) => plugin.id === 'official.fragments')
-            .enabled,
-      );
-      await navigate('/');
+      await invoke('dashboard_save', { layouts: disabled });
+      await invoke('plugin_enable', { id: 'official.fragments', enabled: false });
+      await browser.refresh();
+      await completeOnboarding();
       await $(
         '//div[contains(@class,"widget-empty")][contains(.,"插件已停用")]',
       ).waitForDisplayed();
       assert.equal((await $$('.widget')).length, before + 1);
       assert.deepEqual(
         await invoke('dashboard_load'),
-        saved,
+        disabled,
         'Disabling a provider must preserve every layout position and instance',
       );
       await screenshot('dashboard-persisted-disabled-placeholder');
     } finally {
+      await invoke('dashboard_save', { layouts: saved });
       await invoke('plugin_enable', { id: 'official.fragments', enabled: true });
       await browser.refresh();
       await completeOnboarding();

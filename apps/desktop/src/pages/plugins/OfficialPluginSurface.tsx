@@ -73,6 +73,17 @@ function isPreloadRead(command: string, args: Record<string, unknown>) {
   );
 }
 
+function isWidgetRead(command: string, args: Record<string, unknown>) {
+  return (
+    isPreloadRead(command, args) ||
+    (command === 'service_request' &&
+      (args.operation === 'taskList.list' ||
+        args.operation === 'taskList.completedCount' ||
+        args.operation === 'attachments.read')) ||
+    command === 'attachment_read'
+  );
+}
+
 export function packagedOfficialUi(plugin: PluginInfo | undefined) {
   const entry = record(plugin?.manifest?.entrypoints).ui;
   return typeof entry === 'string' && /^ui\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.html$/.test(entry)
@@ -92,8 +103,11 @@ export function OfficialPluginSurface({
   entry,
   version,
   widget,
+  backgroundWidget = false,
+  startingWidget = false,
   configureWidget,
   onWidgetSettings,
+  onWidgetMenu,
   onStartupReady,
   preloadRoute,
   preloadForIntent = false,
@@ -106,8 +120,11 @@ export function OfficialPluginSurface({
   entry: string;
   version: string;
   widget?: WidgetView;
+  backgroundWidget?: boolean;
+  startingWidget?: boolean;
   configureWidget?: boolean;
   onWidgetSettings?: (settings: Record<string, unknown>) => void;
+  onWidgetMenu?: (x: number, y: number) => void;
   onStartupReady?: () => void;
   preloadRoute?: string;
   preloadForIntent?: boolean;
@@ -124,8 +141,14 @@ export function OfficialPluginSurface({
   const preloading = preloadRoute !== undefined;
   const retained = retainedRoute !== undefined;
   const background = preloading || retained;
-  const current =
-    preloadRoute ?? retainedRoute ?? location.pathname + location.search + location.hash;
+  const current = widget
+    ? '/'
+    : (preloadRoute ?? retainedRoute ?? location.pathname + location.search + location.hash);
+  const inactiveWidget = useRef(backgroundWidget);
+  inactiveWidget.current = backgroundWidget;
+  const starting = useRef(startingWidget);
+  starting.current = startingWidget;
+  const [pendingReads, setPendingReads] = useState(0);
   const hidden = useRef(background);
   hidden.current = background;
   const preview = useRef({ preloading, intent: preloadForIntent });
@@ -147,6 +170,8 @@ export function OfficialPluginSurface({
   const initialWidget = useRef(widgetPayload);
   const widgetSettingsCallback = useRef(onWidgetSettings);
   widgetSettingsCallback.current = onWidgetSettings;
+  const widgetMenu = useRef(onWidgetMenu);
+  widgetMenu.current = onWidgetMenu;
   const theme = useAppStore((state) => state.theme);
   const currentTheme = useRef(theme);
   currentTheme.current = theme;
@@ -323,6 +348,20 @@ export function OfficialPluginSurface({
     function receive(event: MessageEvent) {
       if (event.source !== iframe.current?.contentWindow || !allowedOrigin(event)) return;
       const input = record(event.data);
+      if (input.type === 'islune-widget-menu' && !inactiveWidget.current && widgetMenu.current) {
+        const bounds = iframe.current?.getBoundingClientRect();
+        if (
+          bounds &&
+          typeof input.x === 'number' &&
+          typeof input.y === 'number' &&
+          input.x >= 0 &&
+          input.y >= 0 &&
+          input.x <= bounds.width &&
+          input.y <= bounds.height
+        ) {
+          widgetMenu.current(bounds.left + input.x, bounds.top + input.y);
+        }
+      }
       if (input.type === 'islune-plugin-ready') {
         setReady(true);
         setTimedOut(false);
@@ -334,7 +373,7 @@ export function OfficialPluginSurface({
       }
       if (input.type === 'islune-plugin-route' && allowedRoute(input.route)) {
         routeInside.current = input.route;
-        if (!hidden.current && input.route !== route.current)
+        if (!hidden.current && !inactiveWidget.current && input.route !== route.current)
           void navigateHost.current(input.route, { replace: input.replace === true });
       }
       if (input.type === 'islune-plugin-widget-settings' && configureWidget) {
@@ -361,6 +400,10 @@ export function OfficialPluginSurface({
             ...value,
           });
         const readable = isPreloadRead(command, args);
+        if (inactiveWidget.current && !isWidgetRead(command, args)) {
+          message({ ok: false, error: { message: '后台小组件只能读取数据' } });
+          return;
+        }
         const { preloading, intent } = preview.current;
         if (preloading && (!readable || preloadReads >= 24 || preloadReadsInFlight >= 6)) {
           // An intent preview can continue its normal startup once the user opens it.
@@ -374,6 +417,8 @@ export function OfficialPluginSurface({
         runRequest(preloading);
 
         function runRequest(speculative: boolean) {
+          const startupRead = starting.current && isWidgetRead(command, args);
+          if (startupRead) setPendingReads((count) => count + 1);
           if (speculative) {
             preloadReads += 1;
             preloadReadsInFlight += 1;
@@ -408,6 +453,7 @@ export function OfficialPluginSurface({
               },
             )
             .finally(() => {
+              if (startupRead) setPendingReads((count) => count - 1);
               if (!speculative) return;
               preloadReadsInFlight -= 1;
               checkPreloadComplete();
@@ -500,6 +546,7 @@ export function OfficialPluginSurface({
   return (
     <div
       className="official-plugin-surface"
+      aria-busy={(!ready && !timedOut) || pendingReads > 0}
       data-settings={Boolean(configureWidget)}
       hidden={background}
     >

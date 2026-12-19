@@ -107,6 +107,8 @@ export function StartupGate({ children }: { children: (onReady?: () => void) => 
 
   useEffect(() => {
     if (phase !== 'loading') return;
+    // Fetch code in parallel with native startup. Data stays behind the privacy gate.
+    void import('../pages/dashboard/Dashboard').catch(() => {});
     let active = true;
     void loadStartup().then(
       () => {
@@ -507,7 +509,6 @@ function revealThroughGlows(
       const scale = scaleAt(elapsed);
       return {
         transform: `translate(${position.x - centerX}px, ${position.y - centerY}px) scale(${scale})`,
-        zIndex: elapsed < approach * 0.58 ? 1 : Math.round(scale * 100),
         offset: elapsed / duration,
       };
     });
@@ -516,7 +517,15 @@ function revealThroughGlows(
       delay: index * stagger,
       fill: 'both',
     };
-    const animations = [glow.animate(frames, options)];
+    // One stacking change per glow. Interpolating z-index repaints the scene every frame.
+    const animations = [
+      glow.animate(frames, options),
+      glow.animate([{ zIndex: 1 }, { zIndex: elements.length + 2 - index }], {
+        delay: index * stagger + approach * 0.58,
+        duration: 1,
+        fill: 'both',
+      }),
+    ];
     const matte = glow.querySelector('[data-startup-matte]');
     if (matte) {
       animations.push(

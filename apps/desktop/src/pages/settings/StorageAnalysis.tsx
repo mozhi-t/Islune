@@ -24,7 +24,7 @@ import '@islune/ui/recipes/pages-settings-storage.css';
 
 export const storageAnalysisKey = ['data.storage-analysis'] as const;
 
-const categoryLabels = {
+export const categoryLabels = {
   database: '当前数据库',
   backups: '备份与快照',
   attachments: '附件文件',
@@ -59,7 +59,7 @@ interface DatabaseUsage {
   internalBytes: number;
   plugins: { id: string; name: string; bytes: number }[];
 }
-interface StorageReport {
+export interface StorageReport {
   totalBytes: number;
   skippedEntries: number;
   scannedAt: string;

@@ -4,6 +4,10 @@
 
 Windows 壁纸材质由桌面端原生样式提供，单独校验文件哈希。插件通过 SDK 使用共享组件。所有通用导出从 `@workspace/plugin-sdk/ui` 或相应子路径使用。
 
+## 主页小组件
+
+组件中心、右键菜单和编辑操作复用共享的 Dialog、SegmentedControl、FloatingMenu 与 Button。HeroUI v3 没有同时提供四角缩放、碰撞避让和有界拖放的网格，主页用指针捕获与坐标计算实现这些行为。时钟刻度和年度进度按容器尺寸绘制。样式集中在 `pages-dashboard.css`，遵循系统和应用的减少动态效果设置。
+
 ## 共享组件
 
 通用控件统一采用 HeroUI v3。新增或修改组件前，必须通过 HeroUI React MCP 查阅对应版本的官方文档和示例，遵循 [组件开发要求](../design-system/heroui.md#组件开发要求)。

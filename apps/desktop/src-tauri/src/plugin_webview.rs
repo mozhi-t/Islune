@@ -150,11 +150,18 @@ pub fn official_embed(app: &tauri::AppHandle, request: Request<Vec<u8>>) -> Resp
         if request.uri().path() == "/plugin-ui.css"
             && mime == "text/css"
             && let Ok(css) = std::str::from_utf8(&bytes)
-            && !css.contains(FONT_STYLESHEET)
         {
-            // Installed official releases already link this stylesheet from their HTML.
-            let css = format!("@import url('{FONT_STYLESHEET}');\n{css}");
-            return Ok((mime, css.into_bytes()));
+            // Older signed plugins bring a complete stylesheet. Scope the compatibility
+            // rules to their embedded widget root so plugin pages stay untouched.
+            let mut sheet = String::new();
+            if !css.contains(FONT_STYLESHEET) {
+                sheet.push_str(&format!("@import url('{FONT_STYLESHEET}');\n"));
+            }
+            sheet.push_str(css);
+            sheet.push_str(include_str!(
+                "../../../../packages/ui/src/recipes/official-widget-legacy.css"
+            ));
+            return Ok((mime, sheet.into_bytes()));
         }
         Ok((mime, bytes))
     })();

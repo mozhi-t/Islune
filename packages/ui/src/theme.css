@@ -612,6 +612,22 @@ body {
   padding: 3px 24px 24px;
   scroll-padding-block: 3px;
 }
+.confirm-dialog-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0 0 0 18px;
+  list-style: disc;
+  color: var(--text);
+  font-size: var(--ui-font-control, 13px);
+  line-height: 1.5;
+}
+.confirm-dialog-list li {
+  overflow-wrap: anywhere;
+}
+.confirm-dialog-list li::marker {
+  color: var(--muted);
+}
 .dialog-footer-slot {
   flex-shrink: 0;
 }

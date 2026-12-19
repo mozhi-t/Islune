@@ -856,6 +856,21 @@ fn trash_restore_and_permanent_delete_are_distinct() {
 }
 
 #[test]
+fn large_dashboard_round_trips_through_sync() {
+    let temp = TempDir::new().unwrap();
+    let first = seeded(&temp.path().join("a"));
+    let second = seeded(&temp.path().join("b"));
+    let layout = json!({"board":[{"settings":{"text":"x".repeat(1024 * 1024)}}]});
+    first.save_dashboard("default", layout.clone()).unwrap();
+    let change = first.pending_sync_changes().unwrap().remove(0);
+    assert_eq!(
+        second.apply_remote_change(&change).unwrap(),
+        RemoteApplyOutcome::Applied
+    );
+    assert_eq!(second.load_dashboard("default").unwrap(), layout);
+}
+
+#[test]
 fn dashboard_layouts_sync_through_a_core_whitelist() {
     let temp = TempDir::new().unwrap();
     let first = seeded(&temp.path().join("a"));

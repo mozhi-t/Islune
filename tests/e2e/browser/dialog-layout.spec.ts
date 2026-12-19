@@ -7,6 +7,7 @@ async function expectSingleScrollSurface(dialog: Locator) {
     await Promise.all(
       element
         .parentElement!.getAnimations({ subtree: true })
+        .filter((animation) => animation.timeline === document.timeline)
         .map((animation) => animation.finished.catch(() => {})),
     );
   });
@@ -51,6 +52,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
     const add = page.getByRole('button', { name: '添加组件', exact: true });
     await add.click();
     const dialog = page.getByRole('dialog', { name: '添加小组件' });
+    await expect(dialog.locator('.widget-option')).toHaveCount(23);
+    await dialog.getByRole('tab', { name: '插件组件' }).click();
     await expect(dialog.locator('.widget-option')).toHaveCount(0);
     await expectSingleScrollSurface(dialog);
     expect(

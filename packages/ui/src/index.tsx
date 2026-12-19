@@ -163,6 +163,7 @@ export function Empty({
   );
 }
 export function Dialog({
+  headingActions,
   open,
   onOpenChange,
   title,
@@ -180,6 +181,7 @@ export function Dialog({
   size?: 'default' | 'compact';
   dismissable?: boolean;
   closeButtonVariant?: ButtonProps['variant'];
+  headingActions?: ReactNode;
 }) {
   const [footerTarget, setFooterTarget] = useState<HTMLDivElement | null>(null);
   const descriptionId = useId();
@@ -205,6 +207,7 @@ export function Dialog({
             <Modal.Header className="dialog-header">
               <div className="dialog-heading">
                 <Modal.Heading>{title}</Modal.Heading>
+                {headingActions}
                 <Button
                   variant={closeButtonVariant}
                   className="dialog-close"
@@ -286,6 +289,13 @@ export function DialogHost() {
       title={shown.title}
       description={shown.description}
     >
+      {!!shown.items?.length && (
+        <ul className="confirm-dialog-list">
+          {shown.items.map((item, index) => (
+            <li key={`${index}:${item}`}>{item}</li>
+          ))}
+        </ul>
+      )}
       <DialogFooter>
         <Button autoFocus onClick={() => settle(false)}>
           {shown.cancelLabel ?? '取消'}

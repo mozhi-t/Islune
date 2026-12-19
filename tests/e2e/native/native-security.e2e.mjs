@@ -27,6 +27,7 @@ async function focusFixture() {
   manifest.dbNamespace = 'e2efocus';
   manifest.entrypoints.ui = 'ui/index.html';
   await writeFile(join(directory, 'manifest.json'), JSON.stringify(manifest));
+  await copyFile(join(original, 'widgets.json'), join(directory, 'widgets.json'));
   await copyFile(join(original, 'database/schema.json'), join(directory, 'database/schema.json'));
   // Reuse the actual SDK-compiled Focus Timer. Missing WASM is a test failure, never a skipped mock.
   await copyFile(join(original, 'engine.wasm'), join(directory, 'engine.wasm'));
@@ -39,7 +40,7 @@ async function focusFixture() {
     [join(root, 'packages/plugin-cli/src/cli.mjs'), 'pack', directory],
     { cwd: root, stdio: 'pipe', timeout: 30000 },
   );
-  return join(directory, 'dist', `${focusId}-1.0.0.workspace-plugin`);
+  return join(directory, 'dist', `${focusId}-1.0.0.islune-plugin`);
 }
 
 describe('native IPC authorization and optimistic writes', () => {
@@ -236,6 +237,12 @@ describe('real installable WASM and isolated plugin WebView', () => {
       false,
     );
     await invoke('plugin_install', { path: packagePath, permissions: grants, allowUnsigned: true });
+    const { widgets } = await invoke('plugin_contributions');
+    assert.ok(
+      widgets.some(
+        (w) => w.pluginId === focusId && w.id === 'focus-timer' && w.preview?.value === '25:00',
+      ),
+    );
     const view = await invoke('plugin_invoke', {
       id: focusId,
       entrypoint: 'render',

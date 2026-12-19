@@ -1,3 +1,4 @@
+import { prepareCardDissolve } from '../../app/card-particles';
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 import { isTauri } from '@tauri-apps/api/core';
@@ -264,7 +265,7 @@ export default function Plugins() {
                         ({ id }) => id === plugin.id,
                       );
                       return (
-                        <Table.Row id={plugin.id} key={plugin.id}>
+                        <Table.Row data-plugin-id={plugin.id} id={plugin.id} key={plugin.id}>
                           <Table.Cell>
                             <PluginIdentity plugin={plugin} />
                             {update && <Badge>可更新至 v{update.version}</Badge>}
@@ -394,7 +395,12 @@ export default function Plugins() {
               current &&
               void run(
                 async () => {
+                  const row = document.querySelector<HTMLElement>(
+                    '.installed-plugins-table [data-plugin-id="' + CSS.escape(current.id) + '"]',
+                  );
+                  const play = row && prepareCardDissolve(row);
                   await call('plugin_uninstall', { id: current.id, purge });
+                  play?.();
                   setPanel(null);
                   await plugins.refetch();
                 },

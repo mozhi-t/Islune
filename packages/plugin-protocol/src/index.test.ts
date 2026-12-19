@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ManifestSchema, SearchProviderHitSchema } from './index';
+import { ManifestSchema, WidgetsFileSchema, SearchProviderHitSchema } from './index';
 const manifest = {
   id: 'com.example.test',
   name: 'Test',
@@ -62,5 +62,18 @@ describe('search provider contract', () => {
     expect(SearchProviderHitSchema.safeParse({ ...hit, title: 'a'.repeat(201) }).success).toBe(
       false,
     );
+  });
+});
+
+describe('widgets.json', () => {
+  const widget = manifest.contributes.widgets[0];
+  const parse = (extra: Record<string, unknown>) =>
+    WidgetsFileSchema.safeParse({ schemaVersion: 1, widgets: [{ ...widget, ...extra }] }).success;
+  it('accepts a static preview and validates size constraints', () => {
+    expect(parse({ group: '今日', preview: { rows: ['写作'], progress: 40 } })).toBe(true);
+    expect(parse({ minSize: { w: 5, h: 2 } })).toBe(false);
+    expect(parse({ maxSize: { w: 2, h: 2 } })).toBe(false);
+    expect(parse({ preview: { progress: 101 } })).toBe(false);
+    expect(parse({ preview: { html: '<script/>' } })).toBe(false);
   });
 });

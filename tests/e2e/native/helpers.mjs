@@ -126,9 +126,13 @@ export async function completeOnboarding() {
   if (!completed) {
     await $('//*[@role="dialog"]//*[contains(text(),"欢迎来到")]').waitForDisplayed();
     await $('//*[@role="dialog"]//button[normalize-space(.)="继续"]').click();
+    await $('//*[@role="dialog"]//*[contains(text(),"让 Islune 适合你")]').waitForDisplayed();
     await $('//*[@role="dialog"]//button[normalize-space(.)="继续"]').click();
+    await $('//*[@role="dialog"]//*[contains(text(),"你的数据，由你掌握")]').waitForDisplayed();
     await $('//*[@role="dialog"]//button[normalize-space(.)="进入主页"]').click();
-    await $('[role="dialog"]').waitForDisplayed({ reverse: true });
+    await $('//*[@role="dialog"]//button[normalize-space(.)="进入主页"]').waitForDisplayed({
+      reverse: true,
+    });
   }
 }
 

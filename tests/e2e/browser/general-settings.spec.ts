@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 async function mockDesktopPreferences(page: Page, packaged: string[] = [], external = false) {
   await page.addInitScript(
@@ -16,6 +17,7 @@ async function mockDesktopPreferences(page: Page, packaged: string[] = [], exter
           if (name === event) callbacks.get(id)?.({ event, id, payload: null });
         }
       };
+      window.addEventListener('mock-change', () => emit('data-changed'));
       Object.assign(window, {
         isTauri: true,
         __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
@@ -83,7 +85,7 @@ async function mockDesktopPreferences(page: Page, packaged: string[] = [], exter
                 const key = 'requests.' + args.pluginId;
                 write(key, [...(read(key) ?? []), args.operation]);
                 if (read('failing.plugin') === args.pluginId) throw new Error('背景数据读取失败');
-                return [{ id: 'sample', title: '首屏数据' }];
+                return [{ id: 'sample', title: read('record.title') ?? '首屏数据' }];
               }
               case 'notification_list':
                 write('requests.notifications', (read('requests.notifications') ?? 0) + 1);
@@ -93,7 +95,7 @@ async function mockDesktopPreferences(page: Page, packaged: string[] = [], exter
               case 'setting_set':
                 return write(args.key!, args.value);
               case 'dashboard_load':
-                return { lg: [], md: [], sm: [], xs: [] };
+                return read('dashboard') ?? { lg: [], md: [], sm: [], xs: [] };
               case 'general_preference_set': {
                 const { key, value } = args.preference!;
                 const preferences = { ...general(), [key]: value };
@@ -415,6 +417,165 @@ test('startup reads every packaged plugin once and keeps only recently visited p
   await expect(hidden).toHaveCount(0);
   await example.click();
   await expect(input).toHaveValue('');
+});
+
+test('preloading keeps home widgets up to date without reloading their frames', async ({
+  page,
+}) => {
+  await mockDesktopPreferences(page, ['notes']);
+  await page.addInitScript(() => {
+    sessionStorage.setItem(
+      'dashboard',
+      JSON.stringify({
+        board: [
+          {
+            instanceId: 'quick',
+            pluginId: 'official.notes',
+            widgetId: 'quick-note',
+            x: 0,
+            y: 0,
+            w: 4,
+            h: 3,
+            settings: {},
+          },
+          {
+            instanceId: 'recent',
+            pluginId: 'official.notes',
+            widgetId: 'recent-notes',
+            x: 4,
+            y: 0,
+            w: 4,
+            h: 3,
+            settings: {},
+          },
+        ],
+      }),
+    );
+  });
+  let loads = 0;
+  await page.route('http://islune-official.*.localhost/index.html?*', (route) => {
+    loads++;
+    return route.fulfill({
+      contentType: 'text/html',
+      body: `<h1></h1><script>
+        const send = (message) => parent.postMessage(message, '*');
+        const read = () => send({ type: 'islune-plugin-request', id: 'read', command: 'database_request',
+          args: { operation: 'select', payload: { table: 'documents' } } });
+        window.addEventListener('message', ({ data }) => {
+          if (data.type === 'islune-plugin-refresh') read();
+          if (data.type === 'islune-plugin-response' && data.ok)
+            document.querySelector('h1').textContent = data.value[0].title;
+        });
+        send({ type: 'islune-plugin-ready' });
+        send({ type: 'islune-plugin-route', route: '/notes' });
+        send({ type: 'islune-plugin-request', id: 'write', command: 'database_request', args: { operation: 'insert' } });
+        read();
+      </script>`,
+    });
+  });
+  await page.goto('/settings?section=general');
+  const toggle = page.getByRole('switch', { name: '预加载插件数据' });
+  await expect(toggle).not.toBeChecked();
+  await expect(page.locator('.dashboard-grid')).toHaveCount(0);
+  await toggle.press('Space');
+  const frame = page.locator('iframe[title="quick-note"]');
+  const heading = frame.contentFrame().locator('h1');
+  const recent = page.locator('[data-instance="recent"]');
+  await expect(heading).toHaveText('首屏数据');
+  await expect(recent).toContainText('首屏数据');
+  await expect(frame).toBeHidden();
+  await expect(page.getByRole('button', { name: '编辑主页' })).toHaveCount(0);
+  await expect(page).toHaveURL(/settings/);
+  expect(await page.evaluate(() => sessionStorage.getItem('requests.official.notes'))).toBe(
+    '["select","select"]',
+  );
+  const home = page.getByRole('link', { name: '主页', exact: true });
+  await home.click();
+  await expect(heading).toBeVisible();
+  await page.getByRole('link', { name: '设置', exact: true }).click();
+  await expect(frame).toBeHidden();
+  await page.evaluate(() => {
+    sessionStorage.setItem('record.title', JSON.stringify('更新后的笔记'));
+    dispatchEvent(new Event('mock-change'));
+  });
+  await expect(heading).toHaveText('更新后的笔记');
+  await expect(recent).toContainText('更新后的笔记');
+  await home.click();
+  await expect(heading).toBeVisible();
+  expect(loads).toBe(1);
+  await page.getByRole('link', { name: '设置', exact: true }).click();
+  await page.getByRole('button', { name: '通用', exact: true }).click();
+  await toggle.press('Space');
+  await expect(frame).toHaveCount(0);
+});
+
+test('official widgets keep the tile gradient while the frame is still on the previous theme', async ({
+  page,
+}) => {
+  await mockDesktopPreferences(page, ['subscriptions']);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    const size = { y: 0, w: 4, h: 3, settings: {} };
+    sessionStorage.setItem('ui.preferences', JSON.stringify({ theme: 'light' }));
+    sessionStorage.setItem(
+      'dashboard',
+      JSON.stringify({
+        board: [
+          {
+            ...size,
+            x: 0,
+            instanceId: 'cost',
+            pluginId: 'official.subscriptions',
+            widgetId: 'monthly-cost',
+          },
+          { ...size, x: 4, instanceId: 'theme', pluginId: 'system', widgetId: 'theme' },
+        ],
+      }),
+    );
+  });
+  // The desktop protocol appends this sheet to the plugin's own styles.
+  const sheet = await readFile(
+    new URL('../../../packages/ui/src/recipes/official-widget-legacy.css', import.meta.url),
+    'utf8',
+  );
+  await page.route('http://islune-official.*.localhost/index.html?*', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><html data-theme="light"><style>
+      :root, body { background: white; margin: 0; color-scheme: light; }
+      :root[data-theme="dark"], :root[data-theme="dark"] body { background: #181a1f; color-scheme: dark; }
+      ${sheet}
+      </style><body><div id="root"><div class="widget-body"></div></div>
+      <script>parent.postMessage({type:'islune-plugin-ready'}, '*')</script></body></html>`,
+    }),
+  );
+  await page.goto('/');
+  const frame = page.locator('iframe[title="monthly-cost"]');
+  await expect(frame).toHaveAttribute('data-ready', 'true');
+  const box = (await frame.boundingBox())!;
+  const clip = { x: box.x + 12, y: box.y + 12, width: 70, height: 32 };
+  for (const [label, theme] of [
+    ['深色', 'dark'],
+    ['浅色', 'light'],
+  ]) {
+    await page.locator('.theme-switch').getByRole('button', { name: label, exact: true }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    // Compare actual pixels. Chromium can paint an opaque canvas even when the
+    // document's computed background is transparent.
+    await frame.evaluate((el) => (el.style.visibility = 'hidden'));
+    const gradient = await page.screenshot({ clip });
+    await frame.evaluate((el) => el.style.removeProperty('visibility'));
+    expect((await page.screenshot({ clip })).equals(gradient)).toBe(true);
+    await frame
+      .contentFrame()
+      .locator('html')
+      .evaluate((root, value) => {
+        root.dataset.theme = value;
+        root.querySelector('.widget-body')!.setAttribute('data-view', 'monthly-cost');
+      }, theme);
+    await expect(frame.contentFrame().locator('body')).toHaveCSS('color-scheme', new RegExp(theme));
+    expect((await page.screenshot({ clip })).equals(gradient)).toBe(true);
+  }
 });
 
 test('navigation intent reuses its prepared page and defers writes until it opens', async ({

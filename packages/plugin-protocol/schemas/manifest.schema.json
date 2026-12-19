@@ -412,6 +412,34 @@
                   "h"
                 ],
                 "additionalProperties": false
+              },
+              "group": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "preview": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "rows": {
+                    "maxItems": 4,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 64
+                    }
+                  },
+                  "progress": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  }
+                },
+                "additionalProperties": false
               }
             },
             "required": [

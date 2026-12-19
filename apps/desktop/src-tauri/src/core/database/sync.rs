@@ -799,7 +799,8 @@ fn validate_change(change: &SyncChange) -> CoreResult<()> {
             .iter()
             .any(|revision| revision.is_empty() || revision.len() > 128)
         || !["insert", "update", "delete"].contains(&change.action.as_str())
-        || serde_json::to_vec(&change.payload)?.len() > 1024 * 1024
+        || (!(change.plugin_id == "core.dashboard" && change.table_name == "core_dashboards")
+            && serde_json::to_vec(&change.payload)?.len() > 1024 * 1024)
     {
         return Err(CoreError::new("INVALID_SYNC_CHANGE", "同步变更内容无效"));
     }

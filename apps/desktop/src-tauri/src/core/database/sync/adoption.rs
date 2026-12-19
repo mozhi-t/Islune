@@ -409,7 +409,7 @@ fn queue_seed_records(
             .as_i64()
             .filter(|version| *version > 0)
             .ok_or_else(|| CoreError::new("INVALID_RECORD_VERSION", "记录缺少有效版本"))?;
-        if serde_json::to_vec(&row)?.len() > 1024 * 1024 {
+        if plugin != DASHBOARD && serde_json::to_vec(&row)?.len() > 1024 * 1024 {
             return Err(CoreError::new(
                 "INVALID_SYNC_CHANGE",
                 "有记录超过单条同步大小限制，无法初始化存储桶",
