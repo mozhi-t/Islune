@@ -1,5 +1,7 @@
 # TypeScript SDK
 
+参见[插件数据与事务](data.md)，了解独立窗口调用、分页、搜索、通知和保留策略。
+
 ```typescript
 import { createPluginContext, input, output } from '@workspace/plugin-sdk';
 const context = createPluginContext();
