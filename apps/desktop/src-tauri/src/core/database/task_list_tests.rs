@@ -179,6 +179,7 @@ fn task_refs_are_rewritten_structurally_and_legacy_backup_restores() {
     );
     let other = Database::open(&dir.path().join("restored.db")).unwrap();
     other.restore_from_backup(&backup).unwrap();
+    other.seed_official_plugins().unwrap();
     assert_eq!(
         other
             .dispatch(task_list::PLUGIN, "count", json!({"table":"tasks"}))

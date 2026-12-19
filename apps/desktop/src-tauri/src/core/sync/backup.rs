@@ -485,7 +485,6 @@ pub(crate) fn restore_new_workspace(
     vault: Arc<VaultKey>,
 ) -> CoreResult<Database> {
     let stage = Database::open_keyed(&prepared.database_path, vault.clone())?;
-    stage.seed_official_plugins()?;
     stage.reset_restored_workspace()?;
     restore_attachments(&mut prepared, data_dir, &stage, &|_, _| {})?;
     stage.create_backup(target)?;

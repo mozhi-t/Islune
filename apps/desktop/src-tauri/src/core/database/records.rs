@@ -330,16 +330,6 @@ impl Database {
     }
 
     pub fn purge_expired_notes(&self, at: chrono::DateTime<chrono::Utc>) -> CoreResult<usize> {
-        // A fresh workspace has no notes tables until the plugin is installed.
-        let ready: bool = self.lock()?.query_row(
-            "SELECT EXISTS(SELECT 1 FROM core_plugin_tables
-             WHERE plugin_id='official.notes' AND logical_name='documents' AND schema_version>=5)",
-            [],
-            |row| row.get(0),
-        )?;
-        if !ready {
-            return Ok(0);
-        }
         self.purge_expired_trash("official.notes", "documents", "notes_documents", at)
     }
 
@@ -352,6 +342,9 @@ impl Database {
     ) -> CoreResult<usize> {
         let mut connection = self.lock()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if !super::has_column(&transaction, plugin, logical, "purged_at")? {
+            return Ok(0);
+        }
         let candidates = {
             let table = query::access(&transaction, plugin, logical)?;
             let expiry = if table

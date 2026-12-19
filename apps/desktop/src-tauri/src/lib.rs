@@ -522,7 +522,6 @@ fn build_state(
     database: Database,
 ) -> core::error::CoreResult<AppState> {
     let database = Arc::new(database);
-    database.seed_official_plugins()?;
     let services = Arc::new(CoreServices::new(data_dir.clone(), database.clone())?);
     let plugins = Arc::new(PluginManager::new(
         data_dir.join("plugins"),

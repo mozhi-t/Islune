@@ -5,7 +5,9 @@ mod fragments_tests;
 mod note_format;
 mod note_history;
 mod note_tree;
-mod official;
+mod packages;
+#[cfg(test)]
+mod legacy_fixtures;
 pub(crate) mod query;
 pub(crate) mod records;
 mod schema;
@@ -45,9 +47,8 @@ use crate::core::{
     vault::VaultKey,
 };
 
-pub(crate) use official::legacy_official_registrations;
-#[cfg(not(test))]
-pub use official::official_schemas;
+#[cfg(test)]
+use legacy_fixtures::legacy_official_registrations;
 #[cfg(test)]
 use package_schema_tests::fixture_schemas as official_schemas;
 
@@ -196,24 +197,9 @@ impl Database {
         self.attachment_publication.lock().map_err(|_| lock_error())
     }
 
+    #[cfg(test)]
     pub fn seed_official_plugins(&self) -> CoreResult<()> {
-        self.seed_schemas(official_schemas())
-    }
-
-    fn seed_schemas(&self, schemas: Vec<(String, Value)>) -> CoreResult<()> {
-        {
-            let connection = self.lock()?;
-            let legacy: bool = connection.query_row(
-                "SELECT EXISTS(SELECT 1 FROM core_plugins WHERE id='official.calendar')",
-                [],
-                |r| r.get(0),
-            )?;
-            if legacy && let Some(path) = connection.path().filter(|p| !p.is_empty()) {
-                let snapshot = std::path::Path::new(path)
-                    .with_file_name(format!("pre-task-list-{}.db", Uuid::new_v4()));
-                self.write_snapshot(&connection, &snapshot)?;
-            }
-        }
+        let schemas = official_schemas();
         for manifest in legacy_official_registrations() {
             let id = manifest["id"].as_str().unwrap_or_default();
             if !self
@@ -227,6 +213,7 @@ impl Database {
         Ok(())
     }
 
+    #[cfg(test)]
     fn register_legacy_official(&self, manifest: &Value, schema: &Value) -> CoreResult<()> {
         self.register_inner(
             manifest,
@@ -370,6 +357,19 @@ impl Database {
         let encoded = serde_json::to_string(&schema)?;
         let checksum = hex::encode(Sha256::digest(encoded.as_bytes()));
         let mut connection = self.lock()?;
+        if id == task_list::PLUGIN {
+            let connection = &*connection;
+            let legacy: bool = connection.query_row(
+                "SELECT EXISTS(SELECT 1 FROM core_plugins WHERE id='official.calendar')",
+                [],
+                |r| r.get(0),
+            )?;
+            if legacy && let Some(path) = connection.path().filter(|p| !p.is_empty()) {
+                let snapshot = std::path::Path::new(path)
+                    .with_file_name(format!("pre-task-list-{}.db", Uuid::new_v4()));
+                self.write_snapshot(connection, &snapshot)?;
+            }
+        }
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         if id == fragments::PLUGIN {
             fragments::migrate_identity(&transaction)?;
@@ -761,6 +761,14 @@ impl Database {
     pub fn search(&self, query: &str) -> CoreResult<Value> {
         query::search(&*self.lock()?, query)
     }
+}
+
+pub(crate) fn has_column(connection: &Connection, plugin: &str, table: &str, column: &str) -> CoreResult<bool> {
+    Ok(connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM core_plugin_tables t, json_each(t.schema_json,'$.columns') c
+         WHERE t.plugin_id=?1 AND t.logical_name=?2 AND json_extract(c.value,'$.name')=?3)",
+        params![plugin, table, column], |row| row.get(0),
+    )?)
 }
 
 pub(crate) fn ensure_active(connection: &Connection, id: &str) -> CoreResult<()> {

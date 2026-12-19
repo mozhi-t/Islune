@@ -569,13 +569,14 @@ impl Database {
             None => Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?,
         };
         Self::validate_restore_source(&source)?;
+        let packages = self.installed_packages()?;
         let stage = if let Some(vault) = &self.vault {
             cipher::check_vault(&source, vault)?;
             let directory = tempfile::tempdir_in(path.parent().unwrap_or(Path::new(".")))?;
             let staged_path = directory.path().join("restore.db");
             self.write_snapshot_from(&source, &staged_path, true)?;
             let staged = Self::open_keyed(&staged_path, vault.clone())?;
-            staged.seed_official_plugins()?;
+            staged.apply_package_upgrades(&packages)?;
             Self::reset_restore_state(&mut *staged.lock()?, safety_created_at)?;
             cipher::validate(&*staged.lock()?)?;
             Some((staged, directory))
@@ -658,7 +659,7 @@ impl Database {
             super::settings::write_app(&connection, "sync.preferences", &sync_preferences, &now())?;
             Self::reset_restore_state(&mut connection, safety_created_at)?;
             drop(connection);
-            self.seed_official_plugins()?;
+            self.apply_package_upgrades(&packages)?;
         }
         Ok(())
     }

@@ -395,6 +395,7 @@ fn old_backup_is_upgraded_on_restore_and_failed_migration_rolls_back() {
     old.create_backup(&backup).unwrap();
     let target = database();
     target.restore_from_backup(&backup).unwrap();
+    target.seed_official_plugins().unwrap();
     assert_eq!(
         target
             .dispatch(fragments::PLUGIN, "fragments.list", json!({}))

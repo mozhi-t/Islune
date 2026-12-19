@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 
 // Frozen input for pre-package upgrade tests, never linked into the application.
 pub(super) fn fixture_schemas() -> Vec<(String, Value)> {
-    let mut schemas = super::official::official_schemas();
+    let mut schemas = super::legacy_fixtures::official_schemas();
     let old = serde_json::from_str(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../../tests/fixtures/notes-v6.json"
@@ -17,12 +17,12 @@ pub(super) fn fixture_schemas() -> Vec<(String, Value)> {
 fn empty_workspace_waits_for_plugin_installation() {
     let dir = tempfile::tempdir().unwrap();
     let db = Database::open(&dir.path().join("test.db")).unwrap();
-    db.seed_schemas(super::official::official_schemas())
-        .unwrap();
+    assert_eq!(db.plugin_list().unwrap(), json!([]));
+    assert_eq!(db.purge_expired_fragments(chrono::Utc::now()).unwrap(), 0);
     assert_eq!(db.purge_expired_notes(chrono::Utc::now()).unwrap(), 0);
     let conn = db.lock().unwrap();
     for sql in [
-        "SELECT count(*) FROM core_plugin_tables WHERE plugin_id='official.notes'",
+        "SELECT count(*) FROM core_plugin_tables",
         "SELECT count(*) FROM sqlite_master WHERE name GLOB 'notes_*' OR name='core_note_block_versions'",
     ] {
         assert_eq!(
