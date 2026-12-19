@@ -109,9 +109,6 @@ pub(super) fn archive(
     operation: &str,
     source: Option<&str>,
 ) -> CoreResult<()> {
-    if !history_enabled(connection)? {
-        return Ok(());
-    }
     let id = after["id"].as_str().unwrap();
     let empty = json!({"format":"islune.note","blocks":[]});
     let mut previous = before
@@ -149,9 +146,6 @@ pub(super) fn archive(
     Ok(())
 }
 
-pub(super) fn history_enabled(connection: &Connection) -> CoreResult<bool> {
-    Ok(super::settings::plugin_value(connection, "official.notes", "historyEnabled")? == true)
-}
 
 fn date(payload: &Value, key: &str) -> CoreResult<Option<String>> {
     payload
@@ -333,10 +327,11 @@ pub(super) fn clear_snapshots(connection: &Connection, payload: &Value) -> CoreR
         for id in &ids {
             if logical == "block_revisions" {
                 connection.execute(
-                    "INSERT INTO core_note_block_versions(document_id,block_id,revision)
-                     SELECT document_id,block_id,max(revision) FROM notes_block_revisions
+                    "INSERT INTO core_plugin_storage(plugin_id,kind,key,value,updated_at)
+                     SELECT 'official.notes','block-version:'||document_id,block_id,max(revision),?2 FROM notes_block_revisions
                      WHERE document_id=?1 AND deleted_at IS NULL GROUP BY document_id,block_id
-                     ON CONFLICT(document_id,block_id) DO UPDATE SET revision=max(revision,excluded.revision)", [id],
+                     ON CONFLICT(plugin_id,kind,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at
+                     WHERE CAST(value AS INTEGER)<CAST(excluded.value AS INTEGER)", params![id,time],
                 )?;
             }
             loop {

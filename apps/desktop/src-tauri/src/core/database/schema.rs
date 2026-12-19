@@ -25,6 +25,24 @@ pub struct ColumnSpec {
 pub struct TableSpec {
     pub name: String,
     pub columns: Vec<ColumnSpec>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub indexes: Vec<IndexSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub history: Option<HistoryPolicy>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct IndexSpec {
+    pub name: String,
+    pub columns: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HistoryPolicy {
+    pub setting: String,
+    pub enabled_column: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -32,6 +50,8 @@ pub struct TableSpec {
 pub struct SchemaSpec {
     pub schema_version: i64,
     pub tables: Vec<TableSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sync_from: Option<i64>,
 }
 
 pub fn invalid(message: impl Into<String>) -> CoreError {
@@ -60,6 +80,12 @@ pub fn normalize_schema(value: &Value) -> CoreResult<SchemaSpec> {
         serde_json::from_value(value.clone()).map_err(|_| invalid("数据库 Schema 格式不正确"))?;
     if schema.schema_version < 1 || schema.tables.len() > 64 {
         return Err(invalid("Schema 版本或表数量超出限制"));
+    }
+    if schema
+        .sync_from
+        .is_some_and(|v| !(1..=schema.schema_version).contains(&v))
+    {
+        return Err(invalid("同步兼容版本无效"));
     }
     let mut tables = HashSet::new();
     for table in &mut schema.tables {
@@ -139,6 +165,36 @@ pub fn normalize_schema(value: &Value) -> CoreResult<SchemaSpec> {
         ];
         common.append(&mut table.columns);
         table.columns = common;
+        if table.indexes.len() > 16 {
+            return Err(invalid("索引数量超出限制"));
+        }
+        let mut names = HashSet::new();
+        for index in &table.indexes {
+            identifier(&index.name)?;
+            if index.name == "updated"
+                || !names.insert(&index.name)
+                || !(1..=8).contains(&index.columns.len())
+                || index
+                    .columns
+                    .iter()
+                    .any(|name| !table.columns.iter().any(|c| c.name == *name))
+            {
+                return Err(invalid("索引名称或字段无效"));
+            }
+        }
+        if let Some(rule) = &table.history
+            && (rule.setting.is_empty()
+                || rule.setting.len() > 256
+                || rule.setting.chars().any(char::is_control)
+                || !table.columns.iter().any(|column| {
+                    column.name == rule.enabled_column
+                        && column.kind == "INTEGER"
+                        && column.not_null
+                        && column.default.as_ref().and_then(Value::as_i64) == Some(1)
+                }))
+        {
+            return Err(invalid("历史记录开关需要默认开启的非空整数字段"));
+        }
     }
     Ok(schema)
 }
@@ -247,11 +303,29 @@ pub fn install_schema(
                 quote(&physical)
             ))?;
         }
-        if plugin_id == "official.notes" && table.name == "block_revisions" {
-            connection.execute_batch("CREATE INDEX IF NOT EXISTS idx_notes_block_revisions_identity ON notes_block_revisions(document_id,block_id,revision)")?;
-        }
-        if plugin_id == "official.notes" && table.name == "revisions" {
-            connection.execute_batch("CREATE INDEX IF NOT EXISTS idx_notes_revisions_timeline ON notes_revisions(document_id,created_at DESC,document_version DESC,id DESC)")?;
+        for index in &table.indexes {
+            let name = format!("idx_{physical}_{}", index.name);
+            let owner: Option<String> = connection
+                .query_row(
+                    "SELECT tbl_name FROM sqlite_master WHERE type='index' AND name=?1",
+                    [&name],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            if owner.as_ref().is_some_and(|owner| owner != &physical) {
+                return Err(invalid("索引名已被其他表使用"));
+            }
+            let fields = index
+                .columns
+                .iter()
+                .map(|field| quote(field))
+                .collect::<Vec<_>>()
+                .join(",");
+            connection.execute_batch(&format!(
+                "CREATE INDEX IF NOT EXISTS {} ON {} ({fields})",
+                quote(&name),
+                quote(&physical)
+            ))?;
         }
         connection.execute("INSERT INTO core_plugin_tables(physical_name,plugin_id,logical_name,schema_json,schema_version) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(physical_name) DO UPDATE SET schema_json=excluded.schema_json,schema_version=excluded.schema_version", params![physical,plugin_id,table.name,serde_json::to_string(table)?,schema.schema_version])?;
     }
@@ -262,6 +336,20 @@ pub fn init_core(connection: &Connection) -> CoreResult<()> {
     let transaction = connection.unchecked_transaction()?;
     transaction.execute_batch(CORE_SCHEMA)?;
     super::settings::migrate(&transaction)?;
+    if transaction.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='core_note_block_versions')",
+        [], |row| row.get::<_, bool>(0),
+    )? {
+        transaction.execute(
+            "INSERT INTO core_plugin_storage(plugin_id,kind,key,value,updated_at)
+             SELECT 'official.notes','block-version:'||document_id,block_id,revision,?1
+             FROM core_note_block_versions WHERE true
+             ON CONFLICT(plugin_id,kind,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at
+             WHERE CAST(value AS INTEGER)<CAST(excluded.value AS INTEGER)",
+            [super::now()],
+        )?;
+        transaction.execute_batch("DROP TABLE core_note_block_versions")?;
+    }
     let search_version: Option<String> = transaction
         .query_row(
             "SELECT value FROM core_meta WHERE key='search_rowid_version'",
@@ -300,10 +388,6 @@ use rusqlite::OptionalExtension;
 
 const CORE_SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS core_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS core_note_block_versions(
-    document_id TEXT NOT NULL,block_id TEXT NOT NULL,revision INTEGER NOT NULL,
-    PRIMARY KEY(document_id,block_id)
-);
 CREATE TABLE IF NOT EXISTS core_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL,updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS core_plugin_storage(plugin_id TEXT NOT NULL,kind TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(plugin_id,kind,key));
 CREATE TABLE IF NOT EXISTS core_plugins(id TEXT PRIMARY KEY,name TEXT NOT NULL,version TEXT NOT NULL,api_version TEXT NOT NULL,db_namespace TEXT NOT NULL UNIQUE,manifest TEXT NOT NULL,schema_json TEXT NOT NULL,schema_version INTEGER NOT NULL,enabled INTEGER NOT NULL DEFAULT 1,installed INTEGER NOT NULL DEFAULT 1,official INTEGER NOT NULL DEFAULT 0,installed_at TEXT NOT NULL,updated_at TEXT NOT NULL);

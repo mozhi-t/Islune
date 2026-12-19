@@ -180,7 +180,6 @@ pub(super) fn purge_plugin_data(connection: &rusqlite::Connection, id: &str) -> 
         params![id, time],
     )?;
     if id == "official.notes" {
-        connection.execute("DELETE FROM core_note_block_versions", [])?;
         connection.execute(
             "DELETE FROM core_settings WHERE scope='app' AND section='' AND
                 (key GLOB 'ui.notes.*' OR key='ui.recentNotes')",
@@ -331,6 +330,16 @@ impl Database {
     }
 
     pub fn purge_expired_notes(&self, at: chrono::DateTime<chrono::Utc>) -> CoreResult<usize> {
+        // A fresh workspace has no notes tables until the plugin is installed.
+        let ready: bool = self.lock()?.query_row(
+            "SELECT EXISTS(SELECT 1 FROM core_plugin_tables
+             WHERE plugin_id='official.notes' AND logical_name='documents' AND schema_version>=5)",
+            [],
+            |row| row.get(0),
+        )?;
+        if !ready {
+            return Ok(0);
+        }
         self.purge_expired_trash("official.notes", "documents", "notes_documents", at)
     }
 
@@ -489,7 +498,12 @@ impl Database {
         selected["version"] = json!(super::next_version(base)?);
         selected["updated_at"] = json!(now());
         if remote.plugin_id == "official.notes" && table.spec.name == "documents" {
-            super::note_history::archive(&transaction, Some(&local), &selected, "merge", None)?;
+            let values = selected
+                .as_object()
+                .ok_or_else(|| CoreError::new("INVALID_DATA", "冲突内容无效"))?;
+            if table.records_history(&transaction, &remote.plugin_id, Some(&local), values)? {
+                super::note_history::archive(&transaction, Some(&local), &selected, "merge", None)?;
+            }
         } else {
             query::archive_revision(&transaction, &remote.plugin_id, &table.spec.name, &local)?;
         }

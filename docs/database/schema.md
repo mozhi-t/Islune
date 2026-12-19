@@ -1,8 +1,8 @@
 # SQLite schema
 
-Islune uses one `workspace.db`. `Database::open` enables WAL, foreign keys, a five-second busy timeout, SQLite length limits, and Core migrations. `seed_official_plugins` registers the five bundled manifests without resetting user permissions or enablement.
+Islune uses one `workspace.db`. `Database::open` enables WAL, foreign keys, a five-second busy timeout, SQLite length limits, and Core migrations. The notes plugin registers its own schema during package installation. Startup does not pre-create notes tables. Other official plugins keep their legacy registration path.
 
-All business tables have `id TEXT PRIMARY KEY`, `created_at`, `updated_at`, nullable `deleted_at`, and integer `version`. JSON fields are physically TEXT and decoded by DatabaseAPI; amounts use integer minor units. Official table definitions are authoritative in `official.rs`.
+All business tables have `id TEXT PRIMARY KEY`, `created_at`, `updated_at`, nullable `deleted_at`, and integer `version`. JSON fields are physically TEXT and decoded by DatabaseAPI; amounts use integer minor units. The notes package owns its definitions, indexes and sync compatibility floor (`syncFrom`) in `database/schema.json`. The host validates the declarations and applies them under the plugin namespace.
 
 - Notes: documents, revisions, folders, tags, document_tags, links.
 - Calendar: events, tasks, subtasks, categories, reminders, recurrence.
