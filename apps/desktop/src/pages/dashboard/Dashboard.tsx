@@ -1,5 +1,5 @@
 import { legacyList, LegacyTasks, LegacyDocuments } from './CompactRows';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { isTauri } from '@tauri-apps/api/core';
@@ -28,7 +28,6 @@ import { PageHeader } from '../../components/PageHeader';
 import { call, type PluginInfo } from '../../services/core';
 import { registerSave } from '../../services/autosave';
 import { useAppStore } from '../../stores/app';
-import { useDesktopPreferences } from '../../shell/appearance';
 import { PluginWidget } from '../../components/DeclarativePlugin';
 import { OfficialPluginSurface, packagedOfficialUi } from '../plugins/OfficialPluginSurface';
 import {
@@ -49,7 +48,7 @@ import {
 } from './layout';
 import { PersonalDialog } from './PersonalWidgets';
 import { photoSession } from './photos';
-import { SystemWidget } from './SystemWidget';
+import { DashboardActive, SystemWidget } from './SystemWidget';
 import { widgetIcon } from './widget-icon';
 import { WidgetPicker } from './WidgetPicker';
 import { WidgetGrid } from './WidgetGrid';
@@ -64,14 +63,14 @@ interface Menu {
   anchor: { x: number; y: number };
 }
 interface Props {
+  active: boolean;
+  expand: boolean;
   onStartupReady?: () => void;
   onNotifications: () => void;
 }
-export default function Dashboard({ onStartupReady, onNotifications }: Props) {
+function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
   const client = useQueryClient();
   const notify = useAppStore((s) => s.notify);
-  const preferences = useDesktopPreferences();
-  const expand = preferences.data?.expandDashboard === true;
   const grid = useRef<HTMLDivElement | null>(null);
   const [editing, setEditing] = useState(false);
   const [grownRows, setGrownRows] = useState(0);
@@ -94,17 +93,51 @@ export default function Dashboard({ onStartupReady, onNotifications }: Props) {
     queryKey: ['plugins'],
     queryFn: () => call<PluginInfo[]>('plugin_list'),
     enabled: desktop,
+    networkMode: 'always',
+    refetchOnMount: false,
   });
   const contributions = useQuery({
     queryKey: ['plugin-contributions'],
     queryFn: () => call<{ widgets?: Contribution[] }>('plugin_contributions'),
     enabled: desktop,
+    networkMode: 'always',
+    refetchOnMount: false,
   });
   const loading = query.isPending || (desktop && (plugins.isPending || contributions.isPending));
-  useEffect(() => {
-    if (!loading) onStartupReady?.();
-  }, [loading, onStartupReady]);
   const [metrics, setMetrics] = useState(() => measure(0, 0));
+  const measured = metrics.width > 0 && metrics.height > 0;
+  useEffect(() => {
+    if (loading || !onStartupReady) return;
+    const board = grid.current;
+    if (!board || query.isError) {
+      onStartupReady();
+      return;
+    }
+    // The layout query can finish before ResizeObserver has mounted even one tile.
+    // Give the first populated frame a chance to paint, with a bound for slow plugins.
+    let frame = 0;
+    const observer = new MutationObserver(check);
+    const timeout = window.setTimeout(finish, 1500);
+    function stop() {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timeout);
+    }
+    function finish() {
+      stop();
+      onStartupReady?.();
+    }
+    function check() {
+      cancelAnimationFrame(frame);
+      if (!measured || board?.querySelector('[aria-busy="true"]')) return;
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(finish);
+      });
+    }
+    observer.observe(board, { subtree: true, childList: true, attributeFilter: ['aria-busy'] });
+    check();
+    return stop;
+  }, [loading, measured, query.isError, onStartupReady]);
   const observe = useCallback((node: HTMLDivElement | null) => {
     grid.current = node;
     if (!node) return;
@@ -113,7 +146,12 @@ export default function Dashboard({ onStartupReady, onNotifications }: Props) {
         {
           contentRect: { width, height },
         },
-      ]) => setMetrics(measure(width, height)),
+      ]) => {
+        if (width > 0 && height > 0)
+          setMetrics((last) =>
+            last.width === width && last.height === height ? last : measure(width, height),
+          );
+      },
     );
     observer.observe(node);
     return () => observer.disconnect();
@@ -216,6 +254,15 @@ export default function Dashboard({ onStartupReady, onNotifications }: Props) {
       });
     setEditing(open);
   }
+  useEffect(() => {
+    if (active) return;
+    setMenu(undefined);
+    setPicker(undefined);
+    setPersonal(undefined);
+    setConfigured(undefined);
+    setEditing(false);
+    void flush().catch(() => {});
+  }, [active]);
   function apply(next: Widget[]) {
     pending.current = { ...query.data, board: next };
     setDraft(next);
@@ -250,7 +297,7 @@ export default function Dashboard({ onStartupReady, onNotifications }: Props) {
     apply(previous);
   }
   useEffect(() => {
-    if (!editing || picker || personal || configured || menu) return;
+    if (!active || !editing || picker || personal || configured || menu) return;
     function keys(e: KeyboardEvent) {
       if (e.defaultPrevented) return;
       if (e.key === 'Escape') edit(false);
@@ -344,11 +391,14 @@ export default function Dashboard({ onStartupReady, onNotifications }: Props) {
               entry={entry}
               version={info.version}
               widget={item}
+              backgroundWidget={!active}
+              startingWidget={!!onStartupReady}
               onWidgetMenu={(x, y) => context(item, x, y)}
             />
           ) : info && !official && d ? (
             <PluginWidget
               pluginId={info.id}
+              backgroundWidget={!active}
               entrypoint={d.entrypoint ?? 'render'}
               payload={{
                 widgetId: item.widgetId,
@@ -370,9 +420,9 @@ export default function Dashboard({ onStartupReady, onNotifications }: Props) {
   const configuredPlugin = configured && plugin(configured);
   const entry = packagedOfficialUi(configuredPlugin);
   if (loading) return <PageLoading label="正在加载主页" />;
-  if (query.error) return <QueryError error={query.error} retry={query.refetch} />;
+  if (query.error && !query.data) return <QueryError error={query.error} retry={query.refetch} />;
   return (
-    <>
+    <DashboardActive.Provider value={active}>
       <PageHeader
         title="主页"
         meta={
@@ -396,34 +446,36 @@ export default function Dashboard({ onStartupReady, onNotifications }: Props) {
             <span className="edit-hint">拖动组件调整位置，拖动四角调整大小</span>
           ) : undefined
         }
-        actionMenu={{ label: '主页', open: editing, onOpenChange: edit }}
+        actionMenu={active ? { label: '主页', open: editing, onOpenChange: edit } : undefined}
         actions={
-          <>
-            <Button
-              aria-label="撤销"
-              title="撤销（Ctrl+Z）"
-              disabled={!history.length}
-              onClick={() => step(false)}
-            >
-              <Undo2 />
-            </Button>
-            <Button
-              aria-label="重做"
-              title="重做（Ctrl+Shift+Z）"
-              disabled={!future.length}
-              onClick={() => step(true)}
-            >
-              <Redo2 />
-            </Button>
-            <Button onClick={() => change(defaults(available, metrics))}>
-              <RotateCcw />
-              重置
-            </Button>
-            <Button onClick={() => setPicker('add')}>
-              <Plus />
-              添加组件
-            </Button>
-          </>
+          active && (
+            <>
+              <Button
+                aria-label="撤销"
+                title="撤销（Ctrl+Z）"
+                disabled={!history.length}
+                onClick={() => step(false)}
+              >
+                <Undo2 />
+              </Button>
+              <Button
+                aria-label="重做"
+                title="重做（Ctrl+Shift+Z）"
+                disabled={!future.length}
+                onClick={() => step(true)}
+              >
+                <Redo2 />
+              </Button>
+              <Button onClick={() => change(defaults(available, metrics))}>
+                <RotateCcw />
+                重置
+              </Button>
+              <Button onClick={() => setPicker('add')}>
+                <Plus />
+                添加组件
+              </Button>
+            </>
+          )
         }
       />
       <WidgetGrid
@@ -560,6 +612,8 @@ export default function Dashboard({ onStartupReady, onNotifications }: Props) {
           </Button>
         </DialogFooter>
       </Dialog>
-    </>
+    </DashboardActive.Provider>
   );
 }
+
+export default memo(Dashboard);

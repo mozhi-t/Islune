@@ -243,12 +243,14 @@ export function PluginWidget({
   payload = null,
   loading,
   suspended = false,
+  backgroundWidget = false,
 }: {
   pluginId: string;
   entrypoint?: string;
   payload?: Json;
   loading?: ReactNode;
   suspended?: boolean;
+  backgroundWidget?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(document.visibilityState === 'visible');
@@ -257,16 +259,17 @@ export function PluginWidget({
   const [values, setValues] = useState<EventValues>({});
   const query = useQuery({
     queryKey: ['plugin-widget', pluginId, entrypoint, payload],
+    networkMode: 'always',
     queryFn: async () => {
       const node = await call<unknown>('plugin_invoke', { id: pluginId, entrypoint, payload });
       validateNode(node);
       return node;
     },
-    enabled: visible && !suspended,
+    enabled: (visible || backgroundWidget) && !suspended,
     retry: false,
     staleTime: 500,
     refetchInterval: (query) =>
-      visible && !suspended && !busy && !query.state.error ? 1000 : false,
+      visible && !backgroundWidget && !suspended && !busy && !query.state.error ? 1000 : false,
     refetchIntervalInBackground: false,
   });
   useEffect(() => {
@@ -313,7 +316,7 @@ export function PluginWidget({
     }
   }
   return (
-    <div ref={host} className="plugin-ui-host" aria-busy={busy}>
+    <div ref={host} className="plugin-ui-host" aria-busy={busy || query.isLoading}>
       {query.error ? (
         <WidgetError message={query.error.message} retry={() => void query.refetch()} />
       ) : query.data ? (

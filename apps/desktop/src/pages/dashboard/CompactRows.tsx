@@ -139,11 +139,16 @@ export function LegacyDocuments({ item, table }: { item: Widget; table: string }
   };
   const { data, error } = useQuery({
     queryKey: ['records', pluginId, table, options],
+    networkMode: 'always',
     queryFn: () => db.select(pluginId, table, options),
   });
   if (!data?.length)
     return (
-      <Link className="widget-empty" to={'/' + pluginId.split('.').at(-1)}>
+      <Link
+        className="widget-empty"
+        aria-busy={!data && !error}
+        to={'/' + pluginId.split('.').at(-1)}
+      >
         {error ? '读取失败' : data ? '暂无记录' : '正在读取…'}
       </Link>
     );
@@ -241,6 +246,7 @@ export function LegacyTasks({ item }: { item: Widget }) {
   const refresh = () => client.invalidateQueries({ queryKey: ['records', 'official.task-list'] });
   const { data, error } = useQuery({
     queryKey: ['records', 'official.task-list', 'feed'],
+    networkMode: 'always',
     queryFn: () => request<{ tasks: Row[] }>('list'),
   });
   const fail = (error: Error) => {
@@ -316,7 +322,7 @@ export function LegacyTasks({ item }: { item: Widget }) {
     );
   if (!tasks.length)
     return (
-      <Link className="widget-empty" to="/task-list">
+      <Link className="widget-empty" aria-busy={!data && !error} to="/task-list">
         {error
           ? '读取任务失败'
           : !data

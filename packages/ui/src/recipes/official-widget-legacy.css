@@ -1,4 +1,18 @@
-/* Used only inside a signed official frame that predates data-view. */
+/* Both generations of embedded widgets share the host tile's gradient. Chromium
+   fills a transparent frame when its canvas scheme differs from the iframe's,
+   even for just the time it takes to deliver the theme message. */
+:root:has(> body > #root > .widget-body) {
+  color-scheme: only light;
+  background: transparent;
+  > body {
+    background: transparent;
+  }
+  &[data-theme='dark'] > body {
+    color-scheme: dark;
+  }
+}
+
+/* Extra layout rules for signed official frames that predate data-view. */
 #root > .widget-body:not([data-view]) {
   padding: 2px clamp(10px, 5vw, 20px) 10px;
   font-variant-numeric: tabular-nums;

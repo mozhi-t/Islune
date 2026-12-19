@@ -9,6 +9,7 @@ declare global {
       introFinished: boolean;
       finishServices: (bundledPluginError?: BundledPluginError) => void;
       finishDashboard: () => void;
+      finishWidget: () => void;
     };
   }
 }
@@ -21,6 +22,7 @@ async function mockStartup(page: Page, locked = false, startupAnimation?: 'parti
         introFinished: false,
         finishServices: (_bundledPluginError?: BundledPluginError) => {},
         finishDashboard: () => {},
+        finishWidget: () => {},
       };
       let callback = 0;
       Object.assign(window, {
@@ -49,6 +51,11 @@ async function mockStartup(page: Page, locked = false, startupAnimation?: 'parti
                   state.finishDashboard = resolve;
                 });
                 return {};
+              case 'database_request':
+                await new Promise<void>((resolve) => {
+                  state.finishWidget = resolve;
+                });
+                return [{ id: 'sample', title: '首屏笔记' }];
               case 'plugin:event|listen':
                 return args.handler;
               case 'privacy_password_status':
@@ -60,6 +67,15 @@ async function mockStartup(page: Page, locked = false, startupAnimation?: 'parti
                     ? true
                     : null;
               case 'plugin_list':
+                if (sessionStorage.getItem('slow-widget'))
+                  return [
+                    {
+                      id: 'official.notes',
+                      enabled: true,
+                      version: '1',
+                      manifest: { entrypoints: { ui: 'ui/index.html' } },
+                    },
+                  ];
                 return [];
               case 'plugin_contributions':
                 return {};
@@ -260,6 +276,32 @@ test('startup starts services after the brand entrance and reveals the rendered 
       window.startupTest.calls.filter((command) => command === 'startup_load'),
     ),
   ).toEqual(['startup_load']);
+});
+
+test('startup keeps the splash in place until the measured widgets have their data', async ({
+  page,
+}) => {
+  await mockStartup(page);
+  await page.addInitScript(() => sessionStorage.setItem('slow-widget', 'true'));
+  await page.goto('/');
+  await expect.poll(() => page.evaluate(() => window.startupTest.introFinished)).toBe(true);
+  await page.evaluate(() => window.startupTest.finishServices());
+  await expect
+    .poll(() => page.evaluate(() => window.startupTest.calls.includes('dashboard_load')))
+    .toBe(true);
+  await page.evaluate(() => window.startupTest.finishDashboard());
+  const widget = page.locator('[data-id="recent-notes"]');
+  await expect(widget).toContainText('正在读取');
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+  await expect(page.locator('.startup-splash')).toHaveAttribute('data-phase', 'mounting');
+  await page.evaluate(() => window.startupTest.finishWidget());
+  await expect(widget).toContainText('首屏笔记');
+  await expect(page.locator('.startup-splash')).toHaveAttribute('data-phase', 'reveal');
 });
 
 test('particle startup waits for the first page and draws the transition before releasing it', async ({

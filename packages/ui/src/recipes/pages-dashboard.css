@@ -1,3 +1,19 @@
+.content:has(> .dashboard-page:not([inert])) {
+  display: flex;
+  min-height: 0;
+  overflow: clip;
+  padding: 0;
+}
+.content:has(> .dashboard-page[inert]) {
+  position: relative;
+}
+/* Keep the same grid dimensions while a different route owns the viewport. */
+.content > .dashboard-page[inert] {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  contain: strict;
+}
 .content:has(> .dashboard-grid) {
   display: flex;
   flex-direction: column;
@@ -23,6 +39,10 @@
   min-height: 0;
   isolation: isolate;
   --tile-edge: light-dark(#e6e8eb, var(--border));
+}
+/* Match the transparent document canvas in official-widget-legacy.css. */
+.dashboard-grid .official-plugin-frame {
+  color-scheme: only light;
 }
 .dashboard-board {
   position: relative;
@@ -2194,51 +2214,21 @@
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 5cqmin;
+  gap: 3cqmin;
   padding-bottom: 31cqmin;
   opacity: 1;
 }
 .theme-scene {
-  position: relative;
-  width: 32cqmin;
+  width: 36cqmin;
   aspect-ratio: 1;
   flex: none;
-  display: grid;
-  place-items: center;
+  pointer-events: none;
 }
-.theme-orb {
-  width: 76%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--tone);
-  box-shadow: 0 0 0 5cqmin color-mix(in srgb, var(--tone) 10%, transparent);
-}
-.theme-tile[data-mode='dark'] .theme-orb {
-  mask: radial-gradient(circle at 77% 26%, transparent 42%, black 44%);
-}
-.theme-tile[data-mode='system'] .theme-orb {
-  background: linear-gradient(120deg, var(--tone) 50%, var(--surface) 50%);
-}
-.theme-orbit {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  rotate: 28deg;
-}
-.theme-orbit::before,
-.theme-orbit::after {
-  content: '';
-  position: absolute;
-  width: 4cqmin;
-  aspect-ratio: 1;
-  background: var(--tone);
-  border-radius: 50%;
-  right: -2cqmin;
-  top: calc(50% - 2cqmin);
-}
-.theme-orbit::after {
-  left: -2cqmin;
-  scale: 0.58;
+.theme-scene > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  color: var(--tone);
 }
 .theme-current {
   font-size: clamp(12px, 10cqmin, 25px);
@@ -2256,18 +2246,6 @@
   border-radius: 50cqmin;
   padding: 2cqmin;
   background: var(--sky);
-}
-/* Keep each switch live above the theme reveal, including duplicate widgets. */
-:root[data-theme-reveal] .theme-switch {
-  view-transition-name: match-element;
-  view-transition-class: theme-switch;
-}
-:root[data-theme-reveal]::view-transition-old(.theme-switch) {
-  display: none;
-}
-:root[data-theme-reveal]::view-transition-new(.theme-switch) {
-  animation: none;
-  mix-blend-mode: normal;
 }
 .theme-switch::before {
   content: '';
@@ -2311,14 +2289,13 @@
   .theme-switch::before {
     transition: transform 240ms var(--ease-in-out);
   }
-  .theme-orbit {
-    transition: rotate 550ms var(--ease-out);
-  }
-  :is(.dashboard-grid:not(.editing) .widget:hover, .example:hover) .theme-orbit {
-    rotate: 154deg;
+  .theme-scene path {
+    transition:
+      d 240ms var(--ease-in-out),
+      stroke-width 240ms var(--ease-in-out);
   }
 }
 .reduce-motion .theme-switch::before,
-.reduce-motion .theme-orbit {
+.reduce-motion .theme-scene path {
   transition: none;
 }

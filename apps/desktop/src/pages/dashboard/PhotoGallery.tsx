@@ -17,7 +17,7 @@ export function PhotoImage({ photo }: { photo: PhotoRef }) {
   const src = 'src' in photo ? photo.src : query.data?.dataUrl;
   if (!src || !/^data:image\/(webp|jpeg|png);base64,/.test(src))
     return (
-      <span className="photo-missing">
+      <span className="photo-missing" aria-busy={query.isLoading}>
         {query.isFetching ? '…' : <ImageOff aria-label="图片暂不可用" />}
       </span>
     );

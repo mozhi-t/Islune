@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -310,6 +311,8 @@ export function WidgetGrid({
     setPreview(latest.current);
   }
   updateRef.current = update;
+  // A drag preview changes tile positions, never the widgets inside them.
+  const contents = useMemo(() => items.map(children), [items, children]);
   const boardStyle =
     expandable && metrics.width > 0 ? { height: metrics.rows * stepY - gap } : undefined;
   return (
@@ -389,7 +392,7 @@ export function WidgetGrid({
                 }}
               >
                 <div className="tile-content" inert={editing}>
-                  {children(item)}
+                  {contents[index]}
                 </div>
                 {active && preview.corner && (
                   <span className="widget-dimensions" data-blocked={preview.blocked}>

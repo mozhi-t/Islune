@@ -179,7 +179,7 @@ export function GeneralSettings() {
           title="预加载插件数据"
           description={
             <span id="preload-plugins-description">
-              在启动和准备切换时预读数据，打开更快，但可能占用更多内存。
+              预读插件数据并在后台更新主页小组件。打开更快，但可能占用更多内存。
             </span>
           }
         >

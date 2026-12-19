@@ -1,4 +1,11 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery, useQueryClient, useMutation, useIsMutating } from '@tanstack/react-query';
 import { isTauri } from '@tauri-apps/api/core';
@@ -36,17 +43,22 @@ import type { Widget } from './layout';
 import { dailyVerses, localVerses, verseDay } from './daily-verses';
 
 const desktop = isTauri();
+export const DashboardActive = createContext(true);
 const notify = (msg: string, kind = 'info') => useAppStore.getState().notify(msg, kind);
 const failure = (error: Error) => notify(error.message, 'error');
 function useNow(period = 60000) {
+  const active = useContext(DashboardActive);
   const [date, setDate] = useState(() => new Date());
   useEffect(() => {
+    if (!active) return;
     let timer: number;
     function tick() {
       window.clearTimeout(timer);
       if (document.hidden) return;
       const now = new Date();
-      setDate(now);
+      setDate((previous) =>
+        Math.floor(+previous / period) === Math.floor(+now / period) ? previous : now,
+      );
       const delay = period - (+now % period);
       timer = window.setTimeout(tick, Math.ceil(delay) + 2);
     }
@@ -56,7 +68,7 @@ function useNow(period = 60000) {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', tick);
     };
-  }, [period]);
+  }, [active, period]);
   return date;
 }
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -394,13 +406,14 @@ function YearHeatmap() {
   );
 }
 function Verse({ preview }: { preview: boolean }) {
+  const active = useContext(DashboardActive);
   const date = useNow();
   const [index] = useState(() => (preview ? 0 : Math.floor(Math.random() * 3)));
   const day = verseDay(date);
   const { data } = useQuery({
     queryKey: ['dashboard-verses', day],
     queryFn: () => dailyVerses(day),
-    enabled: desktop && !preview,
+    enabled: desktop && active && !preview,
     networkMode: 'always',
     retry: false,
     staleTime: Infinity,
@@ -529,7 +542,7 @@ function Storage({
         })
       }
     >
-      <span className="tile-stack">
+      <span className="tile-stack" aria-busy={report.isLoading}>
         <strong>
           {database ? <Database /> : <HardDrive />}
           {title}
@@ -591,7 +604,8 @@ function Storage({
 function Sync({ preview, compact }: { preview: boolean; compact: boolean }) {
   const client = useQueryClient(),
     navigate = useNavigate();
-  const { data, isLoading, error } = useSyncStatus(desktop && !preview);
+  const active = useContext(DashboardActive);
+  const { data, isLoading, error } = useSyncStatus(desktop && active && !preview);
   const ready =
     data?.configured &&
     data.config?.storageSourceEnabled &&
@@ -645,7 +659,7 @@ function Sync({ preview, compact }: { preview: boolean; compact: boolean }) {
       disabled={busy || isLoading}
       onClick={() => (ready ? sync.mutate() : navigate('/settings?section=sync'))}
     >
-      <span className="tile-stack sync-widget" data-compact={compact}>
+      <span className="tile-stack sync-widget" data-compact={compact} aria-busy={isLoading}>
         <strong>
           <RefreshCw className={busy ? 'spin' : ''} />
           {compact ? null : '数据同步'}
@@ -757,10 +771,49 @@ const modes = [
   { id: 'dark', label: '深色', Icon: Moon },
   { id: 'system', label: '跟随系统', Icon: Monitor },
 ] as const;
+// Keep the same twelve cubic segments in clockwise order so CSS can interpolate
+// the outline. The three lower sun rays join to form the monitor stand.
+const themeShapes = {
+  light: {
+    outline: `M24 14
+      C25.8 14 27.5 14.5 29 15.3 C30.5 16.2 31.8 17.5 32.7 19
+      C33.5 20.5 34 22.2 34 24 C34 25.8 33.5 27.5 32.7 29
+      C31.8 30.5 30.5 31.8 29 32.7 C27.5 33.5 25.8 34 24 34
+      C22.2 34 20.5 33.5 19 32.7 C17.5 31.8 16.2 30.5 15.3 29
+      C14.5 27.5 14 25.8 14 24 C14 22.2 14.5 20.5 15.3 19
+      C16.2 17.5 17.5 16.2 19 15.3 C20.5 14.5 22.2 14 24 14 Z`,
+    rays: 'M3 24L8 24 M9 9L12.7 12.7 M24 3L24 8 M39 9L35.3 12.7 M45 24L40 24',
+    base: 'M9 39L12.7 35.3 M24 40L24 45 M35.3 35.3L39 39',
+  },
+  dark: {
+    outline: `M20 5
+      C18.4 8.2 17.9 11.8 18.5 15.4 C19.1 18.9 20.8 22.1 23.3 24.7
+      C25.9 27.2 29.1 28.9 32.6 29.5 C36.2 30.1 39.8 29.6 43 28
+      C42.3 31.4 40.6 34.6 38.3 37.2 C35.9 39.7 32.9 41.6 29.5 42.6
+      C26.2 43.6 22.6 43.7 19.2 42.8 C15.8 42 12.7 40.2 10.3 37.7
+      C7.8 35.3 6 32.2 5.2 28.8 C4.3 25.4 4.4 21.8 5.4 18.5
+      C6.4 15.1 8.3 12.1 10.8 9.7 C13.4 7.4 16.6 5.7 20 5 Z`,
+    rays: 'M5 24L5 24 M11 10L11 10 M20 5L20 5 M23 25L23 25 M43 28L43 28',
+    base: 'M10 38L10 38 M24 43L24 43 M38 37L38 37',
+  },
+  system: {
+    outline: `M24 6
+      C30 6 35 6 40 6 C42.2 6 44 7.8 44 10
+      C44 13 44 17 44 20 C44 23 44 27 44 30
+      C44 32.2 42.2 34 40 34 C35 34 30 34 24 34
+      C18 34 13 34 8 34 C5.8 34 4 32.2 4 30
+      C4 27 4 23 4 20 C4 17 4 13 4 10
+      C4 7.8 5.8 6 8 6 C13 6 18 6 24 6 Z`,
+    rays: 'M4 24L4 24 M8 6L8 6 M24 6L24 6 M40 6L40 6 M44 24L44 24',
+    base: 'M15 42L24 42 M24 34L24 42 M24 42L33 42',
+  },
+};
+
 function ThemeWidget({ preview }: { preview: boolean }) {
   const preferences = useDesktopPreferences(false);
   const setPreference = useSetDesktopPreferences();
   const mode = themeMode(preferences.data?.theme);
+  const shape = themeShapes[mode];
   const current = modes.findIndex((m) => m.id === mode);
   const next = modes[(current + 1) % modes.length];
   const disabled = preview || !preferences.isSuccess;
@@ -772,8 +825,19 @@ function ThemeWidget({ preview }: { preview: boolean }) {
         onClick={() => void setPreference({ theme: next.id })}
       >
         <span className="theme-scene" aria-hidden>
-          <i className="theme-orb" />
-          <i className="theme-orbit" />
+          <svg
+            viewBox="0 0 48 48"
+            data-icon={mode}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="3.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d={shape.outline} />
+            <path d={shape.rays} strokeWidth={mode === 'light' ? undefined : 0} />
+            <path d={shape.base} strokeWidth={mode === 'dark' ? 0 : undefined} />
+          </svg>
         </span>
         <span className="theme-current">{modes[current].label}</span>
       </Action>

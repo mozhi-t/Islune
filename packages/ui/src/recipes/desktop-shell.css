@@ -38,7 +38,7 @@
   clip-path: circle(var(--theme-reveal-radius) at var(--theme-reveal-origin));
 }
 
-:root[data-theme-reveal] * {
+:root[data-theme-reveal] :where(:not(.theme-scene path)) {
   transition-property: none !important;
 }
 

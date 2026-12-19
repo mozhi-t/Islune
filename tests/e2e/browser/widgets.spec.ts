@@ -683,6 +683,17 @@ test('widget theme follows desktop preferences, preserves other settings and res
   await page.getByRole('button', { name: '收起主页操作' }).click();
   const tile = page.locator('.widget[data-id=theme]');
   const strip = tile.locator('.theme-switch');
+  const scene = tile.locator('.theme-scene');
+  const icon = scene.locator('svg');
+  const outline = icon.locator('path').first();
+  await expect(icon).toHaveAttribute('data-icon', 'light');
+  await expect(icon).toHaveAttribute('fill', 'none');
+  await outline.evaluate((path) => {
+    path.addEventListener('transitionrun', (event) => {
+      if (event instanceof TransitionEvent && event.propertyName === 'd')
+        path.dataset.morphing = path.closest('svg')!.dataset.icon;
+    });
+  });
   const distanceToSelected = () =>
     strip.evaluate((node) => {
       const marker = getComputedStyle(node, '::before');
@@ -692,6 +703,18 @@ test('widget theme follows desktop preferences, preserves other settings and res
       );
     });
   await strip.evaluate((node) => {
+    const capture = document.startViewTransition.bind(document);
+    document.startViewTransition = (update) => {
+      const marker = getComputedStyle(node, '::before');
+      const selected = node.querySelector<HTMLElement>('[aria-pressed=true]')!;
+      const distance =
+        parseFloat(marker.left) + new DOMMatrixReadOnly(marker.transform).m41 - selected.offsetLeft;
+      const artwork = node.parentElement!.querySelector('.theme-scene path')!;
+      node.dataset.settledAtCapture = String(
+        Math.abs(distance) < 0.6 && !artwork.getAnimations().some((a) => a.playState === 'running'),
+      );
+      return capture(update);
+    };
     node.addEventListener('transitionrun', (event) => {
       if (
         event instanceof TransitionEvent &&
@@ -708,8 +731,13 @@ test('widget theme follows desktop preferences, preserves other settings and res
     'true',
   );
   await expect(strip).toHaveAttribute('data-sliding', 'true');
+  await expect(outline).toHaveAttribute('data-morphing', 'dark');
+  await expect(icon).toHaveAttribute('data-icon', 'dark');
+  await expect(strip).toHaveAttribute('data-settled-at-capture', 'true');
   await expect.poll(distanceToSelected).toBeLessThan(0.6);
   await tile.getByRole('button', { name: '切换至跟随系统' }).click();
+  await expect(outline).toHaveAttribute('data-morphing', 'system');
+  await expect(icon).toHaveAttribute('data-icon', 'system');
   await expect.poll(distanceToSelected).toBeLessThan(0.6);
   await expect
     .poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('prefs') ?? 'null')))
@@ -720,6 +748,7 @@ test('widget theme follows desktop preferences, preserves other settings and res
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(icon).toHaveAttribute('data-icon', 'system');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect
     .poll(() =>
@@ -727,6 +756,8 @@ test('widget theme follows desktop preferences, preserves other settings and res
     )
     .toBeLessThan(0.001);
   await tile.getByRole('button', { name: '浅色', exact: true }).click();
+  await expect(icon).toHaveAttribute('data-icon', 'light');
+  await expect(outline).toHaveCSS('transition-duration', '0s');
   await expect.poll(distanceToSelected).toBeLessThan(0.6);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });

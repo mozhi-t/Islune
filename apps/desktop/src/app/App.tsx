@@ -2,6 +2,7 @@ import {
   Component,
   lazy,
   Suspense,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -229,6 +230,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
   }, [navigate]);
   const [ready, setReady] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const openNotifications = useCallback(() => setNotificationsOpen(true), []);
   const unread = useNotificationDelivery();
   const privacyPassword = usePrivacyPasswordStatus();
   const locking = useRef(false);
@@ -362,6 +364,9 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
   );
   const [startupData] = useState(createPluginStartupData);
   const preloadEnabled = general.data?.preloadPlugins === true;
+  const atHome = location.pathname === '/';
+  const homeReady = startupReady && (!isTauri() || !prefs.isPending);
+  const mountDashboard = homeReady && !removeHome && (atHome || preloadEnabled);
   const preloads = usePluginPreloads(
     isTauri() &&
       startupReady &&
@@ -616,6 +621,20 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
           </div>
         )}
         <main className="content" data-official-plugin={Boolean(activeFrame) || undefined}>
+          {mountDashboard && (
+            <div className="content dashboard-page" inert={!atHome}>
+              <PageBoundary onStartupReady={atHome ? onPageReady : undefined}>
+                <Suspense fallback={atHome ? <PageLoading /> : null}>
+                  <Dashboard
+                    active={atHome}
+                    expand={prefs.data?.expandDashboard === true}
+                    onStartupReady={atHome ? onPageReady : undefined}
+                    onNotifications={openNotifications}
+                  />
+                </Suspense>
+              </PageBoundary>
+            </div>
+          )}
           {officialPages.map(({ key, id, entry, version, path }) => {
             const last = retainedLocation(key);
             const speculative = warming?.intent === true && warming.key === key;
@@ -676,8 +695,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
             </PageBoundary>
           )}
           <PageBoundary key={location.pathname} onStartupReady={onPageReady}>
-            {(!startupReady && location.pathname === '/') ||
-            (isTauri() && activePage.plugin && installed.isPending) ? (
+            {(!homeReady && atHome) || (isTauri() && activePage.plugin && installed.isPending) ? (
               <PageLoading />
             ) : unavailable ? (
               <>
@@ -692,23 +710,16 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
                 />
                 <StartupRouteReady onReady={onPageReady} />
               </>
-            ) : activeKey ? null : (
+            ) : activeKey || (atHome && mountDashboard) ? null : (
               <Suspense fallback={<PageLoading />}>
                 <Routes>
                   <Route
                     path="/"
                     element={
-                      removeHome ? (
-                        isTauri() && installed.isPending ? (
-                          <PageLoading />
-                        ) : (
-                          <Navigate to={homeFallback} replace />
-                        )
+                      isTauri() && installed.isPending ? (
+                        <PageLoading />
                       ) : (
-                        <Dashboard
-                          onStartupReady={onPageReady}
-                          onNotifications={() => setNotificationsOpen(true)}
-                        />
+                        <Navigate to={homeFallback} replace />
                       )
                     }
                   />
