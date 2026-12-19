@@ -224,14 +224,16 @@ pub fn index(connection: &Connection, row: &Value) -> CoreResult<()> {
         .as_object()
         .cloned()
         .ok_or_else(|| invalid("记录无效"))?;
-    prepare(&mut canonical, None)?;
     let table = query::access(connection, PLUGIN, "items")?;
+    if table.schema_version <= 4 || row["document"].is_null() {
+        prepare(&mut canonical, None)?;
+    }
     let exists: bool = connection.query_row(
         "SELECT EXISTS(SELECT 1 FROM fragments_items WHERE id=?1)",
         [id],
         |r| r.get(0),
     )?;
-    if exists {
+    if exists && (table.schema_version <= 4 || row["document"].is_null()) {
         query::insert_row(connection, &table, &canonical, true)?;
     }
     connection.execute("DELETE FROM fragments_item_tags WHERE item_id=?1", [id])?;
@@ -276,7 +278,12 @@ pub fn rebuild(connection: &Connection) -> CoreResult<()> {
         }
     }
     connection.execute_batch("DELETE FROM fragments_item_tags; DELETE FROM fragments_tags; CREATE INDEX IF NOT EXISTS idx_fragments_feed ON fragments_items(deleted_at,created_at DESC,id DESC); CREATE UNIQUE INDEX IF NOT EXISTS idx_fragments_tag_path ON fragments_tags(path) WHERE path<>''; CREATE UNIQUE INDEX IF NOT EXISTS idx_fragments_item_tag ON fragments_item_tags(item_id,tag_id);")?;
-    for row in rows {
+    for mut row in rows {
+        if table.schema_version > 4 {
+            let values = row.as_object_mut().ok_or_else(|| invalid("记录无效"))?;
+            prepare(values, None)?;
+            query::insert_row(connection, &table, values, true)?;
+        }
         query::index_record(connection, PLUGIN, &table, &row)?;
     }
     Ok(())

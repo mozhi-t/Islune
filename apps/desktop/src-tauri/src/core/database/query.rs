@@ -567,7 +567,13 @@ fn mutate_with_history(
         if plugin_id == "official.notes" && logical == "folders" {
             super::note_format::validate_folder(connection, &id, &values)?;
         }
-        if plugin_id == super::fragments::PLUGIN && logical == "items" {
+        if plugin_id == super::fragments::PLUGIN
+            && logical == "items"
+            && (table.schema_version <= 4
+                || !["document", "title", "content", "tags", "url"]
+                    .iter()
+                    .all(|k| values.contains_key(*k)))
+        {
             super::fragments::prepare(&mut values, None)?;
         }
         insert_row(connection, &table, &values, false)?;
@@ -705,7 +711,14 @@ fn mutate_with_history(
         if operation == "update" && !(plugin_id == "official.notes" && logical == "documents") {
             project_before_update(connection, plugin_id, &table, &before)?;
         }
-        if operation == "update" && plugin_id == super::fragments::PLUGIN && logical == "items" {
+        if operation == "update"
+            && plugin_id == super::fragments::PLUGIN
+            && logical == "items"
+            && (table.schema_version <= 4
+                || !["document", "title", "content", "tags", "url"]
+                    .iter()
+                    .all(|k| supplied.contains_key(*k)))
+        {
             super::fragments::prepare(&mut supplied, Some(&before))?;
         }
         let base = before["version"].as_i64().unwrap_or(0);
@@ -843,8 +856,33 @@ pub(crate) fn index_record(
     row: &Value,
 ) -> CoreResult<()> {
     let canonical;
+    if table
+        .spec
+        .retention
+        .as_ref()
+        .is_some_and(|policy| !policy.tombstone)
+        && !row["purged_at"].is_null()
+        && plugin_id != super::fragments::PLUGIN
+    {
+        if row["deleted_at"].is_null() {
+            return Err(CoreError::new(
+                "INVALID_ARGUMENT",
+                "清理标记只能用于已删除的记录",
+            ));
+        }
+        guarded(connection, &table.physical, || {
+            connection.execute(
+                &format!("DELETE FROM {} WHERE id=?1", quote(&table.physical)),
+                [&row["id"].as_str().unwrap_or_default()],
+            )?;
+            Ok(())
+        })?;
+    }
     let row = if plugin_id == super::fragments::PLUGIN && table.spec.name == "items" {
         super::fragments::index(connection, row)?;
+        if table.schema_version >= 5 {
+            return index_search(connection, plugin_id, table, row);
+        }
         let mut values = row.as_object().cloned().unwrap_or_default();
         super::fragments::prepare(&mut values, None)?;
         canonical = Value::Object(values);
