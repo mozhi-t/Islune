@@ -2,6 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { createPluginContext, PluginApiError } from './index';
 
 describe('bound SDK protocol', () => {
+  it('submits ordered scoped transactions in a single call', () => {
+    const steps = [{ operation: 'check' as const, table: 'bins', id: 'x', expectedVersion: 1 }];
+    const context = createPluginContext((encoded) => {
+      const req = JSON.parse(encoded);
+      expect(req.operation).toBe('database.transaction');
+      expect(req.payload).toEqual({ operations: steps });
+      return JSON.stringify({
+        apiVersion: '1.x',
+        requestId: req.requestId,
+        ok: true,
+        data: [{ id: 'x', version: 1 }],
+      });
+    });
+    expect(context.database.transaction(steps)[0].version).toBe(1);
+  });
   it('does not put a caller-selected plugin identity on the wire', () => {
     const context = createPluginContext((encoded) => {
       const req = JSON.parse(encoded);

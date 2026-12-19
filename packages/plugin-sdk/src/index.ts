@@ -1,5 +1,7 @@
 import type {
   DatabaseQuery,
+  DatabaseReceipt,
+  DatabaseStep,
   Json,
   PluginRequest,
   PluginResponse,
@@ -10,6 +12,8 @@ import type {
 } from '@workspace/plugin-protocol';
 export type {
   DatabaseQuery,
+  DatabaseReceipt,
+  DatabaseStep,
   Json,
   PluginManifest,
   PluginSettingOption,
@@ -72,6 +76,16 @@ export function createPluginContext(transport: HostTransport = wasmTransport) {
   };
   return {
     database: {
+      transaction: (operations: DatabaseStep[]) =>
+        request<DatabaseReceipt[]>('database.transaction', { operations }),
+      count: (query: Pick<DatabaseQuery, 'table' | 'where' | 'deletedOnly'>) =>
+        request<{ count: number }>('database.count', query).count,
+      restore: (table: string, id: string, expectedVersion?: number) =>
+        request('database.restore', {
+          table,
+          where: { id },
+          ...(expectedVersion === undefined ? {} : { expectedVersion }),
+        }),
       select: <T extends Json = Json>(query: DatabaseQuery) =>
         request<T[]>('database.select', query as unknown as Json),
       insert: <T extends Json = Json>(table: string, values: Record<string, Json>) =>
@@ -88,7 +102,12 @@ export function createPluginContext(transport: HostTransport = wasmTransport) {
           values,
           ...(expectedVersion === undefined ? {} : { expectedVersion }),
         }),
-      delete: (table: string, id: string) => request('database.delete', { table, where: { id } }),
+      delete: (table: string, id: string, expectedVersion?: number) =>
+        request('database.delete', {
+          table,
+          where: { id },
+          ...(expectedVersion === undefined ? {} : { expectedVersion }),
+        }),
     },
     resources: {
       query: <T extends Json = Json>(query: ResourceQuery) =>

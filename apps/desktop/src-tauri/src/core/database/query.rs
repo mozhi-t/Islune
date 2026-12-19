@@ -525,7 +525,7 @@ fn mutate_with_history(
     if operation == "update" && supplied.is_empty() {
         return Err(CoreError::new("INVALID_ARGUMENT", "更新内容不能为空"));
     }
-    let expected_version = if operation == "update" {
+    let expected_version = if matches!(operation, "update" | "delete" | "restore") {
         payload
             .get("expectedVersion")
             .map(|value| {

@@ -368,6 +368,20 @@ export interface UiNode {
   children?: UiNode[];
   action?: { entrypoint: string; payload?: Json };
 }
+export type DatabaseStep =
+  | { operation: 'insert'; table: string; values: Record<string, Json> }
+  | { operation: 'check'; table: string; id: string; expectedVersion: number }
+  | {
+      operation: 'update';
+      table: string;
+      id: string;
+      values: Record<string, Json>;
+      expectedVersion?: number;
+    }
+  | { operation: 'delete' | 'restore'; table: string; id: string; expectedVersion?: number };
+
+export type DatabaseReceipt = { id: string; version: number };
+
 export interface DatabaseQuery {
   table: string;
   where?: Record<string, Json>;
@@ -375,4 +389,5 @@ export interface DatabaseQuery {
   descending?: boolean;
   limit?: number;
   offset?: number;
+  deletedOnly?: boolean;
 }

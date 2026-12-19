@@ -24,6 +24,8 @@ pub fn authorize(db: &Database, id: &str, operation: &str) -> CoreResult<()> {
     check_enabled(db, id)?;
     let required = match operation {
         "database.select"
+        | "database.count"
+        | "database.restore"
         | "database.insert"
         | "database.update"
         | "database.delete"

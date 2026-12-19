@@ -14,6 +14,7 @@ mod sync;
 pub(crate) mod task_list;
 #[cfg(test)]
 mod task_list_tests;
+mod transaction;
 pub(crate) mod trash;
 
 #[cfg(test)]
@@ -737,6 +738,7 @@ impl Database {
             }
         }
         match operation {
+            "transaction" => transaction::execute(&mut connection, plugin_id, payload),
             "select" => query::select(&connection, plugin_id, &payload, false),
             "count" => query::count(&connection, plugin_id, &payload),
             "insert" | "update" | "delete" | "restore" => {
