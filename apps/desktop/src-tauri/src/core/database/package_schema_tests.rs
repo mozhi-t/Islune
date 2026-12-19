@@ -160,3 +160,76 @@ fn notes_package_installs_cleanly_and_upgrades_existing_documents() {
         assert_eq!(conn.query_row("SELECT count(*) FROM sqlite_master WHERE type='index' AND name IN ('idx_notes_block_revisions_identity','idx_notes_revisions_timeline')",[],|r| r.get::<_,i64>(0)).unwrap(),2);
     }
 }
+
+#[test]
+fn package_controls_which_fields_are_indexed_and_projected() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Database::open(&dir.path().join("test.db")).unwrap();
+    let id = "org.example.museum";
+    let manifest = json!({"id":id,"name":"Museum","version":"1.0.0","dbNamespace":"museum","permissions":["storage.own"]});
+    let mut schema = json!({"schemaVersion":1,"tables":[
+        {"name":"exhibits","columns":[{"name":"label","type":"TEXT"},{"name":"catalog","type":"TEXT"}],
+         "search":{"title":"label","fields":["catalog"]},
+         "beforeUpdate":{"into":"changes","fields":{"object_id":"id","prior":"label","sequence":"version"}}},
+        {"name":"changes","columns":[{"name":"object_id","type":"TEXT"},{"name":"prior","type":"TEXT"},{"name":"sequence","type":"INTEGER"}],"search":{}}
+    ]});
+    let mut invalid = schema.clone();
+    invalid["tables"][0]["beforeUpdate"]["into"] = json!("core_plugins");
+    assert!(db.register_plugin(&manifest, &invalid).is_err());
+    db.register_plugin(&manifest, &schema).unwrap();
+    db.dispatch(
+        id,
+        "insert",
+        json!({"table":"exhibits","values":{"id":"a","label":"Marble","catalog":"AXYZ"}}),
+    )
+    .unwrap();
+    let step = json!({"operation":"update","table":"exhibits","id":"a","values":{"label":"Porcelain"},"expectedVersion":1});
+    assert!(
+        db.dispatch(id, "transaction", json!({"operations":[step,step]}))
+            .is_err()
+    );
+    db.dispatch(id, "transaction", json!({"operations":[step]}))
+        .unwrap();
+    let changes = db
+        .dispatch(id, "select", json!({"table":"changes"}))
+        .unwrap();
+    assert_eq!(changes.as_array().unwrap().len(), 1);
+    assert_eq!(changes[0]["prior"], "Marble");
+    assert_eq!(changes[0]["sequence"], 1);
+    assert_eq!(db.search("Marble").unwrap(), json!([]));
+    assert_eq!(db.search("AXYZ").unwrap().as_array().unwrap().len(), 1);
+    schema["schemaVersion"] = json!(2);
+    schema["tables"][0]["search"] = json!({});
+    db.register_plugin(&manifest, &schema).unwrap();
+    assert_eq!(db.search("AXYZ").unwrap(), json!([]));
+}
+
+#[test]
+#[ignore = "requires ISLUNE_TEST_PACKAGE pointing at an independent plugin directory"]
+fn external_package_supports_install_and_upgrade() {
+    let root = std::path::PathBuf::from(std::env::var_os("ISLUNE_TEST_PACKAGE").unwrap());
+    let read = |name: &str| -> Value {
+        serde_json::from_slice(&std::fs::read(root.join(name)).unwrap()).unwrap()
+    };
+    let manifest = read("manifest.json");
+    let id = manifest["id"].as_str().unwrap();
+    let schema = read("database/schema.json");
+    let settings = read("settings.json");
+    let permissions: Vec<String> = serde_json::from_value(manifest["permissions"].clone()).unwrap();
+    for legacy in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Database::open(&dir.path().join("test.db")).unwrap();
+        if legacy {
+            db.seed_official_plugins().unwrap();
+        }
+        db.register_official_package(&manifest, &schema, &permissions, Some(&settings))
+            .unwrap();
+        for table in schema["tables"].as_array().unwrap() {
+            db.dispatch(id, "count", json!({"table":table["name"]}))
+                .unwrap();
+        }
+        if !legacy {
+            assert_eq!(db.plugin_list().unwrap().as_array().unwrap().len(), 1);
+        }
+    }
+}

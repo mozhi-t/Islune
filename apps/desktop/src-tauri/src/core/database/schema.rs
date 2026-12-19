@@ -29,6 +29,32 @@ pub struct TableSpec {
     pub indexes: Vec<IndexSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub history: Option<HistoryPolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search: Option<SearchSpec>,
+    #[serde(
+        default,
+        rename = "beforeUpdate",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub before_update: Option<Projection>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SearchSpec {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub fields: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Projection {
+    pub into: String,
+    pub fields: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub setting: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -194,6 +220,53 @@ pub fn normalize_schema(value: &Value) -> CoreResult<SchemaSpec> {
                 }))
         {
             return Err(invalid("历史记录开关需要默认开启的非空整数字段"));
+        }
+    }
+    for table in &schema.tables {
+        let column = |name: &str| table.columns.iter().find(|c| c.name == name);
+        if let Some(search) = &table.search
+            && (search.fields.len() > 32
+                || (search.title.is_empty() && !search.fields.is_empty())
+                || (!search.title.is_empty()
+                    && column(&search.title).is_none_or(|c| c.kind != "TEXT"))
+                || search.fields.iter().any(|name| column(name).is_none()))
+        {
+            return Err(invalid("搜索字段无效"));
+        }
+        if let Some(rule) = &table.before_update {
+            let target = schema
+                .tables
+                .iter()
+                .find(|t| t.name == rule.into)
+                .ok_or_else(|| invalid("写入目标表不存在"))?;
+            if rule.fields.is_empty()
+                || table.name == target.name
+                || rule
+                    .setting
+                    .as_ref()
+                    .is_some_and(|key| key.is_empty() || key.len() > 96)
+            {
+                return Err(invalid("更新前写入规则无效"));
+            }
+            for (dest, source) in &rule.fields {
+                let from = column(source).ok_or_else(|| invalid("来源字段不存在"))?;
+                if !target
+                    .columns
+                    .iter()
+                    .skip(5)
+                    .any(|c| c.name == *dest && c.kind == from.kind)
+                {
+                    return Err(invalid("写入字段不存在或类型不一致"));
+                }
+            }
+            if target
+                .columns
+                .iter()
+                .skip(5)
+                .any(|c| c.not_null && c.default.is_none() && !rule.fields.contains_key(&c.name))
+            {
+                return Err(invalid("缺少目标表必填字段"));
+            }
         }
     }
     Ok(schema)

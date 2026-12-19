@@ -498,7 +498,7 @@ impl Database {
                 super::note_history::archive(&transaction, Some(&local), &selected, "merge", None)?;
             }
         } else {
-            query::archive_revision(&transaction, &remote.plugin_id, &table.spec.name, &local)?;
+            query::project_before_update(&transaction, &remote.plugin_id, &table, &local)?;
         }
         query::insert_row(
             &transaction,

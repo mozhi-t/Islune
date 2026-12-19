@@ -413,6 +413,17 @@ impl Database {
         let time = now();
         transaction.execute("INSERT INTO core_plugins(id,name,version,api_version,db_namespace,manifest,schema_json,schema_version,official,installed_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?10) ON CONFLICT(id) DO UPDATE SET name=excluded.name,version=excluded.version,api_version=excluded.api_version,manifest=excluded.manifest,schema_json=excluded.schema_json,schema_version=excluded.schema_version,enabled=CASE WHEN excluded.official=0 AND core_plugins.installed=0 THEN 1 ELSE core_plugins.enabled END,installed=CASE WHEN excluded.official=1 THEN core_plugins.installed ELSE 1 END,updated_at=excluded.updated_at", params![id,name,version,api,namespace,serde_json::to_string(manifest)?,encoded,schema.schema_version,official,time])?;
         schema::install_schema(&transaction, id, namespace, &schema, previous.as_ref())?;
+        if let Some(old) = &previous {
+            for table in &schema.tables {
+                if old
+                    .tables
+                    .iter()
+                    .any(|t| t.name == table.name && t.search != table.search)
+                {
+                    query::reindex(&transaction, id, &table.name)?;
+                }
+            }
+        }
         let encoded_settings = package_settings.map(serde_json::to_string).transpose()?;
         transaction.execute(
             "UPDATE core_plugins SET settings_json=?2 WHERE id=?1",

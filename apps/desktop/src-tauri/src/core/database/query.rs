@@ -613,7 +613,7 @@ fn mutate_with_history(
             }
         }
         if operation == "update" && !(plugin_id == "official.notes" && logical == "documents") {
-            archive_revision(connection, plugin_id, logical, &before)?;
+            project_before_update(connection, plugin_id, &table, &before)?;
         }
         if operation == "update" && plugin_id == super::fragments::PLUGIN && logical == "items" {
             super::fragments::prepare(&mut supplied, Some(&before))?;
@@ -680,14 +680,36 @@ fn mutate_with_history(
     }
 }
 
-pub(super) fn archive_revision(
+pub(super) fn project_before_update(
     connection: &Connection,
     plugin_id: &str,
-    logical: &str,
+    table: &TableAccess,
     before: &Value,
 ) -> CoreResult<()> {
-    let values = match (plugin_id, logical) {
-        ("official.whiteboard", "boards") => {
+    if let Some(rule) = &table.spec.before_update {
+        if let Some(key) = &rule.setting
+            && super::settings::plugin_value(connection, plugin_id, key)? == false
+        {
+            return Ok(());
+        }
+        let values: Map<String, Value> = rule
+            .fields
+            .iter()
+            .map(|(dest, source)| (dest.clone(), before[source].clone()))
+            .collect();
+        // Only INSERT is allowed, so projections cannot recursively trigger themselves.
+        mutate(
+            connection,
+            plugin_id,
+            "insert",
+            json!({"table":rule.into,"values":values}),
+            false,
+        )?;
+        return Ok(());
+    }
+    // Compatibility for packages published before projections were available.
+    let values = match (plugin_id, table.spec.name.as_str()) {
+        ("official.whiteboard", "boards") if table.schema_version == 1 => {
             if super::settings::plugin_value(connection, plugin_id, "historyEnabled")? == false {
                 return Ok(());
             }
@@ -702,6 +724,25 @@ pub(super) fn archive_revision(
         json!({"table":"revisions","values":values}),
         false,
     )?;
+    Ok(())
+}
+
+pub(super) fn reindex(connection: &Connection, plugin_id: &str, name: &str) -> CoreResult<()> {
+    let table = access(connection, plugin_id, name)?;
+    let columns = table
+        .spec
+        .columns
+        .iter()
+        .map(|c| quote(&c.name))
+        .collect::<Vec<_>>()
+        .join(",");
+    let mut stmt = connection.prepare(&format!(
+        "SELECT {columns} FROM {} WHERE deleted_at IS NULL",
+        quote(&table.physical)
+    ))?;
+    for row in stmt.query_map([], |row| row_values(row, &table.spec))? {
+        index_search(connection, plugin_id, &table, &row?)?;
+    }
     Ok(())
 }
 
@@ -722,6 +763,15 @@ pub(crate) fn index_record(
         row
     };
 
+    index_search(connection, plugin_id, table, row)
+}
+
+fn index_search(
+    connection: &Connection,
+    plugin_id: &str,
+    table: &TableAccess,
+    row: &Value,
+) -> CoreResult<()> {
     let id = row["id"].as_str().unwrap_or_default();
     let search_rowid: Option<i64> = connection
         .query_row(
@@ -741,37 +791,38 @@ pub(crate) fn index_record(
     if !row["deleted_at"].is_null() {
         return Ok(());
     }
-    // History is reached through its document, not as duplicate global-search hits.
-    if plugin_id == "official.notes"
-        && matches!(table.spec.name.as_str(), "revisions" | "block_revisions")
-    {
-        return Ok(());
-    }
-    if ![
-        "documents",
-        "events",
-        "tasks",
-        "items",
-        "services",
-        "boards",
-    ]
-    .contains(&table.spec.name.as_str())
-        && !table
-            .spec
-            .columns
-            .iter()
-            .any(|column| column.name == "title")
-    {
-        return Ok(());
-    }
-    let title = row["title"]
-        .as_str()
-        .or_else(|| row["name"].as_str())
-        .filter(|title| !title.is_empty())
-        .unwrap_or("未命名");
-    let body = ["plain_text", "description", "content", "notes", "url"]
-        .iter()
-        .filter_map(|field| row.get(*field))
+    let (title, fields): (Option<&str>, Vec<&str>) = if let Some(search) = &table.spec.search {
+        if search.title.is_empty() {
+            return Ok(());
+        }
+        (
+            row[&search.title].as_str(),
+            search.fields.iter().map(String::as_str).collect(),
+        )
+    } else {
+        // Legacy packages did not declare searchable fields.
+        if (plugin_id == "official.notes"
+            && matches!(table.spec.name.as_str(), "revisions" | "block_revisions"))
+            || (!matches!(
+                table.spec.name.as_str(),
+                "documents" | "events" | "tasks" | "items" | "services" | "boards"
+            ) && !table
+                .spec
+                .columns
+                .iter()
+                .any(|column| column.name == "title"))
+        {
+            return Ok(());
+        }
+        (
+            row["title"].as_str().or_else(|| row["name"].as_str()),
+            vec!["plain_text", "description", "content", "notes", "url"],
+        )
+    };
+    let title = title.filter(|title| !title.is_empty()).unwrap_or("未命名");
+    let body = fields
+        .into_iter()
+        .filter_map(|field| row.get(field))
         .map(|value| {
             value
                 .as_str()
