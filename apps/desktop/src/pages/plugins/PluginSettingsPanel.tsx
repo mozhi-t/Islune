@@ -84,6 +84,7 @@ export function PluginSettingsPanel({
   const [saved, setSaved] = useState<SavedOptions>();
   const [showErrors, setShowErrors] = useState(false);
   const [saveError, setSaveError] = useState<string>();
+  const [runningAction, setRunningAction] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const saveLock = useRef(false);
@@ -197,7 +198,39 @@ export function PluginSettingsPanel({
     }
   }
 
+  async function runAction(entrypoint: string) {
+    if (runningAction || dirty || saving || !plugin.entrypoints?.actions?.includes(entrypoint)) return;
+    setRunningAction(entrypoint);
+    try {
+      await call('plugin_invoke', { id: plugin.id, entrypoint, payload: {} });
+      setSaved(undefined);
+      setDraft(new Map());
+      await client.invalidateQueries({ queryKey });
+      void client.invalidateQueries({ queryKey: ['plugin-widget', plugin.id] });
+      notify('操作已完成', 'success');
+    } catch (error) {
+      notify((error as Error).message, 'error');
+    } finally {
+      setRunningAction(undefined);
+    }
+  }
+
   function renderAction(option: PluginActionOption) {
+    if (option.action.startsWith('invoke.')) {
+      const entrypoint = option.action.slice('invoke.'.length);
+      if (!plugin.entrypoints?.actions?.includes(entrypoint)) return null;
+      return (
+        <Button
+          variant="outline"
+          busy={runningAction === entrypoint}
+          disabled={!native || !plugin.enabled || dirty || saving || !!runningAction}
+          title={dirty ? '请先保存设置' : option.label}
+          onClick={() => void runAction(entrypoint)}
+        >
+          执行
+        </Button>
+      );
+    }
     if (!plugin.official || plugin.id !== 'official.notes') return null;
     if (option.action === 'manageSnapshots') {
       return (
@@ -267,7 +300,7 @@ export function PluginSettingsPanel({
         {showLoading ? null : showHistory ? (
           <PluginSettingsHistory pluginId={plugin.id} onBack={() => setShowHistory(false)} />
         ) : (
-          <div inert={saving} aria-busy={saving}>
+          <div inert={saving || !!runningAction} aria-busy={saving || !!runningAction}>
             {!groups.length && !contributions.length && (
               <p className="muted">此插件暂未提供设置项。</p>
             )}

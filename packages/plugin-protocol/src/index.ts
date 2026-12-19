@@ -129,7 +129,11 @@ const settingsDocumentSchema = z.fromJSONSchema(
   settingsSchema as Parameters<typeof z.fromJSONSchema>[0],
 );
 
-export function parsePluginSettings(input: unknown, allowActions = false): PluginSettings {
+export function parsePluginSettings(
+  input: unknown,
+  allowActions = false,
+  actions: readonly string[] = [],
+): PluginSettings {
   const settings = settingsDocumentSchema.parse(input) as PluginSettings;
   const groups = new Set<string>();
   const keys = new Set<string>();
@@ -140,8 +144,15 @@ export function parsePluginSettings(input: unknown, allowActions = false): Plugi
       if (keys.has(option.key) || keys.size >= 128)
         throw new Error('Settings must have unique keys with a maximum of 128 options.');
       keys.add(option.key);
-      if (option.type === 'action' && !allowActions)
-        throw new Error('Host actions are reserved for bundled plugins.');
+      if (option.type === 'action') {
+        if (option.action.startsWith('invoke.')) {
+          const name = option.action.slice('invoke.'.length);
+          if (!actions.includes(name))
+            throw new Error('Settings action must be declared in entrypoints.actions.');
+        } else if (!allowActions) {
+          throw new Error('Host actions are reserved for bundled plugins.');
+        }
+      }
       if (
         option.type === 'select' &&
         (new Set(option.choices.map((choice) => choice.value)).size !== option.choices.length ||

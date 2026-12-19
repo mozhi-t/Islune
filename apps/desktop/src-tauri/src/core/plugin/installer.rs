@@ -173,6 +173,7 @@ fn prepare_bytes(
         Some(crate::core::database::settings::declaration(
             &fs::read(&settings_path)?,
             official_identity,
+            &manifest.entrypoints.actions,
         )?)
     } else {
         None

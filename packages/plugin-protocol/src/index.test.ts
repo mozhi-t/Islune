@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { ManifestSchema, WidgetsFileSchema, SearchProviderHitSchema } from './index';
+import {
+  parsePluginSettings,
+  ManifestSchema,
+  WidgetsFileSchema,
+  SearchProviderHitSchema,
+} from './index';
 const manifest = {
   id: 'com.example.test',
   name: 'Test',
@@ -76,4 +81,13 @@ describe('widgets.json', () => {
     expect(parse({ preview: { progress: 101 } })).toBe(false);
     expect(parse({ preview: { html: '<script/>' } })).toBe(false);
   });
+});
+
+it('only accepts settings actions exported by the package', () => {
+  const option = { key: 'refresh', type: 'action', label: 'Refresh', action: 'invoke.refresh' };
+  const settings = { schemaVersion: 1, groups: [{ id: 'data', title: 'Data', options: [option] }] };
+  expect(() => parsePluginSettings(settings)).toThrow();
+  expect(parsePluginSettings(settings, false, ['refresh'])).toEqual(settings);
+  option.action = 'manageSnapshots';
+  expect(() => parsePluginSettings(settings, false, ['refresh'])).toThrow();
 });

@@ -29,7 +29,7 @@ fn invalid(message: impl Into<String>) -> CoreError {
     CoreError::new("INVALID_ARGUMENT", message)
 }
 
-pub fn declaration(bytes: &[u8], official: bool) -> CoreResult<Value> {
+pub fn declaration(bytes: &[u8], official: bool, actions: &[String]) -> CoreResult<Value> {
     if bytes.len() > 128 * 1024 {
         return Err(invalid("插件设置声明超过大小限制"));
     }
@@ -48,8 +48,13 @@ pub fn declaration(bytes: &[u8], official: bool) -> CoreResult<Value> {
                 return Err(invalid("插件设置键必须唯一，每个插件最多 128 项"));
             }
             if option["type"] == "action" {
-                if !official {
-                    return Err(invalid("设置操作按钮仅供内置插件使用"));
+                let action = option["action"].as_str().unwrap_or_default();
+                if let Some(name) = action.strip_prefix("invoke.") {
+                    if !actions.iter().any(|declared| declared == name) {
+                        return Err(invalid("设置操作未在插件清单中声明"));
+                    }
+                } else if !official {
+                    return Err(invalid("设置操作只能调用本插件声明的入口"));
                 }
             } else if !valid(option, &option["default"]) {
                 return Err(invalid("插件设置默认值与声明不符"));
@@ -429,6 +434,18 @@ mod tests {
     }
 
     #[test]
+    fn settings_buttons_require_declared_exports() {
+        let raw = serde_json::to_vec(
+            &json!({"schemaVersion":1,"groups":[{"id":"data","title":"Data","options":[
+                {"type":"action","key":"refresh","label":"Refresh","action":"invoke.refresh"}
+            ]}]}),
+        )
+        .unwrap();
+        assert!(declaration(&raw, false, &[]).is_err());
+        assert!(declaration(&raw, false, &["refresh".into()]).is_ok());
+    }
+
+    #[test]
     fn declared_settings_survive_preserved_reinstall_and_reset_after_purge() {
         let directory = tempfile::tempdir().unwrap();
         let db = Database::open(&directory.path().join("settings.db")).unwrap();
@@ -439,7 +456,7 @@ mod tests {
             {"type":"number","key":"width","label":"Width","default":25,"integer":true,"min":10,"max":50},
             {"type":"boolean","key":"compact","label":"Compact","default":false}
         ]}]});
-        let definition = declaration(&serde_json::to_vec(&document).unwrap(), false).unwrap();
+        let definition = declaration(&serde_json::to_vec(&document).unwrap(), false, &[]).unwrap();
         db.register_plugin_with_grants(&manifest, &schema, &[], Some(&definition))
             .unwrap();
         assert_eq!(db.plugin_setting_options(id, None).unwrap()["width"], 25);

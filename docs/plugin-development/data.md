@@ -47,6 +47,16 @@ WASM 入口通过 `createPluginContext()` 同步调用。独立插件窗口通�
 }
 ```
 
+## 设置页操作
+
+在 manifest.json 的 `entrypoints.actions` 中声明并导出 WASM 函数，例如 `refresh`。在 settings.json 的分组中添加操作按钮。
+
+```json
+{ "type": "action", "key": "refresh", "label": "刷新借阅记录", "action": "invoke.refresh" }
+```
+
+桌面端插件管理页会在用户保存设置并点击执行后调用该入口，参数为空对象。插件可以通过 `context.settings.get` 读取已保存的值。入口仍受插件自身授权约束，宿主不会把正在编辑的草稿传给它。CLI 和安装器都检查入口声明。
+
 ## 查询和写入
 
 ```ts

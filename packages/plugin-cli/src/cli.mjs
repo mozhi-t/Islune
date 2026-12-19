@@ -83,7 +83,11 @@ async function validate(dir, requireWasm = true) {
   if (settings) {
     if (settings.length > 128 * 1024) throw new Error('Settings declaration exceeds 128 KiB.');
     if (manifest.settingsOptions) throw new Error('Use settings.json or manifest.settingsOptions.');
-    parsePluginSettings(JSON.parse(settings.toString('utf8')), manifest.id.startsWith('official.'));
+    parsePluginSettings(
+      JSON.parse(settings.toString('utf8')),
+      manifest.id.startsWith('official.'),
+      manifest.entrypoints.actions,
+    );
   }
   if (requireWasm) {
     const wasm = await readFile(join(dir, manifest.entrypoints.wasm));
