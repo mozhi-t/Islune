@@ -398,6 +398,29 @@ fn bound_window_does_not_accept_another_window_or_token() {
             .invoke_bound("plugin-example", "wrong", "run", Value::Null)
             .is_err()
     );
+    let request = |op: &str, data: Value| {
+        manager.invoke_bound("plugin-example", &token, "host.request",
+            json!({"apiVersion":"1.x","requestId":"test","pluginId":"official.notes","operation":op,"payload":data}))
+    };
+    let result = request(
+        "database.transaction",
+        json!({"operations":[
+            {"operation":"insert","table":"items","values":{"id":"example","title":"Example"}}
+        ]}),
+    )
+    .unwrap();
+    assert_eq!(result["data"][0]["id"], "example");
+    assert_eq!(
+        request("database.count", json!({"table":"items"})).unwrap()["data"]["count"],
+        1
+    );
+    assert!(request("notes.history", json!({})).is_err());
+    assert_eq!(
+        request("database.select", json!({"table":"documents"})).unwrap()["ok"],
+        false
+    );
+    manager.set_permissions("com.example.test", &[]).unwrap();
+    assert!(request("database.count", json!({"table":"items"})).is_ok_and(|r| r["ok"] == false));
     manager.set_enabled("com.example.test", false).unwrap();
     assert!(
         manager

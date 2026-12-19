@@ -610,6 +610,27 @@ impl PluginManager {
     ) -> CoreResult<Value> {
         permissions::bounded_json(&payload)?;
         let id = self.bound_identity(label, token)?;
+        // Dotted names cannot collide with a guest export. Use exactly the same
+        // permission and payload checks as WASM, with the window's bound identity.
+        if entrypoint == "host.request" {
+            let operation = payload["operation"].as_str().unwrap_or_default();
+            if !matches!(
+                operation.split_once('.'),
+                Some((
+                    "database" | "storage" | "settings" | "resources" | "events" | "scheduler",
+                    _
+                ))
+            ) {
+                return Err(CoreError::new(
+                    "UNSUPPORTED_OPERATION",
+                    "此接口不支持窗口调用",
+                ));
+            }
+            let result = self
+                .bridge
+                .dispatch(&id, &serde_json::to_string(&payload)?)?;
+            return Ok(serde_json::from_str(&result)?);
+        }
         self.invoke(&id, entrypoint, payload)
     }
 
