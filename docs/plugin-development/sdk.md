@@ -15,7 +15,7 @@ SDK 是 Extism 的同步 Host Function 协议封装，不运行后台 JS 事件�
 
 CRUD 使用逻辑表名、结构化 where 和 values。select 支持 orderBy 字段、descending、limit（1–1000）；update/delete 必须提供条件。跨插件资源只能通过授权的 Resource API，不可通过表名绕过。
 
-`resources.query({provider, resource, where?, limit?})` 查询提供者已公开的资源；`resources.get({pluginId, resourceType, resourceId})` 通过同一查询协议读取单条。`resources.create({provider, resource, values})` 仅在提供者明确公开 create 且消费方拥有授权时可用。首版没有跨插件任意更新接口。
+`resources.query({provider, resource, where?, limit?})` 查询提供者已公开的资源；`resources.get({pluginId, resourceType, resourceId})` 通过同一查询协议读取单条。`resources.create({provider, resource, values})` 仅在提供者明确公开 create 且消费方拥有授权时可用。事务也支持创建资源、追加 JSON 数组元素及关联来源，见[跨插件事务](data.md#跨插件事务)。
 
 提供者在 Manifest 中声明 `contributes.resources: [{id, name, type, table, actions: ["read", "create"], fields?}]`。table 必须属于提供者，fields 可以缩小对外可见字段。
 

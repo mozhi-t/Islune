@@ -720,3 +720,75 @@ fn compiled_focus_timer_scheduler_survives_restart_and_respects_revocation() {
         1
     );
 }
+
+#[test]
+#[ignore = "requires ISLUNE_TEST_PLUGINS with independently built plugin engines"]
+fn external_resource_actions_run_inside_the_plugin() {
+    let root = PathBuf::from(std::env::var_os("ISLUNE_TEST_PLUGINS").unwrap());
+    let (_temp, db, _) = setup();
+    for name in ["fragments", "whiteboard", "notes", "task-list"] {
+        let read = |file: &str| -> Value {
+            serde_json::from_slice(&fs::read(root.join(name).join(file)).unwrap()).unwrap()
+        };
+        let manifest = read("manifest.json");
+        super::manifest::PluginManifest::parse(&serde_json::to_vec(&manifest).unwrap()).unwrap();
+        let permissions: Vec<String> =
+            serde_json::from_value(manifest["permissions"].clone()).unwrap();
+        db.register_official_package(
+            &manifest,
+            &read("database/schema.json"),
+            &permissions,
+            Some(&read("settings.json")),
+        )
+        .unwrap();
+    }
+    let caller = "official.fragments";
+    let bridge = Arc::new(HostBridge {
+        database: db.clone(),
+        registry: Arc::new(Mutex::new(ContributionRegistry::default())),
+        service: RwLock::new(None),
+    });
+    let mut guest = super::runtime::ExtismHost::load(
+        fs::read(root.join("fragments/engine.wasm")).unwrap(),
+        caller.into(),
+        bridge,
+    )
+    .unwrap();
+    db.dispatch(
+        caller,
+        "insert",
+        json!({"table":"items","values":{"id":"idea","content":"第一行\n第二行"}}),
+    )
+    .unwrap();
+    db.dispatch(
+        "official.whiteboard",
+        "insert",
+        json!({"table":"boards","values":{"id":"board"}}),
+    )
+    .unwrap();
+    for target in ["note", "task", "whiteboard"] {
+        let mut payload = json!({"id":"idea","target":target});
+        if target == "whiteboard" {
+            payload["targetId"] = json!("board");
+        }
+        let result = guest.call("convert_fragment", &payload).unwrap();
+        assert_eq!(result["alreadyConverted"], false);
+        let retry = guest.call("convert_fragment", &payload).unwrap();
+        assert_eq!(retry["alreadyConverted"], true);
+        assert_eq!(retry["reference"], result["reference"]);
+    }
+    let read = |id, table: &str| db.dispatch(id, "select", json!({"table":table})).unwrap();
+    assert_eq!(
+        read("official.notes", "documents")[0]["plain_text"],
+        "第一行\n第二行"
+    );
+    assert_eq!(
+        read("official.task-list", "tasks")[0]["description"],
+        "第一行\n第二行"
+    );
+    assert_eq!(
+        read("official.whiteboard", "boards")[0]["elements"][0]["text"],
+        "第一行\n第二行"
+    );
+    assert_eq!(read(caller, "items")[0]["status"], "converted");
+}

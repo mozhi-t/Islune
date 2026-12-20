@@ -604,14 +604,24 @@
               },
               "actions": {
                 "minItems": 1,
-                "maxItems": 2,
+                "maxItems": 3,
                 "type": "array",
                 "items": {
                   "type": "string",
                   "enum": [
                     "read",
-                    "create"
+                    "create",
+                    "append"
                   ]
+                }
+              },
+              "appendFields": {
+                "minItems": 1,
+                "maxItems": 128,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,62}$"
                 }
               },
               "fields": {

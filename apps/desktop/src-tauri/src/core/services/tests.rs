@@ -119,70 +119,63 @@ fn note_attachments_use_the_document_directory_and_detected_extension() {
 }
 
 #[test]
-fn idea_conversion_is_transactional_idempotent_and_creates_sync_logs() {
-    let (_directory, db, services) = workspace();
+fn resource_writes_check_exports_grants_and_roll_back_links_with_data() {
+    let (_directory, db, _) = workspace();
+    let a = "org.example.catalog";
+    let b = "org.example.collection";
+    let schema = json!({"schemaVersion":1,"tables":[{"name":"items","columns":[
+        {"name":"title","type":"TEXT"},{"name":"entries","type":"JSON","default":[]},
+        {"name":"hidden","type":"JSON","default":[]}
+    ]}]});
+    for (id, namespace) in [(a, "catalog"), (b, "collection")] {
+        db.register_plugin(&json!({"id":id,"name":namespace,"dbNamespace":namespace,
+            "version":"1.0.0","permissions":["storage.own","resources.write"],"contributes":{"resources":[
+                {"type":"list","table":"items","actions":["read","create","append"],"appendFields":["entries"]}
+            ]}}), &schema).unwrap();
+    }
     db.dispatch(
-        "official.fragments",
+        a,
         "insert",
-        json!({"table":"items","values":{"id":"idea","title":"想法","content":"第一行\n第二行"}}),
+        json!({"table":"items","values":{"id":"one","title":"Source"}}),
     )
     .unwrap();
-    let request = json!({"source":{"pluginId":"official.fragments","resourceType":"items","resourceId":"idea"},"target":"note"});
-    let created = services
-        .request("official.fragments", "resources.convert", request.clone())
+    let run = |ops: Value| db.dispatch(a, "transaction", json!({"operations":ops}));
+    let links = || {
+        db.connection
+            .lock()
+            .unwrap()
+            .query_row("SELECT COUNT(*) FROM core_resource_links", [], |row| {
+                row.get::<_, i64>(0)
+            })
+            .unwrap()
+    };
+    let read = || db.dispatch(b, "select", json!({"table":"items"})).unwrap();
+    let create = json!({"operation":"createResource","provider":b,"resource":"list","values":{"id":"two","title":"List"},"linkFrom":{"resource":"list","id":"one"}});
+    let mut append = json!({"operation":"appendResource","provider":b,"resource":"list","id":"two","field":"entries","value":{"name":"Leaf"},"expectedVersion":1});
+    let update = json!({"operation":"update","table":"items","id":"one","values":{"title":"Done"},"expectedVersion":1});
+    let mut missing = create.clone();
+    missing["linkFrom"]["id"] = json!("absent");
+    assert!(run(json!([missing])).is_err());
+    let mut bad = append.clone();
+    bad["field"] = json!("hidden");
+    assert!(run(json!([create, update, bad])).is_err());
+    assert_eq!(links(), 0);
+    assert_eq!(read(), json!([]));
+    assert_eq!(db.pending_sync_changes().unwrap().len(), 1);
+    assert_eq!(
+        run(json!([create, append, update])).unwrap()[1]["version"],
+        2
+    );
+    assert_eq!(links(), 1);
+    assert_eq!(read()[0]["entries"], json!([{"name":"Leaf"}]));
+    assert!(run(json!([append])).is_err());
+    append["expectedVersion"] = json!(2);
+    assert!(run(json!([append, update])).is_err());
+    assert_eq!(read()[0]["version"], 2);
+    db.set_plugin_permissions(a, &["storage.own".into()])
         .unwrap();
-    assert_eq!(created["reference"]["pluginId"], "official.notes");
-    assert_eq!(
-        services
-            .request("official.fragments", "resources.convert", request)
-            .unwrap()["alreadyConverted"],
-        true
-    );
-    let notes = db
-        .dispatch("official.notes", "select", json!({"table":"documents"}))
-        .unwrap();
-    assert_eq!(notes.as_array().unwrap().len(), 1);
-    assert_eq!(notes[0]["plain_text"], "第一行\n第二行");
-    assert_eq!(
-        db.dispatch("official.fragments", "select", json!({"table":"items"}))
-            .unwrap()[0]["status"],
-        "converted"
-    );
-    assert!(
-        db.pending_sync_changes()
-            .unwrap()
-            .iter()
-            .any(|change| change.plugin_id == "official.notes")
-    );
-}
-
-#[test]
-fn denied_conversion_does_not_partially_modify_idea_or_destination() {
-    let (_directory, db, services) = workspace();
-    db.dispatch(
-        "official.fragments",
-        "insert",
-        json!({"table":"items","values":{"id":"idea","content":"content"}}),
-    )
-    .unwrap();
-    db.set_plugin_permissions(
-        "official.fragments",
-        &["storage.own".into(), "resources.read".into()],
-    )
-    .unwrap();
-    assert!(services.request("official.fragments","resources.convert",json!({"source":{"pluginId":"official.fragments","resourceType":"items","resourceId":"idea"},"target":"task"})).is_err());
-    assert_eq!(
-        db.dispatch("official.fragments", "select", json!({"table":"items"}))
-            .unwrap()[0]["status"],
-        "inbox"
-    );
-    assert!(
-        db.dispatch("official.task-list", "select", json!({"table":"tasks"}))
-            .unwrap()
-            .as_array()
-            .unwrap()
-            .is_empty()
-    );
+    assert!(run(json!([append])).is_err());
+    assert_eq!(read()[0]["version"], 2);
 }
 
 #[test]

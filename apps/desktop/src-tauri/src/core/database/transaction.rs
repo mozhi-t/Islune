@@ -17,6 +17,21 @@ struct Batch {
     deny_unknown_fields
 )]
 enum Step {
+    CreateResource {
+        provider: String,
+        resource: String,
+        values: serde_json::Map<String, Value>,
+        link_from: Option<Source>,
+    },
+    AppendResource {
+        provider: String,
+        resource: String,
+        id: String,
+        field: String,
+        value: Value,
+        expected_version: Option<i64>,
+        link_from: Option<Source>,
+    },
     Insert {
         table: String,
         values: serde_json::Map<String, Value>,
@@ -42,6 +57,92 @@ enum Step {
         id: String,
         expected_version: i64,
     },
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Source {
+    resource: String,
+    id: String,
+}
+
+fn resource_write(
+    tx: &Connection,
+    caller: &str,
+    action: &str,
+    data: Value,
+    source: Option<Source>,
+) -> CoreResult<Value> {
+    super::require_permission(tx, caller, "resources.write")?;
+    let (provider, definition) = query::resource_access(tx, caller, &data, action)?;
+    super::require_permission(tx, &provider, "storage.own")?;
+    let row = if action == "create" {
+        query::mutate(
+            tx,
+            &provider,
+            "insert",
+            json!({
+                "table":definition["table"], "values":data["values"]
+            }),
+            false,
+        )?
+    } else {
+        let field = data["field"]
+            .as_str()
+            .ok_or_else(|| CoreError::new("INVALID_ARGUMENT", "缺少追加字段"))?;
+        let table = definition["table"]
+            .as_str()
+            .ok_or_else(|| CoreError::new("INVALID_RESOURCE", "缺少资源表"))?;
+        if !definition["appendFields"]
+            .as_array()
+            .is_some_and(|fields| fields.contains(&data["field"]))
+            || !query::access(tx, &provider, table)?
+                .spec
+                .columns
+                .iter()
+                .any(|c| c.name == field && c.kind == "JSON")
+        {
+            return Err(CoreError::new(
+                "RESOURCE_NOT_EXPORTED",
+                "该字段未开放列表追加",
+            ));
+        }
+        let mut request = json!({"table":table,"where":{"id":data["id"]}});
+        let mut rows = query::select(tx, &provider, &request, false)?;
+        let row = rows
+            .as_array_mut()
+            .and_then(|rows| rows.first_mut())
+            .ok_or_else(|| CoreError::new("RECORD_NOT_FOUND", "目标资源不存在"))?;
+        let items = row
+            .get_mut(field)
+            .and_then(Value::as_array_mut)
+            .ok_or_else(|| CoreError::new("INVALID_RESOURCE", "目标字段不是列表"))?;
+        items.push(data["value"].clone());
+        request["values"] = json!({(field):items});
+        if !data["expectedVersion"].is_null() {
+            request["expectedVersion"] = data["expectedVersion"].clone();
+        }
+        query::mutate(tx, &provider, "update", request, false)?
+    };
+    if let Some(source) = source {
+        let rows = query::resource_query(
+            tx,
+            caller,
+            &json!({
+                "provider":caller,"resource":source.resource,"where":{"id":source.id},"limit":1
+            }),
+        )?;
+        if rows[0]["id"] != source.id {
+            return Err(CoreError::new("RECORD_NOT_FOUND", "来源资源不存在"));
+        }
+        tx.execute(
+            "INSERT INTO core_resource_links(id,source_plugin_id,source_type,source_id,target_plugin_id,target_type,target_id,created_at)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
+            rusqlite::params![uuid::Uuid::new_v4().to_string(),caller,source.resource,source.id,
+                provider,data["resource"].as_str(),row["id"].as_str(),super::now()],
+        )?;
+    }
+    Ok(row)
 }
 
 // Identity comes from the bound caller. Never recursively dispatch commands or run
@@ -70,6 +171,33 @@ pub(super) fn execute(
             data
         };
         let row = match step {
+            Step::CreateResource {
+                provider,
+                resource,
+                values,
+                link_from,
+            } => resource_write(
+                &tx,
+                plugin,
+                "create",
+                json!({"provider":provider,"resource":resource,"values":values}),
+                link_from,
+            )?,
+            Step::AppendResource {
+                provider,
+                resource,
+                id,
+                field,
+                value,
+                expected_version,
+                link_from,
+            } => resource_write(
+                &tx,
+                plugin,
+                "append",
+                json!({"provider":provider,"resource":resource,"id":id,"field":field,"value":value,"expectedVersion":expected_version}),
+                link_from,
+            )?,
             Step::Check {
                 table,
                 id,

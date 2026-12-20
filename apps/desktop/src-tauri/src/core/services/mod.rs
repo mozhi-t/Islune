@@ -3,7 +3,6 @@ mod calendar; // Legacy calendar.schedule adapter.
 mod notification_history;
 mod notifications;
 mod plugin_jobs;
-mod resources;
 pub(crate) mod storage_analysis;
 pub(crate) mod task_list;
 #[cfg(test)]
@@ -64,7 +63,6 @@ impl CoreServices {
         match operation {
             "resources.query" => self.db.dispatch(caller, "resources.query", payload),
             "resources.create" => self.db.dispatch(caller, "resources.create", payload),
-            "resources.convert" => self.convert_idea(caller, payload),
             "calendar.complete" => self
                 .task_list_request(caller, "taskList.complete", payload)
                 .map(|task| json!({"task":task,"nextTask":null})),

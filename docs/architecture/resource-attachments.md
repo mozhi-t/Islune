@@ -4,16 +4,7 @@
 
 资源 query/create 使用数据库已有声明式 Resource API，校验源/目标插件状态、用户授权、导出的资源动作及允许字段。插件不获得连接或物理表名。
 
-想法转换调用 `resources.convert`：
-
-```json
-{
-  "source": { "pluginId": "official.fragments", "resourceType": "items", "resourceId": "idea-id" },
-  "target": "note"
-}
-```
-
-`target` 支持 `note/task/whiteboard`；白板可传 `targetId` 添加到现有白板。Core 在一个 SQLite 事务内检查权限、创建目标资源、写资源引用、标记源想法 converted，并写全部业务同步日志。`converted_to` 按目标类型记录引用，重复转换相同目标返回既有引用。
+跨插件写入可以通过 `database.transaction` 把自身记录更新、资源创建或追加和来源关联放在同一事务。见[数据接口](../plugin-development/data.md)。转换规则、目标字段映射和重复请求处理由调用插件负责。原先主窗口专用的 `resources.convert` 已移除，碎片笔记使用插件入口 `convert_fragment`。
 
 附件导入上限 256 MiB，流式 SHA256 后按 `<hash前两位>/<hash>` 不可变存储。每个插件拥有独立附件元数据，重复内容共享文件。导入、恢复和下载的暂存块及提交记录在 `.vault-staging/` 中加密。正式文件发布完成后才可读取或纳入备份扫描。读取限制 20 MiB data URL，校验所有者、插件权限、真实路径与摘要。MIME 由文件头识别，HTML/SVG 等内容以 application/octet-stream 返回。删除仅标记元数据。
 

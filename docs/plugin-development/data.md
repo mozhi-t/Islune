@@ -85,9 +85,33 @@ if (rows.length) {
 
 - `fields` 控制返回列，`ids` 限定 1 至 1000 个 ID。条件按 AND 组合，支持 lt、lte、gt、gte 和 ne。字段必须属于本表。
 - 分页时把排序字段和 ID 放在返回列里。按 ID 排序时传 `after: { id }`，单列另传 `value`，多列按顺序传 `value: [updated_at, version]`。游标要求排序字段非空，宿主使用 ID 区分同值记录。不能同时指定非零 offset。
-- 事务按顺序执行 1 至 128 个 check、insert、update、delete 或 restore 操作。check 检查未删除记录的版本。其余操作返回写入后的 ID 和版本，支持提前生成 ID 关联不同表。没有嵌套事务或跨插件 SQL。任一步失败时同步日志、搜索索引和数据一起回滚。
+- 事务按顺序执行 1 至 128 个 check、insert、update、delete、restore 或资源写入操作。check 检查未删除记录的版本。其余操作返回写入后的 ID 和版本，支持提前生成 ID 关联不同表。没有嵌套事务或跨插件 SQL。任一步失败时同步日志、搜索索引和数据一起回滚。
 - 请求与响应分别受 256 KiB 桥接上限约束，WASM SDK 还会预检请求字符串长度。事务回执限制为 128 KiB。批量读取时只选择需要的列。遇到 VERSION_CONFLICT 时重新加载并比较，避免直接覆盖。
 - `database.count` 支持 where 和 deletedOnly。单条 update、delete、restore 可传 expectedVersion。
+
+## 跨插件事务
+
+调用者需要 `storage.own` 和 `resources.write`。目标插件须启用、保留存储授权并在 `contributes.resources` 中公开相应操作。目标插件的表名由它自己的声明解析。示例中的书架提供者公开了 `{"id":"shelf","type":"shelves","name":"书架","table":"shelves","actions":["create","append"],"appendFields":["entries"]}`。
+
+```ts
+await web.database.transaction([
+  { operation: 'check', table: 'requests', id: requestId, expectedVersion: version },
+  {
+    operation: 'appendResource',
+    provider: 'org.example.library',
+    resource: 'shelves',
+    id: shelfId,
+    field: 'entries',
+    value: { bookId },
+    linkFrom: { resource: 'requests', id: requestId },
+  },
+  { operation: 'update', table: 'requests', id: requestId, values: { handled: 1 } },
+]);
+```
+
+- `createResource` 接收 provider、resource 和 values。可预先生成 ID，在同一事务内写入自己的引用。
+- `appendResource` 只向明确列出的 JSON 数组末尾追加一个值，可传目标记录的 expectedVersion。没有覆盖或读取目标任意字段的权限。
+- 两种操作都可传 `linkFrom`，来源必须是本插件已公开 read 且存在的资源。来源关联、同步日志和业务数据一起提交或回滚。两种操作都仅返回 ID 与版本号。
 
 ## 声明的执行时机
 

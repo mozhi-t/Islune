@@ -227,9 +227,14 @@ export const ManifestSchema = z
                 type: z.string().regex(/^[a-z][a-z0-9_-]{0,95}$/),
                 table: z.string().regex(/^[a-z][a-z0-9_]{0,62}$/),
                 actions: z
-                  .array(z.enum(['read', 'create']))
+                  .array(z.enum(['read', 'create', 'append']))
                   .min(1)
-                  .max(2),
+                  .max(3),
+                appendFields: z
+                  .array(z.string().regex(/^[a-z][a-z0-9_]{0,62}$/))
+                  .min(1)
+                  .max(128)
+                  .optional(),
                 fields: z
                   .array(z.string().regex(/^[a-z][a-z0-9_]{0,62}$/))
                   .max(128)
@@ -255,6 +260,10 @@ export const ManifestSchema = z
       .map((item) => item.id);
     if (new Set(ids).size !== ids.length)
       ctx.addIssue({ code: 'custom', message: 'Contribution IDs must be unique' });
+    for (const resource of manifest.contributes.resources) {
+      if (resource.actions.includes('append') !== !!resource.appendFields)
+        ctx.addIssue({ code: 'custom', message: 'Declare append and appendFields together' });
+    }
     const options = manifest.settingsOptions ?? [];
     if (new Set(options.map((option) => option.key)).size !== options.length)
       ctx.addIssue({ code: 'custom', message: 'Setting keys must be unique' });
@@ -389,7 +398,21 @@ export interface UiNode {
   children?: UiNode[];
   action?: { entrypoint: string; payload?: Json };
 }
+type ResourceWrite = {
+  provider: string;
+  resource: string;
+  linkFrom?: { resource: string; id: string };
+};
+
 export type DatabaseStep =
+  | (ResourceWrite & { operation: 'createResource'; values: Record<string, Json> })
+  | (ResourceWrite & {
+      operation: 'appendResource';
+      id: string;
+      field: string;
+      value: Json;
+      expectedVersion?: number;
+    })
   | { operation: 'insert'; table: string; values: Record<string, Json> }
   | { operation: 'check'; table: string; id: string; expectedVersion: number }
   | {

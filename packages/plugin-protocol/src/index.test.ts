@@ -21,6 +21,18 @@ describe('plugin manifest', () => {
   it('accepts the versioned contract and adds empty extension groups', () => {
     expect(ManifestSchema.parse(manifest).contributes.commands).toEqual([]);
   });
+  it('requires explicit append permission and a field list together', () => {
+    const resource = { id: 'feed', name: 'Feed', table: 'items', type: 'feed' };
+    const accepts = (actions: string[], appendFields?: string[]) =>
+      ManifestSchema.safeParse({
+        ...manifest,
+        contributes: { resources: [{ ...resource, actions, appendFields }] },
+      }).success;
+    expect(accepts(['append'], ['entries'])).toBe(true);
+    expect(accepts(['append'])).toBe(false);
+    expect(accepts(['create'], ['entries'])).toBe(false);
+    expect(accepts(['append'], ['entries.value'])).toBe(false);
+  });
   it('rejects raw IPC permissions and escapes', () => {
     expect(ManifestSchema.safeParse({ ...manifest, permissions: ['tauri.sql'] }).success).toBe(
       false,

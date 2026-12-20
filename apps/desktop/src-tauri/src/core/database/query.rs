@@ -1071,7 +1071,7 @@ pub(crate) fn search(connection: &Connection, input: &str) -> CoreResult<Value> 
     Ok(Value::Array(results))
 }
 
-fn resource_access(
+pub(super) fn resource_access(
     connection: &Connection,
     consumer: &str,
     payload: &Value,

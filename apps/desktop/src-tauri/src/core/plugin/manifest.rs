@@ -133,6 +133,16 @@ impl PluginManifest {
                     }
                 }
             }
+            if let Some(resources) = groups.get("resources").and_then(Value::as_array) {
+                for resource in resources {
+                    let append = resource["actions"]
+                        .as_array()
+                        .is_some_and(|actions| actions.iter().any(|action| action == "append"));
+                    if append != resource.get("appendFields").is_some() {
+                        return Err(invalid("资源追加动作和追加字段必须一起声明"));
+                    }
+                }
+            }
             if let Some(sidebar) = groups.get("sidebar").and_then(Value::as_array) {
                 for item in sidebar {
                     let target = item["pageId"]
@@ -184,6 +194,21 @@ mod tests {
         }
         assert!(safe_relative_path("ui/assets/main.js").is_ok());
     }
+    #[test]
+    fn append_requires_an_explicit_field_list() {
+        let mut manifest = serde_json::json!({
+            "id":"org.example.journal","name":"Journal","version":"1.0.0","apiVersion":"1.x",
+            "dbNamespace":"journal","entrypoints":{"wasm":"engine.wasm"},"permissions":["storage.own"],
+            "contributes":{"resources":[{"id":"journal","name":"Journal","type":"logs","table":"logs","actions":["append"]}]}
+        });
+        let parse = |v: &Value| PluginManifest::parse(&serde_json::to_vec(v).unwrap());
+        assert!(parse(&manifest).is_err());
+        manifest["contributes"]["resources"][0]["appendFields"] = serde_json::json!(["entries"]);
+        assert!(parse(&manifest).is_ok());
+        manifest["contributes"]["resources"][0]["actions"] = serde_json::json!(["create"]);
+        assert!(parse(&manifest).is_err());
+    }
+
     #[test]
     fn rejects_undeclared_fields_and_permissions() {
         let mut value = serde_json::json!({"id":"com.example.focus","name":"Focus","version":"1.0.0","apiVersion":"1.x","dbNamespace":"focus","entrypoints":{"wasm":"engine.wasm"},"permissions":["storage.own"],"contributes":{}});

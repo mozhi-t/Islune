@@ -259,7 +259,6 @@ pub async fn service_request(
                 | "attachments.delete"
                 | "resources.query"
                 | "resources.create"
-                | "resources.convert"
                 | "calendar.complete"
                 | "calendar.schedule"
         )
