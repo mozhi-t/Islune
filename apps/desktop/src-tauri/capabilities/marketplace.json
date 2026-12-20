@@ -8,7 +8,7 @@
     "dialog:allow-open",
     "allow-plugin-list",
     "allow-plugin-market-catalog",
-    "allow-plugin-install-official",
+    "allow-plugin-catalog-restore",
     "allow-plugin-open-market-directory",
     "allow-plugin-inspect",
     "allow-plugin-install",

@@ -680,7 +680,7 @@ fn apply_mutation(
     {
         return Err(CoreError::new(
             "RECORD_NOT_FOUND",
-            "笔记已被永久删除，无法还原",
+            "记录已被永久删除，无法还原",
         ));
     }
     // dispatch holds an IMMEDIATE transaction. Check every selected row before

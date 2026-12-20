@@ -1,9 +1,12 @@
 import { Checkbox, SearchField } from '@islune/ui';
 import { useEffect, useId, useRef } from 'react';
-import { BookOpen, Lightbulb, ListTodo, Package, Shapes, Timer, Wallet } from 'lucide-react';
+import { pluginIcon } from '../../plugin-system/registry';
 import type { InstalledPlugin } from './plugin-management';
 
 const permissionNames: Record<string, [string, string]> = {
+  'files.select': ['选择文件', '通过系统文件选择器导入或导出用户选中的文件'],
+  'clipboard.image': ['读取剪贴板图片', '允许导入剪贴板中的图片'],
+  'links.open': ['打开网址', '允许在浏览器中打开外部链接'],
   'storage.own': ['保存自身数据', '只访问这个插件自己的记录、设置和存储'],
   'notifications.send': ['发送通知', '向通知中心和系统发送提醒'],
   'resources.read': ['读取共享资源', '通过授权的资源接口读取其他插件内容'],
@@ -12,20 +15,8 @@ const permissionNames: Record<string, [string, string]> = {
   'events.subscribe': ['接收事件', '响应应用中的相关事件'],
   'scheduler.own': ['后台定时任务', '安排这个插件自己的定时操作'],
 };
-export function PluginIcon({ id }: { id: string }) {
-  const Icon = id.includes('notes')
-    ? BookOpen
-    : id.includes('task-list')
-      ? ListTodo
-      : id.includes('fragments')
-        ? Lightbulb
-        : id.includes('subscriptions')
-          ? Wallet
-          : id.includes('whiteboard')
-            ? Shapes
-            : id.includes('focus')
-              ? Timer
-              : Package;
+export function PluginIcon({ plugin }: { plugin: { manifest?: unknown; contributes?: unknown } }) {
+  const Icon = pluginIcon(plugin);
   return (
     <div className="plugin-icon">
       <Icon size={22} />
@@ -119,18 +110,21 @@ export function PluginSearch({
 export function PluginIdentity({
   plugin,
 }: {
-  plugin: Pick<InstalledPlugin, 'id' | 'name' | 'version' | 'author' | 'description' | 'official'>;
+  plugin: Pick<
+    InstalledPlugin,
+    'id' | 'name' | 'version' | 'author' | 'description' | 'managed' | 'manifest' | 'contributes'
+  >;
 }) {
   return (
     <div className="plugin-identity">
-      <PluginIcon id={plugin.id} />
+      <PluginIcon plugin={plugin} />
       <div className="plugin-identity-text">
         <div className="plugin-identity-title">
           <strong>{plugin.name}</strong>
           <small>
             v{plugin.version}
-            <span className="plugin-origin-badge" data-official={plugin.official === true}>
-              {plugin.official ? '官方' : '第三方'}
+            <span className="plugin-origin-badge" data-managed={plugin.managed === true}>
+              {plugin.managed ? '目录' : '本地'}
             </span>
             {plugin.author ? ' · ' + plugin.author : ''}
           </small>

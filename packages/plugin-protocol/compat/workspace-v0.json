@@ -1,0 +1,83 @@
+{
+  "owners": {
+    "notes": "official.notes",
+    "task_list": "official.task-list",
+    "fragments": "official.fragments",
+    "subs": "official.subscriptions",
+    "whiteboard": "official.whiteboard",
+    "calendar": "official.calendar",
+    "ideas": "official.ideas"
+  },
+  "renames": [
+    {
+      "source": "official.calendar",
+      "target": "official.task-list",
+      "namespace": "task_list",
+      "oldNamespace": "calendar",
+      "oldPath": "/calendar",
+      "newPath": "/task-list",
+      "widgets": {
+        "today-events": "today-tasks",
+        "calendar.today": "today-tasks",
+        "week-calendar": "seven-day-tasks",
+        "calendar.week": "seven-day-tasks"
+      },
+      "tables": ["events", "tasks", "subtasks", "categories", "reminders", "recurrence"],
+      "optionalTables": ["series"],
+      "lastPlaceholder": 3,
+      "marker": "task_list_v2",
+      "snapshot": "pre-task-list-"
+    },
+    {
+      "source": "official.ideas",
+      "target": "official.fragments",
+      "namespace": "fragments",
+      "oldNamespace": "ideas",
+      "oldPath": "/ideas",
+      "newPath": "/fragments",
+      "widgets": {
+        "quick-idea": "quick-fragment",
+        "ideas.quick": "quick-fragment",
+        "recent-ideas": "recent-fragments",
+        "ideas.recent": "recent-fragments",
+        "inbox-count": "note-count",
+        "ideas.inbox": "note-count",
+        "random-idea": "random-fragment",
+        "ideas.random": "random-fragment"
+      },
+      "tables": ["items", "tags", "item_tags"],
+      "optionalTables": [],
+      "lastPlaceholder": 4,
+      "marker": "fragments_projection_v1"
+    }
+  ],
+  "references": [
+    ["notes_links", "target_plugin_id"],
+    ["whiteboard_resources", "plugin_id"]
+  ],
+  "documents": [
+    ["notes_documents", "content"],
+    ["notes_revisions", "content"],
+    ["whiteboard_boards", "elements"],
+    ["whiteboard_revisions", "elements"]
+  ],
+  "counters": [
+    {
+      "owner": "official.notes",
+      "table": "core_note_block_versions",
+      "group": "document_id",
+      "key": "block_id",
+      "value": "revision",
+      "oldBucket": "block-version:",
+      "bucket": "local:versions:"
+    }
+  ],
+  "preferences": [
+    {
+      "owner": "official.notes",
+      "source": "ui.recentNotes",
+      "bucket": "local:visits",
+      "key": "entries"
+    }
+  ]
+}

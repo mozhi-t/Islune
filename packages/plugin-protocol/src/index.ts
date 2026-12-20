@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import settingsSchema from '../schemas/settings.schema.json' with { type: 'json' };
 
+import { PLUGIN_SYSTEM } from '@islune/plugin-protocol/system';
+export { PLUGIN_SYSTEM };
 export const API_VERSION = '1.x' as const;
 export const permissions = [
   'storage.own',
@@ -10,6 +12,9 @@ export const permissions = [
   'events.publish',
   'events.subscribe',
   'scheduler.own',
+  'files.select',
+  'clipboard.image',
+  'links.open',
 ] as const;
 export const PermissionSchema = z.enum(permissions);
 const identity = z
@@ -132,7 +137,7 @@ const settingsDocumentSchema = z.fromJSONSchema(
 
 export function parsePluginSettings(
   input: unknown,
-  allowActions = false,
+  _legacyAllowActions = false,
   actions: readonly string[] = [],
 ): PluginSettings {
   const settings = settingsDocumentSchema.parse(input) as PluginSettings;
@@ -160,8 +165,8 @@ export function parsePluginSettings(
             )
           )
             throw new Error('Reset actions must match a declared settings prefix.');
-        } else if (!allowActions && !/^collection\.[A-Za-z][A-Za-z0-9._-]*$/.test(option.action)) {
-          throw new Error('Host actions are reserved for bundled plugins.');
+        } else if (!/^collection\.[A-Za-z][A-Za-z0-9._-]*$/.test(option.action)) {
+          throw new Error('Unsupported settings action.');
         }
       }
       if (
@@ -188,19 +193,21 @@ export const ManifestSchema = z
     name: z.string().min(1).max(100),
     version: z.string().regex(/^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/),
     apiVersion: z.literal(API_VERSION),
+    systemVersion: z.literal(PLUGIN_SYSTEM.version).optional(),
     description: z.string().max(2000).optional(),
     author: z.string().max(200).optional(),
     dbNamespace: z.string().regex(/^[a-z][a-z0-9_]{1,31}$/),
     entrypoints: z
       .object({
         wasm: relativePath,
+        surface: z.literal('embedded').optional(),
         ui: relativePath
           .refine((p) => p.startsWith('ui/'), 'UI assets must be inside ui/')
           .optional(),
         actions: z.array(entrypoint).max(32).optional(),
       })
       .strict(),
-    permissions: z.array(PermissionSchema).max(8),
+    permissions: z.array(PermissionSchema).max(permissions.length),
     settingsOptions: z.array(PluginSettingOptionSchema).max(32).optional(),
     contributes: z
       .object({
@@ -254,6 +261,15 @@ export const ManifestSchema = z
   })
   .strict()
   .superRefine((manifest, ctx) => {
+    if (
+      manifest.entrypoints.surface &&
+      (!manifest.systemVersion ||
+        !/^ui\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.html$/.test(manifest.entrypoints.ui ?? ''))
+    )
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Embedded surfaces require a system version and an HTML entry under ui/.',
+      });
     if (new Set(manifest.permissions).size !== manifest.permissions.length)
       ctx.addIssue({ code: 'custom', message: 'Duplicate permission' });
     const ids = Object.values(manifest.contributes)

@@ -79,7 +79,17 @@ test.beforeEach(async ({ page }) => {
             case 'setting_get':
               return args.key === 'onboarding.completed' ? true : null;
             case 'plugin_list':
-              return [{ id: 'official.task-list', name: '任务清单', enabled: true }];
+              return [
+                {
+                  id: 'official.task-list',
+                  name: '任务清单',
+                  enabled: true,
+                  manifest: {
+                    entrypoints: { surface: 'embedded', ui: 'ui/index.html' },
+                    contributes: { pages: [{ id: 'task-list' }] },
+                  },
+                },
+              ];
             case 'plugin_contributions':
               return {};
             case 'desktop_update_status':

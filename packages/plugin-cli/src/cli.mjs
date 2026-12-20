@@ -9,7 +9,12 @@ import { assertHostImport, hostInterface } from './host-interface.mjs';
 import { assertExportContract } from './export-contract.mjs';
 import { buildPluginUI } from './ui-build.mjs';
 import { zipSync, strToU8 } from 'fflate';
-import { ManifestSchema, WidgetsFileSchema, parsePluginSettings } from '@islune/plugin-protocol';
+import {
+  ManifestSchema,
+  WidgetsFileSchema,
+  parsePluginSettings,
+  PLUGIN_SYSTEM,
+} from '@islune/plugin-protocol';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const args = process.argv.slice(2);
@@ -84,11 +89,7 @@ async function validate(dir, requireWasm = true) {
   if (settings) {
     if (settings.length > 128 * 1024) throw new Error('Settings declaration exceeds 128 KiB.');
     if (manifest.settingsOptions) throw new Error('Use settings.json or manifest.settingsOptions.');
-    parsePluginSettings(
-      JSON.parse(settings.toString('utf8')),
-      manifest.id.startsWith('official.'),
-      manifest.entrypoints.actions,
-    );
+    parsePluginSettings(JSON.parse(settings.toString('utf8')), false, manifest.entrypoints.actions);
   }
   if (requireWasm) {
     const wasm = await readFile(join(dir, manifest.entrypoints.wasm));
@@ -292,6 +293,7 @@ async function create(dir) {
     name: option('name') ?? 'My Plugin',
     version: '1.0.0',
     apiVersion: '1.x',
+    systemVersion: PLUGIN_SYSTEM.version,
     dbNamespace,
     entrypoints: { wasm: 'engine.wasm', ...(withUi ? { ui: 'ui/index.html' } : {}) },
     permissions: ['storage.own'],

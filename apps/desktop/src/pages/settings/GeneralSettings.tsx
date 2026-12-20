@@ -2,7 +2,7 @@ import { toast } from '../../services/feedback';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isTauri } from '@tauri-apps/api/core';
 import { Badge, Select, SettingGroup, SettingRow, Toggle } from '@islune/ui';
-import { useNavigation } from '../../app/navigation';
+import { useNavigation } from '../../plugin-system/registry';
 import { call } from '../../services/core';
 import {
   closeMode,

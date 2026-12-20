@@ -13,13 +13,13 @@ interface WarmingPage {
 export function usePluginPreloads(
   workspaceReady: boolean,
   enabled: boolean,
-  officialKeys: readonly string[],
+  embeddedKeys: readonly string[],
   otherPluginIds: readonly string[],
   activeKey?: string,
 ) {
   const client = useQueryClient();
   const [plan, setPlan] = useState<{
-    officialKeys: readonly string[];
+    embeddedKeys: readonly string[];
     otherPluginIds: readonly string[];
   }>();
   const [warming, setWarming] = useState<WarmingPage>();
@@ -30,8 +30,8 @@ export function usePluginPreloads(
   useEffect(() => {
     if (!workspaceReady || startupChecked) return;
     startupChecked = true;
-    if (enabled) setPlan({ officialKeys, otherPluginIds });
-  }, [workspaceReady, enabled, officialKeys, otherPluginIds]);
+    if (enabled) setPlan({ embeddedKeys, otherPluginIds });
+  }, [workspaceReady, enabled, embeddedKeys, otherPluginIds]);
 
   useEffect(() => {
     if (!enabled && plan) {
@@ -48,12 +48,12 @@ export function usePluginPreloads(
   }
 
   useEffect(() => {
-    if (activeKey && officialKeys.includes(activeKey)) {
+    if (activeKey && embeddedKeys.includes(activeKey)) {
       setCompleted((keys) => (keys.includes(activeKey) ? keys : [...keys, activeKey]));
     }
-    if (warming && (warming.key === activeKey || !officialKeys.includes(warming.key)))
+    if (warming && (warming.key === activeKey || !embeddedKeys.includes(warming.key)))
       finish(warming);
-  }, [activeKey, officialKeys, warming]);
+  }, [activeKey, embeddedKeys, warming]);
 
   useEffect(() => {
     return () => {
@@ -65,15 +65,15 @@ export function usePluginPreloads(
 
   useEffect(() => {
     if (!running || !plan || warming) return;
-    const next = plan.officialKeys.find(
-      (key) => key !== activeKey && officialKeys.includes(key) && !completed.includes(key),
+    const next = plan.embeddedKeys.find(
+      (key) => key !== activeKey && embeddedKeys.includes(key) && !completed.includes(key),
     );
     if (next) {
       return scheduleIdlePreload(completed.length ? 150 : 350, () =>
         setWarming((current) => current ?? { key: next, intent: false }),
       );
     }
-  }, [activeKey, completed, officialKeys, plan, running, warming]);
+  }, [activeKey, completed, embeddedKeys, plan, running, warming]);
 
   useEffect(() => {
     if (!running || !plan?.otherPluginIds.length) return;
@@ -94,7 +94,7 @@ export function usePluginPreloads(
 
   return {
     warming:
-      enabled && warming && warming.key !== activeKey && officialKeys.includes(warming.key)
+      enabled && warming && warming.key !== activeKey && embeddedKeys.includes(warming.key)
         ? warming
         : undefined,
     finish,

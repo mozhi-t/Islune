@@ -150,7 +150,7 @@ export function PrivacyPasswordSettings() {
         <SettingRow
           id="setting-privacy-plugin-install"
           title="安装插件时验证密码"
-          description="安装官方或第三方插件前，先验证隐私密码"
+          description="安装目录或本地插件前，先验证隐私密码"
         >
           <Toggle
             checked={status?.verifyPluginInstall ?? false}

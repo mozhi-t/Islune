@@ -10,18 +10,7 @@ use serde_json::{Value, json};
 use std::{fs, path::PathBuf};
 use tauri::{Emitter, State};
 
-pub(crate) fn trusted_official(id: &str) -> CoreResult<()> {
-    if !crate::core::plugin::official::IDENTITIES
-        .iter()
-        .any(|(owner, _)| *owner == id)
-    {
-        return Err(CoreError::new(
-            "PERMISSION_DENIED",
-            "此接口只允许可信官方界面调用",
-        ));
-    }
-    Ok(())
-}
+use crate::core::plugin::permissions;
 #[tauri::command]
 pub async fn database_request(
     _activity: crate::storage_maintenance::Activity,
@@ -38,7 +27,7 @@ pub async fn database_request(
             "只有主界面可以调用数据库接口",
         ));
     }
-    trusted_official(&plugin_id)?;
+    permissions::check_enabled(&state.database, &plugin_id)?;
     if serde_json::to_vec(&payload)?.len() > 8 * 1024 * 1024 {
         return Err(CoreError::new("LIMIT_EXCEEDED", "请求过大"));
     }
@@ -185,22 +174,17 @@ pub async fn search_all(
             .as_array()
             .into_iter()
             .flatten()
-            .filter(|hit| {
-                hit["pluginId"]
-                    .as_str()
-                    .is_some_and(|id| id.starts_with("official."))
-            })
             .cloned()
             .collect();
-        let third_party = crate::core::plugin::search::search(&plugins, &query)?;
+        let providers = crate::core::plugin::search::search(&plugins, &query)?;
         results.extend(
-            third_party["results"]
+            providers["results"]
                 .as_array()
                 .into_iter()
                 .flatten()
                 .cloned(),
         );
-        Ok(json!({"results":results,"failures":third_party["failures"]}))
+        Ok(json!({"results":results,"failures":providers["failures"]}))
     })
     .await
 }
@@ -213,7 +197,7 @@ pub async fn resource_request(
     operation: String,
     payload: Value,
 ) -> CoreResult<Value> {
-    trusted_official(&caller)?;
+    permissions::check_enabled(&state.database, &caller)?;
     if !operation.starts_with("resources.") {
         return Err(CoreError::new("PERMISSION_DENIED", "资源操作无效"));
     }
@@ -234,7 +218,7 @@ pub async fn service_request(
     operation: String,
     payload: Value,
 ) -> CoreResult<Value> {
-    trusted_official(&plugin_id)?;
+    permissions::check_enabled(&state.database, &plugin_id)?;
     if !matches!(
         operation.as_str(),
         "attachments.create"
@@ -261,7 +245,7 @@ pub async fn attachment_import(
     plugin_id: String,
     resource_id: Option<String>,
 ) -> CoreResult<Value> {
-    trusted_official(&plugin_id)?;
+    permissions::require(&state.database, &plugin_id, "files.select")?;
     let services = state.services.clone();
     super::blocking(move || services.import_attachment(&plugin_id, path, resource_id.as_deref()))
         .await
@@ -273,7 +257,7 @@ pub async fn attachment_read(
     id: String,
     plugin_id: String,
 ) -> CoreResult<Value> {
-    trusted_official(&plugin_id)?;
+    permissions::check_enabled(&state.database, &plugin_id)?;
     let services = state.services.clone();
     super::blocking(move || services.read_attachment(&plugin_id, &id)).await
 }
@@ -338,18 +322,24 @@ fn file_export_impl(
 }
 #[tauri::command]
 pub async fn file_import(
+    plugin_id: String,
+    state: State<'_, AppState>,
     _activity: crate::storage_maintenance::Activity,
     path: String,
 ) -> CoreResult<Value> {
+    permissions::require(&state.database, &plugin_id, "files.select")?;
     super::blocking(move || file_import_impl(path)).await
 }
 #[tauri::command]
 pub async fn file_export(
+    plugin_id: String,
+    state: State<'_, AppState>,
     _activity: crate::storage_maintenance::Activity,
     path: String,
     content: Option<String>,
     base64: Option<String>,
 ) -> CoreResult<()> {
+    permissions::require(&state.database, &plugin_id, "files.select")?;
     super::blocking(move || file_export_impl(path, content, base64)).await
 }
 #[tauri::command]
@@ -361,7 +351,7 @@ pub async fn markdown_export(
     content: String,
     attachment_ids: Vec<String>,
 ) -> CoreResult<()> {
-    trusted_official(&plugin_id)?;
+    permissions::require(&state.database, &plugin_id, "files.select")?;
     if attachment_ids.len() > 1000 || content.len() > 20 * 1024 * 1024 {
         return Err(CoreError::new("LIMIT_EXCEEDED", "文档导出内容过大"));
     }
@@ -376,7 +366,7 @@ pub async fn markdown_export(
             target
                 .file_stem()
                 .and_then(|s| s.to_str())
-                .unwrap_or("note")
+                .unwrap_or("document")
         );
         let folder = target
             .parent()

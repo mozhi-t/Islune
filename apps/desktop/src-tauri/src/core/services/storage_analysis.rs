@@ -132,7 +132,8 @@ fn database_category(name: &str, directory: bool) -> Category {
     if is_current {
         Category::Database
     } else if name.ends_with(".db")
-        && (name.starts_with("pre-restore-") || name.starts_with("pre-task-list-"))
+        && (name.starts_with("pre-restore-")
+            || crate::core::database::legacy_storage::is_snapshot(name))
     {
         Category::Backups
     } else {

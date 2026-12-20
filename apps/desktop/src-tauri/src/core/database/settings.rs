@@ -29,7 +29,7 @@ fn invalid(message: impl Into<String>) -> CoreError {
     CoreError::new("INVALID_ARGUMENT", message)
 }
 
-pub fn declaration(bytes: &[u8], official: bool, actions: &[String]) -> CoreResult<Value> {
+pub fn declaration(bytes: &[u8], _origin: bool, actions: &[String]) -> CoreResult<Value> {
     if bytes.len() > 128 * 1024 {
         return Err(invalid("插件设置声明超过大小限制"));
     }
@@ -64,10 +64,9 @@ pub fn declaration(bytes: &[u8], official: bool, actions: &[String]) -> CoreResu
                     {
                         return Err(invalid("恢复默认值的范围必须包含本插件已声明的设置"));
                     }
-                } else if !official
-                    && !action
-                        .strip_prefix("collection.")
-                        .is_some_and(|s| s.starts_with(|c: char| c.is_ascii_alphabetic()))
+                } else if !action
+                    .strip_prefix("collection.")
+                    .is_some_and(|s| s.starts_with(|c: char| c.is_ascii_alphabetic()))
                 {
                     return Err(invalid("设置操作只能调用本插件声明的入口"));
                 }

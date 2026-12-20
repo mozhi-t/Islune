@@ -858,14 +858,14 @@ pub(super) fn wake_plugin_inbox(connection: &Connection, plugin: Option<&str>) -
         "UPDATE core_sync_inbox SET reason='plugin_registry_changed'
          WHERE reason IN ('plugin_unavailable','schema_version_mismatch') AND EXISTS (
              SELECT 1 FROM core_plugins p WHERE p.installed=1 AND (?1 IS NULL OR p.id=?1)
-             AND p.id=CASE json_extract(CASE WHEN json_valid(payload) THEN payload ELSE '{}' END,'$.plugin_id')
-                 WHEN 'official.ideas' THEN 'official.fragments'
-                 WHEN 'official.calendar' THEN 'official.task-list'
-                 ELSE json_extract(CASE WHEN json_valid(payload) THEN payload ELSE '{}' END,'$.plugin_id') END
+             AND p.id=COALESCE((SELECT value FROM json_each(?2) WHERE key=json_extract(CASE WHEN json_valid(payload) THEN payload ELSE '{}' END,'$.plugin_id')),
+                 json_extract(CASE WHEN json_valid(payload) THEN payload ELSE '{}' END,'$.plugin_id'))
          ) RETURNING operation_id",
     )?;
     let operations = wake
-        .query_map([plugin], |row| row.get::<_, String>(0))?
+        .query_map(params![plugin, super::legacy_storage::aliases()], |row| {
+            row.get::<_, String>(0)
+        })?
         .collect::<Result<Vec<_>, _>>()?;
     let mut clear =
         connection.prepare("DELETE FROM core_sync_inbox_retry WHERE operation_id=?1")?;

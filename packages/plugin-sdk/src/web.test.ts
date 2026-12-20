@@ -36,3 +36,49 @@ it('uses the same permission checks and operation names as WASM', async () => {
   ).resolves.toEqual([{ id: 'a', version: 1 }]);
   await expect(web.storage.get('theme')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
 });
+
+it('binds embedded requests to the parent and preserves the plugin widget context', async () => {
+  vi.resetModules();
+  const postMessage = vi.fn();
+  const parent = { postMessage };
+  const addEventListener = vi.fn();
+  const widget = {
+    widgetId: 'total',
+    pluginId: 'org.example.library',
+    instanceId: 'a',
+    settings: { limit: 3 },
+  };
+  const search =
+    '?' + new URLSearchParams({ widget: JSON.stringify(widget), configureWidget: 'true' });
+  vi.stubGlobal('window', {
+    parent,
+    addEventListener,
+    setTimeout,
+    clearTimeout,
+    location: { search },
+  });
+  const { embedded, web } = await import('./index');
+  expect(embedded.widget()).toEqual({ ...widget, configuring: true });
+  const request = web.database.count({ table: 'loans' });
+  const [{ id, command, args }] = postMessage.mock.calls[0];
+  expect(command).toBe('plugin_invoke');
+  expect(args.entrypoint).toBe('host.request');
+  expect(args.payload.operation).toBe('database.count');
+  expect(args.payload.pluginId).toBeUndefined();
+  const receive = addEventListener.mock.calls[0][1];
+  const value = {
+    apiVersion: '1.x',
+    requestId: args.payload.requestId,
+    ok: true,
+    data: { count: 4 },
+  };
+  const data = { type: 'islune-plugin-response', id, ok: true, value };
+  receive({ source: {}, data: { ...data, ok: false } });
+  receive({ source: parent, data });
+  await expect(request).resolves.toBe(4);
+  embedded.updateWidget({ limit: 7 });
+  expect(postMessage).toHaveBeenLastCalledWith(
+    { type: 'islune-plugin-widget-settings', settings: { limit: 7 } },
+    '*',
+  );
+});

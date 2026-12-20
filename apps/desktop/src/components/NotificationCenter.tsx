@@ -37,7 +37,7 @@ interface Notice {
   resourceRef?: { pluginId: string; resourceId: string };
 }
 
-import { useNavigation, resourceTarget } from '../app/navigation';
+import { useNavigation, resourceTarget } from '../plugin-system/registry';
 
 export const notificationsQuery = queryOptions({
   queryKey: ['notifications', 'list'],

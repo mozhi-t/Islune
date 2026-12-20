@@ -59,12 +59,6 @@ pub fn search(manager: &PluginManager, query: &str) -> CoreResult<Value> {
     let registry = manager.contributions()?;
     let pages = registry["pages"].as_array().cloned().unwrap_or_default();
     let mut providers = registry["search"].as_array().cloned().unwrap_or_default();
-    providers.retain(|provider| {
-        !provider["pluginId"]
-            .as_str()
-            .unwrap_or("")
-            .starts_with("official.")
-    });
     providers.sort_by_key(|provider| {
         (
             provider["pluginId"].as_str().unwrap_or("").to_owned(),

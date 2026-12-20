@@ -42,9 +42,9 @@ export function BundledPluginStartupWarning() {
         if (!active || !error || bundledPluginWarningShown) return;
         bundledPluginWarningShown = true;
         const title =
-          error.code === 'OFFICIAL_PLUGIN_SIGNATURE'
-            ? '官方插件签名验证失败，请检查一下插件是否为官方插件'
-            : '内置官方插件加载失败';
+          error.code === 'CATALOG_PLUGIN_SIGNATURE'
+            ? '无法验证插件包的签名，请检查安装包来源'
+            : '随应用分发的插件加载失败';
         toast.warning(title, { description: error.message, temporary: false, priority: 8 });
       },
       () => {},

@@ -35,7 +35,6 @@ export function localId() {
 
 export type InstalledPlugin = PluginManifest & {
   enabled: boolean;
-  official?: boolean;
   grantedPermissions: string[];
 };
 

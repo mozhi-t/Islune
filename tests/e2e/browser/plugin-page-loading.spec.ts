@@ -7,7 +7,7 @@ test('official plugin forms dispatch submit events while blocking native form na
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'platform', { value: 'Win32' });
   });
-  const frameOrigin = 'http://islune-official.official.task-list.localhost';
+  const frameOrigin = 'http://islune-surface.official.task-list.plugins.localhost';
   await page.route(frameOrigin + '/index.html?*', (route) =>
     route.fulfill({
       contentType: 'text/html; charset=utf-8',
@@ -49,9 +49,12 @@ test('official plugin forms dispatch submit events while blocking native form na
         id: 'official.task-list',
         name: '任务清单',
         version: '1.0.1',
-        official: true,
+        managed: true,
         enabled: true,
-        manifest: { entrypoints: { ui: 'ui/index.html' } },
+        manifest: {
+          entrypoints: { surface: 'embedded', ui: 'ui/index.html' },
+          contributes: { pages: [{ id: 'task-list' }] },
+        },
       },
     ],
   });
@@ -74,7 +77,7 @@ test('a packaged plugin page can be retried after failing to load', async ({ pag
   });
   await page.clock.install();
   await page.route(
-    'http://islune-official.official.notes.localhost/index.html?*',
+    'http://islune-surface.official.notes.plugins.localhost/index.html?*',
     async (route) => {
       const attempt = new URL(route.request().url()).searchParams.get('attempt');
       if (attempt === '0') return route.fulfill({ status: 504 });
@@ -91,9 +94,12 @@ test('a packaged plugin page can be retried after failing to load', async ({ pag
         id: 'official.notes',
         name: '笔记',
         version: '1.0.0',
-        official: true,
+        managed: true,
         enabled: true,
-        manifest: { entrypoints: { ui: 'ui/index.html' } },
+        manifest: {
+          entrypoints: { surface: 'embedded', ui: 'ui/index.html' },
+          contributes: { pages: [{ id: 'notes' }] },
+        },
       },
     ],
   });

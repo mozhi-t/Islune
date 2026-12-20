@@ -3,7 +3,7 @@ mod release;
 use crate::{
     core::{
         error::{CoreError, CoreResult},
-        plugin::{PluginManager, installer::MAX_ARCHIVE_BYTES, official},
+        plugin::{PluginManager, installer::MAX_ARCHIVE_BYTES, publisher},
     },
     state::AppState,
     storage_maintenance::Activity,
@@ -20,8 +20,7 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, Manager, State};
 
-const REPO: &str = "mozhi-t/Islune-plugins";
-const STATUS_EVENT: &str = "official-plugin-update-status";
+const STATUS_EVENT: &str = "catalog-plugin-update-status";
 const MAX_MANIFEST: u64 = 1024 * 1024;
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -145,13 +144,13 @@ struct Scan {
 }
 
 #[derive(Default)]
-pub struct OfficialUpdates {
+pub struct CatalogUpdates {
     scan: tokio::sync::Mutex<Scan>,
     batch: Mutex<Option<Batch>>,
 }
 
 fn failure(message: &str) -> CoreError {
-    CoreError::new("OFFICIAL_PLUGIN_UPDATE", message)
+    CoreError::new("CATALOG_PLUGIN_UPDATE", message)
 }
 
 /// Install the separately signed packages copied into the Windows bundle.
@@ -163,8 +162,11 @@ pub fn install_bundled(
 ) -> CoreResult<()> {
     let mut directory = app
         .path()
-        .resolve("official-plugins", tauri::path::BaseDirectory::Resource)
-        .map_err(|_| failure("无法定位随安装器附带的官方插件"))?;
+        .resolve(
+            &publisher::SOURCE.directory,
+            tauri::path::BaseDirectory::Resource,
+        )
+        .map_err(|_| failure("无法定位随安装器附带的目录插件"))?;
     if cfg!(debug_assertions)
         && let Some(path) = std::env::var_os("ISLUNE_OFFICIAL_PLUGIN_DIR")
     {
@@ -175,15 +177,15 @@ pub fn install_bundled(
     }
     let bytes = std::fs::read(directory.join("manifest.json"))?;
     if bytes.len() as u64 > MAX_MANIFEST {
-        return Err(failure("内置官方发布清单超过大小限制"));
+        return Err(failure("内置目录发布清单超过大小限制"));
     }
-    official::verify(
+    publisher::verify(
         &bytes,
         &std::fs::read_to_string(directory.join("manifest.json.sig"))?,
     )?;
     let value: serde_json::Value = serde_json::from_slice(&bytes)?;
     let catalog = if value["schemaVersion"] == 2 {
-        Some(std::fs::read(directory.join(release::CATALOG))?)
+        Some(std::fs::read(directory.join(&publisher::SOURCE.catalog))?)
     } else {
         None
     };
@@ -204,6 +206,7 @@ pub fn install_bundled(
             if record.packaged
                 && (version > package.version
                     || (version == package.version
+                        && record.system_version.is_some()
                         && data
                             .join("plugins")
                             .join(&package.id)
@@ -217,9 +220,7 @@ pub fn install_bundled(
         pending.push(package);
     }
     if legacy {
-        let backup = data
-            .join("backups")
-            .join("before-official-plugin-packages.db");
+        let backup = data.join("backups").join("before-plugin-packages.db");
         if !backup.is_file() {
             let staged = backup.with_extension("in-progress");
             db.create_backup(&staged)?;
@@ -228,7 +229,7 @@ pub fn install_bundled(
     }
     for package in pending {
         let path = directory.join(&package.asset);
-        let result = plugins.install_official_package(
+        let result = plugins.install_catalog_package(
             &path,
             &package.id,
             &package.version.to_string(),
@@ -236,10 +237,7 @@ pub fn install_bundled(
             |_| {},
         );
         if let Err(error) = result {
-            log::error!(
-                "Could not install bundled official plugin {}: {error}",
-                package.id
-            );
+            log::error!("Could not install bundled plugin {}: {error}", package.id);
             return Err(error);
         }
     }
@@ -247,13 +245,13 @@ pub fn install_bundled(
 }
 
 fn network(error: reqwest::Error) -> CoreError {
-    log::warn!("Official plugin download error: {}", error.without_url());
-    failure("无法连接官方插件发布页，请稍后重试")
+    log::warn!("Plugin download error: {}", error.without_url());
+    failure("无法连接目录插件发布页，请稍后重试")
 }
 
 fn client() -> CoreResult<Client> {
     Client::builder()
-        .user_agent("Islune Official Plugin Updater")
+        .user_agent("Islune Plugin System")
         .connect_timeout(Duration::from_secs(10))
         .read_timeout(Duration::from_secs(30))
         .timeout(Duration::from_secs(300))
@@ -291,12 +289,12 @@ async fn request(client: &Client, url: Url) -> CoreResult<Response> {
 
 async fn read(mut response: Response, max: u64) -> CoreResult<Vec<u8>> {
     if response.content_length().is_some_and(|length| length > max) {
-        return Err(failure("官方发布元数据超过大小限制"));
+        return Err(failure("目录发布元数据超过大小限制"));
     }
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(network)? {
         if bytes.len() as u64 + chunk.len() as u64 > max {
-            return Err(failure("官方发布元数据超过大小限制"));
+            return Err(failure("目录发布元数据超过大小限制"));
         }
         bytes.extend_from_slice(&chunk);
     }
@@ -310,13 +308,13 @@ fn validate_manifest(manifest: &Manifest, tag: &str) -> CoreResult<()> {
         || tag != expected_tag
         || chrono::NaiveDate::parse_from_str(&manifest.date, "%Y-%m-%d").is_err()
         || manifest.plugins.is_empty()
-        || manifest.plugins.len() > official::IDENTITIES.len()
+        || manifest.plugins.len() > 512
     {
-        return Err(failure("官方发布清单的格式或批次无效"));
+        return Err(failure("目录发布清单的格式或批次无效"));
     }
     let mut ids = HashSet::new();
     for package in &manifest.plugins {
-        if !official::IDENTITIES.iter().any(|(id, _)| *id == package.id)
+        if !publisher::owns(&package.id)
             || !ids.insert(&package.id)
             || package.name.trim().is_empty()
             || package.name.len() > 300
@@ -331,7 +329,7 @@ fn validate_manifest(manifest: &Manifest, tag: &str) -> CoreResult<()> {
                 .bytes()
                 .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
         {
-            return Err(failure("官方插件发布条目格式无效"));
+            return Err(failure("目录插件发布条目格式无效"));
         }
         for notes in std::iter::once(&package.changes).chain(package.changes_en.as_ref()) {
             for lines in [&notes.added, &notes.fixed, &notes.other] {
@@ -351,7 +349,11 @@ fn validate_manifest(manifest: &Manifest, tag: &str) -> CoreResult<()> {
 fn release_asset<'a>(release: &'a Release, name: &str) -> Option<&'a Asset> {
     let asset = release.assets.iter().find(|asset| asset.name == name)?;
     let url = &asset.browser_download_url;
-    let expected_path = format!("/{REPO}/releases/download/{}/{name}", release.tag_name);
+    let expected_path = format!(
+        "/{}/releases/download/{}/{name}",
+        publisher::SOURCE.repo,
+        release.tag_name
+    );
     (url.scheme() == "https"
         && url.host_str() == Some("github.com")
         && url.path().eq_ignore_ascii_case(&expected_path)
@@ -364,7 +366,7 @@ fn release_asset<'a>(release: &'a Release, name: &str) -> Option<&'a Asset> {
 
 async fn remote_manifest(client: &Client, release: &Release) -> CoreResult<Manifest> {
     let asset = |name| {
-        release_asset(release, name).ok_or_else(|| failure("官方插件发布页缺少签名清单或插件表"))
+        release_asset(release, name).ok_or_else(|| failure("目录插件发布页缺少签名清单或插件表"))
     };
     let data = asset("manifest.json")?;
     let signature = asset("manifest.json.sig")?;
@@ -378,7 +380,7 @@ async fn remote_manifest(client: &Client, release: &Release) -> CoreResult<Manif
         1024,
     )
     .await?;
-    official::verify(
+    publisher::verify(
         &bytes,
         std::str::from_utf8(&signature).map_err(|_| failure("发布签名格式无效"))?,
     )?;
@@ -388,7 +390,9 @@ async fn remote_manifest(client: &Client, release: &Release) -> CoreResult<Manif
             read(
                 request(
                     client,
-                    asset(release::CATALOG)?.browser_download_url.clone(),
+                    asset(&publisher::SOURCE.catalog)?
+                        .browser_download_url
+                        .clone(),
                 )
                 .await?,
                 MAX_MANIFEST,
@@ -404,7 +408,8 @@ async fn remote_manifest(client: &Client, release: &Release) -> CoreResult<Manif
 async fn latest_release(client: &Client) -> CoreResult<Option<Release>> {
     let response = client
         .get(format!(
-            "https://api.github.com/repos/{REPO}/releases/latest"
+            "https://api.github.com/repos/{}/releases/latest",
+            publisher::SOURCE.repo
         ))
         .send()
         .await
@@ -418,20 +423,20 @@ async fn latest_release(client: &Client) -> CoreResult<Option<Release>> {
 }
 
 #[tauri::command]
-pub async fn official_plugin_updates_check(
+pub async fn catalog_plugin_updates_check(
     _activity: Activity,
     state: State<'_, AppState>,
     app: AppHandle,
     manual: bool,
 ) -> CoreResult<Vec<Candidate>> {
-    let mut scan = state.official_updates.scan.lock().await;
+    let mut scan = state.catalog_updates.scan.lock().await;
     let local = state.database.plugin_list()?;
     let local_versions: BTreeMap<_, _> = local
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|plugin| {
-            (plugin["official"] == true)
+            (plugin["managed"] == true)
                 .then(|| {
                     Some((
                         plugin["id"].as_str()?.to_string(),
@@ -470,7 +475,7 @@ pub async fn official_plugin_updates_check(
             }
             let asset = release_asset(&release, &package.asset)
                 .filter(|asset| asset.size == package.size)
-                .ok_or_else(|| failure("官方发布清单中有缺失或大小不符的安装包"))?;
+                .ok_or_else(|| failure("目录发布清单中有缺失或大小不符的安装包"))?;
             updates.push(Candidate {
                 package,
                 current_version: old.clone(),
@@ -485,9 +490,9 @@ pub async fn official_plugin_updates_check(
 }
 
 #[tauri::command]
-pub fn official_plugin_update_status(state: State<'_, AppState>) -> CoreResult<Option<Batch>> {
+pub fn catalog_plugin_update_status(state: State<'_, AppState>) -> CoreResult<Option<Batch>> {
     Ok(state
-        .official_updates
+        .catalog_updates
         .batch
         .lock()
         .map_err(|_| failure("无法读取插件更新状态"))?
@@ -500,7 +505,7 @@ fn send(app: &AppHandle, batch: &Batch) {
 
 fn update_item(app: &AppHandle, index: usize, stage: Stage, progress: u8, error: Option<String>) {
     if let Some(state) = app.try_state::<AppState>()
-        && let Ok(mut guard) = state.official_updates.batch.lock()
+        && let Ok(mut guard) = state.catalog_updates.batch.lock()
         && let Some(batch) = guard.as_mut()
         && let Some(item) = batch.items.get_mut(index)
     {
@@ -550,7 +555,7 @@ async fn install_one(
     update_item(app, index, Stage::Installing, 0, None);
     let app = app.clone();
     crate::commands::blocking(move || {
-        plugins.install_official_package(
+        plugins.install_catalog_package(
             file.path(),
             &package.id,
             &package.version.to_string(),
@@ -581,7 +586,7 @@ async fn work(
         }
     }
     if let Some(state) = app.try_state::<AppState>()
-        && let Ok(mut guard) = state.official_updates.batch.lock()
+        && let Ok(mut guard) = state.catalog_updates.batch.lock()
         && let Some(batch) = guard.as_mut()
     {
         batch.working = false;
@@ -591,16 +596,16 @@ async fn work(
 }
 
 #[tauri::command]
-pub async fn official_plugin_update_start(
+pub async fn catalog_plugin_update_start(
     activity: Activity,
     state: State<'_, AppState>,
     app: AppHandle,
     retry: bool,
     selected: Vec<Selection>,
 ) -> CoreResult<Batch> {
-    let candidates = state.official_updates.scan.lock().await.candidates.clone();
+    let candidates = state.catalog_updates.scan.lock().await.candidates.clone();
     let mut guard = state
-        .official_updates
+        .catalog_updates
         .batch
         .lock()
         .map_err(|_| failure("无法读取插件更新状态"))?;
@@ -645,7 +650,7 @@ pub async fn official_plugin_update_start(
         .map(|(index, item)| (index, item.update.clone()))
         .collect();
     if tasks.is_empty() {
-        return Err(failure("没有可更新的官方插件"));
+        return Err(failure("没有可更新的目录插件"));
     }
     let batch = Batch {
         working: true,
@@ -658,9 +663,9 @@ pub async fn official_plugin_update_start(
 }
 
 #[tauri::command]
-pub fn official_plugin_update_clear(state: State<'_, AppState>) -> CoreResult<()> {
+pub fn catalog_plugin_update_clear(state: State<'_, AppState>) -> CoreResult<()> {
     let mut guard = state
-        .official_updates
+        .catalog_updates
         .batch
         .lock()
         .map_err(|_| failure("无法读取插件更新状态"))?;
@@ -678,12 +683,9 @@ pub fn official_plugin_update_clear(state: State<'_, AppState>) -> CoreResult<()
 }
 
 #[tauri::command]
-pub fn official_plugin_update_restart(
-    app: AppHandle,
-    state: State<'_, AppState>,
-) -> CoreResult<()> {
+pub fn catalog_plugin_update_restart(app: AppHandle, state: State<'_, AppState>) -> CoreResult<()> {
     if !state
-        .official_updates
+        .catalog_updates
         .batch
         .lock()
         .map_err(|_| failure("无法读取插件更新状态"))?
@@ -705,7 +707,7 @@ pub fn official_plugin_update_restart(
 pub fn block_exit(app: &AppHandle) -> bool {
     let working = app.try_state::<AppState>().is_some_and(|state| {
         state
-            .official_updates
+            .catalog_updates
             .batch
             .lock()
             .ok()
@@ -716,7 +718,7 @@ pub fn block_exit(app: &AppHandle) -> bool {
             let _ = window.show();
             let _ = window.set_focus();
         }
-        let _ = app.emit_to("main", "official-plugin-update-close-blocked", ());
+        let _ = app.emit_to("main", "catalog-plugin-update-close-blocked", ());
     }
     working
 }

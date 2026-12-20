@@ -51,12 +51,15 @@ async function workspace(page: Page, custom = false, allowQuotes = false) {
               if (sessionStorage.getItem('fixture-task'))
                 return [
                   {
-                    id: 'official.task-list',
+                    id: 'org.example.agenda',
                     name: '任务清单',
                     version: '1.0.0',
                     enabled: true,
                     permissions: [],
-                    manifest: { entrypoints: { ui: 'ui/index.html' } },
+                    manifest: {
+                      entrypoints: { surface: 'embedded', ui: 'ui/index.html' },
+                      contributes: { pages: [{ id: 'task-list' }] },
+                    },
                   },
                 ];
               return sessionStorage.getItem('fixture-plugin')
@@ -78,7 +81,7 @@ async function workspace(page: Page, custom = false, allowQuotes = false) {
                 return {
                   widgets: [
                     {
-                      pluginId: 'official.task-list',
+                      pluginId: 'org.example.agenda',
                       id: 'today-tasks',
                       name: '今日待办',
                       defaultSize: { w: 4, h: 2 },
@@ -86,7 +89,7 @@ async function workspace(page: Page, custom = false, allowQuotes = false) {
                       group: '待办',
                     },
                     {
-                      pluginId: 'official.task-list',
+                      pluginId: 'org.example.agenda',
                       id: 'task-progress',
                       name: '任务进度',
                       group: '统计',
@@ -94,7 +97,7 @@ async function workspace(page: Page, custom = false, allowQuotes = false) {
                       preview: { value: '75%', progress: 75, rows: ['已完成 18', '未完成 6'] },
                     },
                     {
-                      pluginId: 'official.task-list',
+                      pluginId: 'org.example.agenda',
                       id: 'today-progress',
                       name: '今日任务进度',
                       group: '统计',
@@ -445,7 +448,7 @@ test('widget picker fits seven calendar styles and shows previews and isolated f
 }) => {
   await workspace(page);
   await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'Win32' }));
-  await page.route('http://islune-official.official.task-list.localhost/**', (route) =>
+  await page.route('http://islune-surface.org.example.agenda.plugins.localhost/**', (route) =>
     route.fulfill({
       contentType: 'text/html; charset=utf-8',
       body: `<body><script>

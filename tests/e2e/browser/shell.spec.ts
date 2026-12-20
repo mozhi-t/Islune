@@ -30,7 +30,15 @@ test('sidebar keeps plugin navigation and utilities without the bookmark entry',
   await expect(sidebar.getByRole('link', { name: '主页' })).toBeVisible();
   await seedPluginCache(page, {
     plugins: [
-      { id: 'official.notes', name: '笔记', enabled: true },
+      {
+        id: 'official.notes',
+        name: '笔记',
+        enabled: true,
+        manifest: {
+          entrypoints: { surface: 'embedded', ui: 'ui/index.html' },
+          contributes: { pages: [{ id: 'notes' }] },
+        },
+      },
       { id: 'com.example.timer', enabled: true },
     ],
     'plugin-contributions': {
@@ -118,9 +126,9 @@ test('plugin management uses the settings route and opens a searchable marketpla
     'plugin-catalog': {
       allowThirdParty: false,
       thirdParty: [],
-      official: [
-        { id: 'official.whiteboard', name: '白板', official: true, version: '1.0.0' },
-        { id: 'official.task-list', name: '任务清单', official: true, version: '1.0.0' },
+      catalog: [
+        { id: 'official.whiteboard', name: '白板', managed: true, version: '1.0.0' },
+        { id: 'official.task-list', name: '任务清单', managed: true, version: '1.0.0' },
       ],
     },
   });
@@ -162,7 +170,7 @@ test('installed plugins use the inline controls, right sheets and a compact acti
   await expect(settings).toBeVisible();
   await expect(installed.getByRole('button', { name: '示例 · 卸载', exact: true })).toBeDisabled();
   await settings.click();
-  const options = page.getByRole('dialog', { name: '示例插件-设置项' });
+  const options = page.getByRole('dialog', { name: '示例插件设置' });
   await expect(options.getByRole('switch', { name: '记录历史' })).toBeVisible();
   const closePanel = options.getByRole('button', { name: '关闭面板' });
   await expect(closePanel).toHaveClass(/button--outline/);
@@ -317,9 +325,12 @@ test('desktop renders official settings in the same sheet using the app font', a
         id: 'official.notes',
         name: '笔记',
         version: '1.0.0',
-        official: true,
+        managed: true,
         enabled: true,
-        manifest: { entrypoints: { ui: 'ui/index.html' } },
+        manifest: {
+          entrypoints: { surface: 'embedded', ui: 'ui/index.html' },
+          contributes: { pages: [{ id: 'notes' }] },
+        },
         settings: {
           schemaVersion: 1,
           groups: [

@@ -7,21 +7,18 @@ use serde_json::Value;
 pub const REQUEST_LIMIT: usize = 256 * 1024;
 
 pub fn check_enabled(db: &Database, id: &str) -> CoreResult<()> {
-    let plugins = db.plugin_list()?;
-    let enabled = plugins
-        .as_array()
-        .and_then(|items| items.iter().find(|p| p["id"] == id))
-        .is_some_and(|p| {
-            p["enabled"].as_bool().unwrap_or(false) && p["installed"].as_bool().unwrap_or(true)
-        });
-    if !enabled {
-        return Err(CoreError::new("PLUGIN_DISABLED", "插件未启用或已卸载"));
-    }
-    Ok(())
+    let connection = db.lock()?;
+    crate::core::database::ensure_active(&connection, id)
+        .map_err(|_| CoreError::new("PLUGIN_DISABLED", "插件未启用或已卸载"))
+}
+
+pub fn require(db: &Database, id: &str, permission: &str) -> CoreResult<()> {
+    let connection = db.lock()?;
+    crate::core::database::ensure_active(&connection, id)?;
+    crate::core::database::require_permission(&connection, id, permission)
 }
 
 pub fn authorize(db: &Database, id: &str, operation: &str) -> CoreResult<()> {
-    check_enabled(db, id)?;
     let required = match operation {
         "database.select"
         | "database.count"
@@ -40,7 +37,7 @@ pub fn authorize(db: &Database, id: &str, operation: &str) -> CoreResult<()> {
         "events.publish" => "events.publish",
         "events.subscribe" => "events.subscribe",
         "scheduler.schedule" | "scheduler.cancel" => "scheduler.own",
-        "widgets.register" | "commands.register" => return Ok(()),
+        "widgets.register" | "commands.register" => return check_enabled(db, id),
         _ => {
             return Err(CoreError::new(
                 "UNSUPPORTED_OPERATION",
@@ -48,13 +45,16 @@ pub fn authorize(db: &Database, id: &str, operation: &str) -> CoreResult<()> {
             ));
         }
     };
-    if !db.plugin_permissions(id)?.iter().any(|p| p == required) {
-        return Err(CoreError::new(
-            "PERMISSION_DENIED",
-            format!("插件缺少权限：{required}"),
-        ));
-    }
-    Ok(())
+    require(db, id, required)
+}
+
+/// Match the local package installer's default. Additional grants require user choice.
+pub(super) fn initial_grants(requested: &[String]) -> Vec<String> {
+    requested
+        .iter()
+        .filter(|grant| grant.as_str() == "storage.own")
+        .cloned()
+        .collect()
 }
 
 pub fn validate_grants(requested: &[String], granted: &[String]) -> CoreResult<()> {

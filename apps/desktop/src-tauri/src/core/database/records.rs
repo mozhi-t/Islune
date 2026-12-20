@@ -170,9 +170,20 @@ pub(super) fn purge_plugin_data(connection: &rusqlite::Connection, id: &str) -> 
         "UPDATE core_attachments SET deleted_at=?2 WHERE plugin_id=?1 AND deleted_at IS NULL",
         params![id, time],
     )?;
-    if let Some(namespace) = id.strip_prefix("official.") {
+    if let Some(namespace) = connection
+        .query_row(
+            "SELECT db_namespace FROM core_plugins WHERE id=?1",
+            [id],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()?
+    {
+        super::schema::identifier(&namespace)?;
         for prefix in ["draft", "ui"] {
-            connection.execute("DELETE FROM core_settings WHERE scope='app' AND section='' AND (key=?1 OR key GLOB ?1||'.*')",[format!("{prefix}.{namespace}")])?;
+            connection.execute(
+                "DELETE FROM core_settings WHERE scope='app' AND section='' AND key GLOB ?1||'.*'",
+                [format!("{prefix}.{namespace}")],
+            )?;
         }
     }
     Ok(())

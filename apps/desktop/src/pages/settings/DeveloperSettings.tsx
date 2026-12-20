@@ -19,7 +19,7 @@ import { settings } from '../../services/core';
 import { displayDesktopVersion } from '../../services/desktop-version';
 import { StartupPreview } from '../../app/StartupGate';
 import { StorageVerification } from './StorageVerification';
-import { OfficialPluginUpdatePreview, type PreviewOutcome } from '../plugins/OfficialPluginUpdates';
+import { CatalogPluginUpdatePreview, type PreviewOutcome } from '../plugins/CatalogPluginUpdates';
 
 const previewKey = 'ui.developer.previewTransitions';
 
@@ -137,7 +137,7 @@ export function DeveloperSettings() {
         <StorageVerification preview onClose={() => setVerificationOpen(false)} />
       )}
       {pluginPreview && (
-        <OfficialPluginUpdatePreview
+        <CatalogPluginUpdatePreview
           outcome={pluginPreview}
           close={() => setPluginPreview(undefined)}
         />

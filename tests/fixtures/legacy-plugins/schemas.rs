@@ -1,7 +1,5 @@
 use serde_json::{Value, json};
 
-use crate::core::plugin::official::IDENTITIES;
-
 fn columns(fields: &[(&str, &str, Value)]) -> Vec<Value> {
     fields
         .iter()
@@ -145,3 +143,11 @@ pub(crate) fn legacy_official_registrations() -> impl Iterator<Item = Value> {
         }))
     })
 }
+
+pub const IDENTITIES: &[(&str, &str)] = &[
+    ("official.notes", "notes"),
+    ("official.task-list", "task_list"),
+    ("official.fragments", "fragments"),
+    ("official.subscriptions", "subs"),
+    ("official.whiteboard", "whiteboard"),
+];

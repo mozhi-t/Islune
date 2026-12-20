@@ -99,7 +99,7 @@ export function usePluginInstall(
       {inspection && (
         <>
           <div className="plugin-install-summary">
-            <PluginIcon id={inspection.result.manifest.id} />
+            <PluginIcon plugin={inspection.result.manifest} />
             <div>
               <h3>{inspection.result.manifest.name}</h3>
               <p>

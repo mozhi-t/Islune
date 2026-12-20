@@ -122,9 +122,6 @@ pub(crate) async fn notification_send(
     plugin_id: Option<String>,
     message: Message,
 ) -> CoreResult<bool> {
-    if let Some(id) = &plugin_id {
-        crate::commands::data::trusted_official(id)?;
-    }
     send_from_ui(&app, "main", plugin_id, message).await
 }
 

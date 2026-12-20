@@ -74,8 +74,9 @@ import {
   pluginOptionsQuery,
   usePluginChangeEvents,
 } from '../pages/plugins/plugin-management';
-import { OfficialPluginUpdateController } from '../pages/plugins/OfficialPluginUpdates';
-import { OfficialPluginSurface, packagedOfficialUi } from '../pages/plugins/OfficialPluginSurface';
+import { CatalogPluginUpdateController } from '../pages/plugins/CatalogPluginUpdates';
+import { PluginSurface } from '../plugin-system/PluginSurface';
+import { embeddedEntry } from '../plugin-system/registry';
 import { usePluginPreloads } from '../pages/plugins/usePluginPreloads';
 import { createPluginStartupData } from '../pages/plugins/plugin-startup-data';
 import { maxPluginPages, useRetainedPluginPages } from '../pages/plugins/useRetainedPluginPages';
@@ -83,7 +84,7 @@ import { maxPluginPages, useRetainedPluginPages } from '../pages/plugins/useReta
 const Dashboard = lazy(() => import('../pages/dashboard/Dashboard'));
 const SettingsPage = lazy(() => import('../pages/settings/Settings'));
 
-import { destinations, useNavigation, resourceTarget } from './navigation';
+import { destinations, useNavigation, resourceTarget } from '../plugin-system/registry';
 function StartupRouteReady({ onReady }: { onReady?: () => void }) {
   useEffect(() => onReady?.(), [onReady]);
   return null;
@@ -302,15 +303,16 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
   const isPluginPage =
     navigation.some(({ path, plugin }) => plugin && matchPath(path, location.pathname)) ||
     Boolean(matchPath('/plugin/:pluginId/:pageId', location.pathname));
-  const officialPages = useMemo(
+  const embeddedPages = useMemo(
     () =>
-      navigation.flatMap(({ path, plugin: id }) => {
+      navigation.flatMap(({ path, plugin: id, embedded }) => {
+        if (!embedded) return [];
         const plugin = installed.data?.find((plugin) => plugin.id === id && plugin.enabled);
-        const entry = packagedOfficialUi(plugin);
+        const entry = embeddedEntry(plugin);
         return plugin && entry
           ? [
               {
-                key: JSON.stringify([plugin.id, plugin.version, entry]),
+                key: JSON.stringify([plugin.id, plugin.version, entry, path]),
                 id: plugin.id,
                 entry,
                 version: plugin.version,
@@ -321,13 +323,13 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
       }),
     [installed.data, navigation],
   );
-  const activeFrame = officialPages.find(({ id }) => id === activePage.plugin);
+  const activeFrame = embeddedPages.find(({ path }) => path === location.pathname);
   // A bookmarked plugin route may outlive its installation.
   const missingPage =
     /^\/[a-z0-9_-]+$/.test(location.pathname) &&
-    !['/settings', '/calendar', '/ideas', '/plugins'].includes(location.pathname) &&
+    !['/settings', '/plugins'].includes(location.pathname) &&
     !activePage.plugin;
-  const unavailable = missingPage || Boolean(activePage.plugin && !activeFrame);
+  const unavailable = missingPage || Boolean(activePage.embedded && !activeFrame);
   const declaredPages = useMemo(() => {
     const pages = new Map<string, { key: string; id: string }>();
     for (const page of [
@@ -346,13 +348,13 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
     return pages;
   }, [contributions.data, installed.data]);
   const activeDeclared = declaredPages.get(location.pathname);
-  const startupTargets = useMemo(() => officialPages.map(({ key }) => key), [officialPages]);
+  const startupTargets = useMemo(() => embeddedPages.map(({ key }) => key), [embeddedPages]);
   const otherPluginIds = useMemo(
     () =>
       (installed.data ?? [])
-        .filter(({ id, enabled }) => enabled && !officialPages.some((page) => page.id === id))
+        .filter(({ id, enabled }) => enabled && !embeddedPages.some((page) => page.id === id))
         .map(({ id }) => id),
-    [installed.data, officialPages],
+    [installed.data, embeddedPages],
   );
   const [startupData] = useState(createPluginStartupData);
   const preloadEnabled = general.data?.preloadPlugins === true;
@@ -372,10 +374,10 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
     activeFrame?.key ?? activeDeclared?.key,
   );
   const warming = preloads.warming;
-  const warmingFrame = officialPages.find(({ key }) => key === warming?.key);
+  const warmingFrame = embeddedPages.find(({ key }) => key === warming?.key);
   const availablePageKeys = useMemo(
-    () => new Set([...officialPages, ...declaredPages.values()].map(({ key }) => key)),
-    [declaredPages, officialPages],
+    () => new Set([...embeddedPages, ...declaredPages.values()].map(({ key }) => key)),
+    [declaredPages, embeddedPages],
   );
   const activePlugin = activeFrame ?? activeDeclared;
   const activeKey = activePlugin?.key;
@@ -389,7 +391,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
     return retainedPages.find((page) => page.key === key)?.location;
   }
   function pluginDestination(path: string) {
-    const page = officialPages.find((page) => page.path === path) ?? declaredPages.get(path);
+    const page = embeddedPages.find((page) => page.path === path) ?? declaredPages.get(path);
     const last = page && retainedLocation(page.key);
     return last ? locationUrl(last) : path;
   }
@@ -404,8 +406,8 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
     };
   }
   function pluginIntent(path: string) {
-    const official = officialPages.find((page) => page.path === path);
-    const page = official ?? declaredPages.get(path);
+    const embedded = embeddedPages.find((page) => page.path === path);
+    const page = embedded ?? declaredPages.get(path);
     if (
       !page ||
       page.id === activePlugin?.id ||
@@ -414,7 +416,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
       return {};
     }
     return navigationIntent(path, () => {
-      if (official) preloads.warmOnIntent(official.key);
+      if (embedded) preloads.warmOnIntent(embedded.key);
       else void client.prefetchQuery({ ...pluginOptionsQuery(page.id), gcTime: 120_000 });
     });
   }
@@ -544,7 +546,9 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
             </NavigationItem>
           ))}
           {contributions.data?.sidebar
-            ?.filter((n) => !n.pluginId.startsWith('official.'))
+            ?.filter(
+              (n) => !navigation.some((p) => p.plugin === n.pluginId && p.pageId === n.pageId),
+            )
             .map((n) => (
               <NavigationItem
                 asChild
@@ -612,7 +616,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
             浏览器正在显示界面预览。使用 pnpm dev 启动桌面应用，即可使用真实本地数据。
           </div>
         )}
-        <main className="content" data-official-plugin={Boolean(activeFrame) || undefined}>
+        <main className="content" data-embedded-plugin={Boolean(activeFrame) || undefined}>
           {mountDashboard && (
             <div className="content dashboard-page" inert={!atHome}>
               <PageBoundary onStartupReady={atHome ? onPageReady : undefined}>
@@ -627,7 +631,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
               </PageBoundary>
             </div>
           )}
-          {officialPages.map(({ key, id, entry, version, path }) => {
+          {embeddedPages.map(({ key, id, entry, version, path }) => {
             const last = retainedLocation(key);
             const speculative = warming?.intent === true && warming.key === key;
             if (key !== activeKey && !last && !speculative) return null;
@@ -638,7 +642,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
                 onPreloadError={finish}
                 onStartupReady={last || speculative ? undefined : onPageReady}
               >
-                <OfficialPluginSurface
+                <PluginSurface
                   id={id}
                   entry={entry}
                   version={version}
@@ -675,7 +679,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
               key={`preload:${warmingFrame.key}`}
               onPreloadError={() => preloads.finish(warming)}
             >
-              <OfficialPluginSurface
+              <PluginSurface
                 id={warmingFrame.id}
                 entry={warmingFrame.entry}
                 version={warmingFrame.version}
@@ -716,16 +720,6 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
                       )
                     }
                   />
-                  <Route
-                    path="/calendar"
-                    element={
-                      <Navigate to={`/task-list${location.search}${location.hash}`} replace />
-                    }
-                  />
-                  <Route
-                    path="/ideas"
-                    element={<Navigate to={`/fragments${location.search}`} replace />}
-                  />
                   <Route path="/plugins" element={<Navigate to={pluginManagementPath} replace />} />
                   <Route path="/settings" element={<SettingsPage />} />
                   <Route path="/plugin/:pluginId/:pageId" element={<PluginPage />} />
@@ -749,7 +743,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
       <CommandPalette />
       <QuickCapture />
       <Onboarding ready={ready && !onStartupReady} />
-      <OfficialPluginUpdateController />
+      <CatalogPluginUpdateController />
       <div className="toasts" aria-live="polite">
         {store.toasts.map((t) => (
           <Toast

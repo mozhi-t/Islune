@@ -201,9 +201,8 @@ async fn read_manifest(
         serde_json::from_slice(&encryption::open(key, &encrypted, object.as_bytes())?)?;
     validate_manifest(prefix, object, &manifest)?;
     for owner in &mut manifest.metadata {
-        if owner.plugin_id == "official.ideas" {
-            owner.plugin_id = "official.fragments".into();
-        }
+        owner.plugin_id =
+            crate::core::database::legacy_storage::resource_provider(&owner.plugin_id).to_owned();
     }
     Ok(manifest)
 }
@@ -220,7 +219,8 @@ fn merge_metadata(tx: &rusqlite::Connection, metadata: &AttachmentMetadata) -> C
         path != metadata.path
             || hash != metadata.sha256
             || (plugin != metadata.plugin_id
-                && !(plugin == "official.ideas" && metadata.plugin_id == "official.fragments"))
+                && crate::core::database::legacy_storage::resource_provider(&plugin)
+                    != metadata.plugin_id)
     }) {
         return Err(encryption::authentication_error());
     }

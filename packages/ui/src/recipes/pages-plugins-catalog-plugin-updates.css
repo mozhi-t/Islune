@@ -1,41 +1,41 @@
-.official-update-content {
-  animation: official-update-state 160ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+.catalog-update-content {
+  animation: catalog-update-state 160ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
 }
-@keyframes official-update-state {
+@keyframes catalog-update-state {
   from {
     opacity: 0.72;
     transform: translateY(0.2rem);
   }
 }
-.official-update-list {
+.catalog-update-list {
   list-style: none;
   padding: 0;
   margin: 0;
   color: var(--text);
 }
-.official-update-list > li {
+.catalog-update-list > li {
   padding: 0.8rem 0;
   border-bottom: 1px solid var(--border);
 }
-.official-update-list > li:last-child {
+.catalog-update-list > li:last-child {
   border-bottom: 0;
 }
-.official-update-list summary {
+.catalog-update-list summary {
   display: flex;
   align-items: baseline;
   gap: 0.5rem 0.85rem;
   flex-wrap: wrap;
   cursor: pointer;
 }
-.official-update-list summary:focus-visible {
+.catalog-update-list summary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
-.official-update-version,
-.official-update-percent {
+.catalog-update-version,
+.catalog-update-percent {
   font-variant-numeric: tabular-nums;
 }
-.official-update-log-label {
+.catalog-update-log-label {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
@@ -43,102 +43,102 @@
   color: var(--muted);
   white-space: nowrap;
 }
-.official-update-log-label svg {
+.catalog-update-log-label svg {
   transition: transform 150ms var(--ease-out);
 }
-.official-update-list details[open] .official-update-log-label svg {
+.catalog-update-list details[open] .catalog-update-log-label svg {
   transform: rotate(180deg);
 }
-.official-update-row {
+.catalog-update-row {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   align-items: center;
   column-gap: 0.85rem;
 }
-.official-update-row > strong {
+.catalog-update-row > strong {
   overflow-wrap: anywhere;
 }
-.official-update-meta {
+.catalog-update-meta {
   display: flex;
   flex-wrap: wrap;
   gap: 0.2rem 0.85rem;
   margin-block-start: 0.2rem;
   font-size: 0.8125rem;
 }
-.official-update-progress {
+.catalog-update-progress {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 4ch;
   align-items: center;
   gap: 0.55rem;
 }
-.official-update-progressbar,
-.official-update-progressbar [data-slot='progress-bar-track'] {
+.catalog-update-progressbar,
+.catalog-update-progressbar [data-slot='progress-bar-track'] {
   inline-size: 100%;
   min-inline-size: 0;
 }
-.official-update-progressbar [data-slot='progress-bar-fill'] {
+.catalog-update-progressbar [data-slot='progress-bar-fill'] {
   /* HeroUI sets the fill width inline. Scale the full-width fill for accurate compositor motion. */
   width: 100% !important;
   transform-origin: left center;
   transition: transform 140ms linear;
 }
-.official-update-percent {
+.catalog-update-percent {
   text-align: end;
   font-size: 0.8125rem;
   white-space: nowrap;
 }
-.official-update-restart-label {
+.catalog-update-restart-label {
   white-space: nowrap;
 }
-.official-update-countdown {
+.catalog-update-countdown {
   margin-inline-start: 0.35em;
   font-variant-numeric: lining-nums tabular-nums;
 }
-.official-update-countdown-number {
+.catalog-update-countdown-number {
   display: inline-block;
   inline-size: 2ch;
   vertical-align: baseline;
   text-align: center;
   transition: inline-size 180ms var(--ease-out);
 }
-.official-update-countdown-number[data-single-digit] {
+.catalog-update-countdown-number[data-single-digit] {
   inline-size: 1ch;
 }
-:root.reduce-motion .official-update-content {
+:root.reduce-motion .catalog-update-content {
   animation: none;
 }
-:root.reduce-motion .official-update-progressbar [data-slot='progress-bar-fill'],
-:root.reduce-motion .official-update-log-label svg,
-:root.reduce-motion .official-update-countdown-number {
+:root.reduce-motion .catalog-update-progressbar [data-slot='progress-bar-fill'],
+:root.reduce-motion .catalog-update-log-label svg,
+:root.reduce-motion .catalog-update-countdown-number {
   transition: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .official-update-content {
+  .catalog-update-content {
     animation: none;
   }
-  .official-update-progressbar [data-slot='progress-bar-fill'],
-  .official-update-log-label svg,
-  .official-update-countdown-number {
+  .catalog-update-progressbar [data-slot='progress-bar-fill'],
+  .catalog-update-log-label svg,
+  .catalog-update-countdown-number {
     transition: none;
   }
 }
-.official-update-error {
+.catalog-update-error {
   color: var(--danger);
 }
-.official-update-list p.official-update-error {
+.catalog-update-list p.catalog-update-error {
   margin-block-start: 0.32rem;
   overflow-wrap: anywhere;
 }
-.official-changelog {
+.catalog-changelog {
   padding-block: 0.25rem 0.1rem;
   padding-inline: 1.5rem 0.1rem;
 }
-.official-changelog h4 {
+.catalog-changelog h4 {
   font: inherit;
   font-weight: 650;
   margin: 0.8rem 0 0.25rem;
 }
-.official-changelog h4::before {
+.catalog-changelog h4::before {
   content: '';
   display: inline-block;
   width: 0.5rem;
@@ -147,22 +147,22 @@
   border-radius: 50%;
   background: var(--changelog-marker);
 }
-.official-changelog-added {
+.catalog-changelog-added {
   --changelog-marker: #4ba373;
 }
-.official-changelog-fixed {
+.catalog-changelog-fixed {
   --changelog-marker: #e48d96;
 }
-.official-changelog-other {
+.catalog-changelog-other {
   --changelog-marker: #92959b;
 }
-.official-changelog ul {
+.catalog-changelog ul {
   list-style: disc;
   padding-inline-start: 2.5rem;
   margin: 0;
   overflow-wrap: anywhere;
 }
-.official-changelog li::marker {
+.catalog-changelog li::marker {
   color: var(--muted);
 }
 .plugin-origin-badge {
@@ -173,24 +173,24 @@
   background: var(--default);
   color: var(--default-foreground);
 }
-.plugin-origin-badge[data-official='true'] {
+.plugin-origin-badge[data-managed='true'] {
   color: #17492e;
   background: #caefda;
 }
-.content[data-official-plugin] {
+.content[data-embedded-plugin] {
   display: flex;
   min-height: 0;
   padding: 0;
   overflow: hidden;
 }
-.official-plugin-surface {
+.plugin-surface {
   position: relative;
   flex: 1;
   width: 100%;
   height: 100%;
   min-height: 0;
 }
-.official-plugin-frame {
+.plugin-surface-frame {
   display: block;
   position: absolute;
   inset: 0;
@@ -198,9 +198,9 @@
   height: 100%;
   border: 0;
 }
-.official-plugin-frame[data-ready='false'] {
+.plugin-surface-frame[data-ready='false'] {
   visibility: hidden;
 }
-.official-plugin-surface[data-settings='true'] {
+.plugin-surface[data-settings='true'] {
   height: min(58vh, 33rem);
 }

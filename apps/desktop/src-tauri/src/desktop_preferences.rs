@@ -179,17 +179,9 @@ pub(super) async fn general_preference_set(
     let (field, value) = match preference {
         GeneralPreference::CloseMode(mode) => ("closeMode", json!(mode)),
         GeneralPreference::StartupPage(page) => {
-            if !matches!(
-                page.as_str(),
-                "last"
-                    | "/"
-                    | "/notes"
-                    | "/task-list"
-                    | "/fragments"
-                    | "/subscriptions"
-                    | "/whiteboard"
-                    | "/settings"
-            ) {
+            if !matches!(page.as_str(), "last" | "/" | "/settings")
+                && !state.plugins.has_page(&page)?
+            {
                 return Err(CoreError::new("INVALID_ARGUMENT", "启动页不可用"));
             }
             ("startupPage", json!(page))

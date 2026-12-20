@@ -7,6 +7,7 @@ import type {
   ResourceQuery,
   ResourceCreate,
 } from '@islune/plugin-protocol';
+import { invokeEmbedded, isEmbedded } from './embedded';
 import { PluginApiError } from './error';
 
 export interface PluginWebHost {
@@ -16,6 +17,7 @@ export interface PluginWebHost {
 /** Calls a manifest-declared WASM entrypoint through the window-bound host bridge. */
 export function invokePlugin<T = Json>(entrypoint: string, payload: Json = {}): Promise<T> {
   const host = (globalThis as typeof globalThis & { IsluneHost?: PluginWebHost }).IsluneHost;
+  if (!host && isEmbedded()) return invokeEmbedded<T>('plugin_invoke', { entrypoint, payload });
   if (!host) {
     return Promise.reject(
       new PluginApiError('HOST_UNAVAILABLE', 'Open this page from Islune to use plugin services.'),

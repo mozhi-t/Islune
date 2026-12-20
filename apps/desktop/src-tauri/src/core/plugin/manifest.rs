@@ -7,6 +7,8 @@ use std::collections::HashSet;
 #[serde(rename_all = "camelCase")]
 pub struct Entrypoints {
     pub wasm: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub surface: Option<String>,
     pub ui: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actions: Vec<String>,
@@ -19,6 +21,8 @@ pub struct PluginManifest {
     pub name: String,
     pub version: String,
     pub api_version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system_version: Option<String>,
     pub db_namespace: String,
     pub entrypoints: Entrypoints,
     pub permissions: Vec<String>,
@@ -69,12 +73,16 @@ impl PluginManifest {
             return Err(invalid("插件清单超过大小限制"));
         }
         let value: Value = serde_json::from_slice(bytes)?;
-        let schema: Value = serde_json::from_str(include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../packages/plugin-protocol/schemas/manifest.schema.json"
-        )))?;
-        let validator =
-            jsonschema::validator_for(&schema).map_err(|_| invalid("插件协议验证器初始化失败"))?;
+        static SCHEMA: std::sync::LazyLock<jsonschema::Validator> =
+            std::sync::LazyLock::new(|| {
+                let schema: Value = serde_json::from_str(include_str!(concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/../../../packages/plugin-protocol/schemas/manifest.schema.json"
+                )))
+                .expect("bundled manifest schema");
+                jsonschema::validator_for(&schema).expect("valid manifest schema")
+            });
+        let validator = &*SCHEMA;
         if !validator.is_valid(&value) {
             let errors = validator
                 .iter_errors(&value)
@@ -109,14 +117,34 @@ impl PluginManifest {
         semver::Version::parse(&manifest.version)
             .map_err(|_| invalid("插件版本不符合语义化版本格式"))?;
         safe_relative_path(&manifest.entrypoints.wasm)?;
+        if manifest.entrypoints.surface.is_some()
+            && (manifest.entrypoints.ui.is_none() || manifest.system_version.is_none())
+        {
+            return Err(invalid("嵌入界面需要声明系统版本和 UI 入口"));
+        }
         if let Some(path) = &manifest.entrypoints.ui {
             safe_relative_path(path)?;
+            if manifest.entrypoints.surface.is_some()
+                && (!path.ends_with(".html")
+                    || !path
+                        .strip_suffix(".html")
+                        .unwrap_or_default()
+                        .split('/')
+                        .all(|part| {
+                            !part.is_empty()
+                                && part.bytes().all(|ch| {
+                                    ch.is_ascii_alphanumeric() || matches!(ch, b'_' | b'-')
+                                })
+                        }))
+            {
+                return Err(invalid("Embedded surfaces require an HTML entry under ui/"));
+            }
             if !path.starts_with("ui/") {
                 return Err(invalid("插件页面入口必须位于 ui/ 目录内"));
             }
         }
         if manifest.id.starts_with("app.islune.") || manifest.db_namespace.starts_with("core") {
-            return Err(invalid("第三方插件不可使用官方或核心命名空间"));
+            return Err(invalid("第三方插件不可使用保留或核心命名空间"));
         }
         let mut ids = HashSet::new();
         if let Some(groups) = manifest.contributes.as_object() {

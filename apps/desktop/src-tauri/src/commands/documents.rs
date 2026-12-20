@@ -30,7 +30,7 @@ pub async fn markdown_import(
     plugin_id: String,
     path: String,
 ) -> CoreResult<Value> {
-    super::data::trusted_official(&plugin_id)?;
+    crate::core::plugin::permissions::require(&state.database, &plugin_id, "files.select")?;
     let services = state.services.clone();
     super::blocking(move || {
         let resource_id = uuid::Uuid::new_v4().to_string();
@@ -56,7 +56,7 @@ pub async fn attachment_import_clipboard_image(
     source: String,
     resource_id: String,
 ) -> CoreResult<Value> {
-    super::data::trusted_official(&plugin_id)?;
+    crate::core::plugin::permissions::require(&state.database, &plugin_id, "clipboard.image")?;
     #[cfg(windows)]
     {
         let services = state.services.clone();

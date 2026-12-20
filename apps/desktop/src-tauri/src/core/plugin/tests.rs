@@ -60,19 +60,19 @@ fn signed_official_packages_migrate_legacy_rows_and_keep_uninstalled_plugins() {
     db.set_plugin_enabled("official.notes", false).unwrap();
     manager.uninstall("official.whiteboard", false).unwrap();
     let root = PathBuf::from(std::env::var_os("ISLUNE_TEST_OFFICIAL_PLUGIN_PACKAGES").unwrap());
-    for (id, _) in super::official::IDENTITIES {
+    for (id, _) in crate::core::database::legacy_fixtures::IDENTITIES {
         let path = root.join(format!("{id}-1.0.0.islune-plugin"));
-        assert!(manager.inspect(&path).unwrap().official, "{id}");
+        assert!(manager.inspect(&path).unwrap().managed, "{id}");
         let expected = *id != "official.whiteboard";
         assert_eq!(
             manager
-                .install_official_package(&path, id, "1.0.0", None, |_| {})
+                .install_catalog_package(&path, id, "1.0.0", None, |_| {})
                 .unwrap_or_else(|error| panic!("{id}: {error}")),
             expected
         );
         assert!(
             !manager
-                .install_official_package(&path, id, "1.0.0", None, |_| {})
+                .install_catalog_package(&path, id, "1.0.0", None, |_| {})
                 .unwrap()
         );
     }
@@ -111,13 +111,13 @@ fn signed_official_packages_migrate_legacy_rows_and_keep_uninstalled_plugins() {
             .unwrap()
             .packaged
     );
-    if let Some(update) = std::env::var_os("ISLUNE_TEST_OFFICIAL_PLUGIN_UPDATE") {
+    if let Some(update) = std::env::var_os("ISLUNE_TEST_CATALOG_PLUGIN_UPDATE") {
         let id = "official.notes";
         let update = PathBuf::from(update);
         db.set_plugin_permissions(id, &[]).unwrap();
         assert!(
             manager
-                .install_official_package(&update, id, "1.0.1", Some("wrong digest"), |_| {})
+                .install_catalog_package(&update, id, "1.0.1", Some("wrong digest"), |_| {})
                 .is_err()
         );
         assert_eq!(
@@ -126,12 +126,12 @@ fn signed_official_packages_migrate_legacy_rows_and_keep_uninstalled_plugins() {
         );
         assert!(
             manager
-                .install_official_package(&update, id, "1.0.1", None, |_| {})
+                .install_catalog_package(&update, id, "1.0.1", None, |_| {})
                 .unwrap()
         );
         assert!(
             !manager
-                .install_official_package(
+                .install_catalog_package(
                     &root.join("official.notes-1.0.0.islune-plugin"),
                     id,
                     "1.0.0",
@@ -152,11 +152,11 @@ fn signed_official_packages_migrate_legacy_rows_and_keep_uninstalled_plugins() {
 fn market_uses_valid_local_packages_and_detects_newer_versions() {
     let (temp, db, manager) = setup();
     assert_eq!(manager.market_catalog().unwrap()["allowThirdParty"], false);
-    assert_eq!(manager.market_catalog().unwrap()["official"], json!([]));
+    assert_eq!(manager.market_catalog().unwrap()["catalog"], json!([]));
     db.seed_official_plugins().unwrap();
     manager.uninstall("official.whiteboard", false).unwrap();
     assert!(
-        manager.market_catalog().unwrap()["official"]
+        manager.market_catalog().unwrap()["catalog"]
             .as_array()
             .unwrap()
             .iter()
@@ -171,7 +171,7 @@ fn market_uses_valid_local_packages_and_detects_newer_versions() {
     db.set_setting("ui.pluginPreferences", json!({"allowThirdParty": true}))
         .unwrap();
     let catalog = manager.market_catalog().unwrap();
-    assert_eq!(catalog["official"].as_array().unwrap().len(), 5);
+    assert_eq!(catalog["catalog"].as_array().unwrap().len(), 5);
     assert_eq!(catalog["thirdParty"].as_array().unwrap().len(), 1);
     assert_eq!(catalog["thirdParty"][0]["manifest"]["version"], "1.10.0");
     let old = package(temp.path(), &manifest("1.2.0"), &schema(1));
@@ -210,7 +210,7 @@ fn bundled_plugins_can_be_removed_and_reinstalled_without_losing_records() {
             .iter()
             .any(|plugin| plugin["id"] == id)
     );
-    manager.install_official(id).unwrap();
+    manager.restore_catalog(id).unwrap();
     assert_eq!(
         db.dispatch(
             id,
@@ -748,7 +748,7 @@ fn external_resource_actions_run_inside_the_plugin() {
         super::manifest::PluginManifest::parse(&serde_json::to_vec(&manifest).unwrap()).unwrap();
         let permissions: Vec<String> =
             serde_json::from_value(manifest["permissions"].clone()).unwrap();
-        db.register_official_package(
+        db.register_catalog_package(
             &manifest,
             &read("database/schema.json"),
             &permissions,
@@ -895,7 +895,7 @@ fn external_resource_actions_run_inside_the_plugin() {
     assert_eq!(recent[0]["id"], note["id"]);
 }
 
-// A third-party package with no dependency on a desktop route or an official plugin.
+// A third-party package with no dependency on a desktop route or a catalog plugin.
 // Build a tiny guest in memory so CI can exercise the ABI without an external compiler.
 #[test]
 fn third_party_procedures_commit_rollback_and_respect_grants() {
@@ -969,4 +969,93 @@ fn third_party_procedures_commit_rollback_and_respect_grants() {
     assert_eq!(db.plugin_list().unwrap()[0]["schemaVersion"], 1);
     spec["migrate"] = json!("absent");
     assert!(db.register_plugin(&manifest("1.1.0"), &spec).is_err());
+}
+
+#[test]
+fn embedded_pages_are_declared_by_packages_and_revoked_when_disabled() {
+    let (_temp, db, _manager) = setup();
+    let mut registry = super::registry::ContributionRegistry::default();
+    for id in ["org.example.library", "official.new-library"] {
+        let namespace = if id.starts_with("org.") {
+            "community_library"
+        } else {
+            "catalog_library"
+        };
+        let manifest = json!({"id":id,"name":"Library","version":"2.3.0","apiVersion":"1.x","systemVersion":"1.0",
+            "dbNamespace":namespace,"permissions":["storage.own","files.select"],
+            "entrypoints":{"wasm":"engine.wasm","ui":"ui/index.html","surface":"embedded"},
+            "contributes":{"pages":[{"id":"library","name":"Library","path":"ui/index.html"}],
+            "sidebar":[{"id":"library-nav","name":"Library","pageId":"library"}]}});
+        let schema = json!({"schemaVersion":1,"tables":[]});
+        let parsed =
+            super::manifest::PluginManifest::parse(&serde_json::to_vec(&manifest).unwrap())
+                .unwrap();
+        let grants = super::permissions::initial_grants(&parsed.permissions);
+        assert_eq!(grants, ["storage.own"]);
+        registry.register(parsed);
+        assert!(registry.has_page("/library"));
+        assert!(registry.has_page(&format!("/plugin/{id}/library")));
+        assert!(!registry.has_page("/unregistered"));
+        if super::publisher::owns(id) {
+            assert!(db.register_plugin(&manifest, &schema).is_err());
+            db.register_catalog_package(&manifest, &schema, &grants, None)
+                .unwrap();
+        } else {
+            db.register_plugin_with_grants(&manifest, &schema, &grants, None)
+                .unwrap();
+        }
+        db.require_surface(id).unwrap();
+        assert!(super::permissions::require(&db, id, "files.select").is_err());
+        db.set_plugin_enabled(id, false).unwrap();
+        assert!(db.require_surface(id).is_err());
+        registry.unregister(id);
+        assert!(!registry.has_page("/library"));
+    }
+}
+
+#[test]
+#[ignore = "Explicit isolated cold-start and warmed transaction timings"]
+fn system_procedure_timings() {
+    let (temp, db, _manager) = setup();
+    let id = "com.example.test";
+    let dir = temp.path().join("plugins").join(id);
+    fs::create_dir_all(&dir).unwrap();
+    let output = r#"{"ok":true,"data":42}"#;
+    let mut instructions = String::new();
+    for (offset, b) in output.bytes().enumerate() {
+        instructions.push_str(&format!(
+            "(call $store (i64.add (local.get $p) (i64.const {offset})) (i32.const {b}))"
+        ));
+    }
+    let size = output.len();
+    let guest = format!(
+        r#"(module
+        (import "extism:host/env" "alloc" (func $alloc (param i64) (result i64)))
+        (import "extism:host/env" "store_u8" (func $store (param i64 i32)))
+        (import "extism:host/env" "output_set" (func $output (param i64 i64)))
+        (func (export "answer") (result i32) (local $p i64)
+        (local.set $p (call $alloc (i64.const {size}))) {instructions}
+        (call $output (local.get $p) (i64.const {size})) (i32.const 0)))"#
+    );
+    fs::write(dir.join("engine.wasm"), guest).unwrap();
+    let mut spec = schema(1);
+    spec["procedures"] = json!({"answer":"answer"});
+    let start = std::time::Instant::now();
+    db.register_plugin(&manifest("1.0.0"), &spec).unwrap();
+    let cold = start.elapsed();
+    let mut samples = Vec::new();
+    for _ in 0..500 {
+        let now = std::time::Instant::now();
+        assert_eq!(
+            db.dispatch(id, "procedure", json!({"name":"answer","readOnly":true}))
+                .unwrap(),
+            42
+        );
+        samples.push(now.elapsed());
+    }
+    samples.sort_unstable();
+    println!(
+        "Islune Plugin System: register={cold:?} p50={:?} p95={:?} p99={:?}",
+        samples[249], samples[474], samples[494]
+    );
 }

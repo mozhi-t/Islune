@@ -68,7 +68,7 @@ export function UpdateDigits({ value }: { value: number }) {
     ? [digits.from, digits.to - Math.sign(change), digits.to]
     : [digits.from, digits.to];
   return (
-    <span className="official-update-rolling" data-cycle={crossesDigitCycle || undefined}>
+    <span className="catalog-update-rolling" data-cycle={crossesDigitCycle || undefined}>
       <StorageDigits value={String(digits.to)} frames={frames.map(String)} />
     </span>
   );

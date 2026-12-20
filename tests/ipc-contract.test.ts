@@ -23,7 +23,7 @@ it('gates every application IPC command through the Tauri ACL', () => {
   const locked = JSON.parse(read('capabilities/vault-locked.json'));
   expect(locked.windows).toEqual(['vault-locked']);
   expect(locked.permissions).toEqual([...lockedOnly, 'application_exit'].map(permission));
-  const marketplaceOnly = ['plugin_install_official', 'plugin_market_catalog'];
+  const marketplaceOnly = ['plugin_catalog_restore', 'plugin_market_catalog'];
   const marketplace = JSON.parse(read('capabilities/marketplace.json'));
   expect(marketplaceOnly.every((name) => marketplace.permissions.includes(permission(name)))).toBe(
     true,

@@ -120,7 +120,7 @@ fn notes_package_installs_cleanly_and_upgrades_existing_documents() {
             create();
             let peer = Database::open(&dir.path().join("peer.db")).unwrap();
             let _peer_pool = bind_engine(&peer, dir.path(), &root, "official.notes");
-            peer.register_official_package(&manifest, &schema, &permissions, Some(&settings))
+            peer.register_catalog_package(&manifest, &schema, &permissions, Some(&settings))
                 .unwrap();
             let change = db
                 .pending_sync_changes()
@@ -142,7 +142,7 @@ fn notes_package_installs_cleanly_and_upgrades_existing_documents() {
                 .unwrap();
             assert_eq!(synced[0]["history_enabled"], 1);
         }
-        db.register_official_package(&manifest, &schema, &permissions, Some(&settings))
+        db.register_catalog_package(&manifest, &schema, &permissions, Some(&settings))
             .unwrap();
         if !legacy {
             create();
@@ -243,7 +243,7 @@ fn external_package_supports_install_and_upgrade() {
         if legacy {
             db.seed_official_plugins().unwrap();
         }
-        db.register_official_package(&manifest, &schema, &permissions, Some(&settings))
+        db.register_catalog_package(&manifest, &schema, &permissions, Some(&settings))
             .unwrap();
         for table in schema["tables"].as_array().unwrap() {
             db.dispatch(id, "count", json!({"table":table["name"]}))

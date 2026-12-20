@@ -1,3 +1,16 @@
+use crate::core::error::CoreResult;
+use rusqlite::{Connection, params};
+use serde_json::{Value, json};
+pub const PLUGIN: &str = "official.task-list";
+
+pub fn canonical_refs(value: &mut Value) {
+    super::ARCHIVE
+        .renames
+        .iter()
+        .find(|r| r.target == PLUGIN)
+        .unwrap()
+        .canonical_refs(value);
+}
 use super::query;
 pub fn rows(connection: &Connection, table: &str, deleted: bool) -> CoreResult<Vec<Value>> {
     query::read_rows(
@@ -244,7 +257,7 @@ pub fn reconcile_legacy_tasks(connection: &Connection) -> CoreResult<()> {
     Ok(())
 }
 
-fn legacy_remote(result: &mut crate::core::sync::types::SyncChange) {
+pub(super) fn legacy_remote(result: &mut crate::core::sync::types::SyncChange) {
     if result.plugin_id == PLUGIN
         && result.table_name == "task_list_tasks"
         && result.schema_version == 1

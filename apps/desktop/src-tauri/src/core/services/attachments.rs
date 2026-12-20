@@ -206,7 +206,7 @@ impl CoreServices {
     ) -> CoreResult<Value> {
         let plugin_id = owner.id();
         if resource_id.is_some_and(|id| id.is_empty() || id.len() > 256) {
-            return Err(CoreError::new("INVALID_ARGUMENT", "笔记附件归属无效"));
+            return Err(CoreError::new("INVALID_ARGUMENT", "附件归属无效"));
         }
         {
             let connection = self.db.connection.lock().map_err(|_| unavailable())?;

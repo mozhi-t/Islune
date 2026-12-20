@@ -14,7 +14,7 @@ export interface PluginPreferences {
 }
 
 export interface InstalledPlugin extends PluginInfo {
-  official?: boolean;
+  managed?: boolean;
   author?: string;
   grantedPermissions?: string[];
   runtimeError?: { message: string };
@@ -31,7 +31,7 @@ export interface PluginPackage {
 
 export interface PluginCatalog {
   allowThirdParty: boolean;
-  official: InstalledPlugin[];
+  catalog: InstalledPlugin[];
   thirdParty: PluginPackage[];
 }
 

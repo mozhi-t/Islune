@@ -11,7 +11,7 @@ describe('independent official plugins', function () {
 
   it('installs all signed packages and opens their isolated page', async () => {
     const items = await invoke('plugin_list');
-    assert.equal(await invoke('official_plugin_update_status'), null);
+    assert.equal(await invoke('catalog_plugin_update_status'), null);
     const release = JSON.parse(
       await readFile(join(process.env.ISLUNE_OFFICIAL_PLUGIN_DIR, 'manifest.json'), 'utf8'),
     );
@@ -28,7 +28,7 @@ describe('independent official plugins', function () {
 
     for (const slug of ids) {
       await navigate('/' + slug);
-      const frame = await $('iframe.official-plugin-frame');
+      const frame = await $('iframe.plugin-surface-frame');
       await frame.waitForExist({ timeout: 10_000 });
       try {
         await browser.waitUntil(async () => (await frame.getAttribute('data-ready')) === 'true', {
@@ -59,7 +59,7 @@ describe('independent official plugins', function () {
           async () =>
             browser.execute(() => {
               const pane = document.querySelector('main.content');
-              const content = pane?.querySelector('iframe.official-plugin-frame');
+              const content = pane?.querySelector('iframe.plugin-surface-frame');
               if (!pane || !content) return false;
               const a = pane.getBoundingClientRect();
               const b = content.getBoundingClientRect();
@@ -139,7 +139,7 @@ describe('independent official plugins', function () {
     await browser.refresh();
 
     await browser.execute(() => {
-      const selector = 'main .official-plugin-surface[hidden] iframe.official-plugin-frame';
+      const selector = 'main .plugin-surface[hidden] iframe.plugin-surface-frame';
       window.startupFrames = { maximum: 0, titles: new Set() };
       const collect = () => {
         const frames = document.querySelectorAll(selector);
@@ -157,7 +157,7 @@ describe('independent official plugins', function () {
           browser.execute(
             () =>
               window.startupFrames.titles.has('白板') &&
-              !document.querySelector('main .official-plugin-surface[hidden]'),
+              !document.querySelector('main .plugin-surface[hidden]'),
           ),
         { timeout: 55_000 },
       );
@@ -166,7 +166,7 @@ describe('independent official plugins', function () {
         route: location.href,
         titles: [...window.startupFrames.titles],
         hidden: Array.from(
-          document.querySelectorAll('main .official-plugin-surface[hidden] iframe'),
+          document.querySelectorAll('main .plugin-surface[hidden] iframe'),
           (frame) => [frame.title, frame.dataset.ready],
         ),
       }));
@@ -186,7 +186,7 @@ describe('independent official plugins', function () {
 
     const notesLink = await $('.sidebar a.nav-item[href="/notes"]');
     await notesLink.moveTo();
-    const notes = await $('iframe.official-plugin-frame[title="笔记"]');
+    const notes = await $('iframe.plugin-surface-frame[title="笔记"]');
     await notes.waitForExist();
     assert.equal(await notes.isDisplayed(), false);
     await browser.execute(() => {

@@ -20,6 +20,10 @@
       "type": "string",
       "const": "1.x"
     },
+    "systemVersion": {
+      "type": "string",
+      "const": "1.0"
+    },
     "description": {
       "type": "string",
       "maxLength": 2000
@@ -39,6 +43,10 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 240
+        },
+        "surface": {
+          "type": "string",
+          "const": "embedded"
         },
         "ui": {
           "type": "string",
@@ -60,7 +68,7 @@
       "additionalProperties": false
     },
     "permissions": {
-      "maxItems": 8,
+      "maxItems": 10,
       "type": "array",
       "items": {
         "type": "string",
@@ -71,7 +79,10 @@
           "resources.write",
           "events.publish",
           "events.subscribe",
-          "scheduler.own"
+          "scheduler.own",
+          "files.select",
+          "clipboard.image",
+          "links.open"
         ]
       }
     },

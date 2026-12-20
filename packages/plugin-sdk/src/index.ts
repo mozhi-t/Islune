@@ -154,3 +154,6 @@ export {
   type LocalWrite,
   type TransactionContext,
 } from './transaction';
+
+export { embedded, invokeEmbedded, isEmbedded } from './embedded';
+export { PLUGIN_SYSTEM } from '@islune/plugin-protocol/system';

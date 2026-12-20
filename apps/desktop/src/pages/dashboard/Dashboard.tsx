@@ -28,7 +28,8 @@ import { call, type PluginInfo } from '../../services/core';
 import { registerSave } from '../../services/autosave';
 import { useAppStore } from '../../stores/app';
 import { PluginWidget } from '../../components/DeclarativePlugin';
-import { OfficialPluginSurface, packagedOfficialUi } from '../plugins/OfficialPluginSurface';
+import { PluginSurface } from '../../plugin-system/PluginSurface';
+import { embeddedEntry } from '../../plugin-system/registry';
 import {
   catalog,
   contentRows as boardContentRows,
@@ -48,7 +49,7 @@ import {
 import { PersonalDialog } from './PersonalWidgets';
 import { photoSession } from './photos';
 import { DashboardActive, SystemWidget } from './SystemWidget';
-import { pluginIcon } from '../../app/navigation';
+import { pluginIcon } from '../../plugin-system/registry';
 import { WidgetPicker } from './WidgetPicker';
 import { WidgetGrid } from './WidgetGrid';
 import { prepareCardDissolve } from '../../app/card-particles';
@@ -156,10 +157,7 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
     return () => observer.disconnect();
   }, []);
   const installed = plugins.data ?? empty;
-  const available = useMemo(
-    () => installed.filter((p) => !p.id.startsWith('official.') || packagedOfficialUi(p)),
-    [installed],
-  );
+  const available = installed;
   const initial = useMemo(
     () => defaults(available, metrics, contributions.data?.widgets),
     [available, metrics.columns >= 12, contributions.data],
@@ -360,8 +358,7 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
       );
     const info = plugin(item);
     const PluginIcon = pluginIcon(info);
-    const official = item.pluginId.startsWith('official.');
-    const entry = official ? packagedOfficialUi(info) : undefined;
+    const entry = embeddedEntry(info);
     return (
       <>
         <strong className="plugin-heading">
@@ -375,7 +372,7 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
         </strong>
         <div className="widget-body">
           {info && entry ? (
-            <OfficialPluginSurface
+            <PluginSurface
               key={info.version}
               id={item.pluginId}
               entry={entry}
@@ -385,7 +382,7 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
               startingWidget={!!onStartupReady}
               onWidgetMenu={(x, y) => context(item, x, y)}
             />
-          ) : info && !official && d ? (
+          ) : info && d ? (
             <PluginWidget
               pluginId={info.id}
               backgroundWidget={!active}
@@ -408,7 +405,7 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
   }
   const selected = items.find((w) => w.instanceId === menu?.item.instanceId);
   const configuredPlugin = configured && plugin(configured);
-  const entry = packagedOfficialUi(configuredPlugin);
+  const entry = embeddedEntry(configuredPlugin);
   if (loading) return <PageLoading label="正在加载主页" />;
   if (query.error && !query.data) return <QueryError error={query.error} retry={query.refetch} />;
   return (
@@ -536,7 +533,7 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
               <Copy />
               复制组件
             </FloatingMenuItem>
-            {selected.pluginId.startsWith('official.') && packagedOfficialUi(plugin(selected)) && (
+            {embeddedEntry(plugin(selected)) && (
               <FloatingMenuItem onSelect={() => setConfigured(selected)}>
                 <Settings2 />
                 组件设置
@@ -576,7 +573,7 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
         title="组件设置"
       >
         {entry && configured && configuredPlugin && (
-          <OfficialPluginSurface
+          <PluginSurface
             id={configured.pluginId}
             entry={entry}
             version={configuredPlugin.version}

@@ -611,27 +611,47 @@ fn parked_sync_change_wakes_after_schema_upgrade() {
     let temp = TempDir::new().unwrap();
     let writer = Database::open(&temp.path().join("writer")).unwrap();
     let receiver = Database::open(&temp.path().join("receiver")).unwrap();
-    writer.register_plugin(&plugin(), &plugin_schema(2)).unwrap();
-    receiver.register_plugin(&plugin(), &plugin_schema(1)).unwrap();
+    writer
+        .register_plugin(&plugin(), &plugin_schema(2))
+        .unwrap();
+    receiver
+        .register_plugin(&plugin(), &plugin_schema(1))
+        .unwrap();
     writer.dispatch(
         "com.example.test", "insert",
         json!({"table":"sessions","values":{"title":"saved while the old schema was installed"}}),
     ).unwrap();
     let change = writer.pending_sync_changes().unwrap().remove(0);
-    assert_eq!(receiver.apply_remote_change(&change).unwrap(), RemoteApplyOutcome::Deferred);
-    receiver.connection.lock().unwrap().execute(
-        "UPDATE core_sync_inbox SET received_at='2000-01-01T00:00:00.000Z'", [],
-    ).unwrap();
+    assert_eq!(
+        receiver.apply_remote_change(&change).unwrap(),
+        RemoteApplyOutcome::Deferred
+    );
+    receiver
+        .connection
+        .lock()
+        .unwrap()
+        .execute(
+            "UPDATE core_sync_inbox SET received_at='2000-01-01T00:00:00.000Z'",
+            [],
+        )
+        .unwrap();
     receiver.delay_sync_inbox(&change.operation_id, 10).unwrap();
     assert!(receiver.due_sync_inbox().unwrap().is_empty());
 
-    receiver.register_plugin(&plugin(), &plugin_schema(1)).unwrap();
+    receiver
+        .register_plugin(&plugin(), &plugin_schema(1))
+        .unwrap();
     assert!(receiver.due_sync_inbox().unwrap().is_empty());
-    receiver.register_plugin(&plugin(), &plugin_schema(2)).unwrap();
+    receiver
+        .register_plugin(&plugin(), &plugin_schema(2))
+        .unwrap();
     let ready = receiver.due_sync_inbox().unwrap();
     assert_eq!(ready.len(), 1);
     let saved = serde_json::from_str(&ready[0].1).unwrap();
-    assert_eq!(receiver.apply_remote_change(&saved).unwrap(), RemoteApplyOutcome::Applied);
+    assert_eq!(
+        receiver.apply_remote_change(&saved).unwrap(),
+        RemoteApplyOutcome::Applied
+    );
     assert!(receiver.due_sync_inbox().unwrap().is_empty());
 }
 
@@ -1024,24 +1044,43 @@ fn whiteboard_history_preference_and_uninstall_modes_preserve_the_expected_data(
     let database = seeded(&directory.path().join("whiteboard.db"));
     let plugin = "official.whiteboard";
     let request = |operation, payload| database.dispatch(plugin, operation, payload).unwrap();
-    let revision_count = || request("count", json!({"table":"revisions"}))["count"].as_u64().unwrap();
+    let revision_count = || {
+        request("count", json!({"table":"revisions"}))["count"]
+            .as_u64()
+            .unwrap()
+    };
     let history = || request("settings.get", json!({"key":"historyEnabled"}));
 
-    request("insert",json!({"table":"boards","values":{"id":"board","title":"原白板"}}));
-    request("update",json!({"table":"boards","where":{"id":"board"},"values":{"title":"更新"}}));
-    assert_eq!(revision_count(),1);
-    request("settings.set", json!({"key":"historyEnabled","value":false}));
-    request("update",json!({"table":"boards","where":{"id":"board"},"values":{"title":"停用后更新"}}));
-    assert_eq!(revision_count(),1);
+    request(
+        "insert",
+        json!({"table":"boards","values":{"id":"board","title":"原白板"}}),
+    );
+    request(
+        "update",
+        json!({"table":"boards","where":{"id":"board"},"values":{"title":"更新"}}),
+    );
+    assert_eq!(revision_count(), 1);
+    request(
+        "settings.set",
+        json!({"key":"historyEnabled","value":false}),
+    );
+    request(
+        "update",
+        json!({"table":"boards","where":{"id":"board"},"values":{"title":"停用后更新"}}),
+    );
+    assert_eq!(revision_count(), 1);
 
-    database.remove_plugin(plugin,false).unwrap();
-    database.install_official_plugin(plugin).unwrap();
+    database.remove_plugin(plugin, false).unwrap();
+    database.restore_catalog_plugin(plugin).unwrap();
     assert_eq!(history(), false);
-    assert_eq!(request("select",json!({"table":"boards"}))[0]["title"],"停用后更新");
+    assert_eq!(
+        request("select", json!({"table":"boards"}))[0]["title"],
+        "停用后更新"
+    );
 
-    database.remove_plugin(plugin,true).unwrap();
-    database.install_official_plugin(plugin).unwrap();
+    database.remove_plugin(plugin, true).unwrap();
+    database.restore_catalog_plugin(plugin).unwrap();
     assert_eq!(history(), Value::Null);
-    assert_eq!(request("select",json!({"table":"boards"})),json!([]));
-    assert_eq!(revision_count(),0);
+    assert_eq!(request("select", json!({"table":"boards"})), json!([]));
+    assert_eq!(revision_count(), 0);
 }

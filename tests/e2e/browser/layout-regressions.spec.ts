@@ -6,7 +6,7 @@ test('dragging a dashboard widget across plugin frames keeps it under the pointe
   page,
 }) => {
   const pluginId = 'official.notes';
-  const frameUrl = `http://islune-official.${pluginId}.localhost/**`;
+  const frameUrl = `http://islune-surface.${pluginId}.plugins.localhost/**`;
   let frameLoads = 0;
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'platform', { value: 'Win32' });
@@ -36,7 +36,10 @@ test('dragging a dashboard widget across plugin frames keeps it under the pointe
         name: '笔记',
         enabled: true,
         version: '1.0.0',
-        manifest: { entrypoints: { ui: 'ui/index.html' } },
+        manifest: {
+          entrypoints: { surface: 'embedded', ui: 'ui/index.html' },
+          contributes: { pages: [{ id: 'notes' }] },
+        },
       },
     ],
   });

@@ -1,6 +1,6 @@
 use super::{
     manifest::{PluginManifest, invalid, safe_relative_path},
-    official,
+    publisher,
 };
 use crate::core::error::{CoreError, CoreResult};
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -25,7 +25,7 @@ pub struct PackageInspection {
     pub manifest: PluginManifest,
     pub sha256: String,
     pub signature: String,
-    pub official: bool,
+    pub managed: bool,
     pub files: usize,
     pub expanded_bytes: u64,
     pub warnings: Vec<String>,
@@ -162,7 +162,7 @@ fn prepare_bytes(
             }
         }
     }
-    let official_identity = official::matches(&manifest.id, &manifest.db_namespace);
+    let reserved_identity = publisher::owns(&manifest.id);
     let settings_path = staging.path().join("settings.json");
     let settings = if settings_path.exists() {
         let metadata = fs::metadata(&settings_path)?;
@@ -172,7 +172,7 @@ fn prepare_bytes(
         }
         Some(crate::core::database::settings::declaration(
             &fs::read(&settings_path)?,
-            official_identity,
+            reserved_identity,
             &manifest.entrypoints.actions,
         )?)
     } else {
@@ -191,16 +191,16 @@ fn prepare_bytes(
     let mut warnings = vec![];
     let signature = if signature_path.is_file() {
         let signature_error = |message| {
-            if official_identity {
-                official::signature_error(message)
+            if reserved_identity {
+                publisher::signature_error(message)
             } else {
                 invalid(message)
             }
         };
         let signed: PackageSignature = serde_json::from_slice(&fs::read(signature_path)?)?;
-        if official_identity && signed.key_id != official::KEY_ID {
-            return Err(official::signature_error(
-                "官方插件必须使用官方发布密钥签名",
+        if reserved_identity && signed.key_id != publisher::SOURCE.key_id {
+            return Err(publisher::signature_error(
+                "目录插件必须使用目录发布密钥签名",
             ));
         }
         if signed.algorithm != "Ed25519" {
@@ -210,8 +210,8 @@ fn prepare_bytes(
         if signed.files != checksums {
             return Err(signature_error("插件签名文件清单不匹配"));
         }
-        let encoded = if signed.key_id == official::KEY_ID {
-            official::PUBLIC_KEY.trim()
+        let encoded = if signed.key_id == publisher::SOURCE.key_id {
+            publisher::SOURCE.public_key.trim()
         } else {
             trusted_keys
                 .get(&signed.key_id)
@@ -237,10 +237,11 @@ fn prepare_bytes(
         warnings.push("此插件未签名；仅安装您信任来源的插件".into());
         "unsigned".into()
     };
-    let official = official_identity && signature == format!("verified:{}", official::KEY_ID);
-    if manifest.id.starts_with("official.") && !official {
-        return Err(official::signature_error(
-            "官方插件必须使用官方发布密钥签名",
+    let managed =
+        reserved_identity && signature == format!("verified:{}", publisher::SOURCE.key_id);
+    if publisher::reserved(&manifest.id) && !managed {
+        return Err(publisher::signature_error(
+            "目录插件必须使用目录发布密钥签名",
         ));
     }
     Ok(PreparedPackage {
@@ -248,7 +249,7 @@ fn prepare_bytes(
             manifest,
             sha256: checksum,
             signature,
-            official,
+            managed,
             files: checksums.len(),
             expanded_bytes: expanded,
             warnings,

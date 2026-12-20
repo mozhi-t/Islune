@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router';
 import { listen } from '@tauri-apps/api/event';
 import { isTauri } from '@tauri-apps/api/core';
@@ -9,12 +10,12 @@ import {
   type SaveDialogOptions,
 } from '@tauri-apps/plugin-dialog';
 import { Button, Empty, PageLoading } from '@islune/ui';
-import { call, type PluginInfo } from '../../services/core';
-import { flushSave, registerSave } from '../../services/autosave';
-import { useAppStore } from '../../stores/app';
-import type { PluginStartupData } from './plugin-startup-data';
+import { call, type PluginInfo } from '../services/core';
+import { flushSave, registerSave } from '../services/autosave';
+import { useAppStore } from '../stores/app';
+import type { PluginStartupData } from '../pages/plugins/plugin-startup-data';
 
-import { useNavigation } from '../../app/navigation';
+import { useNavigation } from './registry';
 const commandsWithPlugin = new Set(['database_request', 'service_request', 'attachment_read']);
 const inputCommands = new Set(['attachment_import', 'markdown_import', 'file_import']);
 const outputCommands = new Set(['markdown_export', 'file_export']);
@@ -26,20 +27,27 @@ function record(value: unknown): Record<string, unknown> {
     : {};
 }
 
-function isOwnSetting(id: string, key: unknown) {
-  const space = id.slice('official.'.length);
+function isOwnSetting(space: unknown, key: unknown) {
   return (
+    typeof space === 'string' &&
+    /^[a-z][a-z0-9_]{1,31}$/.test(space) &&
     typeof key === 'string' &&
-    id.startsWith('official.') &&
-    [`draft.${space}`, `ui.${space}`].some(
-      (prefix) => key === prefix || key.startsWith(prefix + '.'),
-    )
+    ['draft.' + space, 'ui.' + space].some((prefix) => key.startsWith(prefix + '.'))
   );
 }
 
 function isPreloadRead(command: string, args: Record<string, unknown>) {
   const { operation } = args;
   return (
+    (command === 'plugin_invoke' &&
+      args.entrypoint === 'host.request' &&
+      [
+        'database.select',
+        'database.count',
+        'settings.get',
+        'storage.get',
+        'resources.query',
+      ].includes(String(record(args.payload).operation))) ||
     command === 'setting_get' ||
     command === 'plugin_settings_get' ||
     (command === 'database_request' &&
@@ -59,13 +67,6 @@ function isWidgetRead(command: string, args: Record<string, unknown>) {
   );
 }
 
-export function packagedOfficialUi(plugin: PluginInfo | undefined) {
-  const entry = record(plugin?.manifest?.entrypoints).ui;
-  return typeof entry === 'string' && /^ui\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.html$/.test(entry)
-    ? entry
-    : undefined;
-}
-
 interface WidgetView {
   instanceId: string;
   widgetId: string;
@@ -73,7 +74,7 @@ interface WidgetView {
   settings: Record<string, unknown>;
 }
 
-export function OfficialPluginSurface({
+export function PluginSurface({
   id,
   entry,
   version,
@@ -110,7 +111,14 @@ export function OfficialPluginSurface({
 }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const navigation = useNavigation();
+  const client = useQueryClient();
+  const navigation = useNavigation(true);
+  const owner = () =>
+    client
+      .getQueryData<PluginInfo[]>(['plugins'])
+      ?.find((plugin) => plugin.id === id && plugin.enabled);
+  const granted = (permission: string) =>
+    owner()?.grantedPermissions?.includes(permission) === true;
   const pages = useRef(navigation);
   pages.current = navigation;
   function allowedRoute(route: unknown): route is string {
@@ -169,8 +177,8 @@ export function OfficialPluginSurface({
     if (!background && (ready || timedOut)) onStartupReady?.();
   }, [background, ready, timedOut, onStartupReady]);
   const origin = /^Win/.test(navigator.platform)
-    ? 'http://islune-official.' + id + '.localhost'
-    : 'islune-official://' + id;
+    ? 'http://islune-surface.' + id + '.plugins.localhost'
+    : 'islune-surface://' + id;
   const url =
     origin +
     '/' +
@@ -217,7 +225,7 @@ export function OfficialPluginSurface({
     const notices = new Map<string, string>();
     const flushes = new Map<string, { resolve: () => void; reject: (error: Error) => void }>();
     const allowedOrigin = (event: MessageEvent) =>
-      event.origin === origin || (origin.startsWith('islune-official:') && event.origin === 'null');
+      event.origin === origin || (origin.startsWith('islune-surface:') && event.origin === 'null');
 
     function send(message: unknown) {
       iframe.current?.contentWindow?.postMessage(
@@ -255,6 +263,34 @@ export function OfficialPluginSurface({
     }
 
     async function invoke(command: string, args: Record<string, unknown>) {
+      const plugin = owner();
+      if (!plugin) throw new Error('插件已停用');
+      const namespace = plugin.manifest?.dbNamespace;
+      if (command === 'plugin_invoke')
+        return call(command, { id, entrypoint: args.entrypoint, payload: args.payload });
+      if (
+        command === 'dialog_open' ||
+        command === 'dialog_save' ||
+        inputCommands.has(command) ||
+        outputCommands.has(command)
+      ) {
+        if (!granted('files.select')) throw new Error('未授权选择文件');
+        if (
+          (command === 'dialog_open' || command === 'dialog_save') &&
+          (args.directory || args.recursive)
+        )
+          throw new Error('仅允许选择文件');
+      }
+      if (command === 'external_open' && !granted('links.open'))
+        throw new Error('未授权打开外部链接');
+      if (command === 'attachment_import_clipboard_image' && !granted('clipboard.image'))
+        throw new Error('未授权读取剪贴板图片');
+      if (
+        command === 'notification_send' &&
+        !granted('notifications.send') &&
+        args.temporary !== true
+      )
+        throw new Error('未授权通知');
       if (command === 'notification_send') {
         if (typeof args.id !== 'string' || typeof args.title !== 'string')
           throw new Error('通知内容不正确');
@@ -313,11 +349,13 @@ export function OfficialPluginSurface({
       }
       if (
         command === 'setting_get' &&
-        (isOwnSetting(id, args.key) || readableHostSettings.has(String(args.key)))
+        ((granted('storage.own') && isOwnSetting(namespace, args.key)) ||
+          readableHostSettings.has(String(args.key)))
       ) {
         return call(command, args);
       }
-      if (command === 'setting_set' && isOwnSetting(id, args.key)) return call(command, args);
+      if (command === 'setting_set' && granted('storage.own') && isOwnSetting(namespace, args.key))
+        return call(command, args);
       if (command === 'external_open') return call(command, { url: args.url });
       if (command === 'attachment_import_clipboard_image')
         return call(command, { ...args, pluginId: id });
@@ -528,7 +566,7 @@ export function OfficialPluginSurface({
 
   return (
     <div
-      className="official-plugin-surface"
+      className="plugin-surface"
       aria-busy={(!ready && !timedOut) || pendingReads > 0}
       data-settings={Boolean(configureWidget)}
       hidden={background}
@@ -553,7 +591,7 @@ export function OfficialPluginSurface({
         ) : (
           <PageLoading size={widget || configureWidget ? 48 : undefined} />
         ))}
-      {/* Dispatch form events inside official plugins. The protocol CSP still blocks form navigation. */}
+      {/* Dispatch form events inside plugin pages. The protocol CSP still blocks form navigation. */}
       <iframe
         ref={iframe}
         title={
@@ -561,8 +599,12 @@ export function OfficialPluginSurface({
         }
         src={url}
         sandbox="allow-scripts allow-same-origin allow-forms"
-        allow="clipboard-read; clipboard-write"
-        className="official-plugin-frame"
+        allow={
+          granted('clipboard.image')
+            ? 'clipboard-read; clipboard-write'
+            : "clipboard-read 'none'; clipboard-write"
+        }
+        className="plugin-surface-frame"
         data-ready={ready}
       />
     </div>

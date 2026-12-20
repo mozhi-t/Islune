@@ -74,7 +74,10 @@ async function mockStartup(page: Page, locked = false, startupAnimation?: 'parti
                       name: '笔记',
                       enabled: true,
                       version: '1',
-                      manifest: { entrypoints: { ui: 'ui/index.html' } },
+                      manifest: {
+                        entrypoints: { surface: 'embedded', ui: 'ui/index.html' },
+                        contributes: { pages: [{ id: 'notes' }] },
+                      },
                     },
                   ];
                 return [];
@@ -110,7 +113,7 @@ test('a bundled plugin signature failure shows a warning after the workspace ope
   await page.evaluate(
     (message) =>
       window.startupTest.finishServices({
-        code: 'OFFICIAL_PLUGIN_SIGNATURE',
+        code: 'CATALOG_PLUGIN_SIGNATURE',
         message,
       }),
     reason,
@@ -122,7 +125,7 @@ test('a bundled plugin signature failure shows a warning after the workspace ope
   await expect(page.locator('.app')).toBeVisible();
   await expect(page.locator('.startup-splash')).toHaveCount(0);
   await expect(
-    page.getByText('官方插件签名验证失败，请检查一下插件是否为官方插件', { exact: true }),
+    page.getByText('无法验证插件包的签名，请检查安装包来源', { exact: true }),
   ).toBeVisible();
   await expect(page.getByText(reason, { exact: true })).toBeVisible();
 });
@@ -141,12 +144,12 @@ test('the main window can show a signature warning without the startup animation
     .toBe(true);
   await page.evaluate(() =>
     window.startupTest.finishServices({
-      code: 'OFFICIAL_PLUGIN_SIGNATURE',
+      code: 'CATALOG_PLUGIN_SIGNATURE',
       message: '官方发布签名校验失败',
     }),
   );
   await expect(
-    page.getByText('官方插件签名验证失败，请检查一下插件是否为官方插件', { exact: true }),
+    page.getByText('无法验证插件包的签名，请检查安装包来源', { exact: true }),
   ).toBeVisible();
   await expect(page.locator('.startup-splash')).toHaveCount(0);
 });
@@ -296,7 +299,7 @@ test('startup keeps the splash in place until the measured widgets have their da
     Object.defineProperty(navigator, 'platform', { value: 'Win32' });
     sessionStorage.setItem('slow-widget', 'true');
   });
-  await page.route('http://islune-official.official.notes.localhost/**', (route) =>
+  await page.route('http://islune-surface.official.notes.plugins.localhost/**', (route) =>
     route.fulfill({
       contentType: 'text/html; charset=utf-8',
       body: `<body>正在读取<script>

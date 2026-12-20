@@ -15,6 +15,36 @@ impl ContributionRegistry {
     pub fn unregister(&mut self, id: &str) {
         self.manifests.remove(id);
     }
+    pub fn wasm_entry(&self, id: &str, entrypoint: &str) -> Option<(String, bool)> {
+        let manifest = self.manifests.get(id)?;
+        manifest.permits_entrypoint(entrypoint).then(|| {
+            let is_ui = manifest.contributes.as_object().is_some_and(|groups| {
+                ["widgets", "settings", "pages"].iter().any(|kind| {
+                    groups
+                        .get(*kind)
+                        .and_then(Value::as_array)
+                        .is_some_and(|items| items.iter().any(|i| i["entrypoint"] == entrypoint))
+                })
+            });
+            (manifest.entrypoints.wasm.clone(), is_ui)
+        })
+    }
+
+    pub fn has_page(&self, path: &str) -> bool {
+        self.manifests.iter().any(|(id, m)| {
+            m.contributes["pages"].as_array().is_some_and(|pages| {
+                pages.iter().any(|entry| {
+                    let Some(page) = entry["id"].as_str() else {
+                        return false;
+                    };
+                    path == format!("/plugin/{id}/{page}")
+                        || (m.entrypoints.surface.as_deref() == Some("embedded")
+                            && path == format!("/{page}"))
+                })
+            })
+        })
+    }
+
     pub fn contributions(&self) -> Value {
         let mut output = serde_json::Map::new();
         for (id, manifest) in &self.manifests {

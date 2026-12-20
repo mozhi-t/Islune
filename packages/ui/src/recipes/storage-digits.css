@@ -65,9 +65,9 @@
   }
 }
 
-.official-update-rolling .storage-digit {
+.catalog-update-rolling .storage-digit {
   --storage-digit-step: 140ms;
 }
-.official-update-rolling[data-cycle] .storage-digit {
+.catalog-update-rolling[data-cycle] .storage-digit {
   --storage-digit-step: 70ms;
 }

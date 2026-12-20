@@ -9,7 +9,7 @@ pub(super) struct InstalledPackage {
     manifest: Value,
     schema: Value,
     settings: Option<Value>,
-    official: bool,
+    managed: bool,
     version: i64,
 }
 
@@ -31,7 +31,7 @@ impl Database {
                     .get::<_, Option<String>>(3)?
                     .map(|raw| serde_json::from_str(&raw))
                     .transpose()?,
-                official: row.get(4)?,
+                managed: row.get(4)?,
                 version: row.get(5)?,
             });
         }
@@ -49,8 +49,8 @@ impl Database {
                 )
                 .optional()?;
             if previous.is_some_and(|v| v < package.version) {
-                let registration = if package.official {
-                    PluginRegistration::SignedOfficial
+                let registration = if package.managed {
+                    PluginRegistration::SignedCatalog
                 } else {
                     PluginRegistration::ThirdParty
                 };

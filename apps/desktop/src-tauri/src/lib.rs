@@ -7,8 +7,8 @@ mod frontend_assets;
 #[path = "../../installed-storage.rs"]
 mod installed_storage;
 mod notification_disturb;
-mod official_plugin_updates;
-mod plugin_webview;
+mod plugin_system;
+use plugin_system::{catalog as catalog_plugin_updates, surface as plugin_webview};
 mod privacy_password;
 mod state;
 mod storage;
@@ -58,7 +58,7 @@ fn request_native_exit(app: &tauri::AppHandle) {
 }
 
 fn block_application_exit(app: &tauri::AppHandle) -> bool {
-    official_plugin_updates::block_exit(app)
+    catalog_plugin_updates::block_exit(app)
         || storage_verification_exit::block_exit(app)
         || storage_maintenance::block_normal_exit(app)
 }
@@ -165,7 +165,7 @@ pub fn run() {
             },
         )
         .register_asynchronous_uri_scheme_protocol(
-            "islune-official",
+            "islune-surface",
             |context, request, responder| {
                 let app = context.app_handle().clone();
                 if context.webview_label() != "main"
@@ -181,7 +181,7 @@ pub fn run() {
                 };
                 tauri::async_runtime::spawn_blocking(move || {
                     let _activity = activity;
-                    responder.respond(plugin_webview::official_embed(&app, request));
+                    responder.respond(plugin_webview::embedded_surface(&app, request));
                 });
             },
         )
@@ -217,7 +217,7 @@ pub fn run() {
                 window.state::<ShortcutRecording>().set(false);
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event
-                && (official_plugin_updates::block_exit(window.app_handle())
+                && (catalog_plugin_updates::block_exit(window.app_handle())
                     || storage_maintenance::block_normal_exit(window.app_handle())
                     || (matches!(window.label(), "main" | "vault-locked")
                         && storage_verification_exit::block_exit(window.app_handle())))
@@ -331,7 +331,7 @@ pub fn run() {
                 commands::plugins::plugin_list,
                 commands::plugins::plugin_market_open,
                 commands::plugins::plugin_market_catalog,
-                commands::plugins::plugin_install_official,
+                commands::plugins::plugin_catalog_restore,
                 commands::plugins::plugin_open_market_directory,
                 commands::plugins::plugin_updates,
                 commands::plugins::plugin_procedure,
@@ -346,11 +346,11 @@ pub fn run() {
                 commands::plugins::plugin_invoke,
                 commands::plugins::plugin_contributions,
                 commands::plugins::plugin_open_page,
-                official_plugin_updates::official_plugin_updates_check,
-                official_plugin_updates::official_plugin_update_status,
-                official_plugin_updates::official_plugin_update_start,
-                official_plugin_updates::official_plugin_update_clear,
-                official_plugin_updates::official_plugin_update_restart,
+                catalog_plugin_updates::catalog_plugin_updates_check,
+                catalog_plugin_updates::catalog_plugin_update_status,
+                catalog_plugin_updates::catalog_plugin_update_start,
+                catalog_plugin_updates::catalog_plugin_update_clear,
+                catalog_plugin_updates::catalog_plugin_update_restart,
                 commands::sync::sync_status,
                 commands::sync::sync_configure,
                 commands::sync::storage_source_delete,
@@ -404,7 +404,7 @@ pub fn run() {
             if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
                 if storage_maintenance::block_normal_exit(app)
                     || (code != Some(tauri::RESTART_EXIT_CODE)
-                        && (official_plugin_updates::block_exit(app)
+                        && (catalog_plugin_updates::block_exit(app)
                             || storage_verification_exit::block_exit(app)))
                 {
                     api.prevent_exit();
@@ -530,13 +530,10 @@ fn build_state(
         database.clone(),
     )?);
     let bundled_plugin_error =
-        official_plugin_updates::install_bundled(app, &data_dir, &database, &plugins)
+        catalog_plugin_updates::install_bundled(app, &data_dir, &database, &plugins)
             .err()
             .map(|error| {
-                log::warn!(
-                    "Could not load bundled official plugins ({}): {error}",
-                    error.code
-                );
+                log::warn!("Could not load bundled plugins ({}): {error}", error.code);
                 error
             });
     let dispatcher = services.clone();
@@ -554,7 +551,7 @@ fn build_state(
     Ok(AppState {
         database,
         plugins,
-        official_updates: official_plugin_updates::OfficialUpdates::default(),
+        catalog_updates: catalog_plugin_updates::CatalogUpdates::default(),
         bundled_plugin_error,
         services,
         sync,

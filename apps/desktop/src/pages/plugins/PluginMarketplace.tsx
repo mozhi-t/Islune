@@ -41,7 +41,7 @@ export default function PluginMarketplace() {
     dialog,
     busy: installing,
   } = usePluginInstall(installed, allowed && plugins.isSuccess);
-  const official = (catalog.data?.official ?? []).filter((plugin) => matchesPlugin(plugin, search));
+  const listed = (catalog.data?.catalog ?? []).filter((plugin) => matchesPlugin(plugin, search));
   const thirdParty = (catalog.data?.thirdParty ?? []).filter((item) =>
     matchesPlugin(item.manifest, search),
   );
@@ -66,11 +66,11 @@ export default function PluginMarketplace() {
       <h1>插件市场</h1>
       <PluginSearch label="搜索插件" value={search} onChange={setSearch} />
       <QueryError error={plugins.error} retry={plugins.refetch} />
-      <Tabs defaultSelectedKey="official">
+      <Tabs defaultSelectedKey="catalog">
         <Tabs.ListContainer>
           <Tabs.List aria-label="插件市场分类">
-            <Tabs.Tab id="official">
-              官方插件
+            <Tabs.Tab id="catalog">
+              目录插件
               <Tabs.Indicator />
             </Tabs.Tab>
             <Tabs.Tab id="third">
@@ -79,12 +79,12 @@ export default function PluginMarketplace() {
             </Tabs.Tab>
           </Tabs.List>
         </Tabs.ListContainer>
-        <Tabs.Panel id="official">
+        <Tabs.Panel id="catalog">
           <div className="plugin-market-toolbar">
             <Button
               isIconOnly
-              aria-label="刷新官方插件"
-              title="刷新官方插件"
+              aria-label="刷新目录插件"
+              title="刷新目录插件"
               disabled={!native || refreshing}
               onClick={() => void refresh()}
             >
@@ -93,17 +93,17 @@ export default function PluginMarketplace() {
           </div>
           <QueryError error={catalog.error} retry={catalog.refetch} />
           {native && catalog.isPending ? (
-            <PageLoading className="plugin-market-state" size={64} label="正在加载官方插件" />
-          ) : official.length ? (
+            <PageLoading className="plugin-market-state" size={64} label="正在加载目录插件" />
+          ) : listed.length ? (
             <ul className="plugin-market-list">
-              {official.map((plugin) => {
+              {listed.map((plugin) => {
                 const current = installed.find((entry) => entry.id === plugin.id);
                 return (
                   <li key={plugin.id}>
                     <PluginIdentity
                       plugin={{
                         ...plugin,
-                        official: true,
+                        managed: true,
                         version: current?.version ?? plugin.version,
                       }}
                     />
@@ -118,7 +118,7 @@ export default function PluginMarketplace() {
                               await call('plugin_enable', { id: plugin.id, enabled: true });
                             else if (
                               !(await protection.run((password) =>
-                                call('plugin_install_official', { id: plugin.id, password }),
+                                call('plugin_catalog_restore', { id: plugin.id, password }),
                               ))
                             )
                               return;
@@ -136,7 +136,7 @@ export default function PluginMarketplace() {
               })}
             </ul>
           ) : (
-            <p className="plugin-market-state">没有匹配的官方插件</p>
+            <p className="plugin-market-state">没有匹配的目录插件</p>
           )}
         </Tabs.Panel>
         <Tabs.Panel id="third">

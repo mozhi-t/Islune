@@ -18,6 +18,16 @@ const manifest = {
   },
 };
 describe('plugin manifest', () => {
+  it('requires a supported system version and HTML entry for an embedded surface', () => {
+    const entrypoints = { ...manifest.entrypoints, surface: 'embedded', ui: 'ui/index.html' };
+    const accepts = (systemVersion?: string, ui = entrypoints.ui) =>
+      ManifestSchema.safeParse({ ...manifest, systemVersion, entrypoints: { ...entrypoints, ui } })
+        .success;
+    expect(accepts()).toBe(false);
+    expect(accepts('1.0')).toBe(true);
+    expect(accepts('2.0')).toBe(false);
+    expect(accepts('1.0', 'ui/main.js')).toBe(false);
+  });
   it('accepts the versioned contract and adds empty extension groups', () => {
     expect(ManifestSchema.parse(manifest).contributes.commands).toEqual([]);
   });
@@ -101,6 +111,7 @@ it('only accepts settings actions exported by the package', () => {
   expect(() => parsePluginSettings(settings)).toThrow();
   expect(parsePluginSettings(settings, false, ['refresh'])).toEqual(settings);
   option.action = 'manageSnapshots';
+  expect(() => parsePluginSettings(settings, true, ['refresh'])).toThrow();
   expect(() => parsePluginSettings(settings, false, ['refresh'])).toThrow();
 });
 

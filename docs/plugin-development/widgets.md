@@ -1,5 +1,7 @@
 # 主页小组件
 
+需要自定义交互和配置页面时，参见 [Islune Plugin System 1.0](system.md) 中的嵌入界面示例。
+
 将 `widgets.json` 放在插件根目录，与 `manifest.json` 同级。下面的组件通过 WASM 的 `render` 入口显示计时器。
 
 ```json

@@ -40,8 +40,8 @@
   isolation: isolate;
   --tile-edge: light-dark(#e6e8eb, var(--border));
 }
-/* Match the transparent document canvas in official-widget-legacy.css. */
-.dashboard-grid .official-plugin-frame {
+/* Match the transparent canvas of embedded widgets. */
+.dashboard-grid .plugin-surface-frame {
   color-scheme: only light;
 }
 .dashboard-board {
@@ -517,7 +517,7 @@
     align-items: flex-start;
     justify-content: flex-start;
   }
-  .widget-body > :not(.official-plugin-surface) {
+  .widget-body > :not(.plugin-surface) {
     padding: 0 6cqw 10px;
   }
 }
@@ -633,7 +633,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .example-card:not([data-plugin='official.task-list']) .plugin-preview > b {
+  .example-card .plugin-preview > b {
     font-size: min(23cqh, 17cqw);
   }
 }
@@ -753,18 +753,6 @@
 .widget,
 .example-card {
   --tone: var(--accent);
-}
-:is(.widget, .example-card)[data-plugin='official.subscriptions'] {
-  --tone: light-dark(#cb5744, #ff967c);
-}
-:is(.widget, .example-card)[data-plugin='official.whiteboard'] {
-  --tone: light-dark(#10876f, #52d9b3);
-}
-:is(.widget, .example-card)[data-plugin='official.notes'] {
-  --tone: light-dark(#b57514, #ffbf60);
-}
-:is(.widget, .example-card)[data-plugin='official.fragments'] {
-  --tone: light-dark(#8160cd, #b6a2ff);
 }
 .tile-content,
 .example-card {
@@ -1597,14 +1585,6 @@
   padding: 4px 7px;
   border-radius: 7px;
   background: var(--wash);
-}
-[data-plugin='official.whiteboard'] .compact-line {
-  background-image: radial-gradient(var(--border) 0.7px, transparent 0.9px);
-  background-size: 5px 5px;
-}
-[data-plugin='official.subscriptions'] .compact-line small {
-  color: var(--tone);
-  font-weight: 600;
 }
 @container (width < 233px) {
   .compact-rows a.compact-total {

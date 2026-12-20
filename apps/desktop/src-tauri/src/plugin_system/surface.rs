@@ -125,43 +125,25 @@ fn serve(
     assets(app, state.plugins.as_ref(), &id, request)
 }
 
-pub fn official_embed(app: &tauri::AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
+pub fn embedded_surface(app: &tauri::AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
     let result: CoreResult<_> = (|| {
         let state = app
             .try_state::<AppState>()
             .ok_or_else(crate::vault_window::locked_error)?;
         let host = request.uri().host().unwrap_or_default();
-        let host = host.strip_prefix("islune-official.").unwrap_or(host);
-        let id = host.strip_suffix(".localhost").unwrap_or(host);
-        if !crate::core::plugin::official::IDENTITIES
-            .iter()
-            .any(|(known, _)| *known == id)
-            || !state
-                .database
-                .plugin_install_record(id)?
-                .is_some_and(|record| record.official && record.packaged && record.installed)
-        {
-            return Err(CoreError::new(
-                "PERMISSION_DENIED",
-                "此页面只允许已安装的官方插件",
-            ));
-        }
+        let host = host.strip_prefix("islune-surface.").unwrap_or(host);
+        let id = host.strip_suffix(".plugins.localhost").unwrap_or(host);
+        state.database.require_surface(id)?;
         let (mime, bytes) = assets(app, state.plugins.as_ref(), id, &request)?;
         if request.uri().path() == "/plugin-ui.css"
             && mime == "text/css"
             && let Ok(css) = std::str::from_utf8(&bytes)
+            && !css.contains(FONT_STYLESHEET)
         {
-            // Older signed plugins bring a complete stylesheet. Scope the compatibility
-            // rules to their embedded widget root so plugin pages stay untouched.
-            let mut sheet = String::new();
-            if !css.contains(FONT_STYLESHEET) {
-                sheet.push_str(&format!("@import url('{FONT_STYLESHEET}');\n"));
-            }
-            sheet.push_str(css);
-            sheet.push_str(include_str!(
-                "../../../../packages/ui/src/recipes/official-widget-legacy.css"
+            return Ok((
+                mime,
+                format!("@import url('{FONT_STYLESHEET}');\n{css}").into_bytes(),
             ));
-            return Ok((mime, sheet.into_bytes()));
         }
         Ok((mime, bytes))
     })();

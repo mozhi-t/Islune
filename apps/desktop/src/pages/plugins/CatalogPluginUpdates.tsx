@@ -9,7 +9,7 @@ import { call, settings } from '../../services/core';
 import { flushAll } from '../../services/autosave';
 import { useAppStore } from '../../stores/app';
 import { pluginPreferencesKey, type PluginPreferences } from './plugin-management';
-import './official-plugin-updates.css';
+import './catalog-plugin-updates.css';
 
 interface Changes {
   added: string[];
@@ -17,7 +17,7 @@ interface Changes {
   other: string[];
 }
 
-export interface OfficialUpdate {
+export interface CatalogUpdate {
   id: string;
   name: string;
   version: string;
@@ -28,7 +28,7 @@ export interface OfficialUpdate {
 
 type Stage = 'queued' | 'downloading' | 'installing' | 'succeeded' | 'skipped' | 'failed';
 interface UpdateItem {
-  update: OfficialUpdate;
+  update: CatalogUpdate;
   stage: Stage;
   progress: number;
   error?: string | null;
@@ -38,12 +38,12 @@ interface Batch {
   items: UpdateItem[];
 }
 
-const candidatesKey = ['official-plugin-updates'];
-const statusKey = ['official-plugin-update-status'];
-const promptEvent = 'islune-applied-official-plugin-check';
+const candidatesKey = ['catalog-plugin-updates'];
+const statusKey = ['catalog-plugin-update-status'];
+const promptEvent = 'islune-applied-catalog-plugin-check';
 const deferKey = 'islune.officialPluginUpdateDeferred';
 
-export function useOfficialPluginUpdates() {
+export function useCatalogPluginUpdates() {
   const native = isTauri();
   const preferences = useQuery({
     queryKey: ['plugin-preferences'],
@@ -53,7 +53,7 @@ export function useOfficialPluginUpdates() {
   return useQuery({
     queryKey: candidatesKey,
     queryFn: async () =>
-      (await call<OfficialUpdate[]>('official_plugin_updates_check', { manual: false })) ?? [],
+      (await call<CatalogUpdate[]>('catalog_plugin_updates_check', { manual: false })) ?? [],
     enabled: native && preferences.isSuccess && preferences.data?.autoCheckUpdates !== false,
     staleTime: 10 * 60 * 1000,
     refetchInterval: 6 * 60 * 60 * 1000,
@@ -61,7 +61,7 @@ export function useOfficialPluginUpdates() {
   });
 }
 
-export function CheckOfficialPluginUpdatesButton() {
+export function CheckCatalogPluginUpdatesButton() {
   const notify = useAppStore((state) => state.notify);
   const query = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -70,10 +70,10 @@ export function CheckOfficialPluginUpdatesButton() {
     setBusy(true);
     try {
       const updates =
-        (await call<OfficialUpdate[]>('official_plugin_updates_check', { manual: true })) ?? [];
+        (await call<CatalogUpdate[]>('catalog_plugin_updates_check', { manual: true })) ?? [];
       query.setQueryData(candidatesKey, updates);
       if (updates.length) window.dispatchEvent(new Event(promptEvent));
-      else notify('官方插件已是最新版本');
+      else notify('目录插件已是最新版本');
     } catch (error) {
       notify((error as Error).message, 'error');
     } finally {
@@ -88,12 +88,12 @@ export function CheckOfficialPluginUpdatesButton() {
   );
 }
 
-function Changelog({ update }: { update: OfficialUpdate }) {
+function Changelog({ update }: { update: CatalogUpdate }) {
   const english = /^en(?:-|$)/i.test(document.documentElement.lang);
   const changes = english ? update.changesEn : update.changes;
   if (!changes) return null;
   return (
-    <div className="official-changelog" lang={english ? 'en' : 'zh-CN'}>
+    <div className="catalog-changelog" lang={english ? 'en' : 'zh-CN'}>
       {(
         [
           ['added', english ? 'Added' : '新增'],
@@ -103,7 +103,7 @@ function Changelog({ update }: { update: OfficialUpdate }) {
       )
         .filter(([group]) => changes[group].length > 0)
         .map(([group, title]) => (
-          <section key={group} className={'official-changelog-' + group}>
+          <section key={group} className={'catalog-changelog-' + group}>
             <h4>{title}</h4>
             <ul>
               {changes[group].map((change, index) => (
@@ -138,7 +138,7 @@ function UpdateDialog({
   continueUpdate,
   restart,
 }: {
-  updates: OfficialUpdate[];
+  updates: CatalogUpdate[];
   batch: Batch | null;
   open: boolean;
   result: boolean;
@@ -210,28 +210,28 @@ function UpdateDialog({
       closeButtonVariant="outline"
       description={description}
     >
-      <div className="official-update-content" key={title}>
+      <div className="catalog-update-content" key={title}>
         {warning && (
-          <p className="official-update-error" role="alert">
+          <p className="catalog-update-error" role="alert">
             {warning}
           </p>
         )}
         {error && (
-          <p className="official-update-error" role="alert">
+          <p className="catalog-update-error" role="alert">
             {error}
           </p>
         )}
         {!batch ? (
-          <ul className="official-update-list">
+          <ul className="catalog-update-list">
             {updates.map((update) => (
               <li key={update.id}>
                 <details>
                   <summary>
                     <strong>{update.name}</strong>
-                    <span className="official-update-version">
+                    <span className="catalog-update-version">
                       v{update.currentVersion} → v{update.version}
                     </span>
-                    <span className="official-update-log-label">
+                    <span className="catalog-update-log-label">
                       更新日志 <ChevronDown size={14} aria-hidden="true" />
                     </span>
                   </summary>
@@ -241,18 +241,18 @@ function UpdateDialog({
             ))}
           </ul>
         ) : (
-          <ul className="official-update-list" aria-label={done ? '插件更新结果' : '插件更新进度'}>
+          <ul className="catalog-update-list" aria-label={done ? '插件更新结果' : '插件更新进度'}>
             {batch.items.map(({ update, stage, progress, error: detail }) => (
               <li key={update.id}>
-                <div className="official-update-row">
+                <div className="catalog-update-row">
                   <strong>{update.name}</strong>
                   {batch.working && stage !== 'failed' && stage !== 'skipped' && (
                     <div
-                      className="official-update-progress"
+                      className="catalog-update-progress"
                       key={stage === 'succeeded' ? 'installing' : stage}
                     >
                       <ProgressBar
-                        className="official-update-progressbar"
+                        className="catalog-update-progressbar"
                         value={progress}
                         aria-label={`${update.name} · ${stages[stage]}`}
                       >
@@ -260,7 +260,7 @@ function UpdateDialog({
                           <ProgressBar.Fill style={{ transform: `scaleX(${progress / 100})` }} />
                         </ProgressBar.Track>
                       </ProgressBar>
-                      <span className="official-update-percent" aria-hidden="true">
+                      <span className="catalog-update-percent" aria-hidden="true">
                         {stage !== 'queued' && !reducedMotion ? (
                           <UpdateDigits value={progress} />
                         ) : (
@@ -271,15 +271,15 @@ function UpdateDialog({
                     </div>
                   )}
                 </div>
-                <div className="official-update-meta">
-                  <span className="official-update-version">
+                <div className="catalog-update-meta">
+                  <span className="catalog-update-version">
                     v{update.currentVersion} → v{update.version}
                   </span>
-                  <span className={stage === 'failed' ? 'official-update-error' : undefined}>
+                  <span className={stage === 'failed' ? 'catalog-update-error' : undefined}>
                     {stages[stage]}
                   </span>
                 </div>
-                {detail && <p className="official-update-error">{detail}</p>}
+                {detail && <p className="catalog-update-error">{detail}</p>}
               </li>
             ))}
           </ul>
@@ -325,13 +325,13 @@ function UpdateDialog({
             onClick={succeeded ? restart : later}
           >
             {succeeded ? (
-              <span className="official-update-restart-label">
+              <span className="catalog-update-restart-label">
                 立即重启
                 {remaining > 0 && (
-                  <span className="official-update-countdown" aria-hidden="true">
+                  <span className="catalog-update-countdown" aria-hidden="true">
                     （
                     <span
-                      className="official-update-countdown-number"
+                      className="catalog-update-countdown-number"
                       data-single-digit={remaining < 10 || undefined}
                     >
                       {remaining}
@@ -350,12 +350,12 @@ function UpdateDialog({
   );
 }
 
-export function OfficialPluginUpdateController() {
+export function CatalogPluginUpdateController() {
   const muted = useAppStore((s) => s.notificationsMuted);
-  const { data, error: checkError } = useOfficialPluginUpdates();
+  const { data, error: checkError } = useCatalogPluginUpdates();
   useEffect(() => {
     if (checkError)
-      useAppStore.getState().notify('自动检查官方插件更新失败', 'error', {
+      useAppStore.getState().notify('自动检查目录插件更新失败', 'error', {
         temporary: false,
         description: checkError.message,
       });
@@ -364,7 +364,7 @@ export function OfficialPluginUpdateController() {
   const query = useQueryClient();
   const status = useQuery({
     queryKey: statusKey,
-    queryFn: () => call<Batch | null>('official_plugin_update_status'),
+    queryFn: () => call<Batch | null>('catalog_plugin_update_status'),
     enabled: native,
     retry: false,
   });
@@ -383,11 +383,11 @@ export function OfficialPluginUpdateController() {
 
   useEffect(() => {
     if (!native) return;
-    const progress = listen<Batch>('official-plugin-update-status', ({ payload }) => {
+    const progress = listen<Batch>('catalog-plugin-update-status', ({ payload }) => {
       query.setQueryData(statusKey, payload);
       if (!payload.working) setWarning('');
     });
-    const blocked = listen('official-plugin-update-close-blocked', () =>
+    const blocked = listen('catalog-plugin-update-close-blocked', () =>
       setWarning('插件仍在更新，关闭可能中断当前下载或安装。请等更新结束再关闭 Islune。'),
     );
     const prompt = () => {
@@ -408,7 +408,7 @@ export function OfficialPluginUpdateController() {
     restarting.current = true;
     setBusy(true);
     setError('');
-    void call('official_plugin_update_restart').catch((failure: Error) => {
+    void call('catalog_plugin_update_restart').catch((failure: Error) => {
       restarting.current = false;
       setBusy(false);
       setError(`Islune 未能重启。请点击「立即重启」再试一次。${failure.message}`);
@@ -422,7 +422,7 @@ export function OfficialPluginUpdateController() {
     try {
       await flushAll();
       const previous = query.getQueryData(statusKey);
-      const next = await call<Batch>('official_plugin_update_start', {
+      const next = await call<Batch>('catalog_plugin_update_start', {
         retry,
         selected: retry ? [] : updates.map(({ id, version }) => ({ id, version })),
       });
@@ -444,7 +444,7 @@ export function OfficialPluginUpdateController() {
     setError('');
     if (signature) localStorage.setItem(deferKey, deferred);
     if (batch) {
-      void call('official_plugin_update_clear')
+      void call('catalog_plugin_update_clear')
         .then(() => query.setQueryData(statusKey, null))
         .catch((failure: Error) => setError(failure.message));
     }
@@ -474,24 +474,24 @@ export function OfficialPluginUpdateController() {
 }
 
 export type PreviewOutcome = 'success' | 'partial' | 'failure';
-const sample: OfficialUpdate[] = [
+const sample: CatalogUpdate[] = [
   {
-    id: 'official.notes',
-    name: '笔记',
+    id: 'example.preview.library',
+    name: '示例资料库',
     version: '1.1.0',
     currentVersion: '1.0.0',
-    changes: { added: ['标签可以按名称排序'], fixed: ['恢复历史版本后刷新笔记目录'], other: [] },
+    changes: { added: ['标签可以按名称排序'], fixed: ['恢复历史版本后刷新目录'], other: [] },
   },
   {
-    id: 'official.whiteboard',
-    name: '白板',
+    id: 'example.preview.studio',
+    name: '示例工作室',
     version: '1.0.1',
     currentVersion: '1.0.0',
-    changes: { added: [], fixed: ['保存画布时保留最后一次缩放比例'], other: [] },
+    changes: { added: [], fixed: ['保存后保留上次缩放比例'], other: [] },
   },
 ];
 
-export function OfficialPluginUpdatePreview({
+export function CatalogPluginUpdatePreview({
   outcome,
   close,
 }: {
@@ -524,7 +524,7 @@ export function OfficialPluginUpdatePreview({
         next.progress = 0;
       } else if (
         outcome === 'failure' ||
-        (outcome === 'partial' && item.update.id === 'official.whiteboard')
+        (outcome === 'partial' && item.update.id === 'example.preview.studio')
       ) {
         next.stage = 'failed';
         next.error = '预演：安装包下载校验失败';
@@ -538,7 +538,7 @@ export function OfficialPluginUpdatePreview({
   }, [batch, outcome]);
 
   function start(retry: boolean) {
-    const queue = (update: OfficialUpdate): UpdateItem => ({
+    const queue = (update: CatalogUpdate): UpdateItem => ({
       update,
       stage: 'queued',
       progress: 0,

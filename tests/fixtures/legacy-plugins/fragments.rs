@@ -1,3 +1,9 @@
+use crate::core::error::{CoreError, CoreResult};
+use rusqlite::{Connection, params};
+use serde_json::{Value, json};
+
+pub const PLUGIN: &str = "official.fragments";
+
 use super::query;
 use serde_json::Map;
 use sha2::{Digest, Sha256};

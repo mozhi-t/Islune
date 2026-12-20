@@ -20,7 +20,7 @@ import type {
 } from '@islune/plugin-protocol';
 import { call, type PluginInfo } from '../services/core';
 import { useAppStore } from '../stores/app';
-import { useNavigation } from '../app/navigation';
+import { useNavigation } from '../plugin-system/registry';
 import { pluginPagePath } from '../components/PluginContributions';
 import { pluginManagementPath } from '../pages/plugins/plugin-management';
 import { useDesktopPreferences } from './appearance';
@@ -143,13 +143,13 @@ export function CommandPalette() {
     resultGroups.set(title, group);
   }
   const matches = (item: PluginContribution) =>
-    !item.pluginId.startsWith('official.') &&
     `${item.name} ${item.description ?? ''} ${item.pluginId}`
       .toLocaleLowerCase()
       .includes(query.toLocaleLowerCase());
   const commands = (registry.data?.commands ?? []).filter(matches);
   const pages = [...(registry.data?.pages ?? []), ...(registry.data?.settings ?? [])].filter(
-    matches,
+    (item) =>
+      matches(item) && !navigation.some((p) => p.plugin === item.pluginId && p.pageId === item.id),
   );
   const settingsIds = new Set(
     (registry.data?.settings ?? []).map((item) => `${item.pluginId}:${item.id}`),
@@ -193,9 +193,13 @@ export function CommandPalette() {
   }
   function openResult(result: SearchResult) {
     if (result.pageId) {
-      go(pluginPagePath(result.pluginId, result.pageId), {
-        pluginPayload: result.payload ?? { resourceId: result.id },
-      });
+      go(
+        navigation.find((p) => p.plugin === result.pluginId && p.pageId === result.pageId)?.path ??
+          pluginPagePath(result.pluginId, result.pageId),
+        {
+          pluginPayload: result.payload ?? { resourceId: result.id },
+        },
+      );
       return;
     }
     const target = navigation.find((item) => item.plugin === result.pluginId);

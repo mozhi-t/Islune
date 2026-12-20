@@ -111,7 +111,7 @@ pub(crate) fn allows(invoke: &Invoke<tauri::Wry>) -> bool {
                 command,
                 "plugin_list"
                     | "plugin_market_catalog"
-                    | "plugin_install_official"
+                    | "plugin_catalog_restore"
                     | "plugin_open_market_directory"
                     | "plugin_inspect"
                     | "plugin_install"

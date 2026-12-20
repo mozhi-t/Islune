@@ -1,7 +1,7 @@
 use super::{
     installer::{self, InstallJournal, PackageInspection},
     manifest::{PluginManifest, invalid, safe_relative_path},
-    official, permissions,
+    permissions, publisher,
     registry::{ContributionRegistry, validate_ui},
     runtime::{ExtismHost, HostBridge, ServiceDispatcher},
 };
@@ -80,7 +80,7 @@ impl PluginManager {
     }
 
     pub fn trust_signer(&self, key_id: String, base64_public_key: String) -> CoreResult<()> {
-        if key_id.is_empty() || key_id.len() > 128 || key_id == official::KEY_ID {
+        if key_id.is_empty() || key_id.len() > 128 || key_id == publisher::SOURCE.key_id {
             return Err(invalid("签名者 ID 无效"));
         }
         use base64::Engine;
@@ -137,7 +137,7 @@ impl PluginManager {
                 let Ok(manifest) = installer::catalog_manifest(&path) else {
                     continue;
                 };
-                if manifest.id.starts_with("official.") {
+                if publisher::reserved(&manifest.id) {
                     continue;
                 }
                 let version = semver::Version::parse(&manifest.version)
@@ -152,10 +152,10 @@ impl PluginManager {
                 }
             }
         }
-        let official = self.database.official_catalog()?;
+        let managed = self.database.distribution_catalog()?;
         Ok(serde_json::json!({
             "allowThirdParty": allow_third_party,
-            "official": official,
+            "catalog": managed,
             "thirdParty": third_party.into_values().map(|(_, package)| package).collect::<Vec<_>>(),
         }))
     }
@@ -204,9 +204,6 @@ impl PluginManager {
             &*self.trusted_keys.read().map_err(lock_error)?,
         )?;
         let manifest = &package.inspection.manifest;
-        if package.inspection.official {
-            return Err(invalid("请通过官方插件管理安装此插件"));
-        }
         if package.inspection.signature == "unsigned" && !allow_unsigned {
             return Err(CoreError::new(
                 "UNSIGNED_PLUGIN",
@@ -219,8 +216,8 @@ impl PluginManager {
             .as_array()
             .and_then(|items| items.iter().find(|p| p["id"] == manifest.id))
         {
-            if old["official"].as_bool().unwrap_or(false) {
-                return Err(invalid("不可覆盖官方插件"));
+            if old["managed"].as_bool().unwrap_or(false) != package.inspection.managed {
+                return Err(invalid("更新包来源与已安装插件不符"));
             }
             if old["dbNamespace"]
                 .as_str()
@@ -242,7 +239,7 @@ impl PluginManager {
         self.commit_package(&package, granted_permissions, |_| {})
     }
 
-    pub fn install_official_package(
+    pub fn install_catalog_package(
         &self,
         package_path: &Path,
         expected_id: &str,
@@ -257,16 +254,16 @@ impl PluginManager {
         let package =
             installer::prepare(package_path, &self.root.join(".staging"), &BTreeMap::new())?;
         let manifest = &package.inspection.manifest;
-        if !package.inspection.official
+        if !package.inspection.managed
             || manifest.id != expected_id
             || manifest.version != expected_version
             || expected_digest.is_some_and(|digest| digest != package.inspection.sha256)
         {
-            return Err(invalid("插件安装包与官方发布清单不符"));
+            return Err(invalid("插件安装包与目录发布清单不符"));
         }
         if let Some(old) = &record {
-            if !old.official {
-                return Err(invalid("官方插件身份不匹配"));
+            if !old.managed {
+                return Err(invalid("目录插件身份不匹配"));
             }
             if !old.installed {
                 return Ok(false);
@@ -276,16 +273,19 @@ impl PluginManager {
             let previous =
                 semver::Version::parse(&old.version).map_err(|_| invalid("已安装版本无效"))?;
             let present = self.root.join(expected_id).join("manifest.json").is_file();
-            if old.packaged && (next < previous || (present && next == previous)) {
+            // Only a verified distribution can transition a pre-system bundle once at the same version.
+            let adopts_system = old.system_version.is_none() && manifest.system_version.is_some();
+            if old.packaged && (next < previous || (present && next == previous && !adopts_system))
+            {
                 return Ok(false);
             }
             if !old.packaged && next < semver::Version::new(1, 0, 0) {
-                return Err(invalid("独立官方插件版本必须为 v1.0.0 或更高"));
+                return Err(invalid("独立目录插件版本必须为 v1.0.0 或更高"));
             }
         }
         let mut grants = match record {
             Some(_) => self.database.plugin_permissions(expected_id)?,
-            None => manifest.permissions.clone(),
+            None => permissions::initial_grants(&manifest.permissions),
         };
         grants.retain(|grant| manifest.permissions.contains(grant));
         self.commit_package(&package, &grants, progress)?;
@@ -320,7 +320,9 @@ impl PluginManager {
             version: manifest.version.clone(),
             old_exists: destination.exists(),
             rollback_name,
-            operation: if package.inspection.official {
+            operation: if manifest.system_version.is_some() {
+                "system-install"
+            } else if package.inspection.managed {
                 "official-install"
             } else {
                 "install"
@@ -339,8 +341,8 @@ impl PluginManager {
             return Err(error.into());
         }
         self._procedures.invalidate(&manifest.id)?;
-        let registration = if package.inspection.official {
-            self.database.register_official_package(
+        let registration = if package.inspection.managed {
+            self.database.register_catalog_package(
                 &manifest_json,
                 &package.schema,
                 granted_permissions,
@@ -441,10 +443,12 @@ impl PluginManager {
         self._procedures.invalidate(id)?;
         let _guard = self.lifecycle.lock().map_err(lock_error)?;
         self.recover_installations()?;
-        if official::IDENTITIES
-            .iter()
-            .any(|(official_id, _)| *official_id == id)
+        if self
+            .database
+            .plugin_install_record(id)?
+            .is_some_and(|record| record.managed)
         {
+            self.instances.lock().map_err(lock_error)?.remove(id);
             self.database.remove_plugin(id, purge)?;
             return self.refresh_registry();
         }
@@ -489,9 +493,9 @@ impl PluginManager {
         Ok(())
     }
 
-    pub fn install_official(&self, id: &str) -> CoreResult<()> {
+    pub fn restore_catalog(&self, id: &str) -> CoreResult<()> {
         let _guard = self.lifecycle.lock().map_err(lock_error)?;
-        self.database.install_official_plugin(id)?;
+        self.database.restore_catalog_plugin(id)?;
         self.refresh_registry()
     }
 
@@ -499,19 +503,19 @@ impl PluginManager {
         let _guard = self.lifecycle.lock().map_err(lock_error)?;
         self.recover_installations()?;
         permissions::check_enabled(&self.database, id)?;
-        let manifest = self.read_manifest(id)?;
-        if !manifest.permits_entrypoint(entrypoint) {
-            return Err(CoreError::new(
-                "ENTRYPOINT_DENIED",
-                "插件入口未在清单中声明",
-            ));
-        }
+        let (wasm, is_ui) = self
+            .bridge
+            .registry
+            .lock()
+            .map_err(lock_error)?
+            .wasm_entry(id, entrypoint)
+            .ok_or_else(|| CoreError::new("ENTRYPOINT_DENIED", "插件入口未在清单中声明"))?;
         let mut instances = self.instances.lock().map_err(lock_error)?;
         if !instances.contains_key(id) {
             instances.insert(
                 id.into(),
                 ExtismHost::load(
-                    fs::read(self.root.join(id).join(&manifest.entrypoints.wasm))?,
+                    fs::read(self.root.join(id).join(&wasm))?,
                     id.into(),
                     self.bridge.clone(),
                 )?,
@@ -523,16 +527,6 @@ impl PluginManager {
             .call(entrypoint, &payload);
         match result {
             Ok(value) => {
-                let is_ui = manifest.contributes.as_object().is_some_and(|groups| {
-                    ["widgets", "settings", "pages"].iter().any(|kind| {
-                        groups
-                            .get(*kind)
-                            .and_then(Value::as_array)
-                            .is_some_and(|items| {
-                                items.iter().any(|i| i["entrypoint"] == entrypoint)
-                            })
-                    })
-                });
                 if is_ui {
                     validate_ui(&value)?;
                 }
@@ -548,6 +542,15 @@ impl PluginManager {
                 Err(error)
             }
         }
+    }
+
+    pub fn has_page(&self, path: &str) -> CoreResult<bool> {
+        Ok(self
+            .bridge
+            .registry
+            .lock()
+            .map_err(lock_error)?
+            .has_page(path))
     }
 
     pub fn contributions(&self) -> CoreResult<Value> {
@@ -592,6 +595,16 @@ impl PluginManager {
     ) -> CoreResult<Value> {
         permissions::bounded_json(&payload)?;
         let id = self.bound_identity(label, token)?;
+        self.invoke_surface(&id, entrypoint, payload)
+    }
+
+    pub(crate) fn invoke_surface(
+        &self,
+        id: &str,
+        entrypoint: &str,
+        payload: Value,
+    ) -> CoreResult<Value> {
+        permissions::bounded_json(&payload)?;
         // Dotted names cannot collide with a guest export. Use exactly the same
         // permission and payload checks as WASM, with the window's bound identity.
         if entrypoint == "host.request" {
@@ -610,10 +623,10 @@ impl PluginManager {
             }
             let result = self
                 .bridge
-                .dispatch(&id, &serde_json::to_string(&payload)?)?;
+                .dispatch(id, &serde_json::to_string(&payload)?)?;
             return Ok(serde_json::from_str(&result)?);
         }
-        self.invoke(&id, entrypoint, payload)
+        self.invoke(id, entrypoint, payload)
     }
 
     pub(crate) fn bound_identity(&self, label: &str, token: &str) -> CoreResult<String> {
@@ -682,9 +695,7 @@ impl PluginManager {
                     && plugin["installed"].as_bool().unwrap_or(true)
                     && let Some(id) = plugin["id"].as_str()
                 {
-                    if plugin["official"].as_bool() == Some(true)
-                        && plugin["entrypoints"]["wasm"].is_null()
-                    {
+                    if plugin["entrypoints"]["wasm"].is_null() {
                         let mut trusted = plugin.clone();
                         trusted["entrypoints"] = serde_json::json!({"wasm":""});
                         if let Ok(manifest) = serde_json::from_value::<PluginManifest>(trusted) {
@@ -703,8 +714,12 @@ impl PluginManager {
     }
 
     fn recover_installations(&self) -> CoreResult<()> {
+        let mut entries = fs::read_dir(self.root.join(".journal"))?.peekable();
+        if entries.peek().is_none() {
+            return Ok(());
+        }
         let plugins = self.database.plugin_list()?;
-        for file in fs::read_dir(self.root.join(".journal"))? {
+        for file in entries {
             let path = file?.path();
             if path.extension().and_then(|s| s.to_str()) != Some("json") {
                 continue;
@@ -732,6 +747,8 @@ impl PluginManager {
                 installed
                     && database_plugin.is_some_and(|p| {
                         p["version"] == journal.version
+                            && (journal.operation != "system-install"
+                                || p["systemVersion"].is_string())
                             && (journal.operation != "official-install"
                                 || p["entrypoints"]["wasm"].is_string())
                     })

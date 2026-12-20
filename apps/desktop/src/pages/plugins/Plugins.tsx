@@ -1,3 +1,4 @@
+import { PLUGIN_SYSTEM } from '@islune/plugin-protocol/system';
 import { prepareCardDissolve } from '../../app/card-particles';
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
@@ -26,10 +27,7 @@ import { useAppStore } from '../../stores/app';
 import { PermissionChoices, PluginIdentity, PluginSearch } from './PluginControls';
 import { usePluginInstall } from './PluginInstall';
 import { PluginSettingsPanel } from './PluginSettingsPanel';
-import {
-  CheckOfficialPluginUpdatesButton,
-  useOfficialPluginUpdates,
-} from './OfficialPluginUpdates';
+import { CheckCatalogPluginUpdatesButton, useCatalogPluginUpdates } from './CatalogPluginUpdates';
 import {
   matchesPlugin,
   pluginPreferencesKey,
@@ -69,7 +67,7 @@ export default function Plugins() {
   });
   const allowThirdParty = preferences.data?.allowThirdParty === true;
   const autoCheckUpdates = preferences.data?.autoCheckUpdates !== false;
-  const officialUpdates = useOfficialPluginUpdates();
+  const catalogUpdates = useCatalogPluginUpdates();
   const updates = useQuery({
     queryKey: ['plugin-updates'],
     queryFn: () => call<PluginUpdates>('plugin_updates'),
@@ -171,11 +169,14 @@ export default function Plugins() {
   return (
     <>
       <QueryError retryVariant="outline" error={preferences.error} retry={preferences.refetch} />
-      <SettingGroup title="插件市场与更新">
+      <SettingGroup
+        title="插件市场与更新"
+        description={PLUGIN_SYSTEM.name + ' ' + PLUGIN_SYSTEM.version}
+      >
         <SettingRow
           id="setting-plugin-market"
           title="插件市场"
-          description="浏览官方插件和本地第三方插件包"
+          description="浏览目录插件和本地第三方插件包"
         >
           <Button variant="outline" onClick={openMarket} disabled={disabled}>
             浏览
@@ -195,7 +196,7 @@ export default function Plugins() {
         <SettingRow
           id="setting-plugin-update-check"
           title="自动检测插件更新"
-          description="定期检查官方插件发布和本地市场目录中的新版本"
+          description="定期检查目录插件发布和本地市场目录中的新版本"
         >
           <Toggle
             checked={autoCheckUpdates}
@@ -203,8 +204,8 @@ export default function Plugins() {
             onChange={(value) => updatePreference({ autoCheckUpdates: value })}
           />
         </SettingRow>
-        <SettingRow id="setting-official-plugin-updates" title="官方插件更新">
-          <CheckOfficialPluginUpdatesButton />
+        <SettingRow id="setting-catalog-plugin-updates" title="目录插件更新">
+          <CheckCatalogPluginUpdatesButton />
         </SettingRow>
       </SettingGroup>
       <section
@@ -261,15 +262,13 @@ export default function Plugins() {
                   >
                     {filtered.map((plugin) => {
                       const update = allowThirdParty ? updates.data?.[plugin.id] : undefined;
-                      const officialUpdate = officialUpdates.data?.find(
-                        ({ id }) => id === plugin.id,
-                      );
+                      const catalogUpdate = catalogUpdates.data?.find(({ id }) => id === plugin.id);
                       return (
                         <Table.Row data-plugin-id={plugin.id} id={plugin.id} key={plugin.id}>
                           <Table.Cell>
                             <PluginIdentity plugin={plugin} />
                             {update && <Badge>可更新至 v{update.version}</Badge>}
-                            {officialUpdate && <Badge>可更新至 v{officialUpdate.version}</Badge>}
+                            {catalogUpdate && <Badge>可更新至 v{catalogUpdate.version}</Badge>}
                             {plugin.runtimeError && (
                               <p className="plugin-runtime-error" role="status">
                                 {plugin.runtimeError.message}
@@ -300,7 +299,7 @@ export default function Plugins() {
         <PluginSettingsPanel
           key={`${current.id}:${panel.revision}`}
           plugin={current}
-          title={current.official ? `${title}设置` : `${title}-设置项`}
+          title={`${title}设置`}
           open={panel.open}
           onClose={() =>
             setPanel((active) =>
