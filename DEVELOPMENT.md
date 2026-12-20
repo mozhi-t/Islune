@@ -14,7 +14,7 @@ Windows 构建 SQLCipher 需要 MSVC、Windows 原生 Perl 和 NASM。项目的 
 
 ## UI 组件开发
 
-主程序、官方插件和共享基础组件统一使用 HeroUI v3（`@heroui/react`、`@heroui/styles`），版本以 `packages/ui/package.json` 为准。宿主从 `@islune/ui` 使用共享封装或官方组件导出，插件通过 `@workspace/plugin-sdk/ui` 复用同一实现。Tiptap、Excalidraw、Recharts 和 React Grid Layout 继续承担专业内容交互。
+主程序、官方插件和共享基础组件统一使用 HeroUI v3（`@heroui/react`、`@heroui/styles`），版本以 `packages/ui/package.json` 为准。宿主从 `@islune/ui` 使用共享封装或官方组件导出，插件通过 `@islune/plugin-sdk/ui` 复用同一实现。Tiptap、Excalidraw、Recharts 和 React Grid Layout 继续承担专业内容交互。
 
 新增或修改 UI 组件前，必须使用 HeroUI React MCP 查阅对应版本的官方文档和示例，核对组件结构、API、变体、状态及键盘和焦点行为，再进行实现。优先使用功能对应的官方组件；布局、颜色和尺寸遵循 [DESIGN.md](DESIGN.md)，具体选型及共享 API 见 [HeroUI 组件系统](docs/design-system/heroui.md)。
 

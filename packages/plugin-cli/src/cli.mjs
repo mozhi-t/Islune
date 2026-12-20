@@ -8,7 +8,7 @@ import { build as esbuild, transform } from 'esbuild';
 import { assertExportContract } from './export-contract.mjs';
 import { buildPluginUI } from './ui-build.mjs';
 import { zipSync, strToU8 } from 'fflate';
-import { ManifestSchema, WidgetsFileSchema, parsePluginSettings } from '@workspace/plugin-protocol';
+import { ManifestSchema, WidgetsFileSchema, parsePluginSettings } from '@islune/plugin-protocol';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const args = process.argv.slice(2);
@@ -128,7 +128,7 @@ async function compile(dir) {
   const bundle = await esbuild({
     entryPoints: [join(dir, 'src/index.ts')],
     outfile: join(dir, '.build/plugin.cjs'),
-    alias: { '@workspace/plugin-sdk': resolve(packageRoot, 'packages/plugin-sdk/src/index.ts') },
+    alias: { '@islune/plugin-sdk': resolve(packageRoot, 'packages/plugin-sdk/src/index.ts') },
     bundle: true,
     platform: 'neutral',
     format: 'esm',
@@ -312,7 +312,7 @@ async function create(dir) {
   );
   await writeFile(
     join(dir, 'src/index.ts'),
-    `import { output } from '@workspace/plugin-sdk';\nexport function render() { output({ type: 'Text', props: { text: 'Hello, Islune!' } }); }\n`,
+    `import { output } from '@islune/plugin-sdk';\nexport function render() { output({ type: 'Text', props: { text: 'Hello, Islune!' } }); }\n`,
   );
   await writeFile(
     join(dir, 'src/plugin.d.ts'),
@@ -344,9 +344,9 @@ declare module 'extism:host' {
       join(dir, 'src/ui.tsx'),
       `import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Button, Field, Slider, Switch, PluginUIProvider } from '@workspace/plugin-sdk/ui';
-import '@workspace/plugin-sdk/ui/styles.css';
-import { invokePlugin } from '@workspace/plugin-sdk/web';
+import { Button, Field, Slider, Switch, PluginUIProvider } from '@islune/plugin-sdk/ui';
+import '@islune/plugin-sdk/ui/styles.css';
+import { invokePlugin } from '@islune/plugin-sdk';
 
 function Page() {
   const [enabled, setEnabled] = useState(true);
@@ -372,7 +372,7 @@ createRoot(document.getElementById('root')!).render(<PluginUIProvider><Page /></
         private: true,
         type: 'module',
         dependencies: {
-          '@workspace/plugin-sdk': 'workspace:*',
+          '@islune/plugin-sdk': 'workspace:*',
           ...(withUi ? { react: '^19.0.0', 'react-dom': '^19.0.0' } : {}),
         },
       },
@@ -420,7 +420,7 @@ try {
   else if (command === 'dev') await development(directory);
   else
     console.log(
-      'workspace-plugin <create|dev|build|validate|pack> [directory] [--ui] [--out file] [--id com.example.plugin] [--sign-key key.pem --key-id publisher]',
+      'islune-plugin <create|dev|build|validate|pack> [directory] [--ui] [--out file] [--id com.example.plugin] [--sign-key key.pem --key-id publisher]',
     );
 } catch (error) {
   console.error(error.message);

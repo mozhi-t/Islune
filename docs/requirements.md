@@ -1041,7 +1041,7 @@ com.example.focus.islune-plugin
 
 实现：
 
-`@workspace/plugin-sdk`
+`@islune/plugin-sdk`
 
 提供：
 
@@ -2259,7 +2259,7 @@ Theme Tokens 必须能被官方插件和第三方插件使用。
 
 ## 19.3 共享组件入口
 
-通用组件在 `packages/ui` 中封装或重导出；宿主通过 `@islune/ui` 使用，插件通过 `@workspace/plugin-sdk/ui` 及共享样式入口复用。业务逻辑、数据持久化与权限检查留在宿主服务或插件业务层。
+通用组件在 `packages/ui` 中封装或重导出；宿主通过 `@islune/ui` 使用，插件通过 `@islune/plugin-sdk/ui` 及共享样式入口复用。业务逻辑、数据持久化与权限检查留在宿主服务或插件业务层。
 
 ## 19.4 组件组合
 

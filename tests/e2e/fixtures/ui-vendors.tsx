@@ -1,13 +1,13 @@
 import { createRoot } from 'react-dom/client';
-import { useEditor, EditorContent, StarterKit } from '@workspace/plugin-sdk/ui/editor';
-import { ResponsiveContainer, BarChart, Bar, XAxis } from '@workspace/plugin-sdk/ui/charts';
-import { GridLayout } from '@workspace/plugin-sdk/ui/grid';
-import { Excalidraw } from '@workspace/plugin-sdk/ui/whiteboard';
-import { Plus } from '@workspace/plugin-sdk/ui/icons';
-import { PluginUIProvider } from '@workspace/plugin-sdk/ui';
-import '@workspace/plugin-sdk/ui/styles.css';
-import '@workspace/plugin-sdk/ui/grid/styles.css';
-import '@workspace/plugin-sdk/ui/whiteboard/styles.css';
+import { useEditor, EditorContent, StarterKit } from '@islune/plugin-sdk/ui/editor';
+import { ResponsiveContainer, BarChart, Bar, XAxis } from '@islune/plugin-sdk/ui/charts';
+import { GridLayout } from '@islune/plugin-sdk/ui/grid';
+import { Excalidraw } from '@islune/plugin-sdk/ui/whiteboard';
+import { Plus } from '@islune/plugin-sdk/ui/icons';
+import { PluginUIProvider } from '@islune/plugin-sdk/ui';
+import '@islune/plugin-sdk/ui/styles.css';
+import '@islune/plugin-sdk/ui/grid/styles.css';
+import '@islune/plugin-sdk/ui/whiteboard/styles.css';
 
 function Preview() {
   const editor = useEditor({ extensions: [StarterKit], content: '<p>共享编辑器</p>' });

@@ -9,7 +9,7 @@ import type {
   ResourceQuery,
   ResourceRef,
   UiNode,
-} from '@workspace/plugin-protocol';
+} from '@islune/plugin-protocol';
 export type {
   DatabaseQuery,
   DatabaseReceipt,
@@ -24,17 +24,13 @@ export type {
   SearchProviderRequest,
   UiComponent,
   UiNode,
-} from '@workspace/plugin-protocol';
+} from '@islune/plugin-protocol';
 
-export class PluginApiError extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'PluginApiError';
-  }
-}
+import { PluginApiError } from './error';
+
+export { PluginApiError };
+export { invokePlugin, web, type PluginWebHost } from './web';
+
 export type HostTransport = (request: string) => string;
 
 interface ExtismEnvironment {

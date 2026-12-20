@@ -2,7 +2,7 @@
 
 清单覆盖 `apps/desktop/src` 全部 TSX 与 CSS、`packages/ui/src` 全部共享组件，以及实际渲染的第三方视图库。
 
-Windows 壁纸材质由桌面端原生样式提供，单独校验文件哈希。插件通过 SDK 使用共享组件。所有通用导出从 `@workspace/plugin-sdk/ui` 或相应子路径使用。
+Windows 壁纸材质由桌面端原生样式提供，单独校验文件哈希。插件通过 SDK 使用共享组件。所有通用导出从 `@islune/plugin-sdk/ui` 或相应子路径使用。
 
 ## 主页小组件
 
@@ -18,7 +18,7 @@ Windows 壁纸材质由桌面端原生样式提供，单独校验文件哈希。
 
 [NavigationItem](../../packages/ui/src/navigation-item.tsx) 统一侧栏入口的 HeroUI 按压与焦点反馈，通过 asChild 保留路由链接语义。
 
-新增 `SettingChildren` 与 `SettingChildrenProps`，提供父项控制的弹性弹出、渐弱模糊、缩进、竖直引导线和组尾分隔线；从 `@workspace/plugin-sdk/ui` 导出。`Toggle` 可传入通用输入属性以关联子组。云母开关和着色持久化仍属于桌面宿主。
+新增 `SettingChildren` 与 `SettingChildrenProps`，提供父项控制的弹性弹出、渐弱模糊、缩进、竖直引导线和组尾分隔线；从 `@islune/plugin-sdk/ui` 导出。`Toggle` 可传入通用输入属性以关联子组。云母开关和着色持久化仍属于桌面宿主。
 
 新增 [WindowTitleBar](../../packages/ui/src/window-title-bar.tsx) 及其 props 类型，供主程序与插件复用自绘标题栏样式和窗口按钮状态。宿主 [WindowChrome](../../apps/desktop/src/shell/WindowChrome.tsx) 只保留 Tauri 事件与窗口动作；壁纸云母由桌面端 window-material.ts 与 window-material.css 管理，使用系统 Mica Alt，原生材质不进入共享 UI。呈现、样式和动作回调保持分离。
 

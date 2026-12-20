@@ -27,7 +27,7 @@
     "audit:ui": "node scripts/audit-ui.mjs",
     "format": "prettier --ignore-path .gitignore --ignore-path .prettierignore --write .",
     "format:check": "prettier --ignore-path .gitignore --ignore-path .prettierignore --check .",
-    "plugin": "pnpm --filter @workspace/plugin-cli start",
+    "plugin": "pnpm --filter @islune/plugin-cli start",
     "doctor": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/doctor.ps1"
   },
   "devDependencies": {

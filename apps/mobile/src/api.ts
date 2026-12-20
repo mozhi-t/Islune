@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { AppearancePreferences } from '@islune/ui/appearance';
-import type { PluginManifest } from '@workspace/plugin-protocol';
+import type { PluginManifest } from '@islune/plugin-protocol';
 
 export class HostError extends Error {
   constructor(

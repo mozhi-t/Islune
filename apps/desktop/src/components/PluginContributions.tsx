@@ -2,7 +2,7 @@ import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, LayoutGrid, Settings2 } from 'lucide-react';
 import { Button } from '@islune/ui';
-import type { PluginContributions } from '@workspace/plugin-protocol';
+import type { PluginContributions } from '@islune/plugin-protocol';
 import { call } from '../services/core';
 import './PluginContributions.css';
 

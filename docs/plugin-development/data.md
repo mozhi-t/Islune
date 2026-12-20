@@ -4,7 +4,7 @@
 
 ## 选择调用入口
 
-WASM 入口通过 `createPluginContext()` 同步调用。独立插件窗口通过 `@workspace/plugin-sdk/web` 的 `web` 异步调用。窗口可以使用 database、storage、settings、resources、events 和 scheduler，或用 `invokePlugin` 调用自身的 WASM 导出。宿主根据已绑定的实例或窗口确定调用者，逐次检查插件启用状态和权限。
+WASM 入口通过 `createPluginContext()` 同步调用。独立插件窗口通过 `@islune/plugin-sdk` 的 `web` 异步调用。窗口可以使用 database、storage、settings、resources、events 和 scheduler，或用 `invokePlugin` 调用自身的 WASM 导出。宿主根据已绑定的实例或窗口确定调用者，逐次检查插件启用状态和权限。
 
 在 manifest.json 申请 `storage.own`，在 database/schema.json 声明逻辑表。下面的示例为图书借阅插件保存书名、借还状态和到期日。通知还需要 `notifications.send`。
 
@@ -62,7 +62,7 @@ WASM 入口通过 `createPluginContext()` 同步调用。独立插件窗口通�
 ## 查询和写入
 
 ```ts
-import { web } from '@workspace/plugin-sdk/web';
+import { web } from '@islune/plugin-sdk';
 
 const rows = await web.database.select<{ id: string; version: number }>({
   table: 'loans',

@@ -1,4 +1,4 @@
-import { createPluginContext, input, output, type Json, type UiNode } from '@workspace/plugin-sdk';
+import { createPluginContext, input, output, type Json, type UiNode } from '@islune/plugin-sdk';
 
 const context = createPluginContext();
 

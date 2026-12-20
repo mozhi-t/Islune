@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { invokePlugin, web } from './web';
+import { invokePlugin, web } from './index';
 
 afterEach(() => vi.unstubAllGlobals());
 

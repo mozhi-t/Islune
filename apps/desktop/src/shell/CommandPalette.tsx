@@ -17,7 +17,7 @@ import type {
   PluginContributions,
   SearchResponse,
   SearchResult,
-} from '@workspace/plugin-protocol';
+} from '@islune/plugin-protocol';
 import { call, db, settings, text } from '../services/core';
 import { useAppStore } from '../stores/app';
 import { navigation } from '../app/App';

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Checkbox, confirmDialog, PageLoading, QueryError, Table } from '@islune/ui';
-import type { PluginValueOption } from '@workspace/plugin-protocol';
+import type { PluginValueOption } from '@islune/plugin-protocol';
 import { call } from '../../services/core';
 import { useAppStore } from '../../stores/app';
 import { PluginSearch } from './PluginControls';

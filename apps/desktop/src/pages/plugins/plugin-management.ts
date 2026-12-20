@@ -2,7 +2,7 @@ import { listen } from '@tauri-apps/api/event';
 import { isTauri } from '@tauri-apps/api/core';
 import { useEffect } from 'react';
 import { queryOptions, useQueryClient } from '@tanstack/react-query';
-import type { PluginManifest, PluginSettings } from '@workspace/plugin-protocol';
+import type { PluginManifest, PluginSettings } from '@islune/plugin-protocol';
 import { call, type PluginInfo } from '../../services/core';
 
 export const pluginManagementPath = '/settings?section=plugins';

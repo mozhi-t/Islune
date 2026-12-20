@@ -8,7 +8,7 @@
 
 主程序、官方插件和共享 UI 必须先选用满足需求的 HeroUI 官方组件或组件组合。官方组件只覆盖部分需求时，复用能直接使用的部分，再补充缺少的行为。没有合适的官方方案时才自行实现，并在交付说明和对应组件文档中注明组件名称、HeroUI 缺少的能力及采用的实现。混合实现应区分官方组件与自定义部分。
 
-通用控件统一采用 HeroUI。选择器用 Select，日期和时间用 DatePicker／TimeField，任务菜单用 Dropdown，底部面板用 Sheet，颜色选择用 ColorPicker。浮层、设置和卡片内的普通表单使用 `secondary` 变体，避免叠加输入框外投影。共享封装根据容器上下文选择默认变体，显式 variant 优先。宿主通过 `@islune/ui` 使用共享封装或官方导出，插件通过 `@workspace/plugin-sdk/ui` 使用；业务状态与存储留在调用方。
+通用控件统一采用 HeroUI。选择器用 Select，日期和时间用 DatePicker／TimeField，任务菜单用 Dropdown，底部面板用 Sheet，颜色选择用 ColorPicker。浮层、设置和卡片内的普通表单使用 `secondary` 变体，避免叠加输入框外投影。共享封装根据容器上下文选择默认变体，显式 variant 优先。宿主通过 `@islune/ui` 使用共享封装或官方导出，插件通过 `@islune/plugin-sdk/ui` 使用；业务状态与存储留在调用方。
 
 ## 共享 API
 

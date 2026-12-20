@@ -1,5 +1,5 @@
 {
-  "name": "@workspace/plugin-protocol",
+  "name": "@islune/plugin-protocol",
   "version": "0.1.0",
   "private": true,
   "type": "module",

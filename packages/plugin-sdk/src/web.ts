@@ -6,8 +6,8 @@ import type {
   PluginResponse,
   ResourceQuery,
   ResourceCreate,
-} from '@workspace/plugin-protocol';
-import { PluginApiError } from './index';
+} from '@islune/plugin-protocol';
+import { PluginApiError } from './error';
 
 export interface PluginWebHost {
   invoke<T = Json>(entrypoint: string, payload?: Json): Promise<T>;

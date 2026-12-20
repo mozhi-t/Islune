@@ -1,5 +1,5 @@
 import { legacyWidget, canonicalId } from './legacy-widgets';
-import type { PluginWidgetDefinition } from '@workspace/plugin-protocol';
+import type { PluginWidgetDefinition } from '@islune/plugin-protocol';
 import type { PluginInfo } from '../../services/core';
 
 export const minimum = { columns: 10, rows: 6 };

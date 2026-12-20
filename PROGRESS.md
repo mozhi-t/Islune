@@ -148,7 +148,7 @@
 - 全项目复核验证：65 项单测、54 项浏览器回归、类型检查、生产构建和独立 UI 审计通过。已目检插件视图库截图；本次新增验证覆盖通用组件实际交互和现有 CSP 下第三方视图库离线运行。原生 WebView2 整窗交互沿用之前记录，不计为这次重跑。
 - 按最新补充，主页右下角圆形按钮抽为共享 `GlassIconButton`，插件 SDK 和声明式节点均可使用。56px 圆形、透明玻璃、折射、边缘光效与按压材质由同一组件/CSS 提供；主页自身保留展开、液桥及拖拽逻辑，插件自行决定按钮位置和菜单行为。
 - 圆形按钮补充验证：61 项单测、相关 14 项浏览器回归、类型检查、生产构建及 3 项 Rust 组件校验通过；覆盖插件普通页面和声明式圆形按钮、主页展开/拖拽/键盘以及弹窗表单。示例新增同款按钮与第三方图标。
-- `@workspace/plugin-sdk/ui` 直接完整导出宿主 `@islune/ui`，后续共享库新增导出会同步开放。独立页面使用 `PluginUIProvider` 挂载原有玻璃渲染器和确认弹窗；普通 CSS 入口复用原始设计变量与控件样式，无需插件配置 Tailwind。
+- `@islune/plugin-sdk/ui` 直接完整导出宿主 `@islune/ui`，后续共享库新增导出会同步开放。独立页面使用 `PluginUIProvider` 挂载原有玻璃渲染器和确认弹窗；普通 CSS 入口复用原始设计变量与控件样式，无需插件配置 Tailwind。
 - 声明式协议、React 渲染器与 Rust 校验同步支持 Field、Empty、GlassSurface、LiquidGlassGroup、LiquidButton、GlassSwitch、GlassSlider、Dialog、DialogFooter；开关、滑块和弹窗事件保留布尔或数值类型及现有权限边界。
 - CLI 增加 `create --ui` 和 `src/ui.tsx` 浏览器构建，将官方组件、自定义 CSS、第三方依赖及资源离线打入插件包，统一 React 实例并附带玻璃实现的许可证与 NOTICE。普通 HTML 页面及 WASM 插件沿用原有方式。
 - 新增 `plugins/examples/ui-components`，包含共享组件、自定义编辑器、窗口绑定桥接保存与声明式 Widget。实际编译、打包及 Rust 安装/调用/重启恢复验证通过；真实联调发现并补齐脚手架的 Extism Host Function 声明。

@@ -2,13 +2,13 @@
 
 新插件页面需要满足 [插件基础动效规范](motion.md)。
 
-主程序、官方插件和共享基础组件统一使用 HeroUI v3，通过 `@workspace/plugin-sdk/ui` 向插件开放。新增或修改共享组件、官方插件组件时，必须先使用 HeroUI React MCP 查阅对应版本的官方文档和示例，遵循 [组件开发要求](../design-system/heroui.md#组件开发要求)。第三方独立插件仍可自定义界面或引入其他组件库；这不改变主程序的通用组件选型。
+主程序、官方插件和共享基础组件统一使用 HeroUI v3，通过 `@islune/plugin-sdk/ui` 向插件开放。新增或修改共享组件、官方插件组件时，必须先使用 HeroUI React MCP 查阅对应版本的官方文档和示例，遵循 [组件开发要求](../design-system/heroui.md#组件开发要求)。第三方独立插件仍可自定义界面或引入其他组件库；这不改变主程序的通用组件选型。
 
 旧 Glass／Liquid 前缀已移除，插件需更新组件名和声明式 type 后重新打包。名称对应见 [HeroUI 迁移](../design-system/heroui.md#命名迁移)。
 
 ## 完整 React 组件库
 
-独立页面通过 `@workspace/plugin-sdk/ui` 访问 `@islune/ui` 的全部公开导出；两者使用同一份实现，没有为插件复制精简版本。以后共享库新增导出，SDK 入口也会一并开放。
+独立页面通过 `@islune/plugin-sdk/ui` 访问 `@islune/ui` 的全部公开导出；两者使用同一份实现，没有为插件复制精简版本。以后共享库新增导出，SDK 入口也会一并开放。
 
 开放范围按整个桌面源码盘点，完整来源及导出清单见 [UI 开放清单](ui-inventory.md)，机器检查清单为 [ui-inventory.json](ui-inventory.json)。`pnpm audit:ui` 逐项核对宿主组合、全部桌面样式、公开组件、第三方视图库和视觉结构变化。
 
@@ -27,15 +27,15 @@
 | 全部样式           | `UiElement`、`uiClassNames`、`UiClassName`，以及 `ui/recipes.css`                                                        |
 | 初始化             | `DialogHost`、`PluginUIProvider`                                                                                         |
 
-组件属性及类型沿用共享库，包括 `SliderProps` 和 `ConfirmDialogOptions`。页面导入一次 `@workspace/plugin-sdk/ui/styles.css`，然后在根节点挂载一次 `PluginUIProvider`，即可启用同一套字体、颜色、间距、实色表面、交互、弹窗和可访问性降级。Provider 已包含 ToastProvider 和 `DialogHost`，不要重复挂载。这个普通 CSS 入口包含全部宿主视觉样式，不要求插件配置 Tailwind；插件通过相应组件或类名组合自己的页面。
+组件属性及类型沿用共享库，包括 `SliderProps` 和 `ConfirmDialogOptions`。页面导入一次 `@islune/plugin-sdk/ui/styles.css`，然后在根节点挂载一次 `PluginUIProvider`，即可启用同一套字体、颜色、间距、实色表面、交互、弹窗和可访问性降级。Provider 已包含 ToastProvider 和 `DialogHost`，不要重复挂载。这个普通 CSS 入口包含全部宿主视觉样式，不要求插件配置 Tailwind；插件通过相应组件或类名组合自己的页面。
 
 `UiElement` 可以使用清单中的任意现有样式类，例如 `<UiElement recipe="widget-heading">...</UiElement>`。已有页面中由多层选择器约束的样式保留上下文，例如 `SegmentedControl` 放在 `CalendarPage` 中；完整页面结构由插件自行组织。`asChild` 可把布局组件样式施加到插件自己的链接等元素上。
 
 ```tsx
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Button, Field, Switch, PluginUIProvider } from '@workspace/plugin-sdk/ui';
-import '@workspace/plugin-sdk/ui/styles.css';
+import { Button, Field, Switch, PluginUIProvider } from '@islune/plugin-sdk/ui';
+import '@islune/plugin-sdk/ui/styles.css';
 import './my-page.css';
 
 function Page() {
@@ -65,8 +65,8 @@ createRoot(document.getElementById('root')!).render(
 `IconButton` 共享主页右下角按钮的 56px 实色圆形、按压反馈及可访问性样式。它是普通按钮，位置、菜单和展开逻辑由插件自己决定；不会自动固定在右下角。主页自身管理可中断的展开逻辑。
 
 ```tsx
-import { IconButton } from '@workspace/plugin-sdk/ui';
-import { Plus } from '@workspace/plugin-sdk/ui/icons';
+import { IconButton } from '@islune/plugin-sdk/ui';
+import { Plus } from '@islune/plugin-sdk/ui/icons';
 
 <IconButton aria-label="添加记录" onClick={addRecord}>
   <Plus />
@@ -85,11 +85,11 @@ import { Plus } from '@workspace/plugin-sdk/ui/icons';
 
 | SDK 入口                              | 内容                                                              | 额外样式                                         |
 | ------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------ |
-| `@workspace/plugin-sdk/ui/icons`      | Lucide 图标及类型                                                 | 无                                               |
-| `@workspace/plugin-sdk/ui/charts`     | Recharts 图表、坐标轴、图例与 Tooltip                             | 无                                               |
-| `@workspace/plugin-sdk/ui/editor`     | Tiptap、StarterKit、Image、TableKit、TaskList、TaskItem、Markdown | 官方样式中已有 `.tiptap` 规则                    |
-| `@workspace/plugin-sdk/ui/whiteboard` | Excalidraw、绘图/导出 API 与相关类型                              | `@workspace/plugin-sdk/ui/whiteboard/styles.css` |
-| `@workspace/plugin-sdk/ui/grid`       | GridLayout、布局类型及 hooks                                      | `@workspace/plugin-sdk/ui/grid/styles.css`       |
+| `@islune/plugin-sdk/ui/icons`      | Lucide 图标及类型                                                 | 无                                               |
+| `@islune/plugin-sdk/ui/charts`     | Recharts 图表、坐标轴、图例与 Tooltip                             | 无                                               |
+| `@islune/plugin-sdk/ui/editor`     | Tiptap、StarterKit、Image、TableKit、TaskList、TaskItem、Markdown | 官方样式中已有 `.tiptap` 规则                    |
+| `@islune/plugin-sdk/ui/whiteboard` | Excalidraw、绘图/导出 API 与相关类型                              | `@islune/plugin-sdk/ui/whiteboard/styles.css` |
+| `@islune/plugin-sdk/ui/grid`       | GridLayout、布局类型及 hooks                                      | `@islune/plugin-sdk/ui/grid/styles.css`       |
 
 CLI 对所有 SDK 导出自动解析。使用白板时会把字体复制到插件的 `ui/excalidraw/fonts/`；入口设置同源字体路径，可在现有插件 CSP 下离线显示。第三方视图库的 props 沿用原库，插件提供自己的数据与保存回调。
 
@@ -141,11 +141,11 @@ pnpm plugin pack plugins/examples/my-plugin
 
 ### 使用 Islune 内置字体
 
-官方插件及导入 `@workspace/plugin-sdk/ui/styles.css` 的页面会使用宿主内置的 HarmonyOS Sans 和 HarmonyOS Sans SC。第三方插件只想复用字体时，可以在 `src/ui.tsx` 导入 `@workspace/plugin-sdk/ui/fonts.css`。纯 HTML 页面可以直接引用 `<link rel="stylesheet" href="/islune-host/fonts/harmonyos-sans.css" />`。
+官方插件及导入 `@islune/plugin-sdk/ui/styles.css` 的页面会使用宿主内置的 HarmonyOS Sans 和 HarmonyOS Sans SC。第三方插件只想复用字体时，可以在 `src/ui.tsx` 导入 `@islune/plugin-sdk/ui/fonts.css`。纯 HTML 页面可以直接引用 `<link rel="stylesheet" href="/islune-host/fonts/harmonyos-sans.css" />`。
 
 字体由 Islune 在插件页面的同源地址提供，离线可用，无需声明权限或将字体放进插件包。共享样式默认设置页面字体，自定义组件也可以使用 `font-family: var(--islune-ui-fonts, system-ui)`。
 
-浏览器页面通过 `@workspace/plugin-sdk/web` 的 `invokePlugin<T>(entrypoint, payload)` 调用清单中声明的 WASM 函数。数据库、存储、通知等服务仍在 WASM 中使用原有 `createPluginContext()`；浏览器入口和 WASM 入口分开，React 与 DOM 代码仅放在浏览器入口。组件复用不增加原生权限，独立页面仍沿用现有窗口绑定、入口校验与 CSP。
+浏览器页面通过 `@islune/plugin-sdk` 的 `invokePlugin<T>(entrypoint, payload)` 调用清单中声明的 WASM 函数。窗口也可从同一包导入 `web` 异步读写数据、存储和设置，详见[数据接口](data.md)。WASM 入口使用 `createPluginContext()`，React 与 DOM 代码仅放在浏览器入口。组件复用不增加原生权限，独立页面仍沿用现有窗口绑定、入口校验与 CSP。
 
 ## 声明式页面与 Widget
 
