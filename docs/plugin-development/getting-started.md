@@ -27,7 +27,7 @@ CLI 使用 esbuild 输出 **CommonJS + ES2020**，再使用 [Extism JS PDK](http
 
 `src/plugin.d.ts` 中 `declare module 'main'` 必须声明 `src/index.ts` 导出的全部入口函数，名字完全一致。CLI 在编译 WASM 前静态比对声明、源码导出和 Manifest 入口，不执行插件代码。遗漏声明可能导致 Extism JS 的索引跳板调用错误函数，因此编译会直接拒绝不一致的插件。
 
-使用 SDK 访问存储等宿主服务时，还需保留脚手架生成的 Host Function 声明：`declare module 'extism:host' { interface user { islune_request(ptr: I64): I64; } }`，其中 `I64` 定义为 `bigint`。缺少该声明时 WASM 无法调用 `Host.getFunctions().islune_request`。
+CLI 在编译时生成 `.build/plugin.d.ts`。如果源码没有声明 `extism:host`，CLI 会自动加入标准的 `islune_request` 导入，不修改源码。自行声明该模块时，请保留脚手架中的函数签名。CLI 还会核对调用宿主的 WASM 是否包含对应的函数导入。
 
 Windows [安装脚本](install-tools.ps1)将 Extism JS PDK `v1.7.0` 和 Binaryen `version_133` 下载到 `.tools/` 并校验 SHA-256。CLI 会自动添加工具路径。
 

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash, sign, createPrivateKey } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { build as esbuild, transform } from 'esbuild';
+import { assertHostImport, hostInterface } from './host-interface.mjs';
 import { assertExportContract } from './export-contract.mjs';
 import { buildPluginUI } from './ui-build.mjs';
 import { zipSync, strToU8 } from 'fflate';
@@ -138,7 +139,10 @@ async function compile(dir) {
     write: false,
   });
   const exported = Object.values(bundle.metafile.outputs).flatMap((output) => output.exports);
-  assertExportContract(exported, await readFile(join(dir, 'src/plugin.d.ts'), 'utf8'), manifest);
+  const declarations = await readFile(join(dir, 'src/plugin.d.ts'), 'utf8');
+  assertExportContract(exported, declarations, manifest);
+  const compilerInterface = join(dir, '.build/plugin.d.ts');
+  await writeFile(compilerInterface, hostInterface(declarations));
   const compiled = await transform(bundle.outputFiles[0].text, {
     format: 'cjs',
     target: 'es2020',
@@ -161,12 +165,14 @@ async function compile(dir) {
     [
       join(dir, '.build/plugin.cjs'),
       '-i',
-      join(dir, 'src/plugin.d.ts'),
+      compilerInterface,
       '-o',
       join(dir, manifest.entrypoints.wasm),
     ],
     dir,
   );
+  if (compiled.code.includes('.islune_request('))
+    assertHostImport(await readFile(join(dir, manifest.entrypoints.wasm)));
   await buildPluginUI(dir, manifest);
   await validate(dir);
   console.log(`Built ${manifest.id}@${manifest.version}`);
