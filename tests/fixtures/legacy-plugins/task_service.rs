@@ -281,7 +281,9 @@ impl CoreServices {
                 if matches!(op, "taskList.restore" | "taskList.undo")
                     && row["deleted_at"]
                         .as_str()
-                        .and_then(|deleted| database::trash::expiry(deleted, row["trash_expires_at"].as_str()))
+                        .and_then(|deleted| {
+                            database::trash::expiry(deleted, row["trash_expires_at"].as_str())
+                        })
                         .is_some_and(|at| at <= Utc::now())
                 {
                     return Err(CoreError::new(
@@ -526,18 +528,23 @@ impl CoreServices {
         let tx = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let enabled: bool = tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM core_plugins WHERE id=?1 AND installed=1 AND enabled=1)",
-            [PLUGIN], |row| row.get(0),
+            [PLUGIN],
+            |row| row.get(0),
         )?;
         if !enabled || database::settings::plugin_value(&tx, PLUGIN, "completedCleanup")? != true {
             return Ok(0);
         }
         let limit = database::settings::plugin_value(&tx, PLUGIN, "completedLimit")?
-            .as_f64().map(|value| value as i64).filter(|limit| (1..=100000).contains(limit)).unwrap_or(1000);
+            .as_f64()
+            .map(|value| value as i64)
+            .filter(|limit| (1..=100000).contains(limit))
+            .unwrap_or(1000);
         let excess = (completed_count(&tx)? - limit).clamp(0, 100);
         if excess == 0 {
             return Ok(0);
         }
-        let permanent = database::settings::plugin_value(&tx, PLUGIN, "completedOverflow")? == "purge";
+        let permanent =
+            database::settings::plugin_value(&tx, PLUGIN, "completedOverflow")? == "purge";
         let ids = {
             let mut select = tx.prepare(
                 "WITH completed AS (
@@ -547,17 +554,35 @@ impl CoreServices {
                  )
                  SELECT id FROM completed WHERE rank <= julianday(?1) ORDER BY rank,id LIMIT ?2",
             )?;
-            select.query_map(params![(at - Duration::minutes(1)).to_rfc3339(), excess], |row| row.get::<_,String>(0))?
-                .collect::<Result<Vec<_>,_>>()?
+            select
+                .query_map(
+                    params![(at - Duration::minutes(1)).to_rfc3339(), excess],
+                    |row| row.get::<_, String>(0),
+                )?
+                .collect::<Result<Vec<_>, _>>()?
         };
         for id in &ids {
-            query::mutate(&tx, PLUGIN, "delete", json!({"table":"tasks","where":{"id":id}}), false)?;
+            query::mutate(
+                &tx,
+                PLUGIN,
+                "delete",
+                json!({"table":"tasks","where":{"id":id}}),
+                false,
+            )?;
             if permanent {
                 let time = at.to_rfc3339();
                 let table = query::access(&tx, PLUGIN, "subtasks")?;
                 loop {
-                    let rows = query::read_rows(&tx, &table, &json!({"where":{"task_id":id},"limit":100}), true, 100)?;
-                    if rows.is_empty() { break; }
+                    let rows = query::read_rows(
+                        &tx,
+                        &table,
+                        &json!({"where":{"task_id":id},"limit":100}),
+                        true,
+                        100,
+                    )?;
+                    if rows.is_empty() {
+                        break;
+                    }
                     for row in rows {
                         database::records::purge_row(&tx, PLUGIN, &table, &row, &time)?;
                     }
@@ -568,7 +593,6 @@ impl CoreServices {
         tx.commit()?;
         Ok(ids.len())
     }
-
 }
 
 fn completed_count(connection: &Connection) -> CoreResult<i64> {

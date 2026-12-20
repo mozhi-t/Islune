@@ -71,6 +71,7 @@ async function mockStartup(page: Page, locked = false, startupAnimation?: 'parti
                   return [
                     {
                       id: 'official.notes',
+                      name: '笔记',
                       enabled: true,
                       version: '1',
                       manifest: { entrypoints: { ui: 'ui/index.html' } },
@@ -78,7 +79,16 @@ async function mockStartup(page: Page, locked = false, startupAnimation?: 'parti
                   ];
                 return [];
               case 'plugin_contributions':
-                return {};
+                return {
+                  widgets: [
+                    {
+                      pluginId: 'official.notes',
+                      id: 'recent-notes',
+                      name: '最近笔记',
+                      defaultSize: { w: 3, h: 2 },
+                    },
+                  ],
+                };
               default:
                 return null;
             }
@@ -282,7 +292,21 @@ test('startup keeps the splash in place until the measured widgets have their da
   page,
 }) => {
   await mockStartup(page);
-  await page.addInitScript(() => sessionStorage.setItem('slow-widget', 'true'));
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'platform', { value: 'Win32' });
+    sessionStorage.setItem('slow-widget', 'true');
+  });
+  await page.route('http://islune-official.official.notes.localhost/**', (route) =>
+    route.fulfill({
+      contentType: 'text/html; charset=utf-8',
+      body: `<body>正在读取<script>
+  addEventListener('message',({data})=>{if(data.type==='islune-plugin-response')document.body.textContent=data.value[0].title});
+  parent.postMessage({type:'islune-plugin-ready'},'*');
+  parent.postMessage({type:'islune-plugin-request',command:'database_request',args:{operation:'select',payload:{table:'documents'}},id:'read'},'*');
+  </script></body>`,
+    }),
+  );
+
   await page.goto('/');
   await expect.poll(() => page.evaluate(() => window.startupTest.introFinished)).toBe(true);
   await page.evaluate(() => window.startupTest.finishServices());
@@ -290,7 +314,7 @@ test('startup keeps the splash in place until the measured widgets have their da
     .poll(() => page.evaluate(() => window.startupTest.calls.includes('dashboard_load')))
     .toBe(true);
   await page.evaluate(() => window.startupTest.finishDashboard());
-  const widget = page.locator('[data-id="recent-notes"]');
+  const widget = page.frameLocator('[data-id="recent-notes"] iframe').locator('body');
   await expect(widget).toContainText('正在读取');
   await page.evaluate(
     () =>

@@ -79,13 +79,13 @@ test.beforeEach(async ({ page }) => {
             case 'setting_get':
               return args.key === 'onboarding.completed' ? true : null;
             case 'plugin_list':
-              return [];
+              return [{ id: 'official.task-list', name: '任务清单', enabled: true }];
             case 'plugin_contributions':
               return {};
             case 'desktop_update_status':
               return { progress: 42, update: { version: '1.6.0', changes: {} }, preferences: {} };
             case 'notification_popup_snapshot':
-              return { items: [items[0], { ...items[2], taskId: 'abc' }] };
+              return { items: [items[0], { ...items[2], resource: items[2].resourceRef }] };
             case 'notification_popup_action':
               sessionStorage.setItem('closed', String(args.id));
               return;
@@ -262,7 +262,7 @@ test('desktop alerts slide in with the app identity and a transparent close butt
   await expect(cards.last()).toHaveCSS('height', '144px');
   await expect(cards.first().getByText('Islune', { exact: true })).toBeVisible();
   await expect(cards.first().locator('img')).toHaveJSProperty('complete', true);
-  await expect(cards.last().getByRole('button', { name: '查看任务' })).toBeVisible();
+  await expect(cards.last().getByRole('button', { name: '查看详情' })).toBeVisible();
   const close = cards.first().getByRole('button', { name: '关闭提醒' });
   await close.hover();
   await expect(close).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');

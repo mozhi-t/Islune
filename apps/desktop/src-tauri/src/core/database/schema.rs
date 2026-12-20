@@ -23,6 +23,12 @@ pub struct ColumnSpec {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct TableSpec {
+    #[serde(default, rename = "onWrite", skip_serializing_if = "Option::is_none")]
+    pub on_write: Option<String>,
+    #[serde(default, rename = "onIndex", skip_serializing_if = "Option::is_none")]
+    pub on_index: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub derived: Option<bool>,
     pub name: String,
     pub columns: Vec<ColumnSpec>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -64,6 +70,8 @@ pub struct Projection {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct IndexSpec {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unique: Option<bool>,
     pub name: String,
     pub columns: Vec<String>,
 }
@@ -78,6 +86,12 @@ pub struct HistoryPolicy {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SchemaSpec {
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub procedures: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub maintenance: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub migrate: Option<String>,
     pub schema_version: i64,
     pub tables: Vec<TableSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -133,6 +147,19 @@ pub fn quote(value: &str) -> String {
     format!("\"{}\"", value.replace('"', "\"\""))
 }
 
+impl SchemaSpec {
+    pub(crate) fn exports(&self) -> impl Iterator<Item = &String> {
+        self.procedures
+            .values()
+            .chain(self.migrate.iter())
+            .chain(self.maintenance.iter())
+            .chain(
+                self.tables
+                    .iter()
+                    .flat_map(|t| t.on_write.iter().chain(t.on_index.iter())),
+            )
+    }
+}
 pub fn normalize_schema(value: &Value) -> CoreResult<SchemaSpec> {
     let mut schema: SchemaSpec =
         serde_json::from_value(value.clone()).map_err(|_| invalid("数据库 Schema 格式不正确"))?;
@@ -145,9 +172,25 @@ pub fn normalize_schema(value: &Value) -> CoreResult<SchemaSpec> {
     {
         return Err(invalid("同步兼容版本无效"));
     }
+    if schema.procedures.len() > 128
+        || schema.procedures.keys().chain(schema.exports()).any(|s| {
+            s.is_empty()
+                || s.len() > 128
+                || !s
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+        })
+    {
+        return Err(invalid("无效的事务入口"));
+    }
     let mut tables = HashSet::new();
     for table in &mut schema.tables {
         identifier(&table.name)?;
+        if table.derived == Some(true)
+            && (table.on_write.is_some() || table.on_index.is_some() || table.retention.is_some())
+        {
+            return Err(invalid("派生表不可定义写入回调或清理规则"));
+        }
         if !tables.insert(table.name.clone()) || table.columns.len() > 128 {
             return Err(invalid("数据表重复或字段数量超出限制"));
         }
@@ -265,8 +308,8 @@ pub fn normalize_schema(value: &Value) -> CoreResult<SchemaSpec> {
         {
             return Err(invalid("搜索字段无效"));
         }
-        if let Some(rule) = &table.retention {
-            if !(1..=3650).contains(&rule.days)
+        if let Some(rule) = &table.retention
+            && (!(1..=3650).contains(&rule.days)
                 || rule
                     .setting
                     .as_ref()
@@ -284,13 +327,12 @@ pub fn normalize_schema(value: &Value) -> CoreResult<SchemaSpec> {
                     .columns
                     .iter()
                     .skip(5)
-                    .any(|c| c.not_null && c.default.is_none() && !rule.preserve.contains(&c.name))
-            {
-                return Err(invalid("保留期限或清理字段无效"));
-            }
+                    .any(|c| c.not_null && c.default.is_none() && !rule.preserve.contains(&c.name)))
+        {
+            return Err(invalid("保留期限或清理字段无效"));
         }
-        if let Some(rule) = &table.notification {
-            if rule.title.trim().is_empty()
+        if let Some(rule) = &table.notification
+            && (rule.title.trim().is_empty()
                 || rule.title.len() > 512
                 || column(&rule.at).is_none_or(|c| c.kind != "TEXT")
                 || column(&rule.body).is_none_or(|c| c.kind != "TEXT")
@@ -306,10 +348,9 @@ pub fn normalize_schema(value: &Value) -> CoreResult<SchemaSpec> {
                 || rule.filter.len() > 16
                 || rule.filter.iter().any(|(field, choices)| {
                     column(field).is_none() || choices.is_empty() || choices.len() > 32
-                })
-            {
-                return Err(invalid("通知时间、字段或过滤规则无效"));
-            }
+                }))
+        {
+            return Err(invalid("通知时间、字段或过滤规则无效"));
         }
         if let Some(rule) = &table.before_update {
             let target = schema
@@ -473,7 +514,12 @@ pub fn install_schema(
                 .collect::<Vec<_>>()
                 .join(",");
             connection.execute_batch(&format!(
-                "CREATE INDEX IF NOT EXISTS {} ON {} ({fields})",
+                "CREATE {}INDEX IF NOT EXISTS {} ON {} ({fields})",
+                if index.unique == Some(true) {
+                    "UNIQUE "
+                } else {
+                    ""
+                },
                 quote(&name),
                 quote(&physical)
             ))?;
@@ -487,20 +533,7 @@ pub fn init_core(connection: &Connection) -> CoreResult<()> {
     let transaction = connection.unchecked_transaction()?;
     transaction.execute_batch(CORE_SCHEMA)?;
     super::settings::migrate(&transaction)?;
-    if transaction.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='core_note_block_versions')",
-        [], |row| row.get::<_, bool>(0),
-    )? {
-        transaction.execute(
-            "INSERT INTO core_plugin_storage(plugin_id,kind,key,value,updated_at)
-             SELECT 'official.notes','block-version:'||document_id,block_id,revision,?1
-             FROM core_note_block_versions WHERE true
-             ON CONFLICT(plugin_id,kind,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at
-             WHERE CAST(value AS INTEGER)<CAST(excluded.value AS INTEGER)",
-            [super::now()],
-        )?;
-        transaction.execute_batch("DROP TABLE core_note_block_versions")?;
-    }
+    super::legacy_storage::upgrade(&transaction)?;
     let search_version: Option<String> = transaction
         .query_row(
             "SELECT value FROM core_meta WHERE key='search_rowid_version'",

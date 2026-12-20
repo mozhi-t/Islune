@@ -4,6 +4,7 @@
   "additionalProperties": false,
   "required": ["schemaVersion", "groups"],
   "properties": {
+    "beforeSave": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9._-]{0,95}$" },
     "schemaVersion": {
       "const": 1
     },

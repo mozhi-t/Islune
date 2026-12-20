@@ -47,6 +47,8 @@ async function request<T = Json>(operation: string, payload: Json): Promise<T> {
 
 export const web = {
   database: {
+    procedure: <T = Json>(name: string, payload: Json = {}) =>
+      request<T>('database.procedure', { name, payload }),
     select: <T = Json>(query: DatabaseQuery) => request<T[]>('database.select', { ...query }),
     count: async (query: Pick<DatabaseQuery, 'table' | 'where' | 'deletedOnly'>) =>
       (await request<{ count: number }>('database.count', query)).count,

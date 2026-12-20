@@ -3,9 +3,11 @@ fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "capture_create",
+            "capture_targets",
+            "plugin_procedure",
             "application_capture_open",
-            "note_import",
-            "note_import_clipboard_image",
+            "markdown_import",
+            "attachment_import_clipboard_image",
             "application_exit",
             "desktop_update_status",
             "desktop_update_check",
@@ -48,7 +50,7 @@ fn main() {
             "sync_resolve_conflict",
             "recovery_set_passphrase",
             "recovery_unlock",
-            "note_export",
+            "markdown_export",
             "shortcut_set",
             "shortcut_recording",
             "attachment_cleanup",

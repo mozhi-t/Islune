@@ -146,7 +146,6 @@ pub(super) fn archive(
     Ok(())
 }
 
-
 fn date(payload: &Value, key: &str) -> CoreResult<Option<String>> {
     payload
         .get(key)
@@ -288,7 +287,10 @@ pub(super) fn inventory(connection: &Connection, payload: &Value) -> CoreResult<
     if search.len() > 512 {
         return Err(argument("搜索内容过长"));
     }
-    let offset = payload["offset"].as_i64().unwrap_or(0).clamp(0, i64::MAX - 51);
+    let offset = payload["offset"]
+        .as_i64()
+        .unwrap_or(0)
+        .clamp(0, i64::MAX - 51);
     let mut statement = connection.prepare(
         "WITH visible AS (
             SELECT document_id,created_at FROM notes_revisions WHERE deleted_at IS NULL AND operation!='metadata'
@@ -306,20 +308,32 @@ pub(super) fn inventory(connection: &Connection, payload: &Value) -> CoreResult<
         SELECT document_id,title,snapshots,last_snapshot FROM titles WHERE instr(lower(title),lower(?1))>0 OR ?1=''
         ORDER BY last_snapshot DESC,document_id LIMIT 51 OFFSET ?2"
     )?;
-    let mut items = statement.query_map(rusqlite::params![search, offset], |row| {
-        Ok(json!({"id":row.get::<_, String>(0)?,"title":row.get::<_, String>(1)?,
-            "count":row.get::<_, i64>(2)?,"lastSnapshot":row.get::<_, String>(3)?}))
-    })?.collect::<Result<Vec<_>, _>>()?;
+    let mut items = statement
+        .query_map(rusqlite::params![search, offset], |row| {
+            Ok(
+                json!({"id":row.get::<_, String>(0)?,"title":row.get::<_, String>(1)?,
+            "count":row.get::<_, i64>(2)?,"lastSnapshot":row.get::<_, String>(3)?}),
+            )
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
     let has_more = items.len() > 50;
     items.truncate(50);
     Ok(json!({"items":items,"hasMore":has_more}))
 }
 
 pub(super) fn clear_snapshots(connection: &Connection, payload: &Value) -> CoreResult<Value> {
-    let ids = payload["documentIds"].as_array().filter(|ids| !ids.is_empty() && ids.len() <= 2500)
+    let ids = payload["documentIds"]
+        .as_array()
+        .filter(|ids| !ids.is_empty() && ids.len() <= 2500)
         .ok_or_else(|| argument("请选择 1 至 2500 篇笔记"))?;
-    let ids = ids.iter().map(|id| id.as_str().filter(|id| !id.is_empty() && id.len() <= 256)
-        .ok_or_else(|| argument("笔记 ID 无效"))).collect::<CoreResult<std::collections::BTreeSet<_>>>()?;
+    let ids = ids
+        .iter()
+        .map(|id| {
+            id.as_str()
+                .filter(|id| !id.is_empty() && id.len() <= 256)
+                .ok_or_else(|| argument("笔记 ID 无效"))
+        })
+        .collect::<CoreResult<std::collections::BTreeSet<_>>>()?;
     let time = super::now();
     let mut count = 0usize;
     for logical in ["revisions", "block_revisions"] {
@@ -335,7 +349,13 @@ pub(super) fn clear_snapshots(connection: &Connection, payload: &Value) -> CoreR
                 )?;
             }
             loop {
-                let rows = query::read_rows(connection, &table, &json!({"where":{"document_id":id},"limit":100}), false, 100)?;
+                let rows = query::read_rows(
+                    connection,
+                    &table,
+                    &json!({"where":{"document_id":id},"limit":100}),
+                    false,
+                    100,
+                )?;
                 if rows.is_empty() {
                     break;
                 }

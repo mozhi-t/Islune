@@ -24,34 +24,39 @@ const MAX_TOTAL_IMAGE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_IMAGE_FILES: usize = 100;
 
 #[tauri::command]
-pub async fn note_import(
+pub async fn markdown_import(
     _activity: crate::storage_maintenance::Activity,
     state: State<'_, AppState>,
+    plugin_id: String,
     path: String,
 ) -> CoreResult<Value> {
+    super::data::trusted_official(&plugin_id)?;
     let services = state.services.clone();
     super::blocking(move || {
-        let note_id = uuid::Uuid::new_v4().to_string();
-        let mut imported = import_note_with(Path::new(&path), |name, bytes| {
-            let attachment = services.import_note_attachment_bytes(&note_id, name, bytes)?;
+        let resource_id = uuid::Uuid::new_v4().to_string();
+        let mut imported = import_markdown_with(Path::new(&path), |name, bytes| {
+            let attachment =
+                services.import_resource_attachment_bytes(&plugin_id, &resource_id, name, bytes)?;
             attachment["id"]
                 .as_str()
                 .map(str::to_owned)
                 .ok_or_else(|| CoreError::new("ATTACHMENT_ERROR", "附件保存失败"))
         })?;
-        imported["noteId"] = json!(note_id);
+        imported["resourceId"] = json!(resource_id);
         Ok(imported)
     })
     .await
 }
 
 #[tauri::command]
-pub async fn note_import_clipboard_image(
+pub async fn attachment_import_clipboard_image(
     _activity: crate::storage_maintenance::Activity,
     state: State<'_, AppState>,
+    plugin_id: String,
     source: String,
-    note_id: String,
+    resource_id: String,
 ) -> CoreResult<Value> {
+    super::data::trusted_official(&plugin_id)?;
     #[cfg(windows)]
     {
         let services = state.services.clone();
@@ -74,13 +79,13 @@ pub async fn note_import_clipboard_image(
                 ));
             }
             let name = path.file_name().unwrap_or_default().to_string_lossy();
-            services.import_note_attachment_bytes(&note_id, &name, &bytes)
+            services.import_resource_attachment_bytes(&plugin_id, &resource_id, &name, &bytes)
         })
         .await
     }
     #[cfg(not(windows))]
     {
-        let _ = (state, source, note_id);
+        let _ = (state, source, resource_id);
         Err(CoreError::new("INVALID_FILE", "请复制图片本身后重新粘贴"))
     }
 }
@@ -93,7 +98,7 @@ struct PreparedImage {
 /// The only ambient filesystem authority granted here is the user-selected
 /// Markdown file's parent. All subsequent opens are relative to that open Dir,
 /// so swapping a child for a symlink cannot grant access outside the directory.
-fn import_note_with(
+fn import_markdown_with(
     path: &Path,
     mut import: impl FnMut(&str, &[u8]) -> CoreResult<String>,
 ) -> CoreResult<Value> {
@@ -341,7 +346,7 @@ mod tests {
         let path = temp.path().join("笔记.md");
         fs::write(&path, markdown).unwrap();
         let mut calls = 0;
-        let result = import_note_with(&path, |_, bytes| {
+        let result = import_markdown_with(&path, |_, bytes| {
             assert_eq!(bytes, PNG);
             calls += 1;
             Ok("attachment-1".into())
@@ -367,7 +372,7 @@ mod tests {
         let source = "![remote](https://example.test/p.png)\n\n`![code](../secret.png)`\n\n```md\n![example](file:///secret.png)\n```";
         fs::write(&path, source).unwrap();
         let result =
-            import_note_with(&path, |_, _| panic!("no local image should be read")).unwrap();
+            import_markdown_with(&path, |_, _| panic!("no local image should be read")).unwrap();
         assert_eq!(result["content"], source);
         assert_eq!(result["externalImages"], 1);
     }
@@ -405,7 +410,7 @@ mod tests {
         fs::write(&path, "![ok](ok.png)\n![bad](../secret.png)").unwrap();
         let mut calls = 0;
         assert!(
-            import_note_with(&path, |_, _| {
+            import_markdown_with(&path, |_, _| {
                 calls += 1;
                 Ok("id".into())
             })
@@ -416,7 +421,7 @@ mod tests {
         large.set_len(MAX_IMAGE_BYTES + 1).unwrap();
         fs::write(&path, "![big](large.png)").unwrap();
         assert_eq!(
-            import_note_with(&path, |_, _| panic!("must not import"))
+            import_markdown_with(&path, |_, _| panic!("must not import"))
                 .unwrap_err()
                 .code,
             "LIMIT_EXCEEDED"
@@ -426,7 +431,7 @@ mod tests {
             .set_len(MAX_MARKDOWN_BYTES + 1)
             .unwrap();
         assert_eq!(
-            import_note_with(&path, |_, _| panic!(
+            import_markdown_with(&path, |_, _| panic!(
                 "must reject oversized Markdown before importing"
             ))
             .unwrap_err()
@@ -446,7 +451,7 @@ mod tests {
         let path = temp.path().join("note.md");
         fs::write(&path, source).unwrap();
         assert_eq!(
-            import_note_with(&path, |_, _| panic!("must not partially import"))
+            import_markdown_with(&path, |_, _| panic!("must not partially import"))
                 .unwrap_err()
                 .code,
             "LIMIT_EXCEEDED"
@@ -463,7 +468,8 @@ mod tests {
         let path = temp.path().join("note.md");
         fs::write(&path, "![bad](linked/secret.png)").unwrap();
         assert!(
-            import_note_with(&path, |_, _| panic!("outside file must not be imported")).is_err()
+            import_markdown_with(&path, |_, _| panic!("outside file must not be imported"))
+                .is_err()
         );
     }
 
@@ -483,7 +489,8 @@ mod tests {
         let path = temp.path().join("note.md");
         fs::write(&path, "![bad](linked/secret.png)").unwrap();
         assert!(
-            import_note_with(&path, |_, _| panic!("outside file must not be imported")).is_err()
+            import_markdown_with(&path, |_, _| panic!("outside file must not be imported"))
+                .is_err()
         );
     }
 }

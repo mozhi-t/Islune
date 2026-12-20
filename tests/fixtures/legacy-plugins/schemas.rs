@@ -38,7 +38,7 @@ fn object(name: &'static str) -> (&'static str, &'static str, Value) {
 
 /// Schemas from before signed plugin packages, used to upgrade and restore older vaults.
 pub fn official_schemas() -> Vec<(String, Value)> {
-    vec![
+    let mut schemas: Vec<(String, Value)> = vec![
         (
             "official.task-list".into(),
             json!({"schemaVersion":3,"tables":[
@@ -76,7 +76,19 @@ pub fn official_schemas() -> Vec<(String, Value)> {
                 table("resources",&[text("board_id"),text("element_id"),text("plugin_id"),text("resource_type"),text("resource_id")])
             ]}),
         ),
-    ]
+    ];
+    for (id, schema) in &mut schemas {
+        if id == "official.whiteboard" {
+            schema["tables"][0]["beforeUpdate"] = json!({"into": "revisions", "setting": "historyEnabled", "fields": {"board_id": "id", "elements": "elements", "app_state": "app_state", "files": "files", "board_version": "version"}});
+        }
+        if id == "official.fragments" {
+            for table in schema["tables"].as_array_mut().unwrap().iter_mut().skip(1) {
+                table["derived"] = json!(true);
+            }
+        }
+        schema["syncFrom"] = json!(1);
+    }
+    schemas
 }
 
 /// Database registrations for restoring data created before signed packages were introduced.

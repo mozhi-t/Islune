@@ -14,42 +14,40 @@ export async function confirmPluginSettingsSave(
   previous: Settings,
   next: Settings,
 ) {
-  if (
-    !plugin.official ||
-    plugin.id !== 'official.task-list' ||
-    next.completedCleanup !== true ||
-    next.completedOverflow !== 'purge'
-  ) {
-    return true;
-  }
-  const limit = Number(next.completedLimit ?? 1000);
-  const previouslyPermanent =
-    previous.completedCleanup === true && previous.completedOverflow === 'purge';
-  if (previouslyPermanent && limit >= Number(previous.completedLimit ?? 1000)) return true;
-
-  const { count } = await call<{ count: number }>('service_request', {
-    pluginId: plugin.id,
-    operation: 'taskList.completedCount',
-    payload: {},
+  const name = plugin.settings?.beforeSave;
+  if (!name) return true;
+  const prompt = await call<{ title: string; description: string } | null>('plugin_procedure', {
+    id: plugin.id,
+    name,
+    readOnly: true,
+    payload: { previous, next },
   });
+  if (!prompt) return true;
   return confirmDialog({
-    title: '启用永久清理？',
-    description: `当前超出上限 ${Math.max(0, count - limit)} 项。保存后，超额任务会被永久删除，无法从回收站恢复。`,
+    title: prompt.title,
+    description: prompt.description,
     variant: 'danger',
     confirmLabel: '确认并保存',
   });
 }
 
-interface SnapshotInventory {
-  items: { id: string; title: string; count: number; lastSnapshot: string }[];
+interface Collection {
+  items: { id: string; title: string; cells: (string | number | { date: string })[] }[];
   hasMore: boolean;
+  columns: string[];
+  action: string;
+  warning: string;
 }
 
-export function PluginSettingsHistory({
+export function PluginCollection({
   pluginId,
+  name,
+  title,
   onBack,
 }: {
   pluginId: string;
+  name: string;
+  title: string;
   onBack: () => void;
 }) {
   const client = useQueryClient();
@@ -58,13 +56,14 @@ export function PluginSettingsHistory({
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState(new Set<string>());
   const [busy, setBusy] = useState(false);
-  const inventoryKey = ['notes-snapshot-inventory', pluginId];
+  const inventoryKey = ['plugin-collection', pluginId, name];
   const inventory = useQuery({
     queryKey: [...inventoryKey, search, page],
     queryFn: () =>
-      call<SnapshotInventory>('database_request', {
-        pluginId,
-        operation: 'notes.historyInventory',
+      call<Collection>('plugin_procedure', {
+        id: pluginId,
+        name,
+        readOnly: true,
         payload: { search, offset: page * 50 },
       }),
     placeholderData: keepPreviousData,
@@ -79,27 +78,30 @@ export function PluginSettingsHistory({
     });
   }
 
-  async function removeSnapshots() {
+  async function removeSelection() {
     const ids = [...selected];
     if (busy || !ids.length) return;
     setBusy(true);
     try {
-      const confirmed = await confirmDialog({
-        title: '删除历史快照',
-        description: `将永久删除所选 ${ids.length} 篇笔记的历史快照。笔记正文会保留。`,
-        confirmLabel: '删除快照',
-        variant: 'danger',
-      });
-      if (!confirmed) return;
-      const { deleted } = await call<{ deleted: number }>('database_request', {
-        pluginId,
-        operation: 'notes.historyClear',
-        payload: { documentIds: ids },
+      if (!inventory.data) return;
+      if (
+        !(await confirmDialog({
+          title: inventory.data.action,
+          description: inventory.data.warning,
+          confirmLabel: '确认删除',
+          variant: 'danger',
+        }))
+      )
+        return;
+      const { message } = await call<{ message: string }>('plugin_procedure', {
+        id: pluginId,
+        name,
+        payload: { ids },
       });
       setSelected(new Set());
       setPage(0);
       await client.invalidateQueries({ queryKey: inventoryKey });
-      notify(`已删除 ${deleted} 条历史快照记录`);
+      notify(message);
     } catch (error) {
       notify((error as Error).message, 'error');
     } finally {
@@ -113,7 +115,7 @@ export function PluginSettingsHistory({
         返回设置
       </Button>
       <PluginSearch
-        label="搜索包含快照的笔记"
+        label={`搜索${title}`}
         value={search}
         onChange={(value) => {
           setSearch(value);
@@ -122,17 +124,19 @@ export function PluginSettingsHistory({
       />
       <QueryError retryVariant="outline" error={inventory.error} retry={inventory.refetch} />
       {inventory.isPending ? (
-        <PageLoading size={48} label="正在加载历史快照" />
+        <PageLoading size={48} label={`正在加载${title}`} />
       ) : (
         <Table variant="secondary">
           <Table.ScrollContainer>
-            <Table.Content aria-label="笔记历史快照">
+            <Table.Content aria-label={title}>
               <Table.Header>
-                <Table.Column isRowHeader>笔记</Table.Column>
-                <Table.Column>快照数</Table.Column>
-                <Table.Column>最近快照</Table.Column>
+                {(inventory.data?.columns ?? []).map((label, i) => (
+                  <Table.Column key={i} isRowHeader={i === 0}>
+                    {label}
+                  </Table.Column>
+                ))}
               </Table.Header>
-              <Table.Body renderEmptyState={() => (search ? '没有匹配的笔记' : '暂无历史快照')}>
+              <Table.Body renderEmptyState={() => (search ? '没有匹配项' : '暂无记录')}>
                 {(inventory.data?.items ?? []).map((row) => (
                   <Table.Row key={row.id} id={row.id}>
                     <Table.Cell>
@@ -149,8 +153,11 @@ export function PluginSettingsHistory({
                         {row.title}
                       </Checkbox>
                     </Table.Cell>
-                    <Table.Cell>{row.count}</Table.Cell>
-                    <Table.Cell>{new Date(row.lastSnapshot).toLocaleString()}</Table.Cell>
+                    {row.cells.map((value, i) => (
+                      <Table.Cell key={i}>
+                        {typeof value === 'object' ? new Date(value.date).toLocaleString() : value}
+                      </Table.Cell>
+                    ))}
                   </Table.Row>
                 ))}
               </Table.Body>
@@ -159,7 +166,7 @@ export function PluginSettingsHistory({
         </Table>
       )}
       {(page > 0 || inventory.data?.hasMore) && (
-        <nav className="plugin-settings-history-actions" aria-label="快照分页">
+        <nav className="plugin-settings-history-actions" aria-label="记录分页">
           <Button
             variant="outline"
             disabled={busy || inventory.isPlaceholderData || page === 0}
@@ -178,15 +185,15 @@ export function PluginSettingsHistory({
         </nav>
       )}
       <div className="plugin-settings-history-actions">
-        <span aria-live="polite">已选 {selected.size} 篇笔记</span>
+        <span aria-live="polite">已选 {selected.size} 项</span>
         <Button
           variant="outline"
           outlineTone="danger"
           busy={busy}
           disabled={!selected.size}
-          onClick={() => void removeSnapshots()}
+          onClick={() => void removeSelection()}
         >
-          删除所选快照
+          {inventory.data?.action ?? '删除所选'}
         </Button>
       </div>
     </div>

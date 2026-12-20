@@ -76,18 +76,18 @@ fn note_attachments_use_the_document_directory_and_detected_extension() {
         .request(
             "official.notes",
             "attachments.create",
-            json!({"noteId":note_id,"name":"wrong.jpg","dataUrl":"data:image/png;base64,iVBORw0KGgpleGFtcGxl"}),
+            json!({"resourceId":note_id,"name":"wrong.jpg","dataUrl":"data:image/png;base64,iVBORw0KGgpleGFtcGxl"}),
         )
         .unwrap();
     let imported = services
-        .import_note_attachment_bytes(&note_id, "test.jpeg", jpeg)
+        .import_resource_attachment_bytes("official.notes", &note_id, "test.jpeg", jpeg)
         .unwrap();
     let copied = services
-        .import_note_attachment_bytes(&other_note, "test.png", png)
+        .import_resource_attachment_bytes("official.notes", &other_note, "test.png", png)
         .unwrap();
     let root = directory.path().join("attachments");
-    let note_dir = root.join(format!("note-{note_id}"));
-    let other_dir = root.join(format!("note-{other_note}"));
+    let note_dir = root.join(format!("resource-{note_id}"));
+    let other_dir = root.join(format!("resource-{other_note}"));
     let path = |attachment: &Value| {
         let relative: String = db
             .connection

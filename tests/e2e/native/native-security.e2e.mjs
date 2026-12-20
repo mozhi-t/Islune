@@ -189,8 +189,17 @@ describe('native IPC authorization and optimistic writes', () => {
         await invokeResult('capture_create', { target: 'subscriptions', content: marker }),
         'INVALID_CAPTURE',
       );
-      for (const target of ['fragments', 'tasks', 'notes']) {
-        const record = await invoke('capture_create', { target, content: `${marker}-${target}` });
+      const targets = await invoke('capture_targets');
+      for (const [target, id] of [
+        ['fragments', 'official.fragments'],
+        ['tasks', 'official.task-list'],
+        ['notes', 'official.notes'],
+      ]) {
+        assert.ok(targets.some((item) => item.id === id));
+        const record = await invoke('capture_create', {
+          target: id,
+          content: `${marker}-${target}`,
+        });
         assert.ok(record.id, `${target} capture must return the persisted record identity`);
       }
     } finally {

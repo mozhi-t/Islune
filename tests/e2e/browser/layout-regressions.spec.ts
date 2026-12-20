@@ -20,9 +20,20 @@ test('dragging a dashboard widget across plugin frames keeps it under the pointe
   });
   await page.goto('/');
   await seedPluginCache(page, {
+    'plugin-contributions': {
+      widgets: [
+        {
+          pluginId: 'official.notes',
+          id: 'recent-notes',
+          name: '最近笔记',
+          defaultSize: { w: 3, h: 2 },
+        },
+      ],
+    },
     plugins: [
       {
         id: pluginId,
+        name: '笔记',
         enabled: true,
         version: '1.0.0',
         manifest: { entrypoints: { ui: 'ui/index.html' } },

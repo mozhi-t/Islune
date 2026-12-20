@@ -116,6 +116,7 @@ export type PluginActionOption = {
 };
 
 export type PluginSettings = {
+  beforeSave?: string;
   schemaVersion: 1;
   groups: {
     id: string;
@@ -159,7 +160,7 @@ export function parsePluginSettings(
             )
           )
             throw new Error('Reset actions must match a declared settings prefix.');
-        } else if (!allowActions) {
+        } else if (!allowActions && !/^collection\.[A-Za-z][A-Za-z0-9._-]*$/.test(option.action)) {
           throw new Error('Host actions are reserved for bundled plugins.');
         }
       }

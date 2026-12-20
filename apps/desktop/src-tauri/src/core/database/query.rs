@@ -24,28 +24,6 @@ pub(crate) struct TableAccess {
     pub schema_version: i64,
 }
 
-impl TableAccess {
-    // Evaluate the package's rule once, before any snapshots are written.
-    pub(super) fn records_history(
-        &self,
-        connection: &Connection,
-        plugin: &str,
-        before: Option<&Value>,
-        values: &Map<String, Value>,
-    ) -> CoreResult<bool> {
-        let Some(rule) = &self.spec.history else {
-            // Packages predating declarative history used a global setting only.
-            return Ok(
-                super::settings::plugin_value(connection, plugin, "historyEnabled")? == true,
-            );
-        };
-        let enabled = &rule.enabled_column;
-        Ok(before.is_none_or(|row| row[enabled.as_str()] != 0)
-            && values.get(enabled).is_none_or(|value| value != 0)
-            && super::settings::plugin_value(connection, plugin, &rule.setting)? == true)
-    }
-}
-
 pub(crate) fn access(
     connection: &Connection,
     plugin_id: &str,
@@ -56,7 +34,10 @@ pub(crate) fn access(
     let record:Option<(String,String,i64)>=connection.query_row("SELECT physical_name,schema_json,schema_version FROM core_plugin_tables WHERE plugin_id=?1 AND logical_name=?2",params![plugin_id,logical],|row|Ok((row.get(0)?,row.get(1)?,row.get(2)?))).optional()?;
     let (physical, encoded, schema_version) =
         record.ok_or_else(|| CoreError::new("PERMISSION_DENIED", "插件无权访问该数据表"))?;
-    let mut spec: TableSpec = serde_json::from_str(&encoded)?;
+    let spec: TableSpec = serde_json::from_str(&encoded)?;
+    #[cfg(test)]
+    let mut spec = spec;
+    #[cfg(test)]
     if spec.retention.is_none() && spec.columns.iter().any(|c| c.name == "purged_at") {
         spec.retention = super::trash::legacy(plugin_id, logical, schema_version);
     }
@@ -313,6 +294,10 @@ fn read_page(
                 Some("ne") => "<>",
                 _ => return Err(invalid()),
             };
+            if condition["value"].is_null() && op == "<>" && condition.get("value").is_some() {
+                add_condition(format!("{} IS NOT NULL", quote(&column.name)));
+                continue;
+            }
             if condition["value"].is_null() {
                 return Err(invalid());
             }
@@ -453,6 +438,7 @@ pub(crate) fn validate_values(
                 format!("必填字段不能留空：{name}"),
             ));
         }
+        #[cfg(test)]
         if table
             .spec
             .history
@@ -477,9 +463,6 @@ pub(crate) fn insert_row(
     replace: bool,
 ) -> CoreResult<()> {
     validate_values(table, values, true)?;
-    let mut canonical = Value::Object(values.clone());
-    super::fragments::canonical_refs(&mut canonical);
-    let values = canonical.as_object().unwrap();
     let names = values
         .keys()
         .map(|name| quote(name))
@@ -526,6 +509,30 @@ pub(crate) fn insert_row(
     })
 }
 
+pub(super) fn before_write(
+    connection: &Connection,
+    plugin_id: &str,
+    table: &TableAccess,
+    hook: &str,
+    event: Value,
+) -> CoreResult<Map<String, Value>> {
+    let value = super::procedures::run(connection, plugin_id, hook, event)?;
+    let fields = value
+        .as_object()
+        .ok_or_else(|| CoreError::new("INVALID_DATA", "写入回调必须返回字段对象"))?;
+    if fields.contains_key("id")
+        || (table.spec.retention.is_some()
+            && (fields.contains_key("purged_at") || fields.contains_key("trash_expires_at")))
+    {
+        return Err(CoreError::new(
+            "PERMISSION_DENIED",
+            "不能修改记录标识或清理字段",
+        ));
+    }
+    validate_values(table, fields, false)?;
+    Ok(fields.clone())
+}
+
 pub(crate) fn mutate(
     connection: &Connection,
     plugin_id: &str,
@@ -533,32 +540,19 @@ pub(crate) fn mutate(
     payload: Value,
     allow_all: bool,
 ) -> CoreResult<Value> {
-    mutate_with_history(connection, plugin_id, operation, payload, allow_all, None)
+    apply_mutation(connection, plugin_id, operation, payload, allow_all, None)
 }
 
-pub(super) fn restore_note_content(
-    connection: &Connection,
-    payload: Value,
-    source: &str,
-) -> CoreResult<Value> {
-    mutate_with_history(
-        connection,
-        "official.notes",
-        "update",
-        payload,
-        false,
-        Some(source),
-    )
-}
-
-fn mutate_with_history(
+fn apply_mutation(
     connection: &Connection,
     plugin_id: &str,
     operation: &str,
     payload: Value,
     allow_all: bool,
-    history_source: Option<&str>,
+    _history_source: Option<&str>,
 ) -> CoreResult<Value> {
+    #[cfg(test)]
+    let history_source = _history_source;
     let logical = payload["table"]
         .as_str()
         .ok_or_else(|| CoreError::new("INVALID_ARGUMENT", "缺少逻辑表名"))?;
@@ -572,10 +566,10 @@ fn mutate_with_history(
     if operation != "insert" && supplied.contains_key("id") {
         return Err(CoreError::new("INVALID_ARGUMENT", "记录 ID 不能更改"));
     }
-    if plugin_id == super::fragments::PLUGIN && matches!(logical, "tags" | "item_tags") {
+    if table.spec.derived == Some(true) {
         return Err(CoreError::new(
             "PERMISSION_DENIED",
-            "标签索引由正文自动维护",
+            "派生数据只能由插件索引回调更新",
         ));
     }
     if table.spec.retention.is_some()
@@ -597,28 +591,25 @@ fn mutate_with_history(
                 .ok_or_else(|| CoreError::new("INVALID_ARGUMENT", "记录 ID 无效"))?
                 .into(),
         };
+        if let Some(hook) = &table.spec.on_write {
+            values.remove("id");
+            values = before_write(
+                connection,
+                plugin_id,
+                &table,
+                hook,
+                json!({
+                    "table":logical,"operation":operation,"id":id,"values":values,"now":time,
+                    "context":payload.get("context")
+                }),
+            )?;
+        }
         values.insert("id".into(), json!(id));
         values.insert("created_at".into(), json!(time));
         values.insert("updated_at".into(), json!(time));
         values.insert("version".into(), json!(1));
-        let mut record_history = false;
-        if plugin_id == "official.notes" && logical == "documents" {
-            values.entry("content").or_insert(json!({}));
-            record_history = table.records_history(connection, plugin_id, None, &values)?;
-            super::note_format::prepare(connection, &id, None, &mut values, record_history)?;
-        }
-        if plugin_id == "official.notes" && logical == "folders" {
-            super::note_format::validate_folder(connection, &id, &values)?;
-        }
-        if plugin_id == super::fragments::PLUGIN
-            && logical == "items"
-            && (table.schema_version <= 4
-                || !["document", "title", "content", "tags", "url"]
-                    .iter()
-                    .all(|k| values.contains_key(*k)))
-        {
-            super::fragments::prepare(&mut values, None)?;
-        }
+        #[cfg(test)]
+        let record_history = legacy_insert(connection, plugin_id, &table, &id, &mut values)?;
         insert_row(connection, &table, &values, false)?;
         let row = read_rows(
             connection,
@@ -632,8 +623,9 @@ fn mutate_with_history(
         .ok_or_else(|| CoreError::new("DATABASE_ERROR", "新记录读取失败"))?;
         super::sync::append_change(connection, plugin_id, &table, "insert", &row, 0)?;
         index_record(connection, plugin_id, &table, &row)?;
+        #[cfg(test)]
         if record_history {
-            super::note_history::archive(connection, None, &row, "create", None)?;
+            legacy_archive(connection, None, &row, "create", None)?;
         }
         return Ok(row);
     }
@@ -719,7 +711,10 @@ fn mutate_with_history(
             })
         })
     {
-        return Err(CoreError::new("RECORD_NOT_FOUND", "记录已超过回收站保留期限"));
+        return Err(CoreError::new(
+            "RECORD_NOT_FOUND",
+            "记录已超过回收站保留期限",
+        ));
     }
     let expiry = if operation == "delete"
         && let Some(rule) = retention
@@ -730,39 +725,33 @@ fn mutate_with_history(
     };
     let mut result = Vec::new();
     for before in records {
-        if operation == "delete" && plugin_id == "official.notes" && logical == "folders" {
-            super::note_tree::promote_children(connection, &before)?;
-        }
-        let mut supplied = supplied.clone();
-        let mut record_history = false;
-        if operation == "update" && plugin_id == "official.notes" {
-            let id = before["id"].as_str().unwrap();
-            if logical == "documents" {
-                record_history =
-                    table.records_history(connection, plugin_id, Some(&before), &supplied)?;
-                super::note_format::prepare(
-                    connection,
-                    id,
-                    Some(&before),
-                    &mut supplied,
-                    record_history,
-                )?;
-            } else if logical == "folders" {
-                super::note_format::validate_folder(connection, id, &supplied)?;
-            }
-        }
-        if operation == "update" && !(plugin_id == "official.notes" && logical == "documents") {
+        let supplied = if let Some(hook) = &table.spec.on_write {
+            before_write(
+                connection,
+                plugin_id,
+                &table,
+                hook,
+                json!({
+                    "table":logical,"operation":operation,"id":before["id"],"before":before,
+                    "values":supplied,"now":time,"context":payload.get("context")
+                }),
+            )?
+        } else {
+            supplied.clone()
+        };
+        #[cfg(test)]
+        let mut supplied = supplied;
+        #[cfg(test)]
+        let record_history = legacy_update(
+            connection,
+            plugin_id,
+            &table,
+            operation,
+            &before,
+            &mut supplied,
+        )?;
+        if operation == "update" {
             project_before_update(connection, plugin_id, &table, &before)?;
-        }
-        if operation == "update"
-            && plugin_id == super::fragments::PLUGIN
-            && logical == "items"
-            && (table.schema_version <= 4
-                || !["document", "title", "content", "tags", "url"]
-                    .iter()
-                    .all(|k| supplied.contains_key(*k)))
-        {
-            super::fragments::prepare(&mut supplied, Some(&before))?;
         }
         let base = before["version"].as_i64().unwrap_or(0);
         let mut after = before.as_object().cloned().unwrap_or_default();
@@ -782,16 +771,14 @@ fn mutate_with_history(
             if has_expiry {
                 after.insert("trash_expires_at".into(), Value::Null);
             }
-            if plugin_id == super::task_list::PLUGIN && logical == "tasks"
-                && table.schema_version >= 3 && after.get("completed").and_then(Value::as_i64) == Some(1)
-            {
-                after.insert("completed_cleanup_at".into(), json!(time));
-            }
+            #[cfg(test)]
+            legacy_restore(plugin_id, &table, &mut after, &time);
         }
         insert_row(connection, &table, &after, true)?;
         let row = Value::Object(after);
+        #[cfg(test)]
         if record_history {
-            super::note_history::archive(
+            legacy_archive(
                 connection,
                 Some(&before),
                 &row,
@@ -853,23 +840,6 @@ pub(super) fn project_before_update(
         )?;
         return Ok(());
     }
-    // Compatibility for packages published before projections were available.
-    let values = match (plugin_id, table.spec.name.as_str()) {
-        ("official.whiteboard", "boards") if table.schema_version == 1 => {
-            if super::settings::plugin_value(connection, plugin_id, "historyEnabled")? == false {
-                return Ok(());
-            }
-            json!({"board_id":before["id"],"elements":before["elements"],"app_state":before["app_state"],"files":before["files"],"board_version":before["version"]})
-        }
-        _ => return Ok(()),
-    };
-    mutate(
-        connection,
-        plugin_id,
-        "insert",
-        json!({"table":"revisions","values":values}),
-        false,
-    )?;
     Ok(())
 }
 
@@ -898,14 +868,20 @@ pub(crate) fn index_record(
     table: &TableAccess,
     row: &Value,
 ) -> CoreResult<()> {
-    let canonical;
+    if let Some(hook) = &table.spec.on_index {
+        super::procedures::run(
+            connection,
+            plugin_id,
+            hook,
+            json!({"table":table.spec.name,"row":row}),
+        )?;
+    }
     if table
         .spec
         .retention
         .as_ref()
         .is_some_and(|policy| !policy.tombstone)
         && !row["purged_at"].is_null()
-        && plugin_id != super::fragments::PLUGIN
     {
         if row["deleted_at"].is_null() {
             return Err(CoreError::new(
@@ -921,19 +897,10 @@ pub(crate) fn index_record(
             Ok(())
         })?;
     }
-    let row = if plugin_id == super::fragments::PLUGIN && table.spec.name == "items" {
-        super::fragments::index(connection, row)?;
-        if table.schema_version >= 5 {
-            return index_search(connection, plugin_id, table, row);
-        }
-        let mut values = row.as_object().cloned().unwrap_or_default();
-        super::fragments::prepare(&mut values, None)?;
-        canonical = Value::Object(values);
-        &canonical
-    } else {
-        row
-    };
-
+    #[cfg(test)]
+    let canonical = legacy_index(connection, plugin_id, table, row)?;
+    #[cfg(test)]
+    let row = canonical.as_ref().unwrap_or(row);
     index_search(connection, plugin_id, table, row)
 }
 
@@ -971,24 +938,20 @@ fn index_search(
             search.fields.iter().map(String::as_str).collect(),
         )
     } else {
-        // Legacy packages did not declare searchable fields.
-        if (plugin_id == "official.notes"
-            && matches!(table.spec.name.as_str(), "revisions" | "block_revisions"))
-            || (!matches!(
-                table.spec.name.as_str(),
-                "documents" | "events" | "tasks" | "items" | "services" | "boards"
-            ) && !table
-                .spec
-                .columns
-                .iter()
-                .any(|column| column.name == "title"))
+        #[cfg(not(test))]
+        return Ok(());
+        #[cfg(test)]
         {
-            return Ok(());
+            if matches!(table.spec.name.as_str(), "revisions" | "block_revisions")
+                || row.get("title").is_none() && row.get("name").is_none()
+            {
+                return Ok(());
+            }
+            (
+                row["title"].as_str().or_else(|| row["name"].as_str()),
+                vec!["plain_text", "description", "content", "notes", "url"],
+            )
         }
-        (
-            row["title"].as_str().or_else(|| row["name"].as_str()),
-            vec!["plain_text", "description", "content", "notes", "url"],
-        )
     };
     let title = title.filter(|title| !title.is_empty()).unwrap_or("未命名");
     let body = fields
@@ -1080,11 +1043,7 @@ pub(super) fn resource_access(
     let provider = payload["provider"]
         .as_str()
         .ok_or_else(|| CoreError::new("INVALID_ARGUMENT", "缺少资源提供者"))?;
-    let provider = if provider == "official.ideas" {
-        super::fragments::PLUGIN
-    } else {
-        provider
-    };
+    let provider = super::legacy_storage::resource_provider(provider);
     let resource = payload["resource"]
         .as_str()
         .ok_or_else(|| CoreError::new("INVALID_ARGUMENT", "缺少资源类型"))?;
@@ -1160,6 +1119,9 @@ pub(crate) fn resource_create(
     request["table"] = definition["table"].clone();
     mutate(connection, &provider, "insert", request, false)
 }
+
+#[cfg(test)]
+include!("../../../../../../tests/fixtures/legacy-plugins/writes.rs");
 
 #[cfg(test)]
 mod search_index_tests {

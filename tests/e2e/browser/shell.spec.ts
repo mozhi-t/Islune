@@ -30,7 +30,7 @@ test('sidebar keeps plugin navigation and utilities without the bookmark entry',
   await expect(sidebar.getByRole('link', { name: '主页' })).toBeVisible();
   await seedPluginCache(page, {
     plugins: [
-      { id: 'official.notes', enabled: true },
+      { id: 'official.notes', name: '笔记', enabled: true },
       { id: 'com.example.timer', enabled: true },
     ],
     'plugin-contributions': {
@@ -98,7 +98,8 @@ test('command palette and quick capture work from the keyboard', async ({ page }
   await expect(capture).toBeVisible();
   await expect(capture.getByRole('button', { name: '保存' })).toBeDisabled();
   await capture.getByPlaceholder('此刻，你在想什么？').fill('A preview-only draft');
-  await expect(capture.getByRole('button', { name: '保存' })).toBeEnabled();
+  await expect(capture.getByRole('button', { name: '没有可用的收集插件' })).toBeVisible();
+  await expect(capture.getByRole('button', { name: '保存' })).toBeDisabled();
   await page.keyboard.press('Escape');
   await expect(capture).toBeHidden();
 });
@@ -288,14 +289,13 @@ test('desktop renders official settings in the same sheet using the app font', a
             Object.assign(window, { savedPluginSettings: changes });
             return changes;
           }
-          if (
-            command === 'database_request' &&
-            Reflect.get(args, 'operation') === 'notes.historyInventory'
-          ) {
+          if (command === 'plugin_procedure' && Reflect.get(args, 'name') === 'snapshots') {
             return {
               items: [
-                { id: 'sample', title: '历史笔记', count: 2, lastSnapshot: '2026-12-06T00:00:00Z' },
+                { id: 'sample', title: '历史笔记', cells: [2, { date: '2026-12-06T00:00:00Z' }] },
               ],
+              columns: ['笔记', '快照数', '最近快照'],
+              action: '删除所选快照',
               hasMore: false,
             };
           }
@@ -332,7 +332,7 @@ test('desktop renders official settings in the same sheet using the app font', a
                   key: 'manageSnapshots',
                   type: 'action',
                   label: '管理历史快照',
-                  action: 'manageSnapshots',
+                  action: 'collection.snapshots',
                 },
               ],
             },

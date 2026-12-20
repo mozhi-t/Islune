@@ -1,4 +1,3 @@
-import { legacyList, LegacyTasks, LegacyDocuments } from './CompactRows';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -49,7 +48,7 @@ import {
 import { PersonalDialog } from './PersonalWidgets';
 import { photoSession } from './photos';
 import { DashboardActive, SystemWidget } from './SystemWidget';
-import { widgetIcon } from './widget-icon';
+import { pluginIcon } from '../../app/navigation';
 import { WidgetPicker } from './WidgetPicker';
 import { WidgetGrid } from './WidgetGrid';
 import { prepareCardDissolve } from '../../app/card-particles';
@@ -161,7 +160,10 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
     () => installed.filter((p) => !p.id.startsWith('official.') || packagedOfficialUi(p)),
     [installed],
   );
-  const initial = useMemo(() => defaults(available, metrics), [available, metrics.columns >= 12]);
+  const initial = useMemo(
+    () => defaults(available, metrics, contributions.data?.widgets),
+    [available, metrics.columns >= 12, contributions.data],
+  );
   const list = useMemo(
     () => catalog(contributions.data?.widgets ?? [], available, metrics),
     [available, contributions.data, metrics],
@@ -345,10 +347,6 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
   function plugin(w: Widget) {
     return installed.find((p) => p.enabled && p.id === w.pluginId);
   }
-  // Keep lists and progress on the same live feed for packages predating today's progress view.
-  const oldTaskPlugin = !contributions.data?.widgets?.some(
-    (w) => w.pluginId === 'official.task-list' && w.id === 'today-progress',
-  );
   function body(item: Widget) {
     const d = definition(list, item);
     if (item.pluginId === system)
@@ -361,13 +359,9 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
         />
       );
     const info = plugin(item);
-    const PluginIcon = widgetIcon(item.pluginId);
+    const PluginIcon = pluginIcon(info);
     const official = item.pluginId.startsWith('official.');
     const entry = official ? packagedOfficialUi(info) : undefined;
-    const legacy =
-      desktop && entry && (!d?.preview || (oldTaskPlugin && item.pluginId === 'official.task-list'))
-        ? legacyList(item)
-        : undefined;
     return (
       <>
         <strong className="plugin-heading">
@@ -380,11 +374,7 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
           )}
         </strong>
         <div className="widget-body">
-          {legacy === 'tasks' ? (
-            <LegacyTasks item={item} />
-          ) : legacy ? (
-            <LegacyDocuments item={item} table={legacy} />
-          ) : info && entry ? (
+          {info && entry ? (
             <OfficialPluginSurface
               key={info.version}
               id={item.pluginId}
@@ -466,7 +456,9 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
               >
                 <Redo2 />
               </Button>
-              <Button onClick={() => change(defaults(available, metrics))}>
+              <Button
+                onClick={() => change(defaults(available, metrics, contributions.data?.widgets))}
+              >
                 <RotateCcw />
                 重置
               </Button>
@@ -588,13 +580,7 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
             id={configured.pluginId}
             entry={entry}
             version={configuredPlugin.version}
-            widget={
-              oldTaskPlugin &&
-              configured.pluginId === 'official.task-list' &&
-              configured.widgetId === 'today-progress'
-                ? { ...configured, widgetId: 'task-progress' }
-                : configured
-            }
+            widget={configured}
             configureWidget
             onWidgetSettings={(settings) => setConfigured((w) => w && { ...w, settings })}
           />

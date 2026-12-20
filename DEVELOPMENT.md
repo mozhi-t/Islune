@@ -110,7 +110,7 @@ React 外壳位于 `apps/desktop/src`，Rust Core 位于 `apps/desktop/src-tauri
 
 将 `ISLUNE_OFFICIAL_PLUGIN_DIR` 指向包含发布清单、签名和全部插件包的目录后执行 `pnpm build:desktop`。安装器携带清单所列的 `.islune-plugin`、`manifest.json` 和 `manifest.json.sig`。应用启动时验证签名并把插件装到数据目录。`pnpm dev` 同样读取该目录，默认使用 `dist/official-plugins`。`pnpm dev:web` 预览宿主界面。插件的界面测试在 `Islune-plugins` 中运行，宿主的原生装包验收可用 `pnpm test:desktop:windows -Spec tests/e2e/native/official-plugins.e2e.mjs`，该用例使用隔离数据目录。
 
-业务修改、版本历史和同步日志在同一事务内提交。跨插件使用授权 Resource API，附件使用 Core API。插件不得获得 SQLite 连接、任意本机路径或主窗口 IPC。收集窗口仅允许受限的 `capture_create`。
+业务修改、版本历史和同步日志在同一事务内提交。跨插件使用授权 Resource API，附件使用 Core API。插件不得获得 SQLite 连接、任意本机路径或主窗口 IPC。收集窗口通过 `capture_targets` 读取目标 ID 和名称，通过受限的 `capture_create` 将文本交给目标插件。
 
 运行数据包含 `user_data/workspace.db`、`attachments/`、`plugins/`、`sync/`、`backups/`、`cache/`。凭据和随机密钥进入操作系统安全存储。完整备份不含第三方可执行包，恢复后按需重装。
 

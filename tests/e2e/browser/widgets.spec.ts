@@ -73,39 +73,6 @@ async function workspace(page: Page, custom = false, allowQuotes = false) {
             case 'plugin_uninstall':
               sessionStorage.removeItem('fixture-plugin');
               return null;
-            case 'service_request': {
-              if (args.operation === 'taskList.complete' || args.operation === 'taskList.undo') {
-                sessionStorage.setItem('task-action', JSON.stringify(args.payload));
-                sessionStorage.setItem(
-                  'task-done-' + (args.payload as { id: string }).id,
-                  String(args.operation === 'taskList.complete'),
-                );
-                return { version: 3 };
-              }
-              const due_date = new Date().toLocaleDateString('en-CA', {
-                timeZone: 'Asia/Shanghai',
-              });
-              return {
-                tasks: [
-                  {
-                    id: 't2',
-                    version: 1,
-                    priority: 3,
-                    title: '预约还书',
-                    completed: sessionStorage.getItem('task-done-t2') === 'true',
-                    due_date,
-                  },
-                  {
-                    id: 't1',
-                    version: 2,
-                    priority: 1,
-                    title: '校对文稿',
-                    due_date,
-                    completed: sessionStorage.getItem('task-done-t1') === 'true',
-                  },
-                ],
-              };
-            }
             case 'plugin_contributions':
               if (sessionStorage.getItem('fixture-task'))
                 return {
@@ -114,7 +81,8 @@ async function workspace(page: Page, custom = false, allowQuotes = false) {
                       pluginId: 'official.task-list',
                       id: 'today-tasks',
                       name: '今日待办',
-                      defaultSize: { w: 4, h: 5 },
+                      defaultSize: { w: 4, h: 2 },
+                      preview: { rows: ['整理会议记录', '复核清单', '提交申请'] },
                       group: '待办',
                     },
                     {
@@ -123,7 +91,15 @@ async function workspace(page: Page, custom = false, allowQuotes = false) {
                       name: '任务进度',
                       group: '统计',
                       defaultSize: { w: 2, h: 2 },
-                      preview: { value: '75%', progress: 75 },
+                      preview: { value: '75%', progress: 75, rows: ['已完成 18', '未完成 6'] },
+                    },
+                    {
+                      pluginId: 'official.task-list',
+                      id: 'today-progress',
+                      name: '今日任务进度',
+                      group: '统计',
+                      defaultSize: { w: 3, h: 2 },
+                      preview: { progress: 40, rows: ['已完成 2', '未完成 3'] },
                     },
                   ],
                 };
@@ -464,25 +440,26 @@ test('widget year precision cycles independently, fits and persists on reload', 
   await expect(value.locator('[data-show=true]')).toHaveCount(0);
 });
 
-test('widget picker fits seven calendar styles and shows populated previews for older task plugins', async ({
+test('widget picker fits seven calendar styles and shows previews and isolated frames from declared plugin widgets', async ({
   page,
 }) => {
   await workspace(page);
+  await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'Win32' }));
+  await page.route('http://islune-official.official.task-list.localhost/**', (route) =>
+    route.fulfill({
+      contentType: 'text/html; charset=utf-8',
+      body: `<body><script>
+   const widget=JSON.parse(new URLSearchParams(location.search).get('widget'));
+   document.body.textContent='插件内容 '+widget.widgetId;
+   parent.postMessage({type:'islune-plugin-ready'},'*');
+  </script></body>`,
+    }),
+  );
   await page.evaluate(() => sessionStorage.setItem('fixture-task', '1'));
   await page.reload();
-  const task = page.locator('.widget[data-id=today-tasks]');
-  await expect(task.locator('.compact-line').first()).toContainText('校对文稿');
-  await expect(task.locator('.priority-mark').first()).toHaveAttribute('data-priority', '1');
-  await expect(task).not.toContainText('查看全部');
-  await test.info().attach('legacy-task', {
-    body: await task.screenshot({ animations: 'disabled' }),
-    contentType: 'image/png',
-  });
-  await task.getByRole('checkbox', { name: '完成 校对文稿' }).press('Space');
-  await expect(task).not.toContainText('校对文稿');
-  expect(
-    await page.evaluate(() => JSON.parse(sessionStorage.getItem('task-action') ?? 'null')),
-  ).toMatchObject({ id: 't1', expectedVersion: 2, completed: true });
+  await expect(page.frameLocator('.widget[data-id=today-tasks] iframe').locator('body')).toHaveText(
+    '插件内容 today-tasks',
+  );
   await page.getByRole('button', { name: '编辑主页' }).click();
   await page.getByRole('button', { name: '添加组件', exact: true }).click();
   await expect(page.locator('.dialog-heading .picker-head')).toBeVisible();
@@ -517,17 +494,12 @@ test('widget picker fits seven calendar styles and shows populated previews for 
     .toBeLessThan(1);
   await expect(example).toContainText('整理会议记录');
   await expect(example).not.toContainText('预约还书');
-  await expect(example.locator('.priority-mark')).toHaveCount(3);
+  await expect(example.locator('.plugin-preview small')).toHaveCount(3);
   await expect(gallery.getByRole('button', { name: '今日待办 4×2' })).toBeVisible();
   await gallery.getByRole('button', { name: '今日任务进度 3×2' }).click();
   await page.getByRole('button', { name: '收起主页操作' }).click();
   const card = page.locator('.widget[data-id=today-progress]');
-  await expect(card).toContainText('50%');
-  await expect(card).toContainText('已完成 1');
-  await expect(card).toContainText('未完成 1');
-  await task.getByRole('checkbox', { name: '完成 预约还书' }).press('Space');
-  await expect(card).toContainText('100%');
-  await expect(card).toContainText('未完成 0');
+  await expect(card.frameLocator('iframe').locator('body')).toHaveText('插件内容 today-progress');
 });
 
 test('widget daily progress rolls changing digits once per second and respects reduced motion', async ({

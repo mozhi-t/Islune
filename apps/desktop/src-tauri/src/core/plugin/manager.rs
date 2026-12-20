@@ -26,6 +26,7 @@ struct WindowBinding {
 }
 
 pub struct PluginManager {
+    _procedures: Arc<crate::core::database::procedures::Pool>,
     root: PathBuf,
     database: Arc<Database>,
     bridge: Arc<HostBridge>,
@@ -53,6 +54,7 @@ impl PluginManager {
             BTreeMap::new()
         };
         let manager = Self {
+            _procedures: crate::core::database::procedures::Pool::bind(&database, root.clone())?,
             root,
             database: database.clone(),
             bridge: Arc::new(HostBridge {
@@ -336,6 +338,7 @@ impl PluginManager {
             fs::remove_file(&journal_path)?;
             return Err(error.into());
         }
+        self._procedures.invalidate(&manifest.id)?;
         let registration = if package.inspection.official {
             self.database.register_official_package(
                 &manifest_json,
@@ -435,6 +438,7 @@ impl PluginManager {
     }
 
     pub fn uninstall(&self, id: &str, purge: bool) -> CoreResult<()> {
+        self._procedures.invalidate(id)?;
         let _guard = self.lifecycle.lock().map_err(lock_error)?;
         self.recover_installations()?;
         if official::IDENTITIES

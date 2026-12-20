@@ -86,7 +86,7 @@ pub(crate) fn purge_row(
         }
     }
     let row = Value::Object(cleared);
-    sync::append_change(connection, plugin_id, &table, "delete", &row, base)?;
+    sync::append_change(connection, plugin_id, table, "delete", &row, base)?;
     query::guarded(connection, &table.physical, || {
         connection.execute(
             &format!("DELETE FROM {} WHERE id=?1", quote(&table.physical)),
@@ -94,7 +94,7 @@ pub(crate) fn purge_row(
         )?;
         Ok(())
     })?;
-    query::index_record(connection, plugin_id, &table, &row)?;
+    query::index_record(connection, plugin_id, table, &row)?;
     Ok(json!({"id":id,"purged":true}))
 }
 
@@ -170,25 +170,10 @@ pub(super) fn purge_plugin_data(connection: &rusqlite::Connection, id: &str) -> 
         "UPDATE core_attachments SET deleted_at=?2 WHERE plugin_id=?1 AND deleted_at IS NULL",
         params![id, time],
     )?;
-    if id == "official.notes" {
-        connection.execute(
-            "DELETE FROM core_settings WHERE scope='app' AND section='' AND
-                (key GLOB 'ui.notes.*' OR key='ui.recentNotes')",
-            [],
-        )?;
-    }
-    let pattern = match id {
-        "official.notes" => "draft.notes.*",
-        "official.fragments" => "draft.fragments.*",
-        "official.task-list" => "draft.task-list",
-        "official.whiteboard" => "draft.whiteboard.*",
-        _ => "",
-    };
-    if !pattern.is_empty() {
-        connection.execute(
-            "DELETE FROM core_settings WHERE scope='app' AND section='' AND key GLOB ?1",
-            [pattern],
-        )?;
+    if let Some(namespace) = id.strip_prefix("official.") {
+        for prefix in ["draft", "ui"] {
+            connection.execute("DELETE FROM core_settings WHERE scope='app' AND section='' AND (key=?1 OR key GLOB ?1||'.*')",[format!("{prefix}.{namespace}")])?;
+        }
     }
     Ok(())
 }
@@ -410,8 +395,7 @@ impl Database {
         })? {
             let (id, plugin, physical, record, encoded, created, adoption_local) = item?;
             let change: crate::core::sync::types::SyncChange = serde_json::from_str(&encoded)?;
-            let change =
-                super::task_list::canonical_change(&super::fragments::canonical_change(&change));
+            let change = super::legacy_storage::canonical_change(&change);
             let table = if physical == "core_dashboards" && plugin == "core.dashboard" {
                 Some(dashboard_access()?)
             } else {
@@ -453,8 +437,7 @@ impl Database {
         let encoded =
             encoded.ok_or_else(|| CoreError::new("CONFLICT_NOT_FOUND", "冲突不存在或已经解决"))?;
         let remote: crate::core::sync::types::SyncChange = serde_json::from_str(&encoded)?;
-        let remote =
-            super::task_list::canonical_change(&super::fragments::canonical_change(&remote));
+        let remote = super::legacy_storage::canonical_change(&remote);
         let table = if remote.plugin_id == "core.dashboard"
             && remote.table_name == "core_dashboards"
         {
@@ -489,22 +472,40 @@ impl Database {
         };
         let base = local["version"].as_i64().unwrap_or(0);
         let mut selected = if use_remote {
-            remote.payload.clone()
+            sync::normalize_remote(&transaction, &table, &remote)?
         } else {
             local.clone()
         };
         selected["version"] = json!(super::next_version(base)?);
         selected["updated_at"] = json!(now());
-        if remote.plugin_id == "official.notes" && table.spec.name == "documents" {
-            let values = selected
+        if let Some(hook) = &table.spec.on_write {
+            let mut fields = selected
                 .as_object()
+                .cloned()
                 .ok_or_else(|| CoreError::new("INVALID_DATA", "冲突内容无效"))?;
-            if table.records_history(&transaction, &remote.plugin_id, Some(&local), values)? {
-                super::note_history::archive(&transaction, Some(&local), &selected, "merge", None)?;
+            for key in ["id", "created_at", "updated_at", "deleted_at", "version"] {
+                fields.remove(key);
             }
-        } else {
-            query::project_before_update(&transaction, &remote.plugin_id, &table, &local)?;
+            if table.spec.retention.is_some() {
+                fields.remove("purged_at");
+                fields.remove("trash_expires_at");
+            }
+            let output = query::before_write(
+                &transaction,
+                &remote.plugin_id,
+                &table,
+                hook,
+                json!({
+                    "operation":"merge","table":table.spec.name,"id":local["id"],"before":local,"values":fields,"now":selected["updated_at"]
+                }),
+            )?;
+            for (key, value) in output {
+                selected[key] = value;
+            }
         }
+        #[cfg(test)]
+        super::legacy_merge(&transaction, &remote.plugin_id, &table, &local, &selected)?;
+        query::project_before_update(&transaction, &remote.plugin_id, &table, &local)?;
         query::insert_row(
             &transaction,
             &table,

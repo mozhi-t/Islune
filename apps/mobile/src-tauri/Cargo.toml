@@ -45,6 +45,7 @@ flate2 = "1"
 semver = "1"
 jsonschema = { version = "0.33", default-features = false }
 ed25519-dalek = "2"
+scoped-tls = "1.0.1"
 
 [features]
 default = []

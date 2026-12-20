@@ -189,8 +189,7 @@ impl Database {
     pub fn apply_remote_change(&self, change: &SyncChange) -> CoreResult<RemoteApplyOutcome> {
         validate_change(change)?;
         let original = change;
-        let canonical =
-            super::task_list::canonical_change(&super::fragments::canonical_change(change));
+        let canonical = super::legacy_storage::canonical_change(change);
         let change = &canonical;
         let mut connection = self.lock()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -225,7 +224,7 @@ impl Database {
         let registered: Option<(String, i64, bool, Option<i64>)> = if is_dashboard {
             Some(("dashboards".into(), 1, true, None))
         } else {
-            transaction.query_row("SELECT t.logical_name,t.schema_version,p.installed,json_extract(p.schema_json,'$.syncFrom') FROM core_plugin_tables t JOIN core_plugins p ON p.id=t.plugin_id WHERE t.plugin_id=?1 AND t.physical_name=?2",params![change.plugin_id,change.table_name],|row|Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?))).optional()?
+            transaction.query_row("SELECT t.logical_name,t.schema_version,p.installed AND ((json_extract(t.schema_json,'$.onIndex') IS NULL AND json_extract(p.schema_json,'$.procedures.upgradeRecord') IS NULL) OR (p.enabled=1 AND EXISTS(SELECT 1 FROM core_plugin_permissions g WHERE g.plugin_id=p.id AND g.permission='storage.own' AND g.granted=1))),json_extract(p.schema_json,'$.syncFrom') FROM core_plugin_tables t JOIN core_plugins p ON p.id=t.plugin_id WHERE t.plugin_id=?1 AND t.physical_name=?2",params![change.plugin_id,change.table_name],|row|Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?))).optional()?
         };
         let Some((logical, schema_version, true, sync_from)) = registered else {
             defer(&transaction, original, "plugin_unavailable")?;
@@ -243,8 +242,8 @@ impl Database {
         } else {
             query::access(&transaction, &change.plugin_id, &logical)?
         };
-        let object = change
-            .payload
+        let normalized = normalize_remote(&transaction, &table, change)?;
+        let object = normalized
             .as_object()
             .ok_or_else(|| CoreError::new("INVALID_SYNC_CHANGE", "同步记录必须是对象"))?;
         query::validate_values(&table, object, true)?;
@@ -296,9 +295,8 @@ impl Database {
             transaction.commit()?;
             return Ok(RemoteApplyOutcome::Conflict);
         }
-        // Legacy tag operations are retained as history; the current tag tables
-        // are projections of item documents and cannot be overwritten remotely.
-        if change.plugin_id == super::fragments::PLUGIN && logical != "items" {
+        // Keep the remote operation in history without overwriting local projections.
+        if table.spec.derived == Some(true) {
             store_change(&transaction, original, Some(&time))?;
             update_head(&transaction, change)?;
             transaction.execute(
@@ -309,7 +307,7 @@ impl Database {
             return Ok(RemoteApplyOutcome::Applied);
         }
         query::insert_row(&transaction, &table, object, true)?;
-        query::index_record(&transaction, &change.plugin_id, &table, &change.payload)?;
+        query::index_record(&transaction, &change.plugin_id, &table, &normalized)?;
         store_change(&transaction, original, Some(&time))?;
         update_head(&transaction, change)?;
         for revision in &change.resolved_revisions {
@@ -690,6 +688,8 @@ impl Database {
         }
         // Verify registry before replacing live data. No SQL supplied by a backup is executed.
         {
+            let mut by_owner =
+                std::collections::HashMap::<String, Vec<super::schema::TableSpec>>::new();
             let mut statement = source.prepare("SELECT t.physical_name,t.schema_json,p.db_namespace FROM core_plugin_tables t JOIN core_plugins p ON p.id=t.plugin_id")?;
             for item in statement.query_map([], |row| {
                 Ok((
@@ -707,7 +707,10 @@ impl Database {
                 {
                     return Err(CoreError::new("INVALID_BACKUP", "备份的数据表所有权不正确"));
                 }
-                schema::normalize_schema(&json!({"schemaVersion":1,"tables":[table]}))?;
+                by_owner.entry(namespace).or_default().push(table);
+            }
+            for tables in by_owner.into_values() {
+                schema::normalize_schema(&json!({"schemaVersion":1,"tables":tables}))?;
             }
         }
         Ok(())
@@ -763,18 +766,38 @@ impl Database {
     }
 }
 
+/// Keep the authenticated envelope untouched, including its original version and payload.
+pub(super) fn normalize_remote(
+    c: &Connection,
+    table: &query::TableAccess,
+    change: &SyncChange,
+) -> CoreResult<Value> {
+    let mut record = change.payload.clone();
+    if change.schema_version < table.schema_version && table.spec.derived != Some(true) {
+        let extra = super::procedures::metadata(
+            c,
+            &change.plugin_id,
+            "upgradeRecord",
+            json!({"previousVersion":change.schema_version,"table":table.spec.name,"row":record}),
+        )?;
+        if let Some(fields) = extra.as_object() {
+            query::validate_values(table, fields, false)?;
+            if fields.contains_key("id") {
+                return Err(CoreError::new("INVALID_SYNC_CHANGE", "不可修改同步标识"));
+            }
+            if let Some(row) = record.as_object_mut() {
+                row.extend(fields.clone());
+            }
+        }
+    }
+    Ok(record)
+}
+
 fn compatible_schema(change: &SyncChange, schema_version: i64, sync_from: Option<i64>) -> bool {
     if let Some(minimum) = sync_from {
         return (minimum..=schema_version).contains(&change.schema_version);
     }
     change.schema_version == schema_version
-        || ((1..schema_version).contains(&change.schema_version)
-            && match change.plugin_id.as_str() {
-                "official.notes" => matches!(schema_version, 2..=6),
-                super::fragments::PLUGIN => matches!(schema_version, 2..=4),
-                super::task_list::PLUGIN => matches!(schema_version, 2 | 3),
-                _ => false,
-            })
 }
 
 fn validate_change(change: &SyncChange) -> CoreResult<()> {

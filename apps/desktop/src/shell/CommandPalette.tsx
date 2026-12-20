@@ -18,9 +18,9 @@ import type {
   SearchResponse,
   SearchResult,
 } from '@islune/plugin-protocol';
-import { call, db, settings, text } from '../services/core';
+import { call, type PluginInfo } from '../services/core';
 import { useAppStore } from '../stores/app';
-import { navigation } from '../app/App';
+import { useNavigation } from '../app/navigation';
 import { pluginPagePath } from '../components/PluginContributions';
 import { pluginManagementPath } from '../pages/plugins/plugin-management';
 import { useDesktopPreferences } from './appearance';
@@ -66,6 +66,7 @@ function CommandRow({
 }
 
 export function CommandPalette() {
+  const navigation = useNavigation();
   const store = useAppStore();
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -93,41 +94,41 @@ export function CommandPalette() {
     enabled: store.commandOpen && !!query && query === debounced,
     retry: false,
   });
-  const recent = useQuery({
-    queryKey: ['recent-command-notes'],
-    enabled:
-      store.commandOpen &&
-      !query &&
-      !!registry.data?.pages?.some((page) => page.pluginId === 'official.notes'),
+  const providers = useQuery({
+    queryKey: ['plugins'],
+    queryFn: () => call<PluginInfo[]>('plugin_list'),
+    enabled: store.commandOpen,
     retry: false,
+  });
+  const sources =
+    providers.data
+      ?.filter(
+        (p) =>
+          p.enabled &&
+          p.procedures?.includes('recent') &&
+          p.grantedPermissions?.includes('storage.own'),
+      )
+      .map((p) => p.id) ?? [];
+  const recent = useQuery({
+    queryKey: ['recent-command', sources],
+    enabled: store.commandOpen && !query && sources.length > 0,
     queryFn: async () => {
-      const history = await settings.get<unknown>('ui.recentNotes');
-      const ids = Array.isArray(history)
-        ? history
-            .filter(
-              (entry): entry is { id: string; time: string } =>
-                !!entry &&
-                typeof entry === 'object' &&
-                typeof entry.id === 'string' &&
-                entry.id.length <= 256,
-            )
+      const groups = await Promise.all(
+        sources.map(async (id) => {
+          const rows = await call<SearchResult[]>('plugin_procedure', {
+            id,
+            name: 'recent',
+            payload: {},
+            readOnly: true,
+          }).catch(() => []);
+          if (!Array.isArray(rows)) return [];
+          return rows
             .slice(0, 8)
-        : [];
-      const records = await Promise.all(
-        ids.map((item) =>
-          db.select('official.notes', 'documents', { where: { id: item.id }, limit: 1 }),
-        ),
+            .filter((row) => typeof row?.id === 'string' && typeof row.title === 'string')
+            .map((row) => ({ ...row, pluginId: id }));
+        }),
       );
-      return records.flat().map(
-        (row) =>
-          ({
-            id: row.id,
-            title: text(row, 'title', '未命名笔记'),
-            excerpt: text(row, 'plain_text').slice(0, 90),
-            pluginId: 'official.notes',
-            resourceType: 'documents',
-          }) satisfies SearchResult,
-      );
+      return groups.flat().slice(0, 8);
     },
   });
   const searchData = query && query === debounced ? results.data : undefined;
@@ -136,9 +137,7 @@ export function CommandPalette() {
   const resultGroups = new Map<string, SearchResult[]>();
   for (const result of searchData?.results ?? []) {
     const title =
-      result.pluginId === 'official.task-list'
-        ? '任务清单'
-        : navigation.find((item) => item.plugin === result.pluginId)?.title || result.pluginId;
+      navigation.find((item) => item.plugin === result.pluginId)?.title || result.pluginId;
     const group = resultGroups.get(title) || [];
     group.push(result);
     resultGroups.set(title, group);
@@ -295,7 +294,7 @@ export function CommandPalette() {
                 <CommandGroup title="最近访问">
                   {recent.data.map((result) => (
                     <CommandRow
-                      key={result.id}
+                      key={result.pluginId + ':' + result.id}
                       icon={FileText}
                       title={result.title}
                       onClick={() => openResult(result)}
@@ -448,11 +447,18 @@ export function CommandPalette() {
 export function QuickCapture() {
   const store = useAppStore();
   const client = useQueryClient();
-  const [target, setTarget] = useState('fragments');
+  const targets = useQuery({
+    queryKey: ['capture-targets'],
+    queryFn: () => call<{ id: string; name: string }[]>('capture_targets'),
+    enabled: store.captureOpen,
+  });
+  const [selected, setTarget] = useState('');
+  const target =
+    targets.data?.find((item) => item.id === selected)?.id ?? targets.data?.[0]?.id ?? '';
   const [content, setContent] = useState('');
   const [busy, setBusy] = useState(false);
   async function save() {
-    if (!content.trim()) return;
+    if (!target || busy || !content.trim()) return;
     setBusy(true);
     try {
       await call('capture_create', { target, content });
@@ -488,11 +494,16 @@ export function QuickCapture() {
           value={target}
           onChange={(e) => setTarget(e.target.value)}
         >
-          <option value="fragments">碎片笔记</option>
-          <option value="tasks">待办任务</option>
-          <option value="notes">笔记</option>
+          {!target && (
+            <option value="">{targets.isPending ? '正在加载…' : '没有可用的收集插件'}</option>
+          )}
+          {targets.data?.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name}
+            </option>
+          ))}
         </Select>
-        <Button variant="primary" busy={busy} disabled={!content.trim()} onClick={save}>
+        <Button variant="primary" busy={busy} disabled={!target || !content.trim()} onClick={save}>
           保存
           <Command size={12} />
         </Button>

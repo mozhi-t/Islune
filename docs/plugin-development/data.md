@@ -116,7 +116,51 @@ await web.database.transaction([
 ## 声明的执行时机
 
 - 修改表定义时递增 schemaVersion。仅在新版本能直接接收旧数据时声明 syncFrom。宿主不会隐式删除旧表和列。
-- `search` 指定标题和正文列，空对象关闭索引。升级时改变声明会重建该表的搜索内容。未声明的表沿用旧版默认规则。
+- `search` 指定标题和正文列，空对象关闭索引。升级时改变声明会重建该表的搜索内容。未声明的表不自动索引。
 - `beforeUpdate` 将更新前的记录映射到本插件的另一张表，左侧是目标字段。写入随原事务提交。可用 `setting` 指定布尔开关，显式为 false 时暂停。同步重放不会再次生成副本。
 - `notification` 支持带时区的时间戳和本地日期。仅日期值使用 localTime，默认午夜。filter 中每个字段需命中自身的候选值之一。advance 是提前量字段，乘以 unitMinutes 后限制在 0 至 365 天之间。停用插件或撤销授权会停止生成提醒。
 - 需要回收站时增加可空 TEXT 列 purged_at 和 trash_expires_at，声明 `"retention": {"days": 30, "setting": "keepDays", "tombstone": true, "preserve": ["external_id"]}`。preserve 只能指定表内已有的业务列。删除时记录过期时间，修改设置不会追溯更改已写入的期限。过期后按默认值清空业务列，保留同步标记及指定列。若选择不保留标记，省略 preserve，过期后本地移除记录。
+
+## 在插件内执行业务事务
+
+操作需要先读后写、校验状态或更新多张表时，可在插件的 `database/schema.json` 顶层增加 `"procedures": { "returnBook": "return_book" }`。同时递增 `schemaVersion`，在 `src/plugin.d.ts` 的 `main` 模块声明 `export function return_book(): void`，在插件的 WASM 入口导出实现。CLI 构建和宿主安装时都会检查导出。
+
+```ts
+import { procedure } from '@islune/plugin-sdk';
+
+export function return_book() {
+  procedure<{ payload: { id: string } }>((tx, { payload }) => {
+    const [loan] = tx.select('loans', { where: { id: payload.id } });
+    if (!loan || loan.returned === 1) throw new Error('借阅记录不存在或已经归还');
+    tx.write([
+      {
+        operation: 'update',
+        table: 'loans',
+        id: payload.id,
+        expectedVersion: Number(loan.version),
+        values: { returned: 1 },
+      },
+    ]);
+    return { id: payload.id };
+  });
+}
+```
+
+独立窗口通过 `await web.database.procedure('returnBook', { id })` 调用。普通 WASM 入口通过 `createPluginContext().database.procedure('returnBook', { id })` 调用。入口收到 `{ action, payload }`。调用者只能选择已声明的操作名，不能指定 WASM 导出名、其他插件或 SQL。
+
+宿主在同一个 SQLite 写事务中运行插件。插件抛错、超时或宿主拒绝操作时，数据、搜索索引和同步日志一起回滚。事务回调必须同步完成，不能调用普通插件上下文、网络、文件、窗口或另一个插件。每次执行都有燃料、内存和调用次数上限。长任务应使用分页、小批次和进度标记。
+
+| 声明位置                        | 调用时机及约定                                                                                                                                                     |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 表的 `onWrite`                  | 本地增删改、恢复及解决合并冲突时收到 `Change`。返回要写入的字段对象，宿主管理 ID、版本和时间戳。                                                                   |
+| 表的 `onIndex`                  | 本地写入或同步应用后收到 `{ table, row }`。可用 `tx.replace` 或 `tx.upsert` 维护声明了 `derived: true` 的表。派生表不能直接写入或被远端记录覆盖。                  |
+| 顶层 `migrate`                  | 旧数据升级时收到 `previousVersion`、`version`、`now` 和 `timezone`。回调失败会回滚升级。停用或缺少存储权限时延迟到重新启用并授权后执行。                           |
+| 顶层 `maintenance`              | 定期执行，收到 `now`、`timezone` 和是否有通知权限的 `notifications`。可返回 `{ notifications: [{ resource, id, at, title, body, persistent }] }`。各插件独立回滚。 |
+| `procedures.upgradeRecord`      | 接收旧版本同步记录时，以只读模式传入 `payload: { previousVersion, table, row }`，返回兼容字段。签名原文保持不变。                                                  |
+| `procedures.capture`            | 快速收集窗口按启用状态和权限列出目标，传入 `payload: { text }`，插件自行决定如何保存并返回 `{ id }`。                                                              |
+| `procedures.recent`             | 命令面板只读查询最近访问。返回包含 `id`、`title` 和可选的 `pageId`、`payload` 的数组。                                                                             |
+| `procedures.attachmentMetadata` | 保存附件时只读查询展示名称。根据 `name`、`resourceId`、`mimeType` 和 `date` 返回可选的 `prefix`。                                                                  |
+
+事务内通过 `tx.select` 查询，`tx.scan` 按 ID 分页读取，`tx.setting` 读取本插件设置。用 `tx.local` 和 `tx.merge` 读写本机私有键值，用 `tx.newId`、`tx.hash` 和 `tx.occurrences` 生成标识、计算摘要和展开带时区的重复日期。声明索引时可指定 `unique: true`。
+
+设置文件的 `beforeSave` 指向一个只读操作名。它接收 `{ previous, next }`，需要用户确认时返回 `{ title, description }`。设置操作 `collection.<操作名>` 通过 `{ search, offset }` 读取记录集合，返回 `{ columns, items, hasMore, action, warning }`。每行包含 `id`、首列标题 `title` 和其余各列的 `cells` 数组，单元格可以是字符串、数字或 `{ date }`。确认后同一操作接收 `{ ids }` 并返回 `{ message }`。

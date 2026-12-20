@@ -10,7 +10,26 @@ pub(super) fn fixture_schemas() -> Vec<(String, Value)> {
     )))
     .unwrap();
     schemas.insert(0, ("official.notes".into(), old));
+    for (_, schema) in &mut schemas {
+        schema["syncFrom"] = json!(1);
+    }
     schemas
+}
+
+fn bind_engine(
+    db: &Database,
+    dir: &std::path::Path,
+    source: &std::path::Path,
+    id: &str,
+) -> std::sync::Arc<super::procedures::Pool> {
+    let root = dir.join("plugins");
+    std::fs::create_dir_all(root.join(id)).unwrap();
+    std::fs::copy(
+        source.join("engine.wasm"),
+        root.join(id).join("engine.wasm"),
+    )
+    .unwrap();
+    super::procedures::Pool::bind(db, root.canonicalize().unwrap()).unwrap()
 }
 
 #[test]
@@ -88,6 +107,7 @@ fn notes_package_installs_cleanly_and_upgrades_existing_documents() {
     for legacy in [false, true] {
         let dir = tempfile::tempdir().unwrap();
         let db = Database::open(&dir.path().join("test.db")).unwrap();
+        let _pool = bind_engine(&db, dir.path(), &root, "official.notes");
         let call = |op, payload| db.dispatch("official.notes", op, payload).unwrap();
         let create = || {
             call(
@@ -99,6 +119,7 @@ fn notes_package_installs_cleanly_and_upgrades_existing_documents() {
             db.seed_official_plugins().unwrap();
             create();
             let peer = Database::open(&dir.path().join("peer.db")).unwrap();
+            let _peer_pool = bind_engine(&peer, dir.path(), &root, "official.notes");
             peer.register_official_package(&manifest, &schema, &permissions, Some(&settings))
                 .unwrap();
             let change = db
@@ -218,6 +239,7 @@ fn external_package_supports_install_and_upgrade() {
     for legacy in [false, true] {
         let dir = tempfile::tempdir().unwrap();
         let db = Database::open(&dir.path().join("test.db")).unwrap();
+        let _pool = bind_engine(&db, dir.path(), &root, id);
         if legacy {
             db.seed_official_plugins().unwrap();
         }

@@ -578,8 +578,6 @@
     "apps/desktop/src/pages/dashboard/Dashboard.tsx#Dashboard": {
       "presentation": [
         "PersonalDialog",
-        "LegacyTasks",
-        "LegacyDocuments",
         "Button",
         "Dialog",
         "DialogFooter",
@@ -667,9 +665,7 @@
     },
     "apps/desktop/src/pages/dashboard/WidgetPicker.tsx#Example": {
       "presentation": [
-        "SystemWidget",
-        "CompactRows",
-        "TaskCompletion"
+        "SystemWidget"
       ],
       "styles": "./ui/recipes.css",
       "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
@@ -679,28 +675,6 @@
         "Button",
         "Dialog",
         "SegmentedControl"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
-    },
-    "apps/desktop/src/pages/dashboard/CompactRows.tsx#CompactRows": {
-      "presentation": [
-        "Checkbox"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
-    },
-    "apps/desktop/src/pages/dashboard/CompactRows.tsx#LegacyDocuments": {
-      "presentation": [
-        "CompactRows"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
-    },
-    "apps/desktop/src/pages/dashboard/CompactRows.tsx#LegacyTasks": {
-      "presentation": [
-        "CompactRows",
-        "TaskCompletion"
       ],
       "styles": "./ui/recipes.css",
       "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
@@ -721,11 +695,6 @@
       "note": "时钟、日历、进度与金句采用共享样式绘制，按卡片尺寸自动调整内容。"
     },
     "apps/desktop/src/pages/dashboard/SystemWidget.tsx#YearHeatmap": {
-      "presentation": [],
-      "styles": "./ui/recipes.css",
-      "note": "时钟、日历、进度与金句采用共享样式绘制，按卡片尺寸自动调整内容。"
-    },
-    "apps/desktop/src/pages/dashboard/CompactRows.tsx#TaskCompletion": {
       "presentation": [],
       "styles": "./ui/recipes.css",
       "note": "时钟、日历、进度与金句采用共享样式绘制，按卡片尺寸自动调整内容。"
@@ -898,10 +867,10 @@
       "styles": "./ui/recipes.css",
       "note": "使用共享按钮执行插件声明的操作，设置有未保存修改时禁用执行按钮。"
     },
-    "apps/desktop/src/pages/plugins/PluginSettingsActions.tsx#PluginSettingsHistory": {
+    "apps/desktop/src/pages/plugins/PluginSettingsActions.tsx#PluginCollection": {
       "presentation": ["Button", "Checkbox", "PageLoading", "QueryError", "Table"],
       "styles": "./ui/recipes.css",
-      "note": "使用共享加载、表格和选择控件管理历史快照。"
+      "note": "使用共享加载、表格和选择控件管理插件声明的记录集合。"
     },
     "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx#PluginSettingField": {
       "presentation": [
@@ -1282,12 +1251,12 @@
     "apps/desktop/src/shell/SoftwareUpdate.tsx": "24f64893e1db27e06fca91f6a88d9cb5d42b9416ad7e7830b386461b89ef0951",
     "apps/desktop/src/pages/settings/UpdateSettings.tsx": "e6f435662719c68bd0c61d97b7b5682463e17d10ff4f4867853d28c13f9d5acf",
     "apps/desktop/src/pages/plugins/OfficialPluginUpdates.tsx": "4477b89c356d338236799558aed1f3d992cb3ce7b31e3f72c6ff13fbafda86d7",
-    "apps/desktop/src/components/NotificationPopup.tsx": "8c55dceee3fedf3f24d8f35edb6e8bf1d66317fa33aa6d62e94ae62a97814cfa",
-    "apps/desktop/src/components/NotificationCenter.tsx": "1697dfa6a08a70cf361f7be04ed895773095506c147b8a6c56f3d8fe5c49bd5a",
-    "apps/desktop/src/pages/plugins/PluginSettingsActions.tsx": "b28b733b6ec21388d8973c0243480cd14911beed22a2e6dee5f0f5504abe0a02",
+    "apps/desktop/src/components/NotificationPopup.tsx": "4ec878f8e443fa454cee05968745316f1e4f3593c179903fdaf22b82fec0e153",
+    "apps/desktop/src/components/NotificationCenter.tsx": "04bd2997a3dd4f828f257e5f23fb4f27c3f20c5ee4734693e60ed5b79be656dd",
+    "apps/desktop/src/pages/plugins/PluginSettingsActions.tsx": "7f27f6bb9442991f4f538dfcd16f59bb82e2d4886ce1a0bfa3e5590b6873332a",
     "apps/desktop/src/shell/WindowCloseFlow.tsx": "a85756a330cf9d48bdcb901e353c61c7d8068509d751f89a643fa168df2ca8bb",
     "apps/desktop/src/pages/settings/GeneralSettings.tsx": "134502fb7b896bded1de600a543ce53139fd9ea5f889b7fbf24a44befeafedfe",
-    "apps/desktop/src/app/App.tsx": "8bd99d4fcc3f671bb97b7f6c4235872ca4087bd87c887149a6ad31ef9f831db1",
+    "apps/desktop/src/app/App.tsx": "45ce85cb0d0570004aa4b1d853c2dbc9f94aa369e6a6f03a7ce46d3a83d3f54a",
     "apps/desktop/src/app/DatabaseMaintenanceSteps.tsx": "2a2be3896d39bdd98c925ac5ff52df3118ae33054868f76f28fc92f88eb7d155",
     "apps/desktop/src/pages/settings/PrivacySettings.tsx": "3edd5f3699b732452016f87cc8e9a142e258780987b300fcdcf626700a81716c",
     "apps/desktop/src/app/MaintenanceProgress.tsx": "ed472f5975a2c1ed30c985113789729e3dad76dce28fa8c60064969c70df704c",
@@ -1300,19 +1269,18 @@
     "apps/desktop/src/components/PluginContributions.tsx": "12caf20cf7b088d19eb4307794d3bffea7851680c2ba37c48417cd1c39d4219d",
     "apps/desktop/src/components/ShortcutSettings.tsx": "9bef2088668e2f51b477f830a9f714275c2b3245592b960aae0767687fde59af",
     "apps/desktop/src/components/StorageDigits.tsx": "431c22033e17faf1934cf95efe595ea7b54523d57fc270c46b094df45540616e",
-    "apps/desktop/src/pages/dashboard/Dashboard.tsx": "e75c1fbec81d6c256a25b3684cd6e93c7219f39bd4499a2d5d301d118f43f803",
+    "apps/desktop/src/pages/dashboard/Dashboard.tsx": "f6dfc93134464825832304197d393b8796ffd0da2588f2a29c059f8c81f95b2b",
     "apps/desktop/src/pages/dashboard/SystemWidget.tsx": "0bf1c1a0b549a2891faecf15c53460894a5a1cf36c7a1923e6ad0951851dfdba",
     "apps/desktop/src/pages/dashboard/WidgetGrid.tsx": "a3ebce395741cf3cb33a1664cdd7478da488e7fa01c67f782a9f12237e4d00f2",
-    "apps/desktop/src/pages/dashboard/WidgetPicker.tsx": "911801fd2b67c7324ad41e331653fe1892d1f0107e40b277258a449d71b6d6de",
-    "apps/desktop/src/pages/dashboard/CompactRows.tsx": "aea3ed76138185bd5bf613dfe81c7776df621ae26a1d483c5630784890e3de06",
+    "apps/desktop/src/pages/dashboard/WidgetPicker.tsx": "a232bb2de23bd43ca93aaf3a01db3a4d83370118c9fd615753731e198e49997a",
     "apps/desktop/src/pages/dashboard/PersonalWidgets.tsx": "6d6f493aa01440f1e6bbf067961193b976f4a0d93d504b53392e21a8fec589a1",
     "apps/desktop/src/pages/dashboard/PhotoGallery.tsx": "c608bc8db1826ab68040a434a6d17e652c40010593df70c912c6df04c92e3ed2",
     "apps/desktop/src/pages/plugins/Plugins.tsx": "3313748fd6367f333f26630bc0854be26156ed78b7e8cf60a62c47df8c0a3f41",
     "apps/desktop/src/pages/plugins/PluginControls.tsx": "e1abddf16bb9d7b7ccceb9db52909b6bccd53bb395cf0cecd37de6b6ca03508c",
     "apps/desktop/src/pages/plugins/PluginInstall.tsx": "b0ed7bfe91656d479f42a83c8803363446626c56f283b9af9ecd2c4526784cd3",
-    "apps/desktop/src/pages/plugins/OfficialPluginSurface.tsx": "196c5595315e53daae14712b5a4124d5ce753e1db42ffeb29d68565c42eb75bb",
+    "apps/desktop/src/pages/plugins/OfficialPluginSurface.tsx": "a5a707ac2b22537ab2f3bdac1799af50fe2988be6fc268bcc1a55bc5a2d10869",
     "apps/desktop/src/pages/plugins/PluginMarketplace.tsx": "714f9edc5dbfa4e38423575fc98c18ed8b2650dc365bafb7a2f54bb702d8a568",
-    "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx": "ccd024ab50f5a14bb8f60d51448666d4904200349ce1acaf68cde55f9c7d00b5",
+    "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx": "3428cfa292be4b65d648291f1b7c7472f238a31ecc986f2d05069ab953e2c4d6",
     "apps/desktop/src/pages/settings/AboutSettings.tsx": "cd4eaa9ab8589c55f28234ba5170f7f18e6e1156f880237093d42861aee39202",
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "9f63367c567cb6f4af5d90eb5adaa705de4e81d3521487bffbc5cef4e61f86be",
     "apps/desktop/src/pages/settings/AutomaticDisturbSettings.tsx": "62fc08beaee453090f2012243e956b6a09f1f91dea23854dcf32ef78e8a45c1f",
@@ -1328,7 +1296,7 @@
     "apps/desktop/src/pages/settings/StorageVerification.tsx": "6e864d3667fe1e74598c4fc54c9851292c893791c3ef7b48c84c4f4ce492683a",
     "apps/desktop/src/pages/settings/RetainedDatabases.tsx": "5686d8300a257f5a5eba8ba7026f804f2590894f5428fc30a57923f94d2cd9fc",
     "apps/desktop/src/pages/settings/SyncSettings.tsx": "21e879ac800708b82f39450c3f47af2634501db759a6a6de6b839b0ceb4185cd",
-    "apps/desktop/src/shell/CommandPalette.tsx": "6ee2c6c9eec7a1127ceb3eb771587c20c7bb5c860d27344f479b322c651f0b9b",
+    "apps/desktop/src/shell/CommandPalette.tsx": "d52b0d70439361354bf4079d75065278d3b5d16c11d1d066d60b746f68357033",
     "apps/desktop/src/shell/WindowChrome.tsx": "fa208b925f2fe60886bba9a1f8a8a0ba2b6e594a74d44ecf1b3890b22ea26af6",
     "apps/desktop/src/app/PrivacyGate.tsx": "03d09bc8a72960aaf7c9c43ed006840a626d95a2607a199ae1e6763056ae0cee",
     "apps/desktop/src/components/PrivacyPasswordInput.tsx": "fa3bff354b473591fe75f908a4b06d71c269806fd31815d4d6d4695c52fdfa8e",

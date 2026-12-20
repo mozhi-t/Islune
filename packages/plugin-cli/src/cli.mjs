@@ -143,6 +143,20 @@ async function compile(dir) {
   assertExportContract(exported, declarations, manifest);
   const compilerInterface = join(dir, '.build/plugin.d.ts');
   await writeFile(compilerInterface, hostInterface(declarations));
+  const schema = await json(join(dir, 'database/schema.json')).catch((error) => {
+    if (error.code === 'ENOENT') return { tables: [] };
+    throw error;
+  });
+  const hooks = [
+    schema.migrate,
+    schema.maintenance,
+    ...Object.values(schema.procedures ?? {}),
+    ...schema.tables.flatMap((table) => [table.onWrite, table.onIndex]),
+  ];
+  for (const hook of hooks) {
+    if (hook !== undefined && !exported.includes(hook))
+      throw new Error(`Missing transaction entrypoint: ${hook}`);
+  }
   const compiled = await transform(bundle.outputFiles[0].text, {
     format: 'cjs',
     target: 'es2020',

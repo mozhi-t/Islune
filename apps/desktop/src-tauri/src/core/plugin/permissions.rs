@@ -29,6 +29,7 @@ pub fn authorize(db: &Database, id: &str, operation: &str) -> CoreResult<()> {
         | "database.insert"
         | "database.update"
         | "database.delete"
+        | "database.procedure"
         | "database.transaction" => "storage.own",
         "storage.get" | "storage.set" | "storage.delete" | "settings.get" | "settings.set" => {
             "storage.own"

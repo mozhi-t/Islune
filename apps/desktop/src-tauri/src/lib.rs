@@ -262,9 +262,10 @@ pub fn run() {
         .invoke_handler({
             let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
                 commands::capture::capture_create,
+                commands::capture::capture_targets,
                 commands::capture::application_capture_open,
-                commands::notes::note_import,
-                commands::notes::note_import_clipboard_image,
+                commands::documents::markdown_import,
+                commands::documents::attachment_import_clipboard_image,
                 application_exit,
                 desktop_updates::desktop_update_status,
                 desktop_updates::desktop_update_check,
@@ -311,7 +312,7 @@ pub fn run() {
                 commands::data::attachment_import,
                 commands::data::attachment_read,
                 commands::data::file_export,
-                commands::data::note_export,
+                commands::data::markdown_export,
                 commands::data::file_import,
                 commands::data::notification_list,
                 desktop_notifications::notification_send,
@@ -333,6 +334,7 @@ pub fn run() {
                 commands::plugins::plugin_install_official,
                 commands::plugins::plugin_open_market_directory,
                 commands::plugins::plugin_updates,
+                commands::plugins::plugin_procedure,
                 commands::plugins::plugin_settings_get,
                 commands::plugins::plugin_setting_set,
                 commands::plugins::plugin_settings_save,
@@ -642,19 +644,6 @@ fn start_workers(app: &tauri::AppHandle) {
                     log::warn!("Plugin trash cleanup failed: {}", error.code)
                 }
                 Err(error) => log::warn!("Plugin trash cleanup worker failed: {error}"),
-            }
-            let task_services = handle.state::<AppState>().services.clone();
-            match tauri::async_runtime::spawn_blocking(move || {
-                task_services.cleanup_completed_tasks(chrono::Utc::now())
-            })
-            .await
-            {
-                Ok(Ok(count)) if count > 0 => {
-                    let _ = handle.emit("data-changed", ());
-                }
-                Ok(Err(error)) => log::warn!("Completed task cleanup failed: {}", error.code),
-                Err(error) => log::warn!("Completed task cleanup worker failed: {error}"),
-                _ => {}
             }
             match services.due_plugin_jobs() {
                 Ok(jobs) => {

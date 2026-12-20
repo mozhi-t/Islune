@@ -117,12 +117,29 @@ pub struct ExtismHost {
 
 impl ExtismHost {
     pub fn load(bytes: Vec<u8>, identity: String, bridge: Arc<HostBridge>) -> CoreResult<Self> {
+        Self::instantiate(bytes, identity, Some(bridge))
+    }
+
+    pub(crate) fn transaction_engine(bytes: Vec<u8>, identity: String) -> CoreResult<Self> {
+        Self::instantiate(bytes, identity, None)
+    }
+
+    fn instantiate(
+        bytes: Vec<u8>,
+        identity: String,
+        bridge: Option<Arc<HostBridge>>,
+    ) -> CoreResult<Self> {
+        let isolated = bridge.is_none();
         let mut manifest = extism::Manifest::new([Wasm::data(bytes)])
             .disallow_all_hosts()
             .with_allowed_paths(BTreeMap::<String, std::path::PathBuf>::new().into_iter())
             .with_memory_max(2048)
             .with_timeout(Duration::from_secs(2));
-        manifest.memory.max_var_bytes = Some(1024 * 1024);
+        manifest.memory.max_var_bytes = Some(if isolated {
+            16 * 1024 * 1024
+        } else {
+            1024 * 1024
+        });
         manifest.memory.max_http_response_bytes = Some(0);
         let host_calls = Arc::new(AtomicU32::new(0));
         let host = Function::new(
@@ -135,7 +152,8 @@ impl ExtismHost {
                 let (identity, bridge, host_calls) = &*data
                     .lock()
                     .map_err(|_| extism::Error::msg("Plugin context unavailable"))?;
-                if host_calls.fetch_add(1, Ordering::Relaxed) >= 128
+                if host_calls.fetch_add(1, Ordering::Relaxed)
+                    >= if bridge.is_none() { 4096 } else { 128 }
                     || plugin.time_remaining().is_some_and(|time| time.is_zero())
                 {
                     return Err(extism::Error::msg("Plugin host call limit exceeded"));
@@ -143,13 +161,21 @@ impl ExtismHost {
                 let handle = plugin
                     .memory_from_val(&input[0])
                     .ok_or_else(|| extism::Error::msg("Invalid request pointer"))?;
-                if handle.len() > REQUEST_LIMIT {
+                if handle.len()
+                    > if bridge.is_none() {
+                        8 * 1024 * 1024
+                    } else {
+                        REQUEST_LIMIT
+                    }
+                {
                     return Err(extism::Error::msg("Plugin request too large"));
                 }
                 let request = plugin.memory_str(handle)?.to_string();
-                let response = bridge
-                    .dispatch(identity, &request)
-                    .map_err(|e| extism::Error::msg(format!("{}: {}", e.code, e.message)))?;
+                let response = match bridge {
+                    Some(bridge) => bridge.dispatch(identity, &request),
+                    None => crate::core::database::procedures::dispatch(identity, &request),
+                }
+                .map_err(|e| extism::Error::msg(format!("{}: {}", e.code, e.message)))?;
                 plugin.memory_set_val(&mut output[0], response)?;
                 Ok(())
             },
@@ -157,7 +183,7 @@ impl ExtismHost {
         .with_namespace("extism:host/user");
         let builder = PluginBuilder::new(manifest)
             .with_wasi(true)
-            .with_fuel_limit(100_000_000)
+            .with_fuel_limit(if isolated { 1_000_000_000 } else { 100_000_000 })
             .with_initialization_fuel_limit(300_000_000)
             .with_functions([host]);
         #[cfg(target_os = "android")]
@@ -170,6 +196,27 @@ impl ExtismHost {
             calls: 0,
             period: Instant::now(),
         })
+    }
+
+    pub(crate) fn run_transaction(&mut self, name: &str, payload: &Value) -> CoreResult<Value> {
+        self.host_calls.store(0, Ordering::Relaxed);
+        let input = serde_json::to_vec(payload)?;
+        if input.len() > 12 * 1024 * 1024 {
+            return Err(CoreError::new("LIMIT_EXCEEDED", "事务输入过大"));
+        }
+        let output: Vec<u8> = self.instance.call(name, input).map_err(runtime_error)?;
+        if output.len() > 8 * 1024 * 1024 {
+            return Err(CoreError::new("LIMIT_EXCEEDED", "事务输出过大"));
+        }
+        let value: Value = serde_json::from_slice(&output)?;
+        if value["ok"] == true {
+            Ok(value["data"].clone())
+        } else {
+            Err(CoreError::new(
+                value["code"].as_str().unwrap_or("PLUGIN_ERROR"),
+                value["message"].as_str().unwrap_or("插件事务失败"),
+            ))
+        }
     }
 
     pub fn has_function(&self, name: &str) -> bool {

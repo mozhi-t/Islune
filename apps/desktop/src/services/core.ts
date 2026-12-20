@@ -8,13 +8,15 @@ export interface PluginInfo {
   version: string;
   enabled: boolean | number;
   description?: string;
+  procedures?: string[];
+  grantedPermissions?: string[];
   manifest?: Record<string, unknown>;
   permissions?: string[];
 }
 export async function call<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
   if (!isTauri())
     throw new Error('请通过 pnpm dev 启动 Islune 桌面程序。浏览器预览没有本地数据库权限。');
-  if (['backup_now', 'backup_export', 'backup_restore', 'note_export'].includes(command))
+  if (['backup_now', 'backup_export', 'backup_restore', 'markdown_export'].includes(command))
     await flushAll();
   try {
     return await invoke<T>(command, args);

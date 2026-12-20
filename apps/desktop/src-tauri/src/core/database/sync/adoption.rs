@@ -6,10 +6,6 @@ const DASHBOARD_ROWS: &str = "WHERE layouts <> '{}' OR deleted_at IS NOT NULL
 const STORAGE_SEED: &str = "sync_storage_seed";
 const STORAGE_NAMESPACE: &str = "sync_storage_namespace";
 
-fn is_projection(plugin: &str, logical: &str) -> bool {
-    plugin == super::super::fragments::PLUGIN && matches!(logical, "tags" | "item_tags")
-}
-
 fn plugin_tables(connection: &Connection) -> CoreResult<Vec<(String, TableAccess)>> {
     let mut statement = connection.prepare(
         "SELECT plugin_id,logical_name FROM core_plugin_tables ORDER BY plugin_id,logical_name",
@@ -69,8 +65,8 @@ impl Database {
         )?;
         for (plugin, table) in plugin_tables(connection)? {
             let physical = schema::quote(&table.physical);
-            // Fragment tag tables are projections rebuilt when their item is applied.
-            if merge && !is_projection(&plugin, &table.spec.name) {
+            // Derived rows are rebuilt when the source record is applied.
+            if merge && table.spec.derived != Some(true) {
                 stage_records(connection, &plugin, &table, "")?;
             }
             connection.execute(&format!("DELETE FROM {physical}"), [])?;
@@ -224,7 +220,7 @@ impl Database {
             [now()],
         )?;
         for (plugin, table) in plugin_tables(&transaction)? {
-            if !is_projection(&plugin, &table.spec.name) {
+            if table.spec.derived != Some(true) {
                 queue_seed_records(&transaction, &plugin, &table, "")?;
             }
         }

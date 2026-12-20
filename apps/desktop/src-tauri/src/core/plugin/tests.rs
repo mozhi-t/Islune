@@ -85,9 +85,13 @@ fn signed_official_packages_migrate_legacy_rows_and_keep_uninstalled_plugins() {
     assert_eq!(note_settings["historyEnabled"], true);
     assert_eq!(note_settings["typography.title"], 36);
     let contributions = manager.contributions().unwrap();
-    assert!(contributions["pages"].as_array().unwrap().iter().any(|page| {
-        page["pluginId"] == "official.task-list" && page["id"] == "task-list"
-    }));
+    assert!(
+        contributions["pages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|page| { page["pluginId"] == "official.task-list" && page["id"] == "task-list" })
+    );
     assert_eq!(
         items
             .iter()
@@ -725,12 +729,22 @@ fn compiled_focus_timer_scheduler_survives_restart_and_respects_revocation() {
 #[ignore = "requires ISLUNE_TEST_PLUGINS with independently built plugin engines"]
 fn external_resource_actions_run_inside_the_plugin() {
     let root = PathBuf::from(std::env::var_os("ISLUNE_TEST_PLUGINS").unwrap());
-    let (_temp, db, _) = setup();
+    let (temp, db, _manager) = setup();
     for name in ["fragments", "whiteboard", "notes", "task-list"] {
         let read = |file: &str| -> Value {
             serde_json::from_slice(&fs::read(root.join(name).join(file)).unwrap()).unwrap()
         };
         let manifest = read("manifest.json");
+        let plugin_root = temp
+            .path()
+            .join("plugins")
+            .join(manifest["id"].as_str().unwrap());
+        fs::create_dir_all(&plugin_root).unwrap();
+        fs::copy(
+            root.join(name).join("engine.wasm"),
+            plugin_root.join("engine.wasm"),
+        )
+        .unwrap();
         super::manifest::PluginManifest::parse(&serde_json::to_vec(&manifest).unwrap()).unwrap();
         let permissions: Vec<String> =
             serde_json::from_value(manifest["permissions"].clone()).unwrap();
@@ -791,4 +805,168 @@ fn external_resource_actions_run_inside_the_plugin() {
         "第一行\n第二行"
     );
     assert_eq!(read(caller, "items")[0]["status"], "converted");
+    let notes = "official.notes";
+    let note = read(notes, "documents")[0].clone();
+    let update = |payload| {
+        db.dispatch(
+            notes,
+            "update",
+            json!({"table":"documents","where":{"id":note["id"]},"values":payload}),
+        )
+    };
+    db.dispatch(
+        notes,
+        "settings.set",
+        json!({"key":"historyEnabled","value":true}),
+    )
+    .unwrap();
+    let next=update(json!({"content":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"改动"}]}]}})).unwrap();
+    let snapshots = read(notes, "revisions");
+    let baseline = snapshots
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["operation"] == "baseline")
+        .unwrap();
+    let restore = json!({"name":"restore","payload":{"documentId":note["id"],"expectedVersion":next["version"],"revisionId":baseline["id"]}});
+    assert_eq!(
+        db.dispatch(notes, "procedure", restore.clone()).unwrap()["plain_text"],
+        "第一行\n第二行"
+    );
+    assert!(db.dispatch(notes, "procedure", restore).is_err());
+    let count = read(notes, "revisions").as_array().unwrap().len();
+    update(json!({"history_enabled":0})).unwrap();
+    update(json!({"title":"暂停后编辑"})).unwrap();
+    assert_eq!(read(notes, "revisions").as_array().unwrap().len(), count);
+    update(json!({"locked":1})).unwrap();
+    assert_eq!(
+        update(json!({"title":"拒绝"})).unwrap_err().code,
+        "NOTE_LOCKED"
+    );
+    assert!(
+        db.dispatch(notes, "procedure", json!({"name":"before_save"}))
+            .is_err()
+    );
+    let task = "official.task-list";
+    let day = chrono::Utc::now().format("%Y-%m-%d").to_string();
+    let saved=db.dispatch(task,"procedure",json!({"name":"save","payload":{"repeatRule":"FREQ=DAILY;COUNT=3","values":{"title":"Daily","due_date":day,"due_time":"12:00","timezone":"UTC","notify_enabled":1,"reminder_offsets":[0]}}})).unwrap();
+    assert!(saved["series_id"].is_string());
+    for _ in 0..2 {
+        let feed = db
+            .dispatch(task, "procedure", json!({"name":"list","payload":{}}))
+            .unwrap();
+        assert_eq!(
+            feed["tasks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|t| t["series_id"] == saved["series_id"])
+                .count(),
+            3
+        );
+    }
+    let request = json!({"name":"stopSeries","payload":{"id":saved["series_id"],"after":saved["occurrence_at"]}});
+    db.dispatch(task, "procedure", request).unwrap();
+    assert_eq!(
+        read(task, "tasks")
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|t| t["series_id"] == saved["series_id"])
+            .count(),
+        1
+    );
+    for plugin in [caller, task, notes] {
+        let request = json!({"name":"capture","payload":{"text":"输入 #工作/会议"}});
+        let receipt = db.dispatch(plugin, "procedure", request.clone()).unwrap();
+        assert!(receipt["id"].is_string());
+        let readonly = json!({"name":"capture","readOnly":true,"payload":request["payload"]});
+        assert!(db.dispatch(plugin, "procedure", readonly).is_err());
+    }
+    assert_eq!(read(caller, "tags").as_array().unwrap().len(), 2);
+    assert_eq!(read(caller, "item_tags").as_array().unwrap().len(), 1);
+    assert_eq!(read(caller, "items").as_array().unwrap().len(), 2);
+    let visits =
+        json!({"name":"visits","payload":{"entries":[{"id":note["id"],"time":"2026-01-01"}]}});
+    db.dispatch(notes, "procedure", visits).unwrap();
+    let recent = db
+        .dispatch(notes, "procedure", json!({"name":"recent","readOnly":true}))
+        .unwrap();
+    assert_eq!(recent[0]["id"], note["id"]);
+}
+
+// A third-party package with no dependency on a desktop route or an official plugin.
+// Build a tiny guest in memory so CI can exercise the ABI without an external compiler.
+#[test]
+fn third_party_procedures_commit_rollback_and_respect_grants() {
+    fn buffer(text: &str) -> String {
+        let mut instructions = format!("(local.set $p (call $alloc (i64.const {})))", text.len());
+        for (offset, byte) in text.bytes().enumerate() {
+            instructions.push_str(&format!(
+                "(call $store (i64.add (local.get $p) (i64.const {offset})) (i32.const {byte}))"
+            ));
+        }
+        instructions
+    }
+    let (temp, db, _manager) = setup();
+    let id = "com.example.test";
+    let dir = temp.path().join("plugins").join(id);
+    fs::create_dir_all(&dir).unwrap();
+    let mut module = String::from(
+        r#"(module
+        (import "extism:host/env" "alloc" (func $alloc (param i64) (result i64)))
+        (import "extism:host/env" "store_u8" (func $store (param i64 i32)))
+        (import "extism:host/env" "output_set" (func $output (param i64 i64)))
+        (import "extism:host/user" "islune_request" (func $request (param i64) (result i64)))"#,
+    );
+    for (name, success) in [("add", true), ("abort", false)] {
+        let request=json!({"requestId":"1","operation":"database.write","payload":[{"operation":"insert","table":"items","values":{"id":name}}]}).to_string();
+        let result = json!({"ok":success,"data":"written","code":"REJECTED"}).to_string();
+        module.push_str(&format!(
+            r#"(func (export "{name}") (result i32) (local $p i64)
+            {} (drop (call $request (local.get $p)))
+            {} (call $output (local.get $p) (i64.const {})) (i32.const 0))"#,
+            buffer(&request),
+            buffer(&result),
+            result.len()
+        ));
+    }
+    module.push(')');
+    fs::write(dir.join("engine.wasm"), module).unwrap();
+    let mut spec = schema(1);
+    spec["procedures"] = json!({"commit":"add","rollback":"abort"});
+    db.register_plugin(&manifest("1.0.0"), &spec).unwrap();
+    let run = |name: &str, read_only: bool| {
+        db.dispatch(id, "procedure", json!({"name":name,"readOnly":read_only}))
+    };
+    assert!(run("add", false).is_err());
+    assert!(run("commit", true).is_err());
+    assert_eq!(run("rollback", false).unwrap_err().code, "REJECTED");
+    assert_eq!(
+        db.dispatch(id, "count", json!({"table":"items"})).unwrap()["count"],
+        0
+    );
+    assert_eq!(run("commit", false).unwrap(), "written");
+    assert_eq!(
+        db.dispatch(id, "count", json!({"table":"items"})).unwrap()["count"],
+        1
+    );
+    db.set_plugin_permissions(id, &[]).unwrap();
+    assert_eq!(
+        run("rollback", false).unwrap_err().code,
+        "PERMISSION_DENIED"
+    );
+    db.set_plugin_permissions(id, &["storage.own".into()])
+        .unwrap();
+    spec["schemaVersion"] = json!(2);
+    spec["migrate"] = json!("abort");
+    assert_eq!(
+        db.register_plugin(&manifest("1.1.0"), &spec)
+            .unwrap_err()
+            .code,
+        "REJECTED"
+    );
+    assert_eq!(db.plugin_list().unwrap()[0]["schemaVersion"], 1);
+    spec["migrate"] = json!("absent");
+    assert!(db.register_plugin(&manifest("1.1.0"), &spec).is_err());
 }

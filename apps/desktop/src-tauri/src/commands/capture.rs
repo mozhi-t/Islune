@@ -5,7 +5,7 @@ use crate::{
 use serde_json::{Value, json};
 use tauri::{Emitter, State, WebviewWindow};
 
-fn capture_payload(target: &str, content: &str) -> CoreResult<(&'static str, Value)> {
+fn capture_payload(content: &str) -> CoreResult<Value> {
     let content = content.trim();
     if content.is_empty() || content.len() > 128 * 1024 {
         return Err(CoreError::new(
@@ -13,33 +13,35 @@ fn capture_payload(target: &str, content: &str) -> CoreResult<(&'static str, Val
             "收集内容需要1至131072字节的文本",
         ));
     }
-    let title = content
-        .lines()
-        .next()
-        .unwrap_or(content)
-        .chars()
-        .take(100)
-        .collect::<String>();
-    let (plugin, table, values) = match target {
-        "fragments" => (
-            "official.fragments",
-            "items",
-            json!({"title":title,"content":content,"url":if content.starts_with("https://")||content.starts_with("http://"){content}else{""},"status":"inbox"}),
-        ),
-        "tasks" => ("official.task-list", "tasks", json!({"title":content})),
-        "notes" => (
-            "official.notes",
-            "documents",
-            json!({"title":title,"content":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":content}]}]},"plain_text":content}),
-        ),
-        _ => {
-            return Err(CoreError::new(
-                "INVALID_CAPTURE",
-                "请选择笔记、任务或碎片笔记",
-            ));
-        }
-    };
-    Ok((plugin, json!({"table":table,"values":values})))
+    Ok(json!({"name":"capture","payload":{"text":content}}))
+}
+
+fn targets(database: &crate::core::database::Database) -> CoreResult<Vec<Value>> {
+    let plugins = database.plugin_list()?;
+    Ok(plugins
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|p| {
+            p["enabled"] == true
+                && p["procedures"]
+                    .as_array()
+                    .is_some_and(|list| list.iter().any(|action| action == "capture"))
+                && p["grantedPermissions"]
+                    .as_array()
+                    .is_some_and(|list| list.iter().any(|grant| grant == "storage.own"))
+        })
+        .map(|p| json!({"id":p["id"],"name":p["name"]}))
+        .collect())
+}
+
+#[tauri::command]
+pub async fn capture_targets(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+) -> CoreResult<Vec<Value>> {
+    let db = state.database.clone();
+    super::blocking(move || targets(&db)).await
 }
 
 #[tauri::command]
@@ -54,9 +56,16 @@ pub async fn capture_create(
     if !matches!(window.label(), "main" | "capture") {
         return Err(CoreError::new("PERMISSION_DENIED", "此窗口不能收集内容"));
     }
-    let (plugin, payload) = capture_payload(&target, &content)?;
+    let payload = capture_payload(&content)?;
     let db = state.database.clone();
-    let result = super::blocking(move || db.dispatch(plugin, "insert", payload)).await?;
+    let result = super::blocking(move || {
+        if !targets(&db)?.iter().any(|item| item["id"] == target) {
+            return Err(CoreError::new("INVALID_CAPTURE", "请选择可用的收集目标"));
+        }
+        let receipt = db.dispatch(&target, "procedure", payload)?;
+        Ok(json!({"id":receipt["id"]}))
+    })
+    .await?;
     let _ = app.emit("data-changed", ());
     Ok(result)
 }
@@ -75,29 +84,12 @@ pub async fn application_capture_open(
 mod tests {
     use super::*;
     #[test]
-    fn creates_only_the_requested_official_record() {
-        let (plugin, payload) = capture_payload("notes", "\n标题\n内容  ").unwrap();
-        assert_eq!(plugin, "official.notes");
-        assert_eq!(payload["table"], "documents");
-        assert_eq!(payload["values"]["title"], "标题");
-        assert_eq!(payload["values"]["plain_text"], "标题\n内容");
-        assert!(payload["values"]["id"].is_null());
-        assert!(payload["where"].is_null());
+    fn capture_only_passes_valid_text_to_a_fixed_action() {
         assert_eq!(
-            capture_payload("tasks", "待办").unwrap().1["table"],
-            "tasks"
+            capture_payload(" 内容 ").unwrap(),
+            json!({"name":"capture","payload":{"text":"内容"}})
         );
-        assert_eq!(
-            capture_payload("fragments", "灵感").unwrap().1["values"]["status"],
-            "inbox"
-        );
-    }
-    #[test]
-    fn rejects_arbitrary_plugin_ids_and_oversized_input() {
-        for target in ["official.notes", "subscriptions", "core", "../notes"] {
-            assert!(capture_payload(target, "内容").is_err());
-        }
-        assert!(capture_payload("fragments", " \n ").is_err());
-        assert!(capture_payload("fragments", &"中".repeat(50000)).is_err());
+        assert!(capture_payload(" ").is_err());
+        assert!(capture_payload(&"中".repeat(50000)).is_err());
     }
 }

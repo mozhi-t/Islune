@@ -168,7 +168,12 @@ fn archive(
     Ok(())
 }
 
-fn remember_revision(connection: &Connection, document: &str, block: &str, revision: i64) -> CoreResult<()> {
+fn remember_revision(
+    connection: &Connection,
+    document: &str,
+    block: &str,
+    revision: i64,
+) -> CoreResult<()> {
     connection.execute(
         "INSERT INTO core_plugin_storage(plugin_id,kind,key,value,updated_at)
          VALUES('official.notes','block-version:'||?1,?2,?3,?4)
@@ -247,7 +252,10 @@ pub(super) fn prepare(
             baseline["revision"] = json!(revision);
             archive(connection, document, &baseline, "create")?;
         }
-        latest.entry(id.clone()).and_modify(|current| *current = (*current).max(revision)).or_insert(revision);
+        latest
+            .entry(id.clone())
+            .and_modify(|current| *current = (*current).max(revision))
+            .or_insert(revision);
     }
     let mut present = HashSet::new();
     fn assign(
@@ -284,7 +292,12 @@ pub(super) fn prepare(
             if changed {
                 remember_revision(connection, document, &id, revision)?;
                 if history {
-                    archive(connection, document, block, if base == 0 { "create" } else { "update" })?;
+                    archive(
+                        connection,
+                        document,
+                        block,
+                        if base == 0 { "create" } else { "update" },
+                    )?;
                 }
             }
         }

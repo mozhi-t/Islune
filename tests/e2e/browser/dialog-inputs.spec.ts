@@ -1,3 +1,4 @@
+import { seedPluginCache } from '../fixtures/plugin-cache';
 import { expect, test, type Locator } from '@playwright/test';
 
 async function expectFocusRingFitsDialog(field: Locator) {
@@ -18,6 +19,7 @@ async function expectFocusRingFitsDialog(field: Locator) {
 test('HeroUI dialog inputs retain keyboard capture, labels and visible focus', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('heading', { name: '主页', exact: true }).waitFor();
+  await seedPluginCache(page, { 'capture-targets': [{ id: 'example.journal', name: '收件箱' }] });
   await page.keyboard.press('Control+Shift+Space');
   const capture = page.getByRole('dialog', { name: '捕捉这一刻', exact: true });
   const draft = capture.getByPlaceholder('此刻，你在想什么？');

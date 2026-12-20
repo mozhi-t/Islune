@@ -1,106 +1,23 @@
 import { useState, type CSSProperties } from 'react';
 import { Button, Dialog, SegmentedControl } from '@islune/ui';
-import { CompactRows, TaskCompletion } from './CompactRows';
-import { canonicalId, legacyWidget } from './legacy-widgets';
-import { widgetIcon } from './widget-icon';
+import { LayoutGrid } from 'lucide-react';
 import { system, type Definition } from './layout';
 import { SystemWidget } from './SystemWidget';
 
 function Example({ d }: { d: Definition }) {
   if (d.pluginId === system) return <SystemWidget id={d.id} />;
 
-  const id = d.pluginId.startsWith('official.') ? canonicalId(d.id) : '';
-  const p = d.preview;
-  const preview =
-    p && (p.value || p.rows?.length || typeof p.progress === 'number')
-      ? p
-      : (legacyWidget(d.pluginId, id)?.preview ?? { value: '6 / 8', progress: 75 });
-  const Icon = widgetIcon(d.pluginId);
-  const rows = Array.isArray(preview.rows) ? preview.rows.slice(0, 3) : [];
-  if (d.pluginId === 'official.task-list' && ['today-progress', 'task-progress'].includes(id)) {
-    const sample = rows.length === 2 ? rows : (legacyWidget(d.pluginId, id)?.preview.rows ?? []);
-    return (
-      <div className="tile-stack plugin-preview">
-        <strong>
-          <Icon />
-          {d.title}
-        </strong>
-        <TaskCompletion
-          percent={Math.max(0, Math.min(100, preview.progress ?? 0))}
-          counts={sample}
-        />
-      </div>
-    );
-  }
-  const note = ['quick-note', 'quick-fragment', 'note-preview', 'random-fragment'].includes(id);
-  const lines = rows.map((row, index) => {
-    const [title, extra] =
-      d.pluginId === 'official.subscriptions' ? String(row).split(' · ') : [String(row)];
-    const meta =
-      d.pluginId === 'official.task-list'
-        ? (id === 'today-tasks' ? ['09:30', '14:00', '全天'] : ['今天', '明天', '周五'])[index]
-        : d.pluginId === 'official.whiteboard'
-          ? [12, 8, 24][index] + ' 个元素'
-          : d.pluginId === 'official.notes'
-            ? ['今天', '昨天', '周一'][index]
-            : extra;
-    return { title, meta, priority: index + 1 };
-  });
-  const amounts = lines.map(({ meta }) => Number(meta?.replace(/[^.0-9]/g, '')) || 0);
-  const captions: Record<string, string> = {
-    'subscription-count': '6 有效 · 2 试用',
-    'task-count': '已完成 18 项',
-    'today-pending': '项待办',
-    'note-count': '条灵感',
-  };
+  const preview = d.preview ?? {};
   return (
     <div className="tile-stack plugin-preview">
       <strong>
-        <Icon />
+        <LayoutGrid />
         {d.title}
       </strong>
       {preview.value && <b>{preview.value}</b>}
-      {Object.hasOwn(captions, id) && <small>{captions[id]}</small>}
-      {id === 'monthly-cost' && (
-        <div className="sample-cost">
-          <span>
-            本月实际<b>¥ 96</b>
-          </span>
-          <span>
-            预计支出<b>¥ 156</b>
-          </span>
-        </div>
-      )}
-      {rows.length > 0 &&
-        (id === 'category-expenses' ? (
-          <div className="sample-cost">
-            {lines.map(({ title, meta }, i) => (
-              <div key={i}>
-                <span>
-                  {title}
-                  <b>{meta}</b>
-                </span>
-                <span className="bar">
-                  <i style={{ width: (100 * amounts[i]) / Math.max(1, ...amounts) + '%' }} />
-                </span>
-              </div>
-            ))}
-          </div>
-        ) : id === 'board-preview' ? (
-          <div className="sample-board">
-            <span>调研</span>
-            <span>原型</span>
-            <span>测试</span>
-          </div>
-        ) : note ? (
-          <div className="sample-note">
-            {rows.map((row, i) => (
-              <span key={i}>{row}</span>
-            ))}
-          </div>
-        ) : (
-          <CompactRows pluginId={d.pluginId} lines={lines} />
-        ))}
+      {preview.rows?.slice(0, 3).map((line, i) => (
+        <small key={i}>{line}</small>
+      ))}
       {typeof preview.progress === 'number' && (
         <span className="bar">
           <i style={{ width: Math.max(0, Math.min(100, preview.progress)) + '%' }} />

@@ -64,7 +64,11 @@ pub fn declaration(bytes: &[u8], official: bool, actions: &[String]) -> CoreResu
                     {
                         return Err(invalid("恢复默认值的范围必须包含本插件已声明的设置"));
                     }
-                } else if !official {
+                } else if !official
+                    && !action
+                        .strip_prefix("collection.")
+                        .is_some_and(|s| s.starts_with(|c: char| c.is_ascii_alphabetic()))
+                {
                     return Err(invalid("设置操作只能调用本插件声明的入口"));
                 }
             } else if !valid(option, &option["default"]) {
@@ -491,7 +495,7 @@ mod tests {
         );
         db.remove_plugin(id, false).unwrap();
         assert_eq!(
-            plugin_value(&*db.lock().unwrap(), id, "width").unwrap(),
+            plugin_value(&db.lock().unwrap(), id, "width").unwrap(),
             Value::Null
         );
         db.register_plugin_with_grants(&manifest, &schema, &[], Some(&definition))

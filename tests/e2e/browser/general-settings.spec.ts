@@ -59,6 +59,16 @@ async function mockDesktopPreferences(page: Page, packaged: string[] = [], exter
                   ? packaged
                       .map((id) => ({
                         id: 'official.' + id,
+                        name:
+                          (
+                            {
+                              notes: '笔记',
+                              'task-list': '任务清单',
+                              fragments: '碎片笔记',
+                              subscriptions: '订阅与开销',
+                              whiteboard: '白板',
+                            } as Record<string, string>
+                          )[id] ?? id,
                         version: '1.0.0',
                         enabled: true,
                         manifest: { entrypoints: { ui: 'ui/index.html' } },
@@ -68,6 +78,7 @@ async function mockDesktopPreferences(page: Page, packaged: string[] = [], exter
                           ? [
                               {
                                 id: 'example.preview',
+                                name: 'Preview',
                                 version: '1.0.0',
                                 enabled: true,
                                 manifest: { entrypoints: { ui: '' } },
@@ -75,7 +86,7 @@ async function mockDesktopPreferences(page: Page, packaged: string[] = [], exter
                             ]
                           : [],
                       )
-                  : [{ id: 'official.task-list', enabled: true }];
+                  : [{ id: 'official.task-list', name: '任务清单', enabled: true }];
               case 'plugin_settings_get':
                 write('options.' + args.id, true);
                 return { label: '示例选项' };
@@ -480,7 +491,7 @@ test('preloading keeps home widgets up to date without reloading their frames', 
   await toggle.press('Space');
   const frame = page.locator('iframe[title="quick-note"]');
   const heading = frame.contentFrame().locator('h1');
-  const recent = page.locator('[data-instance="recent"]');
+  const recent = page.frameLocator('[data-instance="recent"] iframe').locator('h1');
   await expect(heading).toHaveText('首屏数据');
   await expect(recent).toContainText('首屏数据');
   await expect(frame).toBeHidden();
@@ -502,7 +513,7 @@ test('preloading keeps home widgets up to date without reloading their frames', 
   await expect(recent).toContainText('更新后的笔记');
   await home.click();
   await expect(heading).toBeVisible();
-  expect(loads).toBe(1);
+  expect(loads).toBe(2);
   await page.getByRole('link', { name: '设置', exact: true }).click();
   await page.getByRole('button', { name: '通用', exact: true }).click();
   await toggle.press('Space');

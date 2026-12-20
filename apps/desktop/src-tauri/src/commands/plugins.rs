@@ -78,6 +78,33 @@ pub async fn plugin_updates(
     super::blocking(move || plugins.available_updates()).await
 }
 #[tauri::command]
+pub async fn plugin_procedure(
+    _activity: crate::storage_maintenance::Activity,
+    window: tauri::WebviewWindow,
+    state: State<'_, AppState>,
+    id: String,
+    name: String,
+    payload: Value,
+    read_only: Option<bool>,
+) -> CoreResult<Value> {
+    if window.label() != "main" {
+        return Err(CoreError::new(
+            "PERMISSION_DENIED",
+            "仅主界面可以代为调用插件事务",
+        ));
+    }
+    let database = state.database.clone();
+    super::blocking(move || {
+        database.dispatch(
+            &id,
+            "procedure",
+            serde_json::json!({"name":name,"payload":payload,"readOnly":read_only}),
+        )
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn plugin_settings_get(
     _activity: crate::storage_maintenance::Activity,
     state: State<'_, AppState>,

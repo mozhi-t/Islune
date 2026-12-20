@@ -33,25 +33,8 @@ export { invokePlugin, web, type PluginWebHost } from './web';
 
 export type HostTransport = (request: string) => string;
 
-interface ExtismEnvironment {
-  Host: {
-    getFunctions(): { islune_request(offset: bigint): bigint };
-    inputString(): string;
-    outputString(value: string): void;
-  };
-  Memory: {
-    fromString(value: string): { offset: bigint };
-    find(offset: bigint): { readString(): string };
-  };
-}
-function wasmTransport(request: string): string {
-  const { Host, Memory } = globalThis as unknown as ExtismEnvironment;
-  if (!Host || !Memory)
-    throw new PluginApiError('HOST_UNAVAILABLE', 'The Islune host is unavailable.');
-  const input = Memory.fromString(request);
-  return Memory.find(Host.getFunctions().islune_request(input.offset)).readString();
-}
-
+import { wasmTransport } from './transport';
+export { input, output } from './transport';
 export function createPluginContext(transport: HostTransport = wasmTransport) {
   let sequence = 0;
   const request = <T extends Json = Json>(operation: string, payload: Json): T => {
@@ -72,6 +55,8 @@ export function createPluginContext(transport: HostTransport = wasmTransport) {
   };
   return {
     database: {
+      procedure: <T extends Json = Json>(name: string, payload: Json = {}) =>
+        request<T>('database.procedure', { name, payload }),
       transaction: (operations: DatabaseStep[]) =>
         request<DatabaseReceipt[]>('database.transaction', { operations }),
       count: (query: Pick<DatabaseQuery, 'table' | 'where' | 'deletedOnly'>) =>
@@ -157,12 +142,15 @@ export function createPluginContext(transport: HostTransport = wasmTransport) {
 }
 export type PluginContext = ReturnType<typeof createPluginContext>;
 
-export function input<T = Json>(): T {
-  return JSON.parse((globalThis as unknown as ExtismEnvironment).Host.inputString() || 'null') as T;
-}
-export function output(value: Json | UiNode): void {
-  (globalThis as unknown as ExtismEnvironment).Host.outputString(JSON.stringify(value));
-}
 export function definePlugin(exports: Record<string, () => void>): Record<string, () => void> {
   return exports;
 }
+
+export {
+  procedure,
+  transactionContext,
+  type Change,
+  type DataRow,
+  type LocalWrite,
+  type TransactionContext,
+} from './transaction';

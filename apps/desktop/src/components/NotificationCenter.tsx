@@ -10,10 +10,8 @@ import {
   CircleCheck,
   CircleAlert,
   CloudDownload,
-  ListTodo,
   Pin,
   Trash2,
-  Wallet,
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -39,13 +37,7 @@ interface Notice {
   resourceRef?: { pluginId: string; resourceId: string };
 }
 
-const routes: Record<string, [string, string]> = {
-  'official.task-list': ['任务', '/task-list'],
-  'official.subscriptions': ['订阅', '/subscriptions'],
-  'official.notes': ['笔记', '/notes'],
-  'official.fragments': ['碎片笔记', '/fragments'],
-  'official.whiteboard': ['白板', '/whiteboard'],
-};
+import { useNavigation, resourceTarget } from '../app/navigation';
 
 export const notificationsQuery = queryOptions({
   queryKey: ['notifications', 'list'],
@@ -63,6 +55,7 @@ function relativeTime(date: string, now: number) {
 }
 
 function useNoticeActions(close?: () => void) {
+  const navigation = useNavigation(true);
   const client = useQueryClient();
   const navigate = useNavigate();
   const update = useSoftwareUpdate();
@@ -78,11 +71,11 @@ function useNoticeActions(close?: () => void) {
   }
   function action(n: Notice) {
     const ref = n.resourceRef;
-    const route = ref && routes[ref.pluginId];
+    const route = ref && resourceTarget(navigation, ref);
     if (route && ref?.resourceId)
       return {
-        label: '查看' + route[0],
-        run: () => navigate(route[1] + '?id=' + encodeURIComponent(ref.resourceId)),
+        label: '查看' + route.title,
+        run: () => navigate(route.url, { state: route.state }),
       };
     if (n.action === 'sync')
       return { label: '查看同步设置', run: () => navigate('/settings?section=sync') };
@@ -343,11 +336,7 @@ function Panel({ close }: { close: () => void }) {
                         ? CircleAlert
                         : n.kind === 'success'
                           ? CircleCheck
-                          : n.source === 'official.task-list'
-                            ? ListTodo
-                            : n.source === 'official.subscriptions'
-                              ? Wallet
-                              : Bell;
+                          : Bell;
                   return (
                     <motion.article
                       className="notice-card"

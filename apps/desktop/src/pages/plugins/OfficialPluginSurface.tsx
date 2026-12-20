@@ -14,27 +14,12 @@ import { flushSave, registerSave } from '../../services/autosave';
 import { useAppStore } from '../../stores/app';
 import type { PluginStartupData } from './plugin-startup-data';
 
-const spaces = ['notes', 'task-list', 'fragments', 'subscriptions', 'whiteboard'];
-const ownPrefixes: Record<string, string[]> = {
-  'official.notes': ['draft.notes.', 'ui.notes.'],
-  'official.task-list': ['draft.task-list'],
-  'official.fragments': ['draft.fragments.'],
-  'official.subscriptions': ['draft.subscriptions.'],
-  'official.whiteboard': ['draft.whiteboard.', 'ui.whiteboard.'],
-};
+import { useNavigation } from '../../app/navigation';
 const commandsWithPlugin = new Set(['database_request', 'service_request', 'attachment_read']);
-const inputCommands = new Set(['attachment_import', 'note_import', 'file_import']);
-const outputCommands = new Set(['note_export', 'file_export']);
+const inputCommands = new Set(['attachment_import', 'markdown_import', 'file_import']);
+const outputCommands = new Set(['markdown_export', 'file_export']);
 const readableHostSettings = new Set(['general.preferences', 'ui.preferences']);
-const preloadDatabaseReads = new Set(['select', 'count', 'fragments.list', 'fragments.tagTree']);
-const frameTitle: Record<string, string> = {
-  'official.notes': '笔记',
-  'official.task-list': '任务清单',
-  'official.fragments': '碎片笔记',
-  'official.subscriptions': '订阅与开销',
-  'official.whiteboard': '白板',
-};
-
+const preloadDatabaseReads = new Set(['select', 'count']);
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -42,21 +27,13 @@ function record(value: unknown): Record<string, unknown> {
 }
 
 function isOwnSetting(id: string, key: unknown) {
+  const space = id.slice('official.'.length);
   return (
     typeof key === 'string' &&
-    ((id === 'official.notes' && key === 'ui.recentNotes') ||
-      ownPrefixes[id]?.some((prefix) =>
-        prefix.endsWith('.') ? key.startsWith(prefix) : key === prefix,
-      ))
-  );
-}
-
-function allowedRoute(route: unknown): route is string {
-  return (
-    typeof route === 'string' &&
-    route.length < 2048 &&
-    spaces.includes(route.split(/[?#]/, 1)[0].slice(1)) &&
-    route.startsWith('/')
+    id.startsWith('official.') &&
+    [`draft.${space}`, `ui.${space}`].some(
+      (prefix) => key === prefix || key.startsWith(prefix + '.'),
+    )
   );
 }
 
@@ -67,7 +44,8 @@ function isPreloadRead(command: string, args: Record<string, unknown>) {
     command === 'plugin_settings_get' ||
     (command === 'database_request' &&
       typeof operation === 'string' &&
-      preloadDatabaseReads.has(operation)) ||
+      (preloadDatabaseReads.has(operation) ||
+        (operation === 'procedure' && record(args.payload).readOnly === true))) ||
     ((command === 'service_request' || command === 'resource_request') &&
       operation === 'resources.query')
   );
@@ -76,10 +54,7 @@ function isPreloadRead(command: string, args: Record<string, unknown>) {
 function isWidgetRead(command: string, args: Record<string, unknown>) {
   return (
     isPreloadRead(command, args) ||
-    (command === 'service_request' &&
-      (args.operation === 'taskList.list' ||
-        args.operation === 'taskList.completedCount' ||
-        args.operation === 'attachments.read')) ||
+    (command === 'service_request' && args.operation === 'attachments.read') ||
     command === 'attachment_read'
   );
 }
@@ -135,6 +110,16 @@ export function OfficialPluginSurface({
 }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const navigation = useNavigation();
+  const pages = useRef(navigation);
+  pages.current = navigation;
+  function allowedRoute(route: unknown): route is string {
+    return (
+      typeof route === 'string' &&
+      route.length < 2048 &&
+      pages.current.some((page) => page.plugin && page.path === route.split(/[?#]/, 1)[0])
+    );
+  }
   const navigateHost = useRef(navigate);
   navigateHost.current = navigate;
   const iframe = useRef<HTMLIFrameElement>(null);
@@ -334,13 +319,11 @@ export function OfficialPluginSurface({
       }
       if (command === 'setting_set' && isOwnSetting(id, args.key)) return call(command, args);
       if (command === 'external_open') return call(command, { url: args.url });
-      if (command === 'note_import_clipboard_image' && id === 'official.notes')
-        return call(command, args);
+      if (command === 'attachment_import_clipboard_image')
+        return call(command, { ...args, pluginId: id });
       if (inputCommands.has(command) || outputCommands.has(command)) {
-        if (command.startsWith('note_') && id !== 'official.notes')
-          throw new Error('插件没有笔记文件访问权限');
         requirePath(args.path, inputCommands.has(command) ? chosenInputs : chosenOutputs);
-        return call(command, command === 'attachment_import' ? { ...args, pluginId: id } : args);
+        return call(command, { ...args, pluginId: id });
       }
       throw new Error('插件请求了不支持的宿主接口');
     }
@@ -573,7 +556,9 @@ export function OfficialPluginSurface({
       {/* Dispatch form events inside official plugins. The protocol CSP still blocks form navigation. */}
       <iframe
         ref={iframe}
-        title={widget ? widget.widgetId : (frameTitle[id] ?? id)}
+        title={
+          widget ? widget.widgetId : (navigation.find((page) => page.plugin === id)?.title ?? id)
+        }
         src={url}
         sandbox="allow-scripts allow-same-origin allow-forms"
         allow="clipboard-read; clipboard-write"
