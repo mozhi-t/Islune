@@ -91,3 +91,15 @@ it('only accepts settings actions exported by the package', () => {
   option.action = 'manageSnapshots';
   expect(() => parsePluginSettings(settings, false, ['refresh'])).toThrow();
 });
+
+it('limits reset actions to declared settings under the exact prefix', () => {
+  const reset = { key: 'tool.reset', label: 'Reset', type: 'action', action: 'reset.tools' };
+  const value = { key: 'tools.visible', label: 'Show tools', type: 'boolean', default: true };
+  const settings = {
+    schemaVersion: 1,
+    groups: [{ id: 'tools', title: 'Tools', options: [reset, value] }],
+  };
+  expect(parsePluginSettings(settings)).toEqual(settings);
+  reset.action = 'reset.tool';
+  expect(() => parsePluginSettings(settings)).toThrow();
+});

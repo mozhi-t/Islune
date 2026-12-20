@@ -1312,7 +1312,7 @@
     "apps/desktop/src/pages/plugins/PluginInstall.tsx": "b0ed7bfe91656d479f42a83c8803363446626c56f283b9af9ecd2c4526784cd3",
     "apps/desktop/src/pages/plugins/OfficialPluginSurface.tsx": "196c5595315e53daae14712b5a4124d5ce753e1db42ffeb29d68565c42eb75bb",
     "apps/desktop/src/pages/plugins/PluginMarketplace.tsx": "714f9edc5dbfa4e38423575fc98c18ed8b2650dc365bafb7a2f54bb702d8a568",
-    "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx": "d13f84e90c01a1320bc3ae57bba50820d0c5b858323d9fcda124fdd2141bd256",
+    "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx": "ccd024ab50f5a14bb8f60d51448666d4904200349ce1acaf68cde55f9c7d00b5",
     "apps/desktop/src/pages/settings/AboutSettings.tsx": "cd4eaa9ab8589c55f28234ba5170f7f18e6e1156f880237093d42861aee39202",
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "9f63367c567cb6f4af5d90eb5adaa705de4e81d3521487bffbc5cef4e61f86be",
     "apps/desktop/src/pages/settings/AutomaticDisturbSettings.tsx": "62fc08beaee453090f2012243e956b6a09f1f91dea23854dcf32ef78e8a45c1f",

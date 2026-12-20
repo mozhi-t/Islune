@@ -149,6 +149,16 @@ export function parsePluginSettings(
           const name = option.action.slice('invoke.'.length);
           if (!actions.includes(name))
             throw new Error('Settings action must be declared in entrypoints.actions.');
+        } else if (option.action.startsWith('reset.')) {
+          const prefix = option.action.slice('reset.'.length) + '.';
+          if (
+            !settings.groups.some((section) =>
+              section.options.some(
+                (field) => field.type !== 'action' && field.key.startsWith(prefix),
+              ),
+            )
+          )
+            throw new Error('Reset actions must match a declared settings prefix.');
         } else if (!allowActions) {
           throw new Error('Host actions are reserved for bundled plugins.');
         }

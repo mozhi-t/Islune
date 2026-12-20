@@ -709,15 +709,11 @@ impl Database {
                     settings::definition(&connection, plugin_id)?;
                     return note_history::inventory(&connection, &payload);
                 }
-                "notes.historyClear" | "notes.resetTypography" => {
+                "notes.historyClear" => {
                     let tx =
                         connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
                     settings::definition(&tx, plugin_id)?;
-                    let result = if operation == "notes.historyClear" {
-                        note_history::clear_snapshots(&tx, &payload)?
-                    } else {
-                        settings::reset_prefix(&tx, plugin_id, "typography.")?
-                    };
+                    let result = note_history::clear_snapshots(&tx, &payload)?;
                     tx.commit()?;
                     return Ok(result);
                 }

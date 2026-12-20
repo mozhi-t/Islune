@@ -53,6 +53,17 @@ pub fn declaration(bytes: &[u8], official: bool, actions: &[String]) -> CoreResu
                     if !actions.iter().any(|declared| declared == name) {
                         return Err(invalid("设置操作未在插件清单中声明"));
                     }
+                } else if let Some(group) = action.strip_prefix("reset.") {
+                    let prefix = format!("{group}.");
+                    if group.is_empty()
+                        || !options(&document).any(|field| {
+                            field["key"]
+                                .as_str()
+                                .is_some_and(|key| key.starts_with(&prefix))
+                        })
+                    {
+                        return Err(invalid("恢复默认值的范围必须包含本插件已声明的设置"));
+                    }
                 } else if !official {
                     return Err(invalid("设置操作只能调用本插件声明的入口"));
                 }
@@ -361,16 +372,6 @@ pub fn plugin_settings(
     Ok(Value::Object(result))
 }
 
-pub fn reset_prefix(connection: &Connection, id: &str, prefix: &str) -> CoreResult<Value> {
-    let (document, _) = definition(connection, id)?;
-    for option in options(&document) {
-        if let Some(key) = option["key"].as_str().filter(|key| key.starts_with(prefix)) {
-            set_plugin_value(connection, id, key, &option["default"])?;
-        }
-    }
-    plugin_settings(connection, id, None)
-}
-
 pub fn sdk(
     connection: &Connection,
     id: &str,
@@ -431,6 +432,17 @@ mod tests {
             )
             .unwrap();
         assert_eq!(count, 2);
+    }
+
+    #[test]
+    fn reset_actions_only_target_declared_value_prefixes() {
+        let mut settings = json!({"schemaVersion":1,"groups":[{"id":"view","title":"View","options":[
+            {"type":"action","key":"tool.reset","label":"Reset","action":"reset.tools"},
+            {"type":"boolean","key":"tools.visible","label":"Show tools","default":true}
+        ]}]});
+        assert!(declaration(&serde_json::to_vec(&settings).unwrap(), false, &[]).is_ok());
+        settings["groups"][0]["options"][0]["action"] = json!("reset.tool");
+        assert!(declaration(&serde_json::to_vec(&settings).unwrap(), false, &[]).is_err());
     }
 
     #[test]

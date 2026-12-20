@@ -231,17 +231,22 @@ export function PluginSettingsPanel({
         </Button>
       );
     }
-    if (!plugin.official || plugin.id !== 'official.notes') return null;
-    if (option.action === 'manageSnapshots') {
+    const legacyNotes = plugin.official && plugin.id === 'official.notes';
+    if (legacyNotes && option.action === 'manageSnapshots') {
       return (
         <Button variant="outline" disabled={!native} onClick={() => setShowHistory(true)}>
           管理
         </Button>
       );
     }
-    if (option.action === 'resetTypography') {
+    const resetPrefix = option.action.startsWith('reset.')
+      ? option.action.slice('reset.'.length) + '.'
+      : legacyNotes && option.action === 'resetTypography'
+        ? 'typography.'
+        : undefined;
+    if (resetPrefix) {
       return (
-        <Button variant="outline" disabled={!ready} onClick={() => resetOptions('typography.')}>
+        <Button variant="outline" disabled={!ready} onClick={() => resetOptions(resetPrefix)}>
           恢复
         </Button>
       );
