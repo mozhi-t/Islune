@@ -37,7 +37,9 @@ pub fn authorize(db: &Database, id: &str, operation: &str) -> CoreResult<()> {
         "events.publish" => "events.publish",
         "events.subscribe" => "events.subscribe",
         "scheduler.schedule" | "scheduler.cancel" => "scheduler.own",
-        "widgets.register" | "commands.register" => return check_enabled(db, id),
+        "resources.discover" | "widgets.register" | "commands.register" => {
+            return check_enabled(db, id);
+        }
         _ => {
             return Err(CoreError::new(
                 "UNSUPPORTED_OPERATION",

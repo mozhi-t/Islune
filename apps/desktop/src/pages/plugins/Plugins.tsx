@@ -176,7 +176,7 @@ export default function Plugins() {
         <SettingRow
           id="setting-plugin-market"
           title="插件市场"
-          description="浏览目录插件和本地第三方插件包"
+          description="浏览已登记的插件和本地安装包"
         >
           <Button variant="outline" onClick={openMarket} disabled={disabled}>
             浏览
@@ -184,8 +184,8 @@ export default function Plugins() {
         </SettingRow>
         <SettingRow
           id="setting-third-party-plugins"
-          title="允许安装第三方插件"
-          description="开启后可查询和安装第三方插件包"
+          title="允许安装本地插件包"
+          description="开启后可导入任意发布者的插件包，安装时检查签名和权限"
         >
           <Toggle
             checked={allowThirdParty}

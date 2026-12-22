@@ -5,6 +5,8 @@ import type {
   DatabaseStep,
   PluginResponse,
   ResourceQuery,
+  ResourceFilter,
+  ResourceProvider,
   ResourceCreate,
 } from '@islune/plugin-protocol';
 import { invokeEmbedded, isEmbedded } from './embedded';
@@ -93,6 +95,8 @@ export const web = {
     set: (key: string, value: Json) => request('settings.set', { key, value }),
   },
   resources: {
+    discover: (filter: ResourceFilter = {}) =>
+      request<ResourceProvider[]>('resources.discover', { ...filter }),
     query: <T = Json>(query: ResourceQuery) =>
       request<T[]>('resources.query', { ...query, action: 'read' }),
     create: <T = Json>(data: ResourceCreate) => request<T>('resources.create', { ...data }),
@@ -108,3 +112,10 @@ export const web = {
     cancel: (id: string) => request('scheduler.cancel', { id }),
   },
 };
+
+/** Canonical links avoid collisions between packages that use the same page ID. */
+export function resourcePage(provider: Pick<ResourceProvider, 'pluginId' | 'pageId'>) {
+  return provider.pageId
+    ? '/plugin/' + encodeURIComponent(provider.pluginId) + '/' + encodeURIComponent(provider.pageId)
+    : '';
+}

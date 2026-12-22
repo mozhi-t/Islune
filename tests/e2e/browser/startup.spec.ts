@@ -1,13 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 
-type BundledPluginError = { code: string; message: string };
+type PluginStartupError = { code: string; message: string };
 
 declare global {
   interface Window {
     startupTest: {
       calls: string[];
       introFinished: boolean;
-      finishServices: (bundledPluginError?: BundledPluginError) => void;
+      finishServices: (bundledPluginError?: PluginStartupError) => void;
       finishDashboard: () => void;
       finishWidget: () => void;
     };
@@ -20,7 +20,7 @@ async function mockStartup(page: Page, locked = false, startupAnimation?: 'parti
       const state = {
         calls: [] as string[],
         introFinished: false,
-        finishServices: (_bundledPluginError?: BundledPluginError) => {},
+        finishServices: (_bundledPluginError?: PluginStartupError) => {},
         finishDashboard: () => {},
         finishWidget: () => {},
       };
@@ -42,7 +42,7 @@ async function mockStartup(page: Page, locked = false, startupAnimation?: 'parti
                   title != null &&
                   getComputedStyle(title).opacity === '1' &&
                   document.querySelector('.startup-feedback svg') !== null;
-                return new Promise<BundledPluginError | null>((resolve) => {
+                return new Promise<PluginStartupError | null>((resolve) => {
                   state.finishServices = (error) => resolve(error ?? null);
                 });
               }
@@ -103,7 +103,7 @@ async function mockStartup(page: Page, locked = false, startupAnimation?: 'parti
   );
 }
 
-test('a bundled plugin signature failure shows a warning after the workspace opens', async ({
+test('a plugin catalog signature failure shows a warning after the workspace opens', async ({
   page,
 }) => {
   await mockStartup(page);

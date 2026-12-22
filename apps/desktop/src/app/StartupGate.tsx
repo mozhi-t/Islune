@@ -21,30 +21,30 @@ import { playStartupParticles } from './startup-particles';
 import '@islune/ui/recipes/startup.css';
 
 const completedKey = 'islune.startup.complete';
-type BundledPluginError = { code: string; message: string };
-let startupRequest: Promise<BundledPluginError | null> | undefined;
-let bundledPluginWarningShown = false;
+type PluginStartupError = { code: string; message: string };
+let startupRequest: Promise<PluginStartupError | null> | undefined;
+let pluginWarningShown = false;
 
 function loadStartup() {
-  startupRequest ??= call<BundledPluginError | null>('startup_load').catch((failure) => {
+  startupRequest ??= call<PluginStartupError | null>('startup_load').catch((failure) => {
     startupRequest = undefined;
     throw failure;
   });
   return startupRequest;
 }
 
-export function BundledPluginStartupWarning() {
+export function PluginStartupWarning() {
   useEffect(() => {
     if (!startupRequest && !('__ISLUNE_STARTUP_READY__' in window)) return;
     let active = true;
     void loadStartup().then(
       (error) => {
-        if (!active || !error || bundledPluginWarningShown) return;
-        bundledPluginWarningShown = true;
+        if (!active || !error || pluginWarningShown) return;
+        pluginWarningShown = true;
         const title =
           error.code === 'CATALOG_PLUGIN_SIGNATURE'
             ? '无法验证插件包的签名，请检查安装包来源'
-            : '随应用分发的插件加载失败';
+            : '插件目录加载失败';
         toast.warning(title, { description: error.message, temporary: false, priority: 8 });
       },
       () => {},

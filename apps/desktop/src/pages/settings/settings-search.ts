@@ -87,8 +87,8 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
     ['backup-history', '历史备份', '本地 云端 恢复'],
   ],
   plugins: [
-    ['plugin-market', '插件市场', '浏览 目录插件 第三方插件'],
-    ['third-party-plugins', '允许安装第三方插件', '授权 导入'],
+    ['plugin-market', '插件市场', '浏览 目录插件 本地插件包 第三方插件'],
+    ['third-party-plugins', '允许安装本地插件包', '授权 导入'],
     ['plugin-update-check', '自动检测插件更新', '检查 版本'],
     ['catalog-plugin-updates', '目录插件更新', '检查更新 发布 版本'],
     ['installed-plugins', '已安装插件', '插件设置 权限 授权 管理 卸载'],

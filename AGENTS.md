@@ -15,7 +15,7 @@ Use Node.js 24+, pnpm 12.6.0, and stable Rust. Install the [platform dependencie
 - `pnpm run doctor` checks the Windows toolchain.
 - `pnpm dev` starts the desktop app. Use `pnpm dev:web` for UI previews only.
 - `pnpm check` runs type checks, Vitest, and the frontend production build.
-- `pnpm build:desktop` builds the desktop installer. Configure the signed official plugin bundle first.
+- `pnpm build:desktop` builds the desktop installer. Plugin packages are installed separately.
 
 ## Coding Style
 

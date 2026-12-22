@@ -137,7 +137,11 @@ impl PluginManager {
                 let Ok(manifest) = installer::catalog_manifest(&path) else {
                     continue;
                 };
-                if publisher::reserved(&manifest.id) {
+                // Untrusted metadata may be previewed, but a reserved identity must
+                // authenticate before it is shown as an available local package.
+                if publisher::reserved(&manifest.id)
+                    && !self.inspect(&path).is_ok_and(|entry| entry.managed)
+                {
                     continue;
                 }
                 let version = semver::Version::parse(&manifest.version)
@@ -231,7 +235,12 @@ impl PluginManager {
                     semver::Version::parse(version).map_err(|_| invalid("已安装版本无效"))?;
                 let new_version = semver::Version::parse(&manifest.version)
                     .map_err(|_| invalid("插件版本无效"))?;
-                if old_version > new_version || (installed && old_version == new_version) {
+                let adopts_system = package.inspection.managed
+                    && old["systemVersion"].is_null()
+                    && manifest.system_version.is_some();
+                if old_version > new_version
+                    || (installed && old_version == new_version && !adopts_system)
+                {
                     return Err(invalid("更新必须使用高于已安装版本的版本号"));
                 }
             }
@@ -301,6 +310,15 @@ impl PluginManager {
         let manifest = &package.inspection.manifest;
         let manifest_json: Value =
             serde_json::from_slice(&fs::read(package.staging.path().join("manifest.json"))?)?;
+        let archive_path = package.staging.path().join("database/workspace-v0.json");
+        let archive = if archive_path.exists() {
+            if !package.inspection.managed || fs::metadata(&archive_path)?.len() > 16384 {
+                return Err(invalid("不支持的历史工作区声明"));
+            }
+            Some(fs::read_to_string(archive_path)?)
+        } else {
+            None
+        };
         progress(45);
         let instance = ExtismHost::load(
             fs::read(package.staging.path().join(&manifest.entrypoints.wasm))?,
@@ -342,11 +360,12 @@ impl PluginManager {
         }
         self._procedures.invalidate(&manifest.id)?;
         let registration = if package.inspection.managed {
-            self.database.register_catalog_package(
+            self.database.register_catalog_with_archive(
                 &manifest_json,
                 &package.schema,
                 granted_permissions,
                 package.settings.as_ref(),
+                archive.as_deref(),
             )
         } else {
             self.database.register_plugin_with_grants(

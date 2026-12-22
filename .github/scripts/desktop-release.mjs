@@ -317,10 +317,9 @@ function rpmConfig(version) {
 async function validatePlugins(directory, tag) {
   const contents = await readFile(join(directory, 'manifest.json'));
   const sig = await readFile(join(directory, 'manifest.json.sig'), 'utf8');
-  const trustSource = await readFile('apps/desktop/src-tauri/src/core/plugin/official.rs', 'utf8');
-  const key = trustSource.match(/pub const PUBLIC_KEY: &str = "([A-Za-z0-9+/]{43}=)";/);
-  requireCondition(key, 'Could not read the official plugin public key from the desktop program.');
-  const raw = Buffer.from(key[1], 'base64');
+  const source = await json('apps/desktop/src-tauri/plugin-distribution.json');
+  const raw = Buffer.from(source.publicKey, 'base64');
+  requireCondition(raw.length === 32, 'Invalid distribution trust root.');
   const publicKey = createPublicKey({
     key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), raw]),
     format: 'der',
@@ -328,12 +327,24 @@ async function validatePlugins(directory, tag) {
   });
   requireCondition(
     verify(null, contents, publicKey, Buffer.from(sig.trim(), 'base64')),
-    'Official plugin manifest signature is invalid.',
+    'Plugin manifest signature is invalid.',
   );
   const manifest = JSON.parse(contents);
-  const catalogName = 'official-plugins.json';
-  const expectedIds = ['notes', 'task-list', 'fragments', 'subscriptions', 'whiteboard'].map(
-    (name) => 'official.' + name,
+  const catalogName = source.catalog;
+  requireCondition(
+    Array.isArray(manifest.plugins) && manifest.plugins.length > 0,
+    'Missing plugin release entries.',
+  );
+  const expectedIds = manifest.plugins.map((entry) => entry.id);
+  requireCondition(
+    new Set(expectedIds).size === expectedIds.length &&
+      expectedIds.every(
+        (id) =>
+          typeof id === 'string' &&
+          id.startsWith(source.prefix) &&
+          /^[a-z][a-z0-9-]*$/.test(id.slice(source.prefix.length)),
+      ),
+    'Invalid or duplicate publisher entry.',
   );
   const catalog = manifest.schemaVersion === 2 ? await json(join(directory, catalogName)) : null;
   requireCondition(
@@ -349,8 +360,8 @@ async function validatePlugins(directory, tag) {
           manifest.officialCatalogSha256 &&
         Array.isArray(catalog.plugins) &&
         catalog.plugins.length === expectedIds.length &&
-        manifest.plugins?.length === expectedIds.length),
-    'Official plugin release tag does not match its manifest.',
+        new Set(catalog.plugins.map((plugin) => plugin.id)).size === expectedIds.length),
+    'Plugin release tag does not match its manifest.',
   );
   for (const id of expectedIds) {
     const item = manifest.plugins.find((plugin) => plugin.id === id);
@@ -358,7 +369,7 @@ async function validatePlugins(directory, tag) {
       item &&
         stableVersionPattern.test(item.version) &&
         item.asset === `${id}-${item.version}.islune-plugin`,
-      `Official plugin manifest is missing ${id}.`,
+      `Plugin manifest is missing ${id}.`,
     );
     if (catalog) {
       const fields = ['id', 'name', 'nameEn', 'version', 'description', 'minimumHostVersion'];
@@ -367,13 +378,13 @@ async function validatePlugins(directory, tag) {
         entry &&
           stableVersionPattern.test(entry.minimumHostVersion) &&
           fields.every((field) => item[field] === entry[field]),
-        `Official plugin metadata differs from the catalog for ${id}.`,
+        `Plugin metadata differs from the catalog for ${id}.`,
       );
     }
     const path = join(directory, item.asset);
     requireCondition(
       (await stat(path)).size === item.size && (await hash(path)).toString('hex') === item.sha256,
-      `Official plugin asset ${item.asset} failed verification.`,
+      `Plugin asset ${item.asset} failed verification.`,
     );
   }
 }

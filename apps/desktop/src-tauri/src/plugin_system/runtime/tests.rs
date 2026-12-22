@@ -1059,3 +1059,70 @@ fn system_procedure_timings() {
         samples[249], samples[474], samples[494]
     );
 }
+
+#[test]
+fn discovery_exposes_only_active_granted_resource_actions() {
+    let (_temp, db, _) = setup();
+    let mut caller = manifest("1.0.0");
+    caller["permissions"] = json!(["storage.own", "resources.read", "resources.write"]);
+    db.register_plugin(&caller, &schema(1)).unwrap();
+    let mut provider = manifest("1.0.0");
+    provider["id"] = json!("org.example.inventory");
+    provider["dbNamespace"] = json!("inventory");
+    provider["contributes"] = json!({"resources":[{"id":"export-items","type":"items","table":"items","name":"Items","actions":["read","create"]}],"pages":[{"id":"browse","name":"Browse"}]});
+    db.register_plugin(&provider, &schema(1)).unwrap();
+    let discover = |actions: Value| {
+        db.dispatch(
+            "com.example.test",
+            "resources.discover",
+            json!({"type":"items","actions":actions}),
+        )
+        .unwrap()
+    };
+    db.set_plugin_permissions("com.example.test", &["resources.read".into()])
+        .unwrap();
+    let rows = discover(json!(["read"]));
+    let found = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["pluginId"] == "org.example.inventory")
+        .unwrap();
+    assert_eq!(found["pageId"], "browse");
+    assert_eq!(found["actions"], json!(["read"]));
+    assert!(found.get("table").is_none());
+    let absent = |rows: Value| {
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["pluginId"] != "org.example.inventory")
+    };
+    assert!(absent(discover(json!(["create"]))));
+    db.set_plugin_permissions("com.example.test", &[]).unwrap();
+    assert!(absent(discover(json!(["read"]))));
+    db.set_plugin_permissions("com.example.test", &["resources.write".into()])
+        .unwrap();
+    assert!(!absent(discover(json!(["create"]))));
+    db.set_plugin_enabled("org.example.inventory", false)
+        .unwrap();
+    assert!(absent(discover(json!(["create"]))));
+}
+
+#[test]
+#[ignore = "requires ISLUNE_TEST_SDK_PACKAGE built using the standalone SDK UI scaffold"]
+fn standalone_sdk_package_installs_without_an_existing_catalog() {
+    let (_temp, database, manager) = setup();
+    assert_eq!(database.plugin_list().unwrap(), json!([]));
+    let package = PathBuf::from(std::env::var_os("ISLUNE_TEST_SDK_PACKAGE").unwrap());
+    let manifest = manager
+        .install(&package, &["storage.own".into()], true)
+        .unwrap();
+    let page = manifest.entrypoints.ui.as_ref().unwrap();
+    assert!(manager.ui_asset(&manifest.id, page).unwrap().is_file());
+    let view = manager.invoke(&manifest.id, "render", Value::Null).unwrap();
+    assert_eq!(view["type"], "Text");
+    assert_eq!(view["props"]["text"], "Hello, Islune!");
+    let installed = database.plugin_list().unwrap();
+    assert_eq!(installed.as_array().unwrap().len(), 1);
+    assert_eq!(installed[0]["managed"], false);
+}

@@ -176,7 +176,7 @@ pub(crate) async fn startup_load(app: AppHandle) -> CoreResult<Option<CoreError>
     if !ready(&app) {
         attempt_locked(&app, Action::Retry).await?;
     }
-    Ok(app.state::<AppState>().bundled_plugin_error.clone())
+    Ok(app.state::<AppState>().plugin_startup_error.clone())
 }
 
 enum Action {

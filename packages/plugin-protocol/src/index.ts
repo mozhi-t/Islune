@@ -367,6 +367,17 @@ export interface ResourceRef {
   resourceType: string;
   resourceId: string;
 }
+export type ResourceAction = 'read' | 'create' | 'append';
+export type ResourceFilter = { type?: string; actions?: ResourceAction[] };
+export type ResourceProvider = {
+  pluginId: string;
+  pluginName: string;
+  name: string;
+  resourceType: string;
+  actions: ResourceAction[];
+  pageId: string | null;
+};
+
 export interface ResourceQuery {
   provider: string;
   resource: string;

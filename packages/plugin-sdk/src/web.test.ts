@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { invokePlugin, web } from './index';
+import { createSurfaceClient, invokePlugin, web } from './index';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -81,4 +81,18 @@ it('binds embedded requests to the parent and preserves the plugin widget contex
     { type: 'islune-plugin-widget-settings', settings: { limit: 7 } },
     '*',
   );
+});
+
+it('passes only operation and payload across the embedded service boundary', async () => {
+  const send = vi.fn().mockResolvedValue('ok');
+  const request = {
+    pluginId: 'org.example.unrelated',
+    operation: 'attachments.create',
+    payload: { resourceId: 'item' },
+  };
+  await expect(createSurfaceClient(send).service(request)).resolves.toEqual('ok');
+  expect(send).toHaveBeenCalledWith('service_request', {
+    operation: request.operation,
+    payload: request.payload,
+  });
 });

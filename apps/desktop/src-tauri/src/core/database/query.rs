@@ -1034,6 +1034,65 @@ pub(crate) fn search(connection: &Connection, input: &str) -> CoreResult<Value> 
     Ok(Value::Array(results))
 }
 
+/// Return only public descriptors and the subset of operations granted to the caller.
+/// Actual access is re-checked in resource_access at the point of use.
+pub(super) fn discover_resources(
+    connection: &Connection,
+    caller: &str,
+    payload: &Value,
+) -> CoreResult<Value> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Filter {
+        #[serde(rename = "type")]
+        kind: Option<String>,
+        #[serde(default)]
+        actions: Vec<String>,
+    }
+    let filter: Filter =
+        serde_json::from_value(payload.clone()).map_err(|_| schema::invalid("资源筛选条件无效"))?;
+    if filter.actions.len() > 3
+        || filter
+            .actions
+            .iter()
+            .any(|action| !matches!(action.as_str(), "read" | "create" | "append"))
+    {
+        return Err(schema::invalid("未知的资源操作"));
+    }
+    let read = require_permission(connection, caller, "resources.read").is_ok();
+    let write = require_permission(connection, caller, "resources.write").is_ok();
+    let mut statement = connection.prepare_cached(
+        "SELECT p.id,p.name,json_extract(p.manifest,'$.contributes.pages[0].id'),r.value
+         FROM core_plugins p, json_each(p.manifest,'$.contributes.resources') r
+         WHERE p.installed=1 AND p.enabled=1 AND (?1 IS NULL OR json_extract(r.value,'$.type')=?1)
+         ORDER BY p.id,r.key",
+    )?;
+    let mut rows = statement.query([filter.kind])?;
+    let mut results = Vec::new();
+    while let Some(row) = rows.next()? {
+        let id: String = row.get(0)?;
+        let resource: Value = serde_json::from_str(&row.get::<_, String>(3)?)?;
+        let actions: Vec<_> = resource["actions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .filter(|action| id == caller || if *action == "read" { read } else { write })
+            .collect();
+        if actions.is_empty()
+            || !filter
+                .actions
+                .iter()
+                .all(|action| actions.contains(&action.as_str()))
+        {
+            continue;
+        }
+        results.push(json!({"pluginId":id,"pluginName":row.get::<_,String>(1)?,"pageId":row.get::<_,Option<String>>(2)?,
+            "resourceType":resource["type"],"name":resource["name"],"actions":actions}));
+    }
+    Ok(Value::Array(results))
+}
+
 pub(super) fn resource_access(
     connection: &Connection,
     consumer: &str,

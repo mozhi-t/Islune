@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 pub const PLUGIN: &str = "official.task-list";
 
 pub fn canonical_refs(value: &mut Value) {
-    super::ARCHIVE
+    super::archive()
         .renames
         .iter()
         .find(|r| r.target == PLUGIN)

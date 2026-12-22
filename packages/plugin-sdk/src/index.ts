@@ -7,6 +7,8 @@ import type {
   PluginResponse,
   ResourceCreate,
   ResourceQuery,
+  ResourceFilter,
+  ResourceProvider,
   ResourceRef,
   UiNode,
 } from '@islune/plugin-protocol';
@@ -19,6 +21,8 @@ export type {
   PluginSettingOption,
   ResourceCreate,
   ResourceQuery,
+  ResourceFilter,
+  ResourceProvider,
   ResourceRef,
   SearchProviderHit,
   SearchProviderRequest,
@@ -29,7 +33,7 @@ export type {
 import { PluginApiError } from './error';
 
 export { PluginApiError };
-export { invokePlugin, web, type PluginWebHost } from './web';
+export { invokePlugin, web, resourcePage, type PluginWebHost } from './web';
 
 export type HostTransport = (request: string) => string;
 
@@ -91,6 +95,8 @@ export function createPluginContext(transport: HostTransport = wasmTransport) {
         }),
     },
     resources: {
+      discover: (filter: ResourceFilter = {}) =>
+        request<ResourceProvider[]>('resources.discover', { ...filter }),
       query: <T extends Json = Json>(query: ResourceQuery) =>
         request<T[]>('resources.query', { ...query, action: 'read' } as unknown as Json),
       get: <T extends Json = Json>(ref: ResourceRef) =>
@@ -155,5 +161,5 @@ export {
   type TransactionContext,
 } from './transaction';
 
-export { embedded, invokeEmbedded, isEmbedded } from './embedded';
+export { embedded, invokeEmbedded, isEmbedded, createSurfaceClient, surface } from './embedded';
 export { PLUGIN_SYSTEM } from '@islune/plugin-protocol/system';

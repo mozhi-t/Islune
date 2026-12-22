@@ -529,11 +529,11 @@ fn build_state(
         data_dir.join("plugins"),
         database.clone(),
     )?);
-    let bundled_plugin_error =
-        catalog_plugin_updates::install_bundled(app, &data_dir, &database, &plugins)
+    let plugin_startup_error =
+        catalog_plugin_updates::install_test_catalog(app, &data_dir, &database, &plugins)
             .err()
             .map(|error| {
-                log::warn!("Could not load bundled plugins ({}): {error}", error.code);
+                log::warn!("Could not load test catalog ({}): {error}", error.code);
                 error
             });
     let dispatcher = services.clone();
@@ -552,7 +552,7 @@ fn build_state(
         database,
         plugins,
         catalog_updates: catalog_plugin_updates::CatalogUpdates::default(),
-        bundled_plugin_error,
+        plugin_startup_error,
         services,
         sync,
         data_dir,

@@ -11,7 +11,7 @@ pub struct AppState {
     pub database: Arc<Database>,
     pub plugins: Arc<PluginManager>,
     pub catalog_updates: crate::catalog_plugin_updates::CatalogUpdates,
-    pub(super) bundled_plugin_error: Option<crate::core::error::CoreError>,
+    pub(super) plugin_startup_error: Option<crate::core::error::CoreError>,
     pub sync: Arc<SyncService>,
     pub services: Arc<CoreServices>,
     pub data_dir: PathBuf,

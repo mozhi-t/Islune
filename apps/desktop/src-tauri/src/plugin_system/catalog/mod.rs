@@ -153,31 +153,23 @@ fn failure(message: &str) -> CoreError {
     CoreError::new("CATALOG_PLUGIN_UPDATE", message)
 }
 
-/// Install the separately signed packages copied into the Windows bundle.
-pub fn install_bundled(
+/// Load a signed test catalog explicitly requested by a debug process.
+pub fn install_test_catalog(
     app: &AppHandle,
     data: &Path,
     db: &crate::core::database::Database,
     plugins: &PluginManager,
 ) -> CoreResult<()> {
-    let mut directory = app
-        .path()
-        .resolve(
-            &publisher::SOURCE.directory,
-            tauri::path::BaseDirectory::Resource,
-        )
-        .map_err(|_| failure("无法定位随安装器附带的目录插件"))?;
-    if cfg!(debug_assertions)
-        && let Some(path) = std::env::var_os("ISLUNE_OFFICIAL_PLUGIN_DIR")
-    {
-        directory = PathBuf::from(path);
-    }
-    if !directory.join("manifest.json").is_file() {
+    // Integration-test fixture only. Desktop installers never provision plugin packages.
+    if !cfg!(debug_assertions) {
         return Ok(());
     }
+    let Some(directory) = std::env::var_os("ISLUNE_PLUGIN_CATALOG_DIR").map(PathBuf::from) else {
+        return Ok(());
+    };
     let bytes = std::fs::read(directory.join("manifest.json"))?;
     if bytes.len() as u64 > MAX_MANIFEST {
-        return Err(failure("内置目录发布清单超过大小限制"));
+        return Err(failure("目录发布清单超过大小限制"));
     }
     publisher::verify(
         &bytes,
@@ -237,7 +229,7 @@ pub fn install_bundled(
             |_| {},
         );
         if let Err(error) = result {
-            log::error!("Could not install bundled plugin {}: {error}", package.id);
+            log::error!("Could not install test plugin {}: {error}", package.id);
             return Err(error);
         }
     }
@@ -446,6 +438,11 @@ pub async fn catalog_plugin_updates_check(
                 .flatten()
         })
         .collect();
+    if local_versions.is_empty() {
+        scan.fetched = None;
+        scan.candidates.clear();
+        return Ok(Vec::new());
+    }
     let current = |update: &Candidate| {
         local_versions.get(&update.package.id) == Some(&update.current_version)
     };

@@ -68,3 +68,66 @@ export const embedded = {
   updateWidget: (settings: Record<string, unknown>) =>
     window.parent.postMessage({ type: 'islune-plugin-widget-settings', settings }, '*'),
 };
+
+type Request = { operation: string; payload: unknown };
+type ExportFile = { path: string } & (
+  { content: string; base64?: never } | { base64: string; content?: never }
+);
+type Notification = {
+  id: string;
+  title: string;
+  kind?: string;
+  action?: string;
+  duration?: number;
+  temporary?: boolean;
+  description?: string;
+  priority?: number;
+};
+
+/** Typed UI capabilities. Identity is supplied by the surface binding, never the package. */
+export function createSurfaceClient(
+  send: typeof invokeEmbedded = invokeEmbedded,
+  beforeExport?: () => Promise<void>,
+) {
+  return {
+    database: <T = unknown>({ operation, payload }: Request) =>
+      send<T>('database_request', { operation, payload }),
+    service: <T = unknown>({ operation, payload }: Request) =>
+      send<T>('service_request', { operation, payload }),
+    preferences: {
+      get: <T = unknown>(args: { key: string }) => send<T>('setting_get', args),
+      set: (args: { key: string; value: unknown }) => send<void>('setting_set', args),
+    },
+    settings: {
+      get: <T = Record<string, unknown>>() => send<T>('plugin_settings_get', {}),
+      save: <T = Record<string, unknown>>({ changes }: { changes: unknown }) =>
+        send<T>('plugin_settings_save', { changes }),
+    },
+    files: {
+      open: (options: PickerOptions = {}) => send<string | string[] | null>('dialog_open', options),
+      save: (options: PickerOptions = {}) => send<string | null>('dialog_save', options),
+      read: <T = { content: string }>(args: { path: string }) => send<T>('file_import', args),
+      write: (args: ExportFile) => send<void>('file_export', args),
+      importMarkdown: <T = unknown>(args: { path: string }) => send<T>('markdown_import', args),
+      exportMarkdown: async (args: { path: string; content: string; attachmentIds: string[] }) => {
+        await beforeExport?.();
+        return send<void>('markdown_export', args);
+      },
+    },
+    links: { open: (args: { url: string }) => send<void>('external_open', args) },
+    attachments: {
+      importFile: <T = { id: string }>(args: { path: string; resourceId?: string }) =>
+        send<T>('attachment_import', args),
+      read: <T = { dataUrl: string }>(args: { id: string }) => send<T>('attachment_read', args),
+      pasteImage: <T = { id: string }>(args: { source: unknown; resourceId: string }) =>
+        send<T>('attachment_import_clipboard_image', args),
+    },
+    notifications: {
+      send: (args: Notification) => send<void>('notification_send', args),
+      update: (args: { id: string; action: string; disabled?: boolean }) =>
+        send<void>('notification_update', args),
+    },
+  };
+}
+
+export const surface = createSurfaceClient();

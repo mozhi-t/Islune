@@ -152,7 +152,6 @@ pub fn managed_names() -> &'static [&'static str] {
         "islune-setup.exe",
         "app",
         "licenses",
-        "official-plugins",
         crate::DATA_LOCATION_FILE,
     ]
 }

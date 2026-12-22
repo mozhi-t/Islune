@@ -74,7 +74,7 @@ export default function PluginMarketplace() {
               <Tabs.Indicator />
             </Tabs.Tab>
             <Tabs.Tab id="third">
-              第三方插件
+              本地插件包
               <Tabs.Indicator />
             </Tabs.Tab>
           </Tabs.List>
@@ -129,7 +129,7 @@ export default function PluginMarketplace() {
                         {current ? '启用' : '安装'}
                       </Button>
                     ) : (
-                      <Badge color="gray">内置</Badge>
+                      <Badge color="gray">已登记</Badge>
                     )}
                   </li>
                 );
@@ -148,11 +148,11 @@ export default function PluginMarketplace() {
             (allowed ? (
               <>
                 <div className="plugin-market-toolbar">
-                  <ButtonGroup variant="secondary" aria-label="第三方插件操作">
+                  <ButtonGroup variant="secondary" aria-label="本地插件包操作">
                     <Button
                       isIconOnly
-                      aria-label="刷新第三方插件"
-                      title="刷新第三方插件"
+                      aria-label="刷新本地插件包"
+                      title="刷新本地插件包"
                       disabled={refreshing}
                       onClick={() => void refresh()}
                     >
@@ -174,7 +174,13 @@ export default function PluginMarketplace() {
                   <ul className="plugin-market-list">
                     {thirdParty.map(({ manifest, path }) => {
                       const current = installed.find((entry) => entry.id === manifest.id);
-                      const sameVersion = current?.version === manifest.version;
+                      const sameVersion =
+                        current?.version === manifest.version &&
+                        !(
+                          current?.managed &&
+                          !current.manifest?.systemVersion &&
+                          manifest.systemVersion
+                        );
                       return (
                         <li key={manifest.id}>
                           <PluginIdentity plugin={manifest} />
@@ -193,7 +199,7 @@ export default function PluginMarketplace() {
                     })}
                   </ul>
                 ) : search.trim() ? (
-                  <p className="plugin-market-state">没有匹配的第三方插件</p>
+                  <p className="plugin-market-state">没有匹配的本地插件包</p>
                 ) : (
                   <div className="plugin-market-state">
                     <div>
@@ -211,7 +217,7 @@ export default function PluginMarketplace() {
                 )}
               </>
             ) : (
-              <p className="plugin-market-state">第三方插件已被禁用</p>
+              <p className="plugin-market-state">本地插件包安装已关闭</p>
             ))
           )}
         </Tabs.Panel>

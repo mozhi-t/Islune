@@ -32,6 +32,30 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node .github/scripts/desktop-release.mjs plan
 
+  verify-catalog:
+    name: Verify signed catalog compatibility
+    needs: plan
+    if: vars.ISLUNE_OFFICIAL_PLUGIN_TAG != ''
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - name: Verify release signature, catalog, metadata and packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CATALOG_TAG: ${{ vars.ISLUNE_OFFICIAL_PLUGIN_TAG }}
+        run: |
+          source_file=./apps/desktop/src-tauri/plugin-distribution.json
+          repo=$(node -p "require('$source_file').repo")
+          catalog=$(node -p "require('$source_file').catalog")
+          gh release download --repo "$repo" --dir "$RUNNER_TEMP/catalog" \
+            --pattern 'manifest.json' --pattern 'manifest.json.sig' --pattern "$catalog" --pattern '*.islune-plugin' -- "$CATALOG_TAG"
+          node .github/scripts/desktop-release.mjs validate-plugins "$RUNNER_TEMP/catalog" "$CATALOG_TAG"
+
   build:
     name: Build ${{ matrix.target }}
     needs: plan
@@ -46,7 +70,6 @@ jobs:
       RELEASE_TARGET: ${{ matrix.target }}
       RUST_TARGET: ${{ matrix.rustTarget }}
       BUNDLES: ${{ matrix.bundles }}
-      OFFICIAL_PLUGIN_TAG: ${{ vars.ISLUNE_OFFICIAL_PLUGIN_TAG }}
     defaults:
       run:
         shell: bash
@@ -87,18 +110,7 @@ jobs:
           npm install --global pnpm@12.6.0
           pnpm install --frozen-lockfile
           rustup target add "$RUST_TARGET"
-      - name: Fetch and verify signed official plugins
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ISLUNE_OFFICIAL_PLUGIN_DIR: ${{ runner.temp }}/islune-official-plugins
-        run: |
-          test -n "$OFFICIAL_PLUGIN_TAG" || { echo 'Set ISLUNE_OFFICIAL_PLUGIN_TAG to a signed official-plugin release.'; exit 1; }
-          gh release download --repo mozhi-t/Islune-plugins --dir "$ISLUNE_OFFICIAL_PLUGIN_DIR" \
-            --pattern 'manifest.json' --pattern 'manifest.json.sig' --pattern 'official-plugins.json' --pattern 'official.*.islune-plugin' -- "$OFFICIAL_PLUGIN_TAG"
-          node .github/scripts/desktop-release.mjs validate-plugins "$ISLUNE_OFFICIAL_PLUGIN_DIR" "$OFFICIAL_PLUGIN_TAG"
       - name: Build native installers
-        env:
-          ISLUNE_OFFICIAL_PLUGIN_DIR: ${{ runner.temp }}/islune-official-plugins
         run: |
           node .github/scripts/desktop-release.mjs prepare-build "$RELEASE_VERSION"
           if [[ "$RELEASE_TARGET" == linux-* && "$RELEASE_VERSION" == *-beta.* ]]; then
@@ -118,7 +130,11 @@ jobs:
 
   draft:
     name: Sign installers and create draft
-    needs: [plan, build]
+    needs: [plan, build, verify-catalog]
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' &&
+      (needs.verify-catalog.result == 'success' ||
+      (vars.ISLUNE_OFFICIAL_PLUGIN_TAG == '' && needs.verify-catalog.result == 'skipped')) }}
     runs-on: ubuntu-24.04
     environment: desktop-release
     permissions:

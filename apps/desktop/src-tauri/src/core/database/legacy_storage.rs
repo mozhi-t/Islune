@@ -1,4 +1,4 @@
-//! Import the immutable, pre-package workspace format. Only the bundled archive
+//! Import the immutable, pre-package workspace format. Only a fingerprinted archive
 //! descriptor can name physical tables. Plugin manifests cannot supply SQL or aliases.
 use super::{CoreResult, Database, now};
 #[cfg(test)]
@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, sync::LazyLock};
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 struct Archive {
     owners: BTreeMap<String, String>,
     renames: Vec<Rename>,
@@ -53,22 +53,61 @@ struct Preference {
     key: String,
 }
 
-static ARCHIVE: LazyLock<Archive> = LazyLock::new(|| {
-    serde_json::from_str(include_str!(
-        "../../../../../../packages/plugin-protocol/compat/workspace-v0.json"
-    ))
-    .expect("workspace v0 metadata")
-});
+// This descriptor predates the plugin sandbox and names physical columns. Pin
+// the historical file exactly, even for signed packages. Never accept SQL or
+// allow an update to expand the set of legacy tables.
+static ARCHIVE: std::sync::OnceLock<Archive> = std::sync::OnceLock::new();
+static EMPTY: LazyLock<Archive> = LazyLock::new(Archive::default);
+fn archive() -> &'static Archive {
+    #[cfg(test)]
+    if ARCHIVE.get().is_none() {
+        load(include_str!(
+            "../../../../../../tests/fixtures/legacy-plugins/workspace-v0.json"
+        ))
+        .expect("legacy fixture");
+    }
+    ARCHIVE.get().unwrap_or(&EMPTY)
+}
+
+fn load(text: &str) -> CoreResult<()> {
+    use sha2::{Digest, Sha256};
+    if text.len() > 16384
+        || hex::encode(Sha256::digest(text.replace("\r\n", "\n").as_bytes()))
+            != "c777633438296a410732f5a89c8d821e7e0df28ffa558f2d08c55339f5e056c5"
+    {
+        return Err(CoreError::new(
+            "INVALID_PLUGIN",
+            "历史数据迁移声明与已知格式不符",
+        ));
+    }
+    if ARCHIVE.get().is_none() {
+        let _ = ARCHIVE.set(serde_json::from_str(text)?);
+    }
+    Ok(())
+}
+
+pub(crate) fn prepare(text: &str) -> CoreResult<()> {
+    load(text)
+}
+
+pub(super) fn record(connection: &Connection, text: &str) -> CoreResult<()> {
+    load(text)?;
+    connection.execute(
+        "INSERT OR IGNORE INTO core_meta(key,value) VALUES('workspace_archive_v0',?1)",
+        [text],
+    )?;
+    upgrade(connection)
+}
 
 pub(super) fn reserved(namespace: &str, id: &str) -> bool {
-    ARCHIVE
+    archive()
         .owners
         .get(namespace)
         .is_some_and(|owner| owner != id)
 }
 
 pub(crate) fn is_snapshot(name: &str) -> bool {
-    ARCHIVE
+    archive()
         .renames
         .iter()
         .filter_map(|item| item.snapshot.as_ref())
@@ -76,7 +115,18 @@ pub(crate) fn is_snapshot(name: &str) -> bool {
 }
 
 pub(super) fn upgrade(connection: &Connection) -> CoreResult<()> {
-    for rule in &ARCHIVE.counters {
+    use rusqlite::OptionalExtension;
+    if let Some(text) = connection
+        .query_row(
+            "SELECT value FROM core_meta WHERE key='workspace_archive_v0'",
+            [],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()?
+    {
+        load(&text)?;
+    }
+    for rule in &archive().counters {
         let Counter {
             table,
             group,
@@ -97,7 +147,7 @@ pub(super) fn upgrade(connection: &Connection) -> CoreResult<()> {
         connection.execute("INSERT OR IGNORE INTO core_plugin_storage(plugin_id,kind,key,value,updated_at)
      SELECT plugin_id,?3||substr(kind,length(?2)+1),key,value,updated_at FROM core_plugin_storage WHERE plugin_id=?1 AND substr(kind,1,length(?2))=?2",params![rule.owner,rule.old_bucket,rule.bucket])?;
     }
-    for rule in &ARCHIVE.preferences {
+    for rule in &archive().preferences {
         let args = params![rule.owner, rule.source, rule.bucket, rule.key];
         connection.execute("INSERT OR IGNORE INTO core_plugin_storage(plugin_id,kind,key,value,updated_at)
     SELECT ?1,?3,?4,value,updated_at FROM core_settings WHERE scope='app' AND key=?2 AND EXISTS(SELECT 1 FROM core_plugins WHERE id=?1)",args)?;
@@ -106,7 +156,7 @@ pub(super) fn upgrade(connection: &Connection) -> CoreResult<()> {
     Ok(())
 }
 pub(super) fn snapshot_before_rename(db: &Database, c: &Connection, id: &str) -> CoreResult<()> {
-    for rule in &ARCHIVE.renames {
+    for rule in &archive().renames {
         if rule.target == id
             && let Some(prefix) = &rule.snapshot
             && let Some(path) = c.path().filter(|p| !p.is_empty())
@@ -126,7 +176,7 @@ pub(super) fn snapshot_before_rename(db: &Database, c: &Connection, id: &str) ->
     Ok(())
 }
 pub(crate) fn resource_provider(id: &str) -> &str {
-    ARCHIVE
+    archive()
         .renames
         .iter()
         .find(|item| item.source == id)
@@ -134,7 +184,7 @@ pub(crate) fn resource_provider(id: &str) -> &str {
 }
 pub(super) fn previous_permission(permission: &str) -> Option<String> {
     let path = permission.strip_prefix("resources.")?;
-    ARCHIVE.renames.iter().find_map(|item| {
+    archive().renames.iter().find_map(|item| {
         path.strip_prefix(&item.target)?
             .strip_prefix('.')
             .map(|name| format!("resources.{}.{name}", item.source))
@@ -142,7 +192,7 @@ pub(super) fn previous_permission(permission: &str) -> Option<String> {
 }
 pub(super) fn canonical_change(change: &SyncChange) -> SyncChange {
     let mut result = change.clone();
-    for rule in &ARCHIVE.renames {
+    for rule in &archive().renames {
         if change.plugin_id == rule.source {
             result.plugin_id.clone_from(&rule.target);
         }
@@ -163,7 +213,7 @@ pub(super) fn canonical_change(change: &SyncChange) -> SyncChange {
     result
 }
 pub(super) fn migrate_identity(c: &Connection, id: &str) -> CoreResult<()> {
-    if let Some(rule) = ARCHIVE.renames.iter().find(|item| item.target == id) {
+    if let Some(rule) = archive().renames.iter().find(|item| item.target == id) {
         rule.migrate(c)?;
     }
     Ok(())
@@ -280,7 +330,7 @@ impl Rename {
         ]
         .into_iter()
         .chain(
-            ARCHIVE
+            archive()
                 .references
                 .iter()
                 .map(|(t, c)| (t.as_str(), c.as_str())),
@@ -304,7 +354,7 @@ impl Rename {
         ]
         .into_iter()
         .chain(
-            ARCHIVE
+            archive()
                 .documents
                 .iter()
                 .map(|(t, c)| (t.as_str(), c.as_str())),
@@ -441,9 +491,12 @@ fn exists(db: &Connection, table: &str) -> CoreResult<bool> {
     )?)
 }
 pub(super) fn aliases() -> &'static str {
+    if archive().renames.is_empty() {
+        return "{}";
+    }
     static ALIASES: LazyLock<String> = LazyLock::new(|| {
         serde_json::to_string(
-            &ARCHIVE
+            &archive()
                 .renames
                 .iter()
                 .map(|r| (&r.source, &r.target))
@@ -461,3 +514,9 @@ pub(crate) mod fragments;
 #[cfg(test)]
 #[path = "../../../../../../tests/fixtures/legacy-plugins/task_list.rs"]
 pub(crate) mod task_list;
+
+#[cfg(test)]
+#[test]
+fn refuses_modified_archive_even_if_another_migration_already_ran() {
+    assert!(load(r#"{"counters":[{"table":"core_settings"}]}"#).is_err());
+}

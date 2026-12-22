@@ -170,7 +170,10 @@ pub async fn plugin_install(
     let handle = app.clone();
     let result = super::blocking(move || {
         if database.get_setting("ui.pluginPreferences")?["allowThirdParty"] != true {
-            return Err(CoreError::new("THIRD_PARTY_DISABLED", "第三方插件已被禁用"));
+            return Err(CoreError::new(
+                "THIRD_PARTY_DISABLED",
+                "本地插件包安装已关闭",
+            ));
         }
         crate::privacy_password::authorize_plugin_install(
             &handle,

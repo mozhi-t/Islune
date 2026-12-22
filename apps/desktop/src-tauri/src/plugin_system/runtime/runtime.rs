@@ -66,6 +66,10 @@ impl HostBridge {
                             parsed.operation.split('.').next().unwrap_or_default(),
                             &parsed.payload,
                         ),
+                    "resources.discover" => {
+                        self.database
+                            .dispatch(identity, "resources.discover", parsed.payload)
+                    }
                     op if op.starts_with("database.") => self.database.dispatch(
                         identity,
                         op.trim_start_matches("database."),

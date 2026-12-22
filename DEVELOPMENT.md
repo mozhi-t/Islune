@@ -106,9 +106,9 @@ WebView2 150及以上的管理员宿主会忽略环境变量中的调试参数�
 
 ## 代码与数据边界
 
-React 外壳位于 `apps/desktop/src`，Rust Core 位于 `apps/desktop/src-tauri/src/core`。Windows 发行包从 [Islune-plugins](https://github.com/mozhi-t/Islune-plugins) 获取已签名的官方插件包，安装到数据目录后加载各自的页面和小组件。插件页面在独立的浏览器源中运行，通过受控消息桥请求宿主能力，WASM 走绑定身份的 HostBridge。
+React 外壳位于 `apps/desktop/src`，Rust Core 位于 `apps/desktop/src-tauri/src/core`。主程序按安装清单加载插件页面和小组件。插件页面在独立的浏览器源中运行，通过受控消息桥请求宿主能力，WASM 走绑定身份的 HostBridge。
 
-将 `ISLUNE_OFFICIAL_PLUGIN_DIR` 指向包含发布清单、签名和全部插件包的目录后执行 `pnpm build:desktop`。安装器携带清单所列的 `.islune-plugin`、`manifest.json` 和 `manifest.json.sig`。应用启动时验证签名并把插件装到数据目录。`pnpm dev` 同样读取该目录，默认使用 `dist/official-plugins`。`pnpm dev:web` 预览宿主界面。插件的界面测试在 `Islune-plugins` 中运行，宿主的原生装包验收可用 `pnpm test:desktop:windows -Spec tests/e2e/native/official-plugins.e2e.mjs`，该用例使用隔离数据目录。
+`pnpm build:desktop` 和 `pnpm dev` 均不需要插件仓库、签名清单或插件包。`pnpm dev:web` 预览宿主界面。插件界面测试在插件仓库中运行。要验证签名安装流程，仅在调试测试进程中将 `ISLUNE_PLUGIN_CATALOG_DIR` 指向含签名清单和兼容当前协议的插件包目录，运行 `pnpm test:desktop:windows -Spec tests/e2e/native/official-plugins.e2e.mjs`。该用例使用隔离数据目录。
 
 业务修改、版本历史和同步日志在同一事务内提交。跨插件使用授权 Resource API，附件使用 Core API。插件不得获得 SQLite 连接、任意本机路径或主窗口 IPC。收集窗口通过 `capture_targets` 读取目标 ID 和名称，通过受限的 `capture_create` 将文本交给目标插件。
 

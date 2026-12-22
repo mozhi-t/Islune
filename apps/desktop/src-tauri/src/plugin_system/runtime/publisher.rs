@@ -10,7 +10,6 @@ pub struct Distribution {
     pub public_key: String,
     pub prefix: String,
     pub repo: String,
-    pub directory: String,
     pub catalog: String,
 }
 

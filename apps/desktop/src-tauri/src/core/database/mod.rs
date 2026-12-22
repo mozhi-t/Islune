@@ -233,12 +233,20 @@ impl Database {
             None,
             None,
             PluginRegistration::LegacyBundle,
+            None,
         )
     }
 
     #[cfg(test)]
     pub fn register_plugin(&self, manifest: &Value, schema: &Value) -> CoreResult<()> {
-        self.register_inner(manifest, schema, None, None, PluginRegistration::ThirdParty)
+        self.register_inner(
+            manifest,
+            schema,
+            None,
+            None,
+            PluginRegistration::ThirdParty,
+            None,
+        )
     }
 
     pub fn register_plugin_with_grants(
@@ -254,9 +262,11 @@ impl Database {
             Some(permissions),
             settings,
             PluginRegistration::ThirdParty,
+            None,
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn register_catalog_package(
         &self,
         manifest: &Value,
@@ -264,12 +274,26 @@ impl Database {
         permissions: &[String],
         settings: Option<&Value>,
     ) -> CoreResult<()> {
+        self.register_catalog_with_archive(manifest, schema, permissions, settings, None)
+    }
+    pub(crate) fn register_catalog_with_archive(
+        &self,
+        manifest: &Value,
+        schema: &Value,
+        permissions: &[String],
+        settings: Option<&Value>,
+        archive: Option<&str>,
+    ) -> CoreResult<()> {
+        if let Some(text) = archive {
+            legacy_storage::prepare(text)?;
+        }
         self.register_inner(
             manifest,
             schema,
             Some(permissions),
             settings,
             PluginRegistration::SignedCatalog,
+            archive,
         )
     }
 
@@ -297,6 +321,7 @@ impl Database {
         grants: Option<&[String]>,
         package_settings: Option<&Value>,
         registration: PluginRegistration,
+        archive: Option<&str>,
     ) -> CoreResult<()> {
         let id = manifest["id"]
             .as_str()
@@ -357,6 +382,9 @@ impl Database {
         let mut connection = self.lock()?;
         legacy_storage::snapshot_before_rename(self, &connection, id)?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if let Some(text) = archive {
+            legacy_storage::record(&transaction, text)?;
+        }
         legacy_storage::migrate_identity(&transaction, id)?;
         let existing: Option<(String, String, i64)> = transaction
             .query_row(
@@ -601,7 +629,7 @@ impl Database {
             "UPDATE core_plugins SET installed=1,enabled=1,updated_at=?2 WHERE id=?1 AND official=1",
             params![id, now()],
         )? == 0 {
-            return Err(CoreError::new("PLUGIN_NOT_FOUND", "未找到内置目录插件"));
+            return Err(CoreError::new("PLUGIN_NOT_FOUND", "未找到目录插件"));
         }
         let (definition, declared) = settings::definition(&tx, id)?;
         settings::reconcile(&tx, id, &definition, declared)?;
@@ -711,6 +739,9 @@ impl Database {
             return Ok(result);
         }
         ensure_active(&connection, plugin_id)?;
+        if operation == "resources.discover" {
+            return query::discover_resources(&connection, plugin_id, &payload);
+        }
         if operation == "resources.query" || operation == "resource.query" {
             return query::resource_query(&connection, plugin_id, &payload);
         }

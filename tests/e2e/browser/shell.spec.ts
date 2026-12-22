@@ -135,8 +135,8 @@ test('plugin management uses the settings route and opens a searchable marketpla
   await market.getByRole('searchbox', { name: '搜索插件' }).fill('白板');
   await expect(market.getByRole('tabpanel').getByText('白板', { exact: true })).toBeVisible();
   await expect(market.getByRole('tabpanel').getByText('任务清单', { exact: true })).toHaveCount(0);
-  await market.getByRole('tab', { name: '第三方插件' }).click();
-  await expect(market.getByText('第三方插件已被禁用')).toBeVisible();
+  await market.getByRole('tab', { name: '本地插件包' }).click();
+  await expect(market.getByText('本地插件包安装已关闭')).toBeVisible();
 });
 
 test('installed plugins use the inline controls, right sheets and a compact action menu', async ({
