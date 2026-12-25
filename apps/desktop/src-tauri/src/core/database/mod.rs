@@ -79,6 +79,7 @@ pub struct Database {
 }
 
 pub(crate) struct PluginInstallRecord {
+    pub namespace: String,
     pub version: String,
     pub installed: bool,
     pub managed: bool,
@@ -249,6 +250,7 @@ impl Database {
         )
     }
 
+    #[cfg(test)]
     pub fn register_plugin_with_grants(
         &self,
         manifest: &Value,
@@ -274,17 +276,21 @@ impl Database {
         permissions: &[String],
         settings: Option<&Value>,
     ) -> CoreResult<()> {
-        self.register_catalog_with_archive(manifest, schema, permissions, settings, None)
+        self.register_package(manifest, schema, permissions, settings, true, None)
     }
-    pub(crate) fn register_catalog_with_archive(
+    pub(crate) fn register_package(
         &self,
         manifest: &Value,
         schema: &Value,
         permissions: &[String],
         settings: Option<&Value>,
+        managed: bool,
         archive: Option<&str>,
     ) -> CoreResult<()> {
         if let Some(text) = archive {
+            if !managed {
+                return Err(schema::invalid("历史工作区声明需要已验证的目录来源"));
+            }
             legacy_storage::prepare(text)?;
         }
         self.register_inner(
@@ -292,7 +298,11 @@ impl Database {
             schema,
             Some(permissions),
             settings,
-            PluginRegistration::SignedCatalog,
+            if managed {
+                PluginRegistration::SignedCatalog
+            } else {
+                PluginRegistration::ThirdParty
+            },
             archive,
         )
     }
@@ -302,7 +312,7 @@ impl Database {
         id: &str,
     ) -> CoreResult<Option<PluginInstallRecord>> {
         Ok(self.lock()?.query_row(
-            "SELECT version, installed, official, json_type(manifest, '$.entrypoints.wasm')='text', json_extract(manifest,'$.systemVersion') FROM core_plugins WHERE id=?1",
+            "SELECT version, installed, official, json_type(manifest, '$.entrypoints.wasm')='text', json_extract(manifest,'$.systemVersion'), db_namespace FROM core_plugins WHERE id=?1",
             [id],
             |row| Ok(PluginInstallRecord {
                 version: row.get(0)?,
@@ -310,6 +320,7 @@ impl Database {
                 managed: row.get(2)?,
                 packaged: row.get::<_, Option<bool>>(3)?.unwrap_or(false),
                 system_version: row.get(4)?,
+                namespace: row.get(5)?,
             }),
         ).optional()?)
     }
@@ -420,7 +431,19 @@ impl Database {
             return Err(schema::invalid("修改 Schema 必须增加 schemaVersion"));
         }
         let time = now();
-        transaction.execute("INSERT INTO core_plugins(id,name,version,api_version,db_namespace,manifest,schema_json,schema_version,official,installed_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?10) ON CONFLICT(id) DO UPDATE SET name=excluded.name,version=excluded.version,api_version=excluded.api_version,manifest=excluded.manifest,schema_json=excluded.schema_json,schema_version=excluded.schema_version,enabled=CASE WHEN excluded.official=0 AND core_plugins.installed=0 THEN 1 ELSE core_plugins.enabled END,installed=CASE WHEN excluded.official=1 THEN core_plugins.installed ELSE 1 END,updated_at=excluded.updated_at", params![id,name,version,api,namespace,serde_json::to_string(manifest)?,encoded,schema.schema_version,managed,time])?;
+        // Reinstalling reactivates a plugin. Upgrades preserve its enabled state.
+        // Replaying legacy metadata never revives an uninstalled plugin.
+        transaction.execute(
+            "INSERT INTO core_plugins(id,name,version,api_version,db_namespace,manifest,schema_json,schema_version,official,installed_at,updated_at)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?10)
+             ON CONFLICT(id) DO UPDATE SET name=excluded.name,version=excluded.version,
+                 api_version=excluded.api_version,manifest=excluded.manifest,
+                 schema_json=excluded.schema_json,schema_version=excluded.schema_version,
+                 enabled=CASE WHEN ?11 AND core_plugins.installed=0 THEN 1 ELSE core_plugins.enabled END,
+                 installed=CASE WHEN ?11 THEN 1 ELSE core_plugins.installed END,updated_at=excluded.updated_at",
+             params![id,name,version,api,namespace,serde_json::to_string(manifest)?,encoded,schema.schema_version,
+                     managed,time,registration != PluginRegistration::LegacyBundle],
+        )?;
         schema::install_schema(&transaction, id, namespace, &schema, previous.as_ref())?;
         if let Some(old) = &previous {
             for table in &schema.tables {
@@ -626,7 +649,7 @@ impl Database {
         let mut connection = self.lock()?;
         let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         if tx.execute(
-            "UPDATE core_plugins SET installed=1,enabled=1,updated_at=?2 WHERE id=?1 AND official=1",
+            "UPDATE core_plugins SET installed=1,enabled=1,updated_at=?2 WHERE id=?1 AND installed=0 AND official=1 AND json_type(manifest, '$.entrypoints.wasm') IS NULL",
             params![id, now()],
         )? == 0 {
             return Err(CoreError::new("PLUGIN_NOT_FOUND", "未找到目录插件"));

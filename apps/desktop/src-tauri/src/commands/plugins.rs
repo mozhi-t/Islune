@@ -57,15 +57,16 @@ pub async fn plugin_market_catalog(
     super::blocking(move || plugins.market_catalog()).await
 }
 #[tauri::command]
-pub fn plugin_catalog_restore(
+pub async fn plugin_catalog_restore(
     _activity: crate::storage_maintenance::Activity,
     app: AppHandle,
-    state: State<AppState>,
+    state: State<'_, AppState>,
     id: String,
     password: Option<String>,
 ) -> CoreResult<()> {
     crate::privacy_password::authorize_plugin_install(&app, &state, password)?;
-    state.plugins.restore_catalog(&id)?;
+    let plugins = state.plugins.clone();
+    super::blocking(move || plugins.restore_catalog(&id)).await?;
     let _ = app.emit("plugins-changed", ());
     Ok(())
 }
@@ -215,14 +216,15 @@ pub fn plugin_permissions(
     Ok(())
 }
 #[tauri::command]
-pub fn plugin_uninstall(
+pub async fn plugin_uninstall(
     _activity: crate::storage_maintenance::Activity,
     app: AppHandle,
-    state: State<AppState>,
+    state: State<'_, AppState>,
     id: String,
     purge: bool,
 ) -> CoreResult<()> {
-    state.plugins.uninstall(&id, purge)?;
+    let plugins = state.plugins.clone();
+    super::blocking(move || plugins.uninstall(&id, purge)).await?;
     let _ = app.emit("plugins-changed", ());
     Ok(())
 }

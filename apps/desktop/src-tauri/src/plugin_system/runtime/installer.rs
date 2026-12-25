@@ -143,6 +143,74 @@ fn prepare_bytes(
         output.write_all(&data)?;
         output.sync_all()?;
     }
+    inspect_staging(staging, checksums, expanded, checksum, trusted_keys)
+}
+
+// Recreate staging from the signed file list. Never reactivate a directory in
+// place: extra files are not part of the package and may have appeared later.
+pub(super) fn prepare_cached(
+    directory: &Path,
+    staging_root: &Path,
+    trusted_keys: &BTreeMap<String, String>,
+) -> CoreResult<PreparedPackage> {
+    let root = directory.canonicalize()?;
+    if fs::symlink_metadata(directory)?.file_type().is_symlink() {
+        return Err(invalid("插件缓存目录不能为符号链接"));
+    }
+    let read_file = |name: &str, limit: u64| -> CoreResult<Vec<u8>> {
+        safe_relative_path(name)?;
+        let path = root.join(name).canonicalize()?;
+        if !path.starts_with(&root) || !path.is_file() {
+            return Err(invalid("缓存文件不在插件目录内"));
+        }
+        let mut bytes = Vec::new();
+        File::open(path)?.take(limit + 1).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > limit {
+            return Err(invalid("插件缓存文件过大"));
+        }
+        Ok(bytes)
+    };
+    let signature = read_file("signature.json", MAX_FILE_BYTES)?;
+    let signed: PackageSignature = serde_json::from_slice(&signature)?;
+    if signed.files.len() >= 4096 {
+        return Err(invalid("插件文件数量无效"));
+    }
+    let staging = tempfile::Builder::new()
+        .prefix("restore-")
+        .tempdir_in(staging_root)?;
+    fs::write(staging.path().join("signature.json"), &signature)?;
+    let mut total = signature.len() as u64;
+    let mut names = HashSet::from([String::from("signature.json")]);
+    let mut checksums = BTreeMap::new();
+    for name in signed.files.keys() {
+        if !names.insert(name.to_lowercase()) {
+            return Err(invalid("插件缓存文件重名"));
+        }
+        let data = read_file(name, MAX_FILE_BYTES.min(MAX_EXPANDED_BYTES - total))?;
+        total += data.len() as u64;
+        let path = staging.path().join(name);
+        fs::create_dir_all(path.parent().unwrap())?;
+        fs::write(path, &data)?;
+        checksums.insert(name.clone(), hex::encode(Sha256::digest(&data)));
+    }
+    // No transport archive exists during offline recovery. Its signed manifest
+    // identifies the cached package, and all file digests are rechecked below.
+    inspect_staging(
+        staging,
+        checksums,
+        total,
+        hex::encode(Sha256::digest(signature)),
+        trusted_keys,
+    )
+}
+
+fn inspect_staging(
+    staging: tempfile::TempDir,
+    mut checksums: BTreeMap<String, String>,
+    expanded: u64,
+    checksum: String,
+    trusted_keys: &BTreeMap<String, String>,
+) -> CoreResult<PreparedPackage> {
     let manifest = PluginManifest::parse(&fs::read(staging.path().join("manifest.json"))?)?;
     let wasm = fs::read(staging.path().join(&manifest.entrypoints.wasm))?;
     if !wasm.starts_with(b"\0asm\x01\0\0\0") {
@@ -281,9 +349,9 @@ pub fn safe_remove_directory(root: &Path, target: &Path) -> CoreResult<()> {
     if !target.exists() {
         return Ok(());
     }
-    let root = root.canonicalize()?;
-    let target = target.canonicalize()?;
-    if target == root || !target.starts_with(&root) {
+    // The manager builds paths from a canonical root. Never delete through
+    // a redirected cache or rollback path, even if it points to another plugin.
+    if target == root || !target.starts_with(root) || target.canonicalize()? != target {
         return Err(invalid("插件清理路径超出安装目录"));
     }
     fs::remove_dir_all(target)?;
@@ -402,5 +470,13 @@ mod tests {
             "verified:example"
         );
         assert!(prepare_bytes(&package(true), "hash".into(), temp.path(), &trust).is_err());
+        let original = prepare_bytes(&package(false), "hash".into(), temp.path(), &trust).unwrap();
+        let cached = original.staging.path();
+        fs::write(cached.join("extra.js"), "unexpected").unwrap();
+        let restored = prepare_cached(cached, temp.path(), &trust).unwrap();
+        assert_eq!(restored.inspection.signature, "verified:example");
+        assert!(!restored.staging.path().join("extra.js").exists());
+        fs::write(cached.join("engine.wasm"), b"\0asm\x01\0\0\0altered").unwrap();
+        assert!(prepare_cached(cached, temp.path(), &trust).is_err());
     }
 }

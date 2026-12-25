@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { completeOnboarding, invoke, navigate } from './helpers.mjs';
+import {
+  assertDenied,
+  completeOnboarding,
+  invoke,
+  invokeResult,
+  navigate,
+  switchToOtherWindow,
+} from './helpers.mjs';
 
 describe('independent signed plugins', function () {
   const pages = [];
@@ -199,5 +206,35 @@ describe('independent signed plugins', function () {
     await navigate(path);
     await frame.waitForDisplayed();
     assert.ok(await isSameFrame());
+  });
+
+  it('uninstalls and verifies offline packages before restoring their permissions', async function () {
+    const { id } = release.plugins[0];
+    const installed = async () => (await invoke('plugin_list')).find((item) => item.id === id);
+    const previous = await installed();
+    assert.ok(previous);
+    const root = join(process.env.ISLUNE_DATA_DIR, 'plugins');
+    await invoke('plugin_uninstall', { id, purge: false });
+    assert.equal(await installed(), undefined);
+    assert.ok(!(await readdir(root)).includes(id));
+    assert.ok((await readdir(join(root, '.offline', id))).includes('signature.json'));
+    assertDenied(await invokeResult('plugin_catalog_restore', { id }));
+    const main = await browser.getWindowHandle();
+    try {
+      await invoke('plugin_market_open');
+      await switchToOtherWindow(
+        main,
+        () => window.__TAURI_INTERNALS__?.metadata?.currentWindow?.label === 'marketplace',
+      );
+      await invoke('plugin_catalog_restore', { id });
+      await browser.closeWindow();
+    } finally {
+      await browser.switchToWindow(main);
+    }
+    const restored = await installed();
+    assert.equal(restored.version, previous.version);
+    assert.equal(restored.enabled, true);
+    assert.deepEqual(restored.grantedPermissions, previous.grantedPermissions);
+    assert.ok(!(await readdir(join(root, '.offline'))).includes(id));
   });
 });

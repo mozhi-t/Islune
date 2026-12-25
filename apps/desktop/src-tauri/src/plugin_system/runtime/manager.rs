@@ -18,6 +18,19 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum InstallIntent {
+    Explicit,
+    Background,
+    Restore,
+}
+
+enum InstallPlan {
+    Skip,
+    New,
+    Existing,
+}
+
 struct WindowBinding {
     plugin_id: String,
     token: String,
@@ -44,10 +57,15 @@ fn lock_error<T>(_: std::sync::PoisonError<T>) -> CoreError {
 
 impl PluginManager {
     pub fn new(root: PathBuf, database: Arc<Database>) -> CoreResult<Self> {
-        for folder in [".staging", ".rollback", ".journal"] {
-            fs::create_dir_all(root.join(folder))?;
-        }
+        fs::create_dir_all(&root)?;
         let root = root.canonicalize()?;
+        for folder in [".staging", ".rollback", ".journal", ".offline"] {
+            let directory = root.join(folder);
+            fs::create_dir_all(&directory)?;
+            if directory.canonicalize()? != directory {
+                return Err(invalid("插件管理目录不能重定向"));
+            }
+        }
         let trusted_keys = if root.join("trusted-keys.json").is_file() {
             serde_json::from_slice(&fs::read(root.join("trusted-keys.json"))?)?
         } else {
@@ -215,36 +233,7 @@ impl PluginManager {
             ));
         }
         permissions::validate_grants(&manifest.permissions, granted_permissions)?;
-        let plugins = self.database.plugin_list()?;
-        if let Some(old) = plugins
-            .as_array()
-            .and_then(|items| items.iter().find(|p| p["id"] == manifest.id))
-        {
-            if old["managed"].as_bool().unwrap_or(false) != package.inspection.managed {
-                return Err(invalid("更新包来源与已安装插件不符"));
-            }
-            if old["dbNamespace"]
-                .as_str()
-                .is_some_and(|ns| ns != manifest.db_namespace)
-            {
-                return Err(invalid("升级不可更改数据库命名空间"));
-            }
-            if let Some(version) = old["version"].as_str() {
-                let installed = old["installed"].as_bool().unwrap_or(true);
-                let old_version =
-                    semver::Version::parse(version).map_err(|_| invalid("已安装版本无效"))?;
-                let new_version = semver::Version::parse(&manifest.version)
-                    .map_err(|_| invalid("插件版本无效"))?;
-                let adopts_system = package.inspection.managed
-                    && old["systemVersion"].is_null()
-                    && manifest.system_version.is_some();
-                if old_version > new_version
-                    || (installed && old_version == new_version && !adopts_system)
-                {
-                    return Err(invalid("更新必须使用高于已安装版本的版本号"));
-                }
-            }
-        }
+        self.check_install(&package.inspection, InstallIntent::Explicit)?;
         self.commit_package(&package, granted_permissions, |_| {})
     }
 
@@ -257,7 +246,6 @@ impl PluginManager {
         progress: impl Fn(u8),
     ) -> CoreResult<bool> {
         let _guard = self.lifecycle.lock().map_err(lock_error)?;
-        let record = self.database.plugin_install_record(expected_id)?;
         self.recover_installations()?;
         progress(10);
         let package =
@@ -270,35 +258,71 @@ impl PluginManager {
         {
             return Err(invalid("插件安装包与目录发布清单不符"));
         }
-        if let Some(old) = &record {
-            if !old.managed {
-                return Err(invalid("目录插件身份不匹配"));
-            }
-            if !old.installed {
-                return Ok(false);
-            }
-            let next =
-                semver::Version::parse(expected_version).map_err(|_| invalid("插件版本无效"))?;
-            let previous =
-                semver::Version::parse(&old.version).map_err(|_| invalid("已安装版本无效"))?;
-            let present = self.root.join(expected_id).join("manifest.json").is_file();
-            // Only a verified distribution can transition a pre-system bundle once at the same version.
-            let adopts_system = old.system_version.is_none() && manifest.system_version.is_some();
-            if old.packaged && (next < previous || (present && next == previous && !adopts_system))
-            {
-                return Ok(false);
-            }
-            if !old.packaged && next < semver::Version::new(1, 0, 0) {
-                return Err(invalid("独立目录插件版本必须为 v1.0.0 或更高"));
-            }
-        }
-        let mut grants = match record {
-            Some(_) => self.database.plugin_permissions(expected_id)?,
-            None => permissions::initial_grants(&manifest.permissions),
+        self.install_with_saved_permissions(&package, InstallIntent::Background, progress)
+    }
+
+    fn install_with_saved_permissions(
+        &self,
+        package: &installer::PreparedPackage,
+        intent: InstallIntent,
+        progress: impl Fn(u8),
+    ) -> CoreResult<bool> {
+        let manifest = &package.inspection.manifest;
+        let mut grants = match self.check_install(&package.inspection, intent)? {
+            InstallPlan::Skip => return Ok(false),
+            InstallPlan::Existing => self.database.plugin_permissions(&manifest.id)?,
+            InstallPlan::New => permissions::initial_grants(&manifest.permissions),
         };
         grants.retain(|grant| manifest.permissions.contains(grant));
-        self.commit_package(&package, &grants, progress)?;
+        self.commit_package(package, &grants, progress)?;
         Ok(true)
+    }
+
+    fn check_install(
+        &self,
+        package: &PackageInspection,
+        intent: InstallIntent,
+    ) -> CoreResult<InstallPlan> {
+        let manifest = &package.manifest;
+        let Some(old) = self.database.plugin_install_record(&manifest.id)? else {
+            if intent == InstallIntent::Restore {
+                return Err(invalid("插件没有可恢复的安装记录"));
+            }
+            return Ok(InstallPlan::New);
+        };
+        if old.managed != package.managed {
+            return Err(invalid("更新包来源与已安装插件不符"));
+        }
+        if !old.installed && intent == InstallIntent::Background {
+            return Ok(InstallPlan::Skip);
+        }
+        if intent == InstallIntent::Restore && (old.installed || old.version != manifest.version) {
+            return Err(invalid("恢复包与已卸载插件版本不符"));
+        }
+        let next =
+            semver::Version::parse(&manifest.version).map_err(|_| invalid("插件版本无效"))?;
+        if !old.packaged {
+            if next < semver::Version::new(1, 0, 0) {
+                return Err(invalid("旧工作区迁移需要 v1.0.0 或更高版本的插件"));
+            }
+            return Ok(InstallPlan::Existing);
+        }
+        if old.namespace != manifest.db_namespace {
+            return Err(invalid("升级不可更改数据库命名空间"));
+        }
+        let previous =
+            semver::Version::parse(&old.version).map_err(|_| invalid("已安装版本无效"))?;
+        let adopts_system =
+            package.managed && old.system_version.is_none() && manifest.system_version.is_some();
+        let missing = !self.root.join(&manifest.id).join("manifest.json").is_file();
+        if next < previous || (old.installed && next == previous && !missing && !adopts_system) {
+            return if intent == InstallIntent::Background {
+                Ok(InstallPlan::Skip)
+            } else {
+                Err(invalid("更新必须使用高于已安装版本的版本号"))
+            };
+        }
+        Ok(InstallPlan::Existing)
     }
 
     fn commit_package(
@@ -340,13 +364,12 @@ impl PluginManager {
             rollback_name,
             operation: if manifest.system_version.is_some() {
                 "system-install"
-            } else if package.inspection.managed {
-                "official-install"
             } else {
-                "install"
+                "package-install"
             }
             .into(),
         };
+        self.deactivate(&manifest.id)?;
         installer::write_journal(&journal_path, &journal)?;
         if journal.old_exists {
             fs::rename(&destination, &rollback)?;
@@ -359,22 +382,14 @@ impl PluginManager {
             return Err(error.into());
         }
         self._procedures.invalidate(&manifest.id)?;
-        let registration = if package.inspection.managed {
-            self.database.register_catalog_with_archive(
-                &manifest_json,
-                &package.schema,
-                granted_permissions,
-                package.settings.as_ref(),
-                archive.as_deref(),
-            )
-        } else {
-            self.database.register_plugin_with_grants(
-                &manifest_json,
-                &package.schema,
-                granted_permissions,
-                package.settings.as_ref(),
-            )
-        };
+        let registration = self.database.register_package(
+            &manifest_json,
+            &package.schema,
+            granted_permissions,
+            package.settings.as_ref(),
+            package.inspection.managed,
+            archive.as_deref(),
+        );
         if let Err(error) = registration {
             installer::safe_remove_directory(&self.root, &destination)?;
             if journal.old_exists {
@@ -387,13 +402,10 @@ impl PluginManager {
             .lock()
             .map_err(lock_error)?
             .insert(manifest.id.clone(), instance);
-        self.bindings
-            .lock()
-            .map_err(lock_error)?
-            .retain(|_, b| b.plugin_id != manifest.id);
+        self.clear_bindings_and_errors(&manifest.id)?;
         self.refresh_registry()?;
         // The database commit is authoritative. Cleanup can be retried during startup.
-        if let Err(error) = installer::safe_remove_directory(&self.root, &rollback).and_then(|()| {
+        if let Err(error) = self.finish_files(&journal, &rollback).and_then(|()| {
             fs::remove_file(&journal_path)?;
             Ok(())
         }) {
@@ -416,21 +428,38 @@ impl PluginManager {
         Ok(plugins)
     }
 
-    pub fn set_enabled(&self, id: &str, enabled: bool) -> CoreResult<()> {
-        let _guard = self.lifecycle.lock().map_err(lock_error)?;
-        if !enabled
-            && let Some(instance) = self.instances.lock().map_err(lock_error)?.get_mut(id)
+    fn deactivate(&self, id: &str) -> CoreResult<()> {
+        if let Some(instance) = self.instances.lock().map_err(lock_error)?.get_mut(id)
             && let Err(error) = instance.deactivate()
         {
             log::warn!("Plugin {id} deactivate failed: {error}");
         }
+        Ok(())
+    }
+
+    fn release_runtime(&self, id: &str) -> CoreResult<()> {
+        self._procedures.invalidate(id)?;
+        self.instances.lock().map_err(lock_error)?.remove(id);
+        self.clear_bindings_and_errors(id)
+    }
+
+    fn clear_bindings_and_errors(&self, id: &str) -> CoreResult<()> {
+        self.bindings
+            .lock()
+            .map_err(lock_error)?
+            .retain(|_, b| b.plugin_id != id);
+        self.errors.lock().map_err(lock_error)?.remove(id);
+        Ok(())
+    }
+
+    pub fn set_enabled(&self, id: &str, enabled: bool) -> CoreResult<()> {
+        let _guard = self.lifecycle.lock().map_err(lock_error)?;
+        if !enabled {
+            self.deactivate(id)?;
+        }
         self.database.set_plugin_enabled(id, enabled)?;
         if !enabled {
-            self.instances.lock().map_err(lock_error)?.remove(id);
-            self.bindings
-                .lock()
-                .map_err(lock_error)?
-                .retain(|_, binding| binding.plugin_id != id);
+            self.release_runtime(id)?;
         }
         self.refresh_registry()
     }
@@ -459,51 +488,52 @@ impl PluginManager {
     }
 
     pub fn uninstall(&self, id: &str, purge: bool) -> CoreResult<()> {
-        self._procedures.invalidate(id)?;
         let _guard = self.lifecycle.lock().map_err(lock_error)?;
         self.recover_installations()?;
-        if self
+        safe_relative_path(id)?;
+        if id.contains('/') || id.starts_with('.') {
+            return Err(invalid("插件 ID 无效"));
+        }
+        let record = self
             .database
             .plugin_install_record(id)?
-            .is_some_and(|record| record.managed)
-        {
-            self.instances.lock().map_err(lock_error)?.remove(id);
-            self.database.remove_plugin(id, purge)?;
-            return self.refresh_registry();
-        }
-        let manifest = self.read_manifest(id)?;
-        if let Some(instance) = self.instances.lock().map_err(lock_error)?.get_mut(id)
-            && let Err(error) = instance.deactivate()
-        {
-            log::warn!("Plugin {id} deactivate failed: {error}");
-        }
+            .filter(|record| record.installed)
+            .ok_or_else(|| CoreError::new("PLUGIN_NOT_FOUND", "插件尚未安装"))?;
+        self.deactivate(id)?;
         let destination = self.root.join(id);
+        let has_files = record.packaged && destination.exists();
         let rollback_name = format!("{}-{}", id, uuid::Uuid::new_v4());
         let rollback = self.root.join(".rollback").join(&rollback_name);
         let journal_path = self.root.join(".journal").join(format!("{id}.json"));
-        installer::write_journal(
-            &journal_path,
-            &InstallJournal {
-                id: id.into(),
-                version: manifest.version,
-                old_exists: true,
-                rollback_name,
-                operation: "uninstall".into(),
-            },
-        )?;
-        fs::rename(&destination, &rollback)?;
+        // The distribution supplies offline reinstalls. The active package is
+        // always removed first and no cached code is executable by the registry.
+        let cache = record.managed && has_files;
+        let journal = InstallJournal {
+            id: id.into(),
+            version: record.version,
+            old_exists: has_files,
+            rollback_name,
+            operation: if cache {
+                "uninstall-cache"
+            } else {
+                "uninstall"
+            }
+            .into(),
+        };
+        installer::write_journal(&journal_path, &journal)?;
+        if has_files {
+            fs::rename(&destination, &rollback)?;
+        }
         if let Err(error) = self.database.remove_plugin(id, purge) {
-            fs::rename(&rollback, &destination)?;
+            if has_files {
+                fs::rename(&rollback, &destination)?;
+            }
             fs::remove_file(journal_path)?;
             return Err(error);
         }
-        self.instances.lock().map_err(lock_error)?.remove(id);
-        self.bindings
-            .lock()
-            .map_err(lock_error)?
-            .retain(|_, b| b.plugin_id != id);
+        self.release_runtime(id)?;
         self.refresh_registry()?;
-        if let Err(error) = installer::safe_remove_directory(&self.root, &rollback).and_then(|()| {
+        if let Err(error) = self.finish_files(&journal, &rollback).and_then(|()| {
             fs::remove_file(journal_path)?;
             Ok(())
         }) {
@@ -512,10 +542,49 @@ impl PluginManager {
         Ok(())
     }
 
+    fn finish_files(&self, journal: &InstallJournal, rollback: &Path) -> CoreResult<()> {
+        let cached = self.root.join(".offline").join(&journal.id);
+        if journal.operation == "uninstall-cache" {
+            if rollback.exists() {
+                installer::safe_remove_directory(&self.root, &cached)?;
+                fs::rename(rollback, cached)?;
+            }
+        } else {
+            installer::safe_remove_directory(&self.root, rollback)?;
+            installer::safe_remove_directory(&self.root, &cached)?;
+        }
+        Ok(())
+    }
+
     pub fn restore_catalog(&self, id: &str) -> CoreResult<()> {
         let _guard = self.lifecycle.lock().map_err(lock_error)?;
-        self.database.restore_catalog_plugin(id)?;
-        self.refresh_registry()
+        self.recover_installations()?;
+        if !publisher::owns(id) {
+            return Err(invalid("插件不属于此发布目录"));
+        }
+        let record = self
+            .database
+            .plugin_install_record(id)?
+            .filter(|r| r.managed && !r.installed)
+            .ok_or_else(|| CoreError::new("PLUGIN_NOT_FOUND", "未找到已卸载的目录插件"))?;
+        if !record.packaged {
+            self.database.restore_catalog_plugin(id)?;
+            return self.refresh_registry();
+        }
+        let cached = self.root.join(".offline").join(id);
+        // Previous versions left uninstalled packages in the active directory.
+        let directory = if cached.is_dir() {
+            cached
+        } else {
+            self.root.join(id)
+        };
+        let package =
+            installer::prepare_cached(&directory, &self.root.join(".staging"), &BTreeMap::new())?;
+        if !package.inspection.managed || package.inspection.manifest.id != id {
+            return Err(invalid("恢复包与目录发布者身份不匹配"));
+        }
+        self.install_with_saved_permissions(&package, InstallIntent::Restore, |_| {})?;
+        Ok(())
     }
 
     pub fn invoke(&self, id: &str, entrypoint: &str, payload: Value) -> CoreResult<Value> {
@@ -760,7 +829,8 @@ impl PluginManager {
                 .and_then(|items| items.iter().find(|p| p["id"] == journal.id));
             let installed =
                 database_plugin.is_some_and(|p| p["installed"].as_bool().unwrap_or(true));
-            let committed = if journal.operation == "uninstall" {
+            let committed = if matches!(journal.operation.as_str(), "uninstall" | "uninstall-cache")
+            {
                 !installed
             } else {
                 installed
@@ -768,12 +838,14 @@ impl PluginManager {
                         p["version"] == journal.version
                             && (journal.operation != "system-install"
                                 || p["systemVersion"].is_string())
-                            && (journal.operation != "official-install"
-                                || p["entrypoints"]["wasm"].is_string())
+                            && (!matches!(
+                                journal.operation.as_str(),
+                                "official-install" | "package-install"
+                            ) || p["entrypoints"]["wasm"].is_string())
                     })
             };
             if committed {
-                installer::safe_remove_directory(&self.root, &old)?;
+                self.finish_files(&journal, &old)?;
             } else if old.exists() {
                 installer::safe_remove_directory(&self.root, &current)?;
                 fs::rename(old, current)?;

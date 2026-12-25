@@ -1126,3 +1126,116 @@ fn standalone_sdk_package_installs_without_an_existing_catalog() {
     assert_eq!(installed.as_array().unwrap().len(), 1);
     assert_eq!(installed[0]["managed"], false);
 }
+
+#[test]
+fn explicit_reinstall_reactivates_removed_packages_and_invalidates_old_windows() {
+    let (temp, db, manager) = setup();
+    let id = "com.example.test";
+    let grants = ["storage.own".into()];
+    let first = package(temp.path(), &manifest("1.0.0"), &schema(1));
+    let update = package(temp.path(), &manifest("1.1.0"), &schema(1));
+    manager.install(&first, &grants, true).unwrap();
+    manager.set_enabled(id, false).unwrap();
+    manager.install(&update, &grants, true).unwrap();
+    assert_eq!(manager.list().unwrap()[0]["enabled"], false);
+    manager.set_enabled(id, true).unwrap();
+    let token = manager.bind_window("plugin-old", id).unwrap();
+    manager.uninstall(id, false).unwrap();
+    assert!(!temp.path().join("plugins").join(id).exists());
+    assert!(manager.install(&first, &grants, true).is_err());
+    assert!(manager.restore_catalog(id).is_err());
+    manager.install(&update, &grants, true).unwrap();
+    assert_eq!(db.plugin_list().unwrap()[0]["enabled"], true);
+    assert!(manager.bound_identity("plugin-old", &token).is_err());
+    assert!(manager.install(&update, &grants, true).is_err());
+}
+
+#[test]
+fn catalog_uninstall_removes_active_files_and_rejects_unverified_recovery() {
+    let (temp, db, manager) = setup();
+    let id = format!("{}example", super::publisher::SOURCE.prefix);
+    let mut info = manifest("1.0.0");
+    info["id"] = json!(id);
+    db.register_catalog_package(&info, &schema(1), &["storage.own".into()], None)
+        .unwrap();
+    let root = temp.path().join("plugins");
+    let path = root.join(&id);
+    fs::create_dir(&path).unwrap();
+    fs::write(
+        path.join("manifest.json"),
+        serde_json::to_vec(&info).unwrap(),
+    )
+    .unwrap();
+    let token = manager.bind_window("plugin-checked", &id).unwrap();
+    manager.uninstall(&id, false).unwrap();
+    assert!(!path.exists());
+    assert!(
+        root.join(".offline")
+            .join(&id)
+            .join("manifest.json")
+            .exists()
+    );
+    assert!(manager.bound_identity("plugin-checked", &token).is_err());
+    assert!(manager.restore_catalog(&id).is_err());
+    assert!(!db.plugin_install_record(&id).unwrap().unwrap().installed);
+    assert!(db.restore_catalog_plugin(&id).is_err());
+}
+
+#[test]
+fn interrupted_uninstall_rolls_back_or_finishes_using_database_state() {
+    for committed in [false, true] {
+        let (temp, db, manager) = setup();
+        let id = "com.example.test";
+        let path = package(temp.path(), &manifest("1.0.0"), &schema(1));
+        manager
+            .install(&path, &["storage.own".into()], true)
+            .unwrap();
+        let root = temp.path().join("plugins");
+        let journal = root.join(".journal").join(format!("{id}.json"));
+        let rollback = root.join(".rollback/old");
+        super::installer::write_journal(
+            &journal,
+            &InstallJournal {
+                id: id.into(),
+                version: "1.0.0".into(),
+                rollback_name: "old".into(),
+                operation: "uninstall-cache".into(),
+                old_exists: true,
+            },
+        )
+        .unwrap();
+        fs::rename(root.join(id), &rollback).unwrap();
+        if committed {
+            db.remove_plugin(id, false).unwrap();
+        }
+        drop(manager);
+        let recovered = PluginManager::new(root.clone(), db).unwrap();
+        assert_eq!(
+            recovered.list().unwrap().as_array().unwrap().is_empty(),
+            committed
+        );
+        assert_eq!(root.join(id).is_dir(), !committed);
+        assert_eq!(root.join(".offline").join(id).is_dir(), committed);
+        assert!(!journal.exists() && !rollback.exists());
+    }
+}
+
+#[test]
+fn upgrading_replaces_failed_instances_and_revokes_their_window_tokens() {
+    let (temp, _, manager) = setup();
+    let id = "com.example.test";
+    let install = |version| {
+        let file = package(temp.path(), &manifest(version), &schema(1));
+        manager
+            .install(&file, &["storage.own".into()], true)
+            .unwrap();
+    };
+    install("1.0.0");
+    let token = manager.bind_window("plugin-failed", id).unwrap();
+    // The minimal test module has no run export.
+    assert!(manager.invoke(id, "run", Value::Null).is_err());
+    assert!(manager.list().unwrap()[0]["runtimeError"].is_object());
+    install("1.1.0");
+    assert!(manager.list().unwrap()[0]["runtimeError"].is_null());
+    assert!(manager.bound_identity("plugin-failed", &token).is_err());
+}
