@@ -5,7 +5,7 @@ use std::sync::Arc;
 fn workspace() -> (tempfile::TempDir, Arc<Database>, CoreServices) {
     let directory = tempfile::tempdir().unwrap();
     let db = Arc::new(Database::open(&directory.path().join("user_data/workspace.db")).unwrap());
-    db.seed_official_plugins().unwrap();
+    db.seed_test_packages().unwrap();
     let services = CoreServices::new(directory.path().to_path_buf(), db.clone()).unwrap();
     (directory, db, services)
 }
@@ -14,10 +14,10 @@ fn workspace() -> (tempfile::TempDir, Arc<Database>, CoreServices) {
 fn attachment_content_deduplicates_and_owner_permissions_hold() {
     let (directory, db, services) = workspace();
     let one = services
-        .import_attachment_bytes("official.notes", "hello.txt", b"private document")
+        .import_attachment_bytes("org.example.library", "hello.txt", b"private document")
         .unwrap();
     let two = services
-        .import_attachment_bytes("official.fragments", "same.txt", b"private document")
+        .import_attachment_bytes("org.example.store", "same.txt", b"private document")
         .unwrap();
     assert_ne!(one["id"], two["id"]);
     assert_eq!(one["sha256"], two["sha256"]);
@@ -34,11 +34,11 @@ fn attachment_content_deduplicates_and_owner_permissions_hold() {
     assert_eq!(paths, 1);
     assert!(
         services
-            .read_attachment("official.fragments", one["id"].as_str().unwrap())
+            .read_attachment("org.example.store", one["id"].as_str().unwrap())
             .is_err()
     );
     let read = services
-        .read_attachment("official.notes", one["id"].as_str().unwrap())
+        .read_attachment("org.example.library", one["id"].as_str().unwrap())
         .unwrap();
     assert!(
         read["dataUrl"]
@@ -58,7 +58,7 @@ fn attachment_content_deduplicates_and_owner_permissions_hold() {
     .unwrap();
     assert_eq!(
         services
-            .read_attachment("official.notes", one["id"].as_str().unwrap())
+            .read_attachment("org.example.library", one["id"].as_str().unwrap())
             .unwrap_err()
             .code,
         "ATTACHMENT_INTEGRITY_ERROR"
@@ -74,20 +74,20 @@ fn note_attachments_use_the_document_directory_and_detected_extension() {
     let jpeg = b"\xff\xd8\xffexample";
     let pasted = services
         .request(
-            "official.notes",
+            "org.example.library",
             "attachments.create",
-            json!({"noteId":note_id,"name":"wrong.jpg","dataUrl":"data:image/png;base64,iVBORw0KGgpleGFtcGxl"}),
+            json!({"resourceId":note_id,"name":"wrong.jpg","dataUrl":"data:image/png;base64,iVBORw0KGgpleGFtcGxl"}),
         )
         .unwrap();
     let imported = services
-        .import_note_attachment_bytes(&note_id, "test.jpeg", jpeg)
+        .import_resource_attachment_bytes("org.example.library", &note_id, "test.jpeg", jpeg)
         .unwrap();
     let copied = services
-        .import_note_attachment_bytes(&other_note, "test.png", png)
+        .import_resource_attachment_bytes("org.example.library", &other_note, "test.png", png)
         .unwrap();
     let root = directory.path().join("attachments");
-    let note_dir = root.join(format!("note-{note_id}"));
-    let other_dir = root.join(format!("note-{other_note}"));
+    let note_dir = root.join(format!("resource-{note_id}"));
+    let other_dir = root.join(format!("resource-{other_note}"));
     let path = |attachment: &Value| {
         let relative: String = db
             .connection
@@ -112,115 +112,70 @@ fn note_attachments_use_the_document_directory_and_detected_extension() {
     assert_eq!(std::fs::read(&jpeg_file).unwrap(), jpeg);
     assert_eq!(
         services
-            .read_attachment("official.notes", imported["id"].as_str().unwrap())
+            .read_attachment("org.example.library", imported["id"].as_str().unwrap())
             .unwrap()["mimeType"],
         "image/jpeg"
     );
 }
 
 #[test]
-fn idea_conversion_is_transactional_idempotent_and_creates_sync_logs() {
-    let (_directory, db, services) = workspace();
+fn resource_writes_check_exports_grants_and_roll_back_links_with_data() {
+    let (_directory, db, _) = workspace();
+    let a = "org.example.catalog";
+    let b = "org.example.collection";
+    let schema = json!({"schemaVersion":1,"tables":[{"name":"items","columns":[
+        {"name":"title","type":"TEXT"},{"name":"entries","type":"JSON","default":[]},
+        {"name":"hidden","type":"JSON","default":[]}
+    ]}]});
+    for (id, namespace) in [(a, "catalog"), (b, "collection")] {
+        db.register_plugin(&json!({"id":id,"name":namespace,"dbNamespace":namespace,
+            "version":"1.0.0","permissions":["storage.own","resources.write"],"contributes":{"resources":[
+                {"type":"list","table":"items","actions":["read","create","append"],"appendFields":["entries"]}
+            ]}}), &schema).unwrap();
+    }
     db.dispatch(
-        "official.fragments",
+        a,
         "insert",
-        json!({"table":"items","values":{"id":"idea","title":"想法","content":"第一行\n第二行"}}),
+        json!({"table":"items","values":{"id":"one","title":"Source"}}),
     )
     .unwrap();
-    let request = json!({"source":{"pluginId":"official.fragments","resourceType":"items","resourceId":"idea"},"target":"note"});
-    let created = services
-        .request("official.fragments", "resources.convert", request.clone())
-        .unwrap();
-    assert_eq!(created["reference"]["pluginId"], "official.notes");
+    let run = |ops: Value| db.dispatch(a, "transaction", json!({"operations":ops}));
+    let links = || {
+        db.connection
+            .lock()
+            .unwrap()
+            .query_row("SELECT COUNT(*) FROM core_resource_links", [], |row| {
+                row.get::<_, i64>(0)
+            })
+            .unwrap()
+    };
+    let read = || db.dispatch(b, "select", json!({"table":"items"})).unwrap();
+    let create = json!({"operation":"createResource","provider":b,"resource":"list","values":{"id":"two","title":"List"},"linkFrom":{"resource":"list","id":"one"}});
+    let mut append = json!({"operation":"appendResource","provider":b,"resource":"list","id":"two","field":"entries","value":{"name":"Leaf"},"expectedVersion":1});
+    let update = json!({"operation":"update","table":"items","id":"one","values":{"title":"Done"},"expectedVersion":1});
+    let mut missing = create.clone();
+    missing["linkFrom"]["id"] = json!("absent");
+    assert!(run(json!([missing])).is_err());
+    let mut bad = append.clone();
+    bad["field"] = json!("hidden");
+    assert!(run(json!([create, update, bad])).is_err());
+    assert_eq!(links(), 0);
+    assert_eq!(read(), json!([]));
+    assert_eq!(db.pending_sync_changes().unwrap().len(), 1);
     assert_eq!(
-        services
-            .request("official.fragments", "resources.convert", request)
-            .unwrap()["alreadyConverted"],
-        true
+        run(json!([create, append, update])).unwrap()[1]["version"],
+        2
     );
-    let notes = db
-        .dispatch("official.notes", "select", json!({"table":"documents"}))
+    assert_eq!(links(), 1);
+    assert_eq!(read()[0]["entries"], json!([{"name":"Leaf"}]));
+    assert!(run(json!([append])).is_err());
+    append["expectedVersion"] = json!(2);
+    assert!(run(json!([append, update])).is_err());
+    assert_eq!(read()[0]["version"], 2);
+    db.set_plugin_permissions(a, &["storage.own".into()])
         .unwrap();
-    assert_eq!(notes.as_array().unwrap().len(), 1);
-    assert_eq!(notes[0]["plain_text"], "第一行\n第二行");
-    assert_eq!(
-        db.dispatch("official.fragments", "select", json!({"table":"items"}))
-            .unwrap()[0]["status"],
-        "converted"
-    );
-    assert!(
-        db.pending_sync_changes()
-            .unwrap()
-            .iter()
-            .any(|change| change.plugin_id == "official.notes")
-    );
-}
-
-#[test]
-fn denied_conversion_does_not_partially_modify_idea_or_destination() {
-    let (_directory, db, services) = workspace();
-    db.dispatch(
-        "official.fragments",
-        "insert",
-        json!({"table":"items","values":{"id":"idea","content":"content"}}),
-    )
-    .unwrap();
-    db.set_plugin_permissions(
-        "official.fragments",
-        &["storage.own".into(), "resources.read".into()],
-    )
-    .unwrap();
-    assert!(services.request("official.fragments","resources.convert",json!({"source":{"pluginId":"official.fragments","resourceType":"items","resourceId":"idea"},"target":"task"})).is_err());
-    assert_eq!(
-        db.dispatch("official.fragments", "select", json!({"table":"items"}))
-            .unwrap()[0]["status"],
-        "inbox"
-    );
-    assert!(
-        db.dispatch("official.task-list", "select", json!({"table":"tasks"}))
-            .unwrap()
-            .as_array()
-            .unwrap()
-            .is_empty()
-    );
-}
-
-#[test]
-fn reminder_queue_persists_and_does_not_duplicate_after_delivery() {
-    let (_directory, db, services) = workspace();
-    let start = (chrono::Utc::now() - chrono::Duration::seconds(5)).to_rfc3339();
-    db.dispatch("official.task-list","insert",json!({"table":"events","values":{"id":"event","title":"测试会议","start_at":start,"end_at":start,"reminder_minutes":0}})).unwrap();
-    let due = services.due_notifications().unwrap();
-    assert_eq!(due.len(), 1);
-    assert_eq!(due[0]["title"], "日程即将开始");
-    services
-        .mark_notification_delivered(due[0]["id"].as_str().unwrap())
-        .unwrap();
-    assert!(services.due_notifications().unwrap().is_empty());
-    assert_eq!(
-        services
-            .request("official.task-list", "notifications.list", json!({}))
-            .unwrap()
-            .as_array()
-            .unwrap()
-            .len(),
-        1
-    );
-    services
-        .request("official.task-list", "notifications.readAll", json!({}))
-        .unwrap();
-    assert!(
-        services
-            .request(
-                "official.task-list",
-                "notifications.list",
-                json!({"unreadOnly":true})
-            )
-            .unwrap()
-            .as_array()
-            .unwrap()
-            .is_empty()
-    );
+    assert!(run(json!([append])).is_err());
+    assert_eq!(read()[0]["version"], 2);
 }
 
 fn register_worker(db: &Database) {
@@ -294,231 +249,12 @@ fn plugin_schedule_notification_and_event_queues_are_real_and_permission_checked
 }
 
 #[test]
-fn explicit_calendar_reminders_do_not_duplicate_or_fire_after_completion() {
-    let (_directory, db, services) = workspace();
-    let time = (chrono::Utc::now() - chrono::Duration::seconds(2)).to_rfc3339();
-    db.dispatch("official.task-list","insert",json!({"table":"events","values":{"id":"e","title":"一次提醒","start_at":time,"end_at":time,"reminder_minutes":0}})).unwrap();
-    db.dispatch("official.task-list","insert",json!({"table":"reminders","values":{"id":"r","resource_type":"events","resource_id":"e","remind_at":time,"minutes_before":0}})).unwrap();
-    let due = services.due_notifications().unwrap();
-    assert_eq!(due.len(), 1);
-    assert_eq!(due[0]["resourceRef"]["resourceType"], "events");
-    assert_eq!(due[0]["resourceRef"]["resourceId"], "e");
-    db.dispatch("official.task-list","insert",json!({"table":"events","values":{"id":"off","title":"不提醒","start_at":time,"end_at":time,"reminder_minutes":-1}})).unwrap();
-    assert!(services.due_notifications().unwrap().is_empty());
-}
-
-#[test]
-fn completion_does_not_generate_or_delete_other_occurrences() {
-    let (_directory, db, services) = workspace();
-    let row=services.request("official.task-list","taskList.save",json!({"values":{"title":"每天一次","due_date":chrono::Utc::now().format("%Y-%m-%d").to_string()},"repeatRule":"FREQ=DAILY;COUNT=2"})).unwrap();
-    services.materialize_tasks().unwrap();
-    let before = db
-        .dispatch("official.task-list", "count", json!({"table":"tasks"}))
-        .unwrap();
-    let done = services
-        .request(
-            "official.task-list",
-            "taskList.complete",
-            json!({"id":row["id"],"completed":true,"expectedVersion":row["version"]}),
-        )
-        .unwrap();
-    assert_eq!(done["completed"], 1);
-    let after = db
-        .dispatch("official.task-list", "count", json!({"table":"tasks"}))
-        .unwrap();
-    assert_eq!(before, after);
-    services.request("official.task-list","taskList.undo",json!({"id":row["id"],"kind":"complete","expectedVersion":done["version"],"previous":{"completed":0,"completed_at":null}})).unwrap();
-    assert_eq!(
-        before,
-        db.dispatch("official.task-list", "count", json!({"table":"tasks"}))
-            .unwrap()
-    );
-}
-
-#[test]
-fn recurring_task_completion_excludes_current_occurrence_and_honors_end_dates() {
-    let (_directory, db, services) = workspace();
-    for (id, recurrence) in [
-        ("single", json!({"rrule":"FREQ=DAILY;COUNT=1"})),
-        (
-            "until",
-            json!({"rrule":"FREQ=DAILY;UNTIL=20261024T010000Z"}),
-        ),
-        (
-            "excluded",
-            json!({"rrule":"FREQ=DAILY;COUNT=2","exceptions":["2026-10-25T01:00:00Z"]}),
-        ),
-    ] {
-        db.dispatch("official.task-list", "insert", json!({"table":"tasks","values":{"id":id,"title":"最后一次","due_at":"2026-10-24T01:00:00Z","recurrence":recurrence}})).unwrap();
-        let result = services
-            .request(
-                "official.task-list",
-                "calendar.complete",
-                json!({"id":id,"completed":true}),
-            )
-            .unwrap();
-        assert!(
-            result["nextTask"].is_null(),
-            "{id} must not create another occurrence"
-        );
-        assert_eq!(result["task"]["completed"], 1);
-    }
-}
-
-#[test]
-fn scheduling_task_reuses_event_and_moves_reminders_in_one_transaction() {
-    let (_directory, db, services) = workspace();
-    db.dispatch("official.task-list", "insert", json!({"table":"tasks","values":{"id":"schedule","title":"准备材料","description":"保持任务原文","reminder_minutes":10}})).unwrap();
-    db.dispatch("official.task-list", "insert", json!({"table":"reminders","values":{"id":"schedule-reminder","resource_type":"tasks","resource_id":"schedule","minutes_before":10,"remind_at":"2026-10-24T08:50:00Z"}})).unwrap();
-    let payload = json!({"taskId":"schedule","startAt":"2026-10-25T09:00:00+08:00","endAt":"2026-10-25T10:00:00+08:00","timezone":"Asia/Shanghai"});
-    let first = services
-        .request("official.task-list", "calendar.schedule", payload.clone())
-        .unwrap();
-    assert_eq!(first["event"]["title"], "准备材料");
-    assert_eq!(first["event"]["reminder_minutes"], -1);
-    assert_eq!(first["task"]["event_id"], first["event"]["id"]);
-    assert_eq!(first["task"]["due_at"], "2026-10-25T01:00:00+00:00");
-    let reminders = db
-        .dispatch("official.task-list", "select", json!({"table":"reminders"}))
-        .unwrap();
-    assert_eq!(reminders[0]["remind_at"], "2026-10-25T00:50:00+00:00");
-    let second = services
-        .request("official.task-list", "calendar.schedule", payload)
-        .unwrap();
-    assert_eq!(first["event"]["id"], second["event"]["id"]);
-    let events = db
-        .dispatch("official.task-list", "select", json!({"table":"events"}))
-        .unwrap();
-    assert_eq!(events.as_array().unwrap().len(), 1);
-    let change_tables: Vec<String> = db
-        .connection
-        .lock()
-        .unwrap()
-        .prepare(
-            "SELECT DISTINCT table_name FROM core_sync_changes WHERE plugin_id='official.task-list'",
-        )
-        .unwrap()
-        .query_map([], |row| row.get(0))
-        .unwrap()
-        .collect::<Result<_, _>>()
-        .unwrap();
-    assert!(change_tables.iter().any(|table| table.ends_with("events")));
-    assert!(change_tables.iter().any(|table| table.ends_with("tasks")));
-    assert!(
-        change_tables
-            .iter()
-            .any(|table| table.ends_with("reminders"))
-    );
-}
-
-#[test]
-fn scheduling_failure_rolls_back_event_task_and_sync_log() {
-    let (_directory, db, services) = workspace();
-    db.dispatch(
-        "official.task-list",
-        "insert",
-        json!({"table":"tasks","values":{"id":"rollback","title":"不能半成功"}}),
-    )
-    .unwrap();
-    let before: i64 = db
-        .connection
-        .lock()
-        .unwrap()
-        .query_row("SELECT count(*) FROM core_sync_changes", [], |row| {
-            row.get(0)
-        })
-        .unwrap();
-    db.connection.lock().unwrap().execute_batch("CREATE TRIGGER fail_schedule BEFORE UPDATE OF event_id ON task_list_tasks BEGIN SELECT RAISE(ABORT,'simulated task failure'); END;").unwrap();
-    assert!(services.request("official.task-list", "calendar.schedule", json!({"taskId":"rollback","startAt":"2026-10-25T01:00:00Z","endAt":"2026-10-25T02:00:00Z","timezone":"Asia/Shanghai"})).is_err());
-    let events = db
-        .dispatch("official.task-list", "select", json!({"table":"events"}))
-        .unwrap();
-    assert!(events.as_array().unwrap().is_empty());
-    let tasks = db
-        .dispatch("official.task-list", "select", json!({"table":"tasks"}))
-        .unwrap();
-    assert!(tasks[0]["event_id"].is_null());
-    let after: i64 = db
-        .connection
-        .lock()
-        .unwrap()
-        .query_row("SELECT count(*) FROM core_sync_changes", [], |row| {
-            row.get(0)
-        })
-        .unwrap();
-    assert_eq!(before, after);
-}
-
-#[test]
-fn scheduling_rejects_invalid_owner_dates_deleted_tasks_and_revoked_permissions() {
-    let (_directory, db, services) = workspace();
-    db.dispatch(
-        "official.task-list",
-        "insert",
-        json!({"table":"tasks","values":{"id":"guarded","title":"受控安排"}}),
-    )
-    .unwrap();
-    let payload = json!({"taskId":"guarded","startAt":"2026-10-25T01:00:00Z","endAt":"2026-10-25T02:00:00Z","timezone":"Asia/Shanghai"});
-    assert!(
-        services
-            .request("official.notes", "calendar.schedule", payload.clone())
-            .is_err()
-    );
-    for (field, value) in [
-        ("timezone", "Unknown/Timezone"),
-        ("startAt", "2026-10-25"),
-        ("endAt", "2026-10-25T00:00:00Z"),
-    ] {
-        let mut invalid = payload.clone();
-        invalid[field] = json!(value);
-        assert!(
-            services
-                .request("official.task-list", "calendar.schedule", invalid)
-                .is_err()
-        );
-    }
-    db.dispatch(
-        "official.task-list",
-        "delete",
-        json!({"table":"tasks","where":{"id":"guarded"}}),
-    )
-    .unwrap();
-    assert!(
-        services
-            .request("official.task-list", "calendar.schedule", payload.clone())
-            .is_err()
-    );
-    db.dispatch(
-        "official.task-list",
-        "restore",
-        json!({"table":"tasks","where":{"id":"guarded"}}),
-    )
-    .unwrap();
-    db.set_plugin_permissions("official.task-list", &[])
-        .unwrap();
-    assert!(
-        services
-            .request("official.task-list", "calendar.schedule", payload)
-            .is_err()
-    );
-    let count: i64 = db
-        .connection
-        .lock()
-        .unwrap()
-        .query_row("SELECT count(*) FROM task_list_events", [], |row| {
-            row.get(0)
-        })
-        .unwrap();
-    assert_eq!(count, 0);
-}
-
-#[test]
 fn notification_history_migrates_expires_orders_and_survives_restart() {
     use chrono::{Duration, Utc};
     let (directory, db, services) = workspace();
     for (id, days) in [("expired", 16), ("old", 14)] {
         db.connection.lock().unwrap().execute(
-            "INSERT INTO core_notifications(id,plugin_id,title,body,created_at) VALUES(?1,'official.notes','old','note',?2)",
+            "INSERT INTO core_notifications(id,plugin_id,title,body,created_at) VALUES(?1,'org.example.library','old','note',?2)",
             rusqlite::params![id,(Utc::now()-Duration::days(days)).to_rfc3339()]
         ).unwrap();
     }
@@ -534,7 +270,7 @@ fn notification_history_migrates_expires_orders_and_survives_restart() {
     assert_eq!(items.as_array().unwrap().len(), 4);
     assert_eq!(items[0]["priority"], 0);
     assert_eq!(items[1]["type"], 2);
-    assert_eq!(items[2]["source"], "official.notes");
+    assert_eq!(items[2]["source"], "org.example.library");
     assert_eq!(items[3]["source"], "Islune");
     assert!(
         items
@@ -671,7 +407,7 @@ fn dashboard_images_are_not_owned_by_plugins() {
     assert!(services.import_dashboard_image(b"not an image").is_err());
     let image = services.import_dashboard_image(b"RIFF0000WEBP").unwrap();
     let id = image["id"].as_str().unwrap();
-    assert!(services.read_attachment("official.notes", id).is_err());
+    assert!(services.read_attachment("org.example.library", id).is_err());
     assert!(services.read_attachment("core.dashboard", id).is_err());
     assert_eq!(
         services.read_dashboard_image(id).unwrap()["mimeType"],
@@ -686,7 +422,7 @@ fn dashboard_photos_reclaim_only_unreferenced_owned_files_after_save() {
     let single = services.import_dashboard_image(b"RIFF1111WEBP").unwrap();
     let shared = services.import_dashboard_image(b"RIFF2222WEBP").unwrap();
     let plugin = services
-        .import_attachment_bytes("official.notes", "shared.webp", b"RIFF2222WEBP")
+        .import_attachment_bytes("org.example.library", "shared.webp", b"RIFF2222WEBP")
         .unwrap();
     let file = |image: &Value| {
         let hash = image["sha256"].as_str().unwrap();
@@ -730,7 +466,39 @@ fn dashboard_photos_reclaim_only_unreferenced_owned_files_after_save() {
     assert!(file(&plugin).exists());
     assert!(
         services
-            .read_attachment("official.notes", plugin["id"].as_str().unwrap())
+            .read_attachment("org.example.library", plugin["id"].as_str().unwrap())
             .is_ok()
     );
+}
+
+#[test]
+fn third_party_notifications_follow_current_records_and_grants() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Arc::new(Database::open(&dir.path().join("db")).unwrap());
+    let services = CoreServices::new(dir.path().to_path_buf(), db.clone()).unwrap();
+    let id = "org.example.library";
+    let manifest = json!({"id":id,"name":"Library","dbNamespace":"library","version":"1.0.0","permissions":["storage.own","notifications.send"]});
+    let schema = json!({"schemaVersion":1,"tables":[{"name":"loans","columns":[
+        {"name":"book","type":"TEXT"},{"name":"due","type":"TEXT"},{"name":"returned","type":"INTEGER"},{"name":"lead","type":"INTEGER"}],
+        "notification":{"at":"due","title":"Return","body":"book","filter":{"returned":[0]},"advance":"lead","unitMinutes":60}}]});
+    db.register_plugin(&manifest, &schema).unwrap();
+    let due = (chrono::Utc::now() + chrono::Duration::minutes(30)).to_rfc3339();
+    for i in 0..2 {
+        db.dispatch(id,"insert",json!({"table":"loans","values":{"id":i.to_string(),"book":"Novel","due":due,"returned":i,"lead":1}})).unwrap();
+    }
+    db.register_plugin_with_grants(&manifest, &schema, &["storage.own".into()], None)
+        .unwrap();
+    assert!(services.due_notifications().unwrap().is_empty());
+    db.register_plugin_with_grants(
+        &manifest,
+        &schema,
+        &["storage.own".into(), "notifications.send".into()],
+        None,
+    )
+    .unwrap();
+    let jobs = services.due_notifications().unwrap();
+    assert_eq!(jobs.len(), 1);
+    assert_eq!(jobs[0]["body"], "Novel");
+    assert_eq!(jobs[0]["resourceRef"]["resourceId"], "0");
+    assert!(services.due_notifications().unwrap().is_empty());
 }

@@ -24,7 +24,7 @@ const tile = (x = 0, y = 0): Widget => ({
   h: 2,
 });
 describe('fixed home board', () => {
-  it('distinguishes fragments from notes and adds the day filter only once for a task provider', () => {
+  it('uses only published widget names and does not synthesize undeclared views', () => {
     const plugins = ['official.notes', 'official.fragments', 'official.task-list'].map((id) => ({
       id,
       enabled: true,
@@ -35,12 +35,12 @@ describe('fixed home board', () => {
     const contributions = ['recent-notes', 'recent-fragments', 'task-progress'].map((id, i) => ({
       id,
       pluginId: plugins[i].id,
-      name: i === 2 ? '任务进度' : '最近笔记',
+      name: ['最近笔记', '最近碎片', '任务进度'][i],
     }));
     const list = catalog(contributions, plugins);
     expect(list.find((d) => d.id === 'recent-notes')?.title).toBe('最近笔记');
     expect(list.find((d) => d.id === 'recent-fragments')?.title).toBe('最近碎片');
-    expect(list.filter((d) => d.id === 'today-progress')).toHaveLength(1);
+    expect(list.filter((d) => d.id === 'today-progress')).toHaveLength(0);
     expect(
       catalog(
         [...contributions, { id: 'today-progress', pluginId: plugins[2].id, name: '今日任务进度' }],

@@ -331,10 +331,10 @@ impl SyncService {
             .as_ref()
             .ok_or_else(encryption::authentication_error)?;
         let changes_root = active.id != key.id;
-        if let Some(saved) = self.secrets.get(&format!("vault-key:{}", key.id))? {
-            if *encryption::decode_key(&Zeroizing::new(saved))? != *key.root {
-                return Err(encryption::authentication_error());
-            }
+        if let Some(saved) = self.secrets.get(&format!("vault-key:{}", key.id))?
+            && *encryption::decode_key(&Zeroizing::new(saved))? != *key.root
+        {
+            return Err(encryption::authentication_error());
         }
         if !changes_root && active.root != key.root {
             return Err(encryption::authentication_error());
@@ -432,13 +432,15 @@ impl SyncService {
         let Some(bytes) = provider.get_optional(&marker_path(config), 1024).await? else {
             return Ok(());
         };
-        let manifest: StorageManifest = serde_json::from_slice(&bytes).map_err(|_| foreign_bucket())?;
+        let manifest: StorageManifest =
+            serde_json::from_slice(&bytes).map_err(|_| foreign_bucket())?;
         if manifest.version != 1 || manifest.vault_id != config.vault_id {
             return Err(foreign_bucket());
         }
         manifest.require_published()?;
         if let Some(seed) = manifest.seed {
-            self.db.join_storage_namespace(&seed.device.to_string(), false)?;
+            self.db
+                .join_storage_namespace(&seed.device.to_string(), false)?;
         }
         Ok(())
     }

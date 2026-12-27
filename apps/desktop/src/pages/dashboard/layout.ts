@@ -1,5 +1,4 @@
-import { legacyWidget, canonicalId } from './legacy-widgets';
-import type { PluginWidgetDefinition } from '@workspace/plugin-protocol';
+import type { PluginWidgetDefinition } from '@islune/plugin-protocol';
 import type { PluginInfo } from '../../services/core';
 
 export const minimum = { columns: 10, rows: 6 };
@@ -108,29 +107,6 @@ export const builtins = [
   builtin('text', '自定义文本', '个性化'),
   builtin('photo', '图片', '个性化'),
 ];
-// Older signed plugins shipped before widgets.json and have no per-view minimum.
-function minimumFor(item: Contribution): Size | undefined {
-  if (item.minSize || !item.pluginId.startsWith('official.')) return item.minSize;
-  if (['quick-note', 'quick-fragment', 'board-preview', 'note-preview'].includes(item.id))
-    return { w: 3, h: 3 };
-  if (
-    [
-      'today-tasks',
-      'seven-day-tasks',
-      'upcoming-tasks',
-      'recent-notes',
-      'favorite-notes',
-      'recent-boards',
-      'favorite-boards',
-      'category-expenses',
-      'expiring-services',
-      'upcoming-bills',
-      'monthly-cost',
-    ].includes(item.id)
-  )
-    return { w: 3, h: 2 };
-  return { w: 2, h: 2 };
-}
 export function catalog(
   items: Contribution[],
   plugins: PluginInfo[],
@@ -141,40 +117,18 @@ export function catalog(
     const plugin = plugins.find((p) => p.id === item.pluginId && p.enabled);
     if (!plugin || item.pluginId === system || typeof item.id !== 'string') continue;
     const group = typeof item.group === 'string' ? item.group : '';
-    const label =
-      item.pluginId === 'official.fragments' && canonicalId(item.id) === 'recent-fragments'
-        ? '最近碎片'
-        : item.name || item.title;
-    const legacy = !item.preview ? legacyWidget(item.pluginId, item.id) : undefined;
+    const label = item.name || item.title;
     definitions.push({
       pluginId: item.pluginId,
       id: item.id,
       title: typeof label === 'string' ? label : item.id,
       group: [plugin.name || plugin.id, group].filter(Boolean).join(' · '),
-      w: clamp(legacy?.w ?? item.defaultSize?.w ?? 4, 2, columns),
-      h: clamp(legacy?.h ?? item.defaultSize?.h ?? 3, 2, rows),
-      minSize: minimumFor(legacy ? { ...item, id: canonicalId(item.id) } : item),
+      w: clamp(item.defaultSize?.w ?? 4, 2, columns),
+      h: clamp(item.defaultSize?.h ?? 3, 2, rows),
+      minSize: item.minSize,
       maxSize: item.maxSize,
       preview: item.preview,
       entrypoint: item.entrypoint,
-    });
-  }
-  // Expose the day filter for signed task packages that only declared the all-time progress view.
-  const progress = definitions.find(
-    (d) => d.pluginId === 'official.task-list' && canonicalId(d.id) === 'task-progress',
-  );
-  if (
-    progress &&
-    !definitions.some((d) => d.pluginId === progress.pluginId && d.id === 'today-progress')
-  ) {
-    definitions.splice(definitions.indexOf(progress) + 1, 0, {
-      pluginId: progress.pluginId,
-      group: progress.group,
-      id: 'today-progress',
-      title: '今日任务进度',
-      w: 3,
-      h: 2,
-      minSize: { w: 2, h: 2 },
     });
   }
   return definitions;
@@ -182,8 +136,21 @@ export function catalog(
 export function definition(list: Definition[], w: Widget) {
   return list.find((d) => d.pluginId === w.pluginId && d.id === w.widgetId);
 }
-export function defaults(plugins: PluginInfo[], bounds = minimum): Widget[] {
-  const active = (id: string) => plugins.some((p) => p.id === id && p.enabled);
+export function defaults(
+  plugins: PluginInfo[],
+  bounds = minimum,
+  widgets: Contribution[] = [],
+): Widget[] {
+  const defaults = widgets.filter((w) => plugins.some((p) => p.id === w.pluginId && p.enabled));
+  const used = new Set<string>();
+  function slot(fallback: string, x: number, y: number, w: number, h: number) {
+    const candidate = defaults.find(
+      (item) => !used.has(item.pluginId) && item.defaultSize?.w === w && item.defaultSize.h === h,
+    );
+    if (!candidate) return tile(fallback, x, y, w, h);
+    used.add(candidate.pluginId);
+    return tile(candidate.id, x, y, w, h, candidate.pluginId);
+  }
   function tile(id: string, x: number, y: number, w: number, h: number, pluginId = system): Widget {
     return { instanceId: crypto.randomUUID(), widgetId: id, pluginId, x, y, w, h, settings: {} };
   }
@@ -192,24 +159,11 @@ export function defaults(plugins: PluginInfo[], bounds = minimum): Widget[] {
     tile('clock', 0, 0, 4, 2),
     tile('calendar', 4, 0, 3, wide ? 4 : 3),
     tile('year', 7, 0, 3, 2),
-    active('official.task-list')
-      ? tile('today-tasks', 0, 2, 4, 2, 'official.task-list')
-      : tile('quote', 0, 2, 4, 2),
+    slot('quote', 0, 2, 4, 2),
     ...(wide
-      ? [
-          tile('dial', 10, 0, 2, 2),
-          active('official.fragments')
-            ? tile('recent-fragments', 10, 2, 2, 2, 'official.fragments')
-            : tile('protection', 10, 2, 2, 2),
-        ]
-      : [
-          active('official.fragments')
-            ? tile('recent-fragments', 4, 3, 3, 2, 'official.fragments')
-            : tile('dial', 4, 3, 2, 2),
-        ]),
-    active('official.notes')
-      ? tile('recent-notes', 7, 2, 3, 2, 'official.notes')
-      : tile('sync', 7, 2, 3, 2),
+      ? [tile('dial', 10, 0, 2, 2), slot('protection', 10, 2, 2, 2)]
+      : [slot('dial', 4, 3, 3, 2)]),
+    slot('sync', 7, 2, 3, 2),
   ];
 }
 function clamp(value: number, min: number, max: number, snap = true) {

@@ -4,14 +4,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "workspace-plugin build .",
-    "pack": "workspace-plugin pack .",
+    "build": "islune-plugin build .",
+    "pack": "islune-plugin pack .",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@workspace/plugin-sdk": "workspace:*"
+    "@islune/plugin-sdk": "workspace:*"
   },
   "devDependencies": {
-    "@workspace/plugin-cli": "workspace:*"
+    "@islune/plugin-cli": "workspace:*"
   }
 }

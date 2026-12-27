@@ -1,0 +1,7 @@
+{
+  "keyId": "islune-official-public-key",
+  "publicKey": "SLKPp+/J5PgWZpTbtDlROSAsbKKFAgXEd2n4G9dkA7w=",
+  "prefix": "official.",
+  "repo": "mozhi-t/Islune-plugins",
+  "catalog": "official-plugins.json"
+}

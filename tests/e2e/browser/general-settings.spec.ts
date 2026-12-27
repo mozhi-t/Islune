@@ -1,5 +1,4 @@
 import { expect, test, type Page } from '@playwright/test';
-import { readFile } from 'node:fs/promises';
 
 async function mockDesktopPreferences(page: Page, packaged: string[] = [], external = false) {
   await page.addInitScript(
@@ -59,15 +58,29 @@ async function mockDesktopPreferences(page: Page, packaged: string[] = [], exter
                   ? packaged
                       .map((id) => ({
                         id: 'official.' + id,
+                        name:
+                          (
+                            {
+                              notes: '笔记',
+                              'task-list': '任务清单',
+                              fragments: '碎片笔记',
+                              subscriptions: '订阅与开销',
+                              whiteboard: '白板',
+                            } as Record<string, string>
+                          )[id] ?? id,
                         version: '1.0.0',
                         enabled: true,
-                        manifest: { entrypoints: { ui: 'ui/index.html' } },
+                        manifest: {
+                          entrypoints: { surface: 'embedded', ui: 'ui/index.html' },
+                          contributes: { pages: [{ id: id }] },
+                        },
                       }))
                       .concat(
                         external
                           ? [
                               {
                                 id: 'example.preview',
+                                name: 'Preview',
                                 version: '1.0.0',
                                 enabled: true,
                                 manifest: { entrypoints: { ui: '' } },
@@ -75,7 +88,17 @@ async function mockDesktopPreferences(page: Page, packaged: string[] = [], exter
                             ]
                           : [],
                       )
-                  : [{ id: 'official.task-list', enabled: true }];
+                  : [
+                      {
+                        id: 'official.task-list',
+                        name: '任务清单',
+                        enabled: true,
+                        manifest: {
+                          entrypoints: { surface: 'embedded', ui: 'ui/index.html' },
+                          contributes: { pages: [{ id: 'task-list' }] },
+                        },
+                      },
+                    ];
               case 'plugin_settings_get':
                 write('options.' + args.id, true);
                 return { label: '示例选项' };
@@ -295,7 +318,7 @@ test('startup and window toggles persist and GPU changes request a restart', asy
 
 async function mockOfficialPages(page: Page, requestWrite = false) {
   const loads: string[] = [];
-  await page.route('http://islune-official.*.localhost/index.html?*', (route) => {
+  await page.route('http://islune-surface.*.plugins.localhost/index.html?*', (route) => {
     const url = new URL(route.request().url());
     if (url.searchParams.has('widget')) {
       return route.fulfill({
@@ -346,7 +369,7 @@ test('startup reads every packaged plugin once and keeps only recently visited p
   await expect(preload).toBeChecked();
   await page.getByRole('switch', { name: '保留插件页面' }).press('Space');
   // The startup pass only begins on the next launch.
-  await expect(page.locator('.official-plugin-frame')).toHaveCount(0);
+  await expect(page.locator('.plugin-surface-frame')).toHaveCount(0);
   await page.evaluate(() => {
     sessionStorage.setItem('failing.plugin', JSON.stringify('official.fragments'));
   });
@@ -361,7 +384,7 @@ test('startup reads every packaged plugin once and keeps only recently visited p
   await expect
     .poll(() => page.evaluate(() => sessionStorage.getItem('options.example.preview')))
     .toBe('true');
-  const hidden = page.locator('main .official-plugin-surface[hidden]');
+  const hidden = page.locator('main .plugin-surface[hidden]');
   await expect(hidden).toHaveCount(0);
   expect(await page.evaluate(() => sessionStorage.getItem('requests.notifications'))).toBeNull();
 
@@ -453,7 +476,7 @@ test('preloading keeps home widgets up to date without reloading their frames', 
     );
   });
   let loads = 0;
-  await page.route('http://islune-official.*.localhost/index.html?*', (route) => {
+  await page.route('http://islune-surface.*.plugins.localhost/index.html?*', (route) => {
     loads++;
     return route.fulfill({
       contentType: 'text/html',
@@ -480,7 +503,7 @@ test('preloading keeps home widgets up to date without reloading their frames', 
   await toggle.press('Space');
   const frame = page.locator('iframe[title="quick-note"]');
   const heading = frame.contentFrame().locator('h1');
-  const recent = page.locator('[data-instance="recent"]');
+  const recent = page.frameLocator('[data-instance="recent"] iframe').locator('h1');
   await expect(heading).toHaveText('首屏数据');
   await expect(recent).toContainText('首屏数据');
   await expect(frame).toBeHidden();
@@ -502,7 +525,7 @@ test('preloading keeps home widgets up to date without reloading their frames', 
   await expect(recent).toContainText('更新后的笔记');
   await home.click();
   await expect(heading).toBeVisible();
-  expect(loads).toBe(1);
+  expect(loads).toBe(2);
   await page.getByRole('link', { name: '设置', exact: true }).click();
   await page.getByRole('button', { name: '通用', exact: true }).click();
   await toggle.press('Space');
@@ -533,12 +556,13 @@ test('official widgets keep the tile gradient while the frame is still on the pr
       }),
     );
   });
-  // The desktop protocol appends this sheet to the plugin's own styles.
-  const sheet = await readFile(
-    new URL('../../../packages/ui/src/recipes/official-widget-legacy.css', import.meta.url),
-    'utf8',
-  );
-  await page.route('http://islune-official.*.localhost/index.html?*', (route) =>
+  // The fixture supplies its own transparent document, as an embedded package would.
+  const sheet = `:root:has(#root > .widget-body), :root:has(#root > .widget-body) body {
+    background: transparent;
+    color-scheme: only light;
+  }
+  :root[data-theme="dark"]:has(#root > .widget-body) body { color-scheme: dark; }`;
+  await page.route('http://islune-surface.*.plugins.localhost/index.html?*', (route) =>
     route.fulfill({
       contentType: 'text/html',
       body: `<!doctype html><html data-theme="light"><style>

@@ -6,7 +6,7 @@ import {
   type SearchProviderHit,
   type SearchProviderRequest,
   type UiNode,
-} from '@workspace/plugin-sdk';
+} from '@islune/plugin-sdk';
 
 const context = createPluginContext();
 type Timer = {

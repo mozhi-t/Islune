@@ -34,7 +34,8 @@ import { useAppStore } from '../../stores/app';
 import { SyncSettings, useSyncStatus } from './SyncSettings';
 import { SettingsContent } from './SettingsContent';
 import { SettingsSearch, SettingsResultsSearch, SettingsSearchResults } from './SettingsSearch';
-import { findSettings, navigationTools, type SettingsSearchResult } from './settings-search';
+import { useNavigation } from '../../plugin-system/registry';
+import { findSettings, type SettingsSearchResult } from './settings-search';
 import { AttachmentCleanup } from './AttachmentCleanup';
 import { BackupRestoreDialog, useBackupRestore } from './BackupRestore';
 import { StorageAnalysis, storageAnalysisKey } from './StorageAnalysis';
@@ -130,7 +131,10 @@ export default function SettingsPage() {
     preferences.data?.windowsBackdrop !== false;
   const materialReady = useWindowMaterialReady(micaOpen);
   const showMicaTint = micaOpen && (!waitForMaterial || materialReady);
-  const results = findSettings(query, showMicaTint);
+  const navigationTools = useNavigation()
+    .filter((item) => item.plugin)
+    .map(({ path, title }) => [path, title] as const);
+  const results = findSettings(query, showMicaTint, navigationTools);
   useLayoutEffect(() => {
     if (developerPage && !targetId) developerHeading.current?.focus({ preventScroll: true });
   }, [developerPage, targetId]);

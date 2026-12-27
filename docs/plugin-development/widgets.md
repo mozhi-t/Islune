@@ -1,5 +1,7 @@
 # 主页小组件
 
+需要自定义交互和配置页面时，参见 [Islune Plugin System 1.0](system.md) 中的嵌入界面示例。
+
 将 `widgets.json` 放在插件根目录，与 `manifest.json` 同级。下面的组件通过 WASM 的 `render` 入口显示计时器。
 
 ```json
@@ -23,7 +25,7 @@
 - 每个组件的 id 在插件内唯一。发布后保留原 id，已保存的布局依靠它恢复实例。
 - w 和 h 分别是网格列数和行数，桌面端最小显示尺寸为 2×2。默认尺寸应在可选的最小和最大尺寸之间。建议同时测试方形、横向和纵向布局。
 - group 是组件中心内的分组。preview 是静态示例，可选 value、最多四条文本 rows 和 0 到 100 的 progress。预览不执行插件代码。请填写虚构示例数据。
-- CLI 校验文件并将声明合并到安装包的 `manifest.contributes.widgets`，宿主从已验证的贡献表加载。旧版内联声明仍可用，两处不能同时声明组件。可用 `@workspace/plugin-protocol/widgets.schema.json` 做编辑器校验。
+- CLI 校验文件并将声明合并到安装包的 `manifest.contributes.widgets`，宿主从已验证的贡献表加载。源码只接受独立文件声明。可用 `@islune/plugin-protocol/widgets.schema.json` 做编辑器校验。
 - 第三方组件运行时收到 `{ widgetId, instanceId, w, h }`，按当前尺寸返回下方的声明式视图。将每个实例的独立状态按 instanceId 区分。组件操作沿用插件的授权范围。
 
 ## 声明式视图

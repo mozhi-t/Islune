@@ -12,9 +12,9 @@ import {
   Surface,
   Switch,
   notify,
-} from '@workspace/plugin-sdk/ui';
-import { invokePlugin } from '@workspace/plugin-sdk/web';
-import '@workspace/plugin-sdk/ui/styles.css';
+} from '@islune/plugin-sdk/ui';
+import { invokePlugin } from '@islune/plugin-sdk';
+import '@islune/plugin-sdk/ui/styles.css';
 import { accents, defaults } from './values';
 import './ui.css';
 

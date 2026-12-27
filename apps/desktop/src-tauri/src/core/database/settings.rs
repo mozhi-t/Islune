@@ -29,7 +29,7 @@ fn invalid(message: impl Into<String>) -> CoreError {
     CoreError::new("INVALID_ARGUMENT", message)
 }
 
-pub fn declaration(bytes: &[u8], official: bool) -> CoreResult<Value> {
+pub fn declaration(bytes: &[u8], actions: &[String]) -> CoreResult<Value> {
     if bytes.len() > 128 * 1024 {
         return Err(invalid("插件设置声明超过大小限制"));
     }
@@ -48,8 +48,27 @@ pub fn declaration(bytes: &[u8], official: bool) -> CoreResult<Value> {
                 return Err(invalid("插件设置键必须唯一，每个插件最多 128 项"));
             }
             if option["type"] == "action" {
-                if !official {
-                    return Err(invalid("设置操作按钮仅供内置插件使用"));
+                let action = option["action"].as_str().unwrap_or_default();
+                if let Some(name) = action.strip_prefix("invoke.") {
+                    if !actions.iter().any(|declared| declared == name) {
+                        return Err(invalid("设置操作未在插件清单中声明"));
+                    }
+                } else if let Some(group) = action.strip_prefix("reset.") {
+                    let prefix = format!("{group}.");
+                    if group.is_empty()
+                        || !options(&document).any(|field| {
+                            field["key"]
+                                .as_str()
+                                .is_some_and(|key| key.starts_with(&prefix))
+                        })
+                    {
+                        return Err(invalid("恢复默认值的范围必须包含本插件已声明的设置"));
+                    }
+                } else if !action
+                    .strip_prefix("collection.")
+                    .is_some_and(|s| s.starts_with(|c: char| c.is_ascii_alphabetic()))
+                {
+                    return Err(invalid("设置操作只能调用本插件声明的入口"));
                 }
             } else if !valid(option, &option["default"]) {
                 return Err(invalid("插件设置默认值与声明不符"));
@@ -69,12 +88,8 @@ pub fn declaration(bytes: &[u8], official: bool) -> CoreResult<Value> {
     Ok(document)
 }
 
-pub fn legacy(manifest: &Value) -> Value {
-    json!({"schemaVersion":1,"groups": if let Some(options) = manifest["settingsOptions"].as_array() {
-        vec![json!({"id":"legacy","title":"插件选项","options":options})]
-    } else {
-        Vec::new()
-    }})
+pub fn empty() -> Value {
+    json!({"schemaVersion":1,"groups":[]})
 }
 
 fn valid(option: &Value, value: &Value) -> bool {
@@ -94,85 +109,6 @@ fn valid(option: &Value, value: &Value) -> bool {
             .is_some_and(|choices| choices.iter().any(|choice| &choice["value"] == value)),
         _ => false,
     }
-}
-
-pub fn migrate(connection: &Connection) -> CoreResult<()> {
-    let exists: bool = connection.query_row(
-        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('core_settings') WHERE name='scope')",
-        [],
-        |row| row.get(0),
-    )?;
-    if !exists {
-        connection.execute_batch(
-            "ALTER TABLE core_settings RENAME TO core_settings_legacy;
-             CREATE TABLE core_settings(
-                scope TEXT NOT NULL CHECK(scope IN ('app','plugin')),
-                owner_id TEXT NOT NULL,
-                key TEXT NOT NULL,
-                section TEXT NOT NULL DEFAULT '',
-                value TEXT NOT NULL,
-                active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
-                updated_at TEXT NOT NULL,
-                PRIMARY KEY(scope,owner_id,section,key)
-             );",
-        )?;
-        let old = {
-            let mut query =
-                connection.prepare("SELECT key,value,updated_at FROM core_settings_legacy")?;
-            query
-                .query_map([], |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, String>(2)?,
-                    ))
-                })?
-                .collect::<Result<Vec<_>, _>>()?
-        };
-        for (key, encoded, at) in old {
-            if let Ok(value) = serde_json::from_str(&encoded) {
-                write_app(connection, &key, &value, &at)?;
-            } else {
-                connection.execute(
-                    "INSERT INTO core_settings(scope,owner_id,key,value,updated_at) VALUES('app','',?1,?2,?3)",
-                    params![key, encoded, at],
-                )?;
-            }
-        }
-        connection.execute_batch(
-            "DROP TABLE core_settings_legacy;
-             INSERT INTO core_settings(scope,owner_id,key,value,active,updated_at)
-                SELECT 'plugin',s.plugin_id,s.key,s.value,COALESCE(p.installed,0),s.updated_at
-                FROM core_plugin_storage s LEFT JOIN core_plugins p ON p.id=s.plugin_id WHERE s.kind='settings';
-             DELETE FROM core_plugin_storage WHERE kind='settings';",
-        )?;
-    }
-    let has_definition: bool = connection.query_row(
-        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('core_plugins') WHERE name='settings_json')",
-        [],
-        |row| row.get(0),
-    )?;
-    if !has_definition {
-        connection.execute_batch("ALTER TABLE core_plugins ADD COLUMN settings_json TEXT;")?;
-        let installed = {
-            let mut query =
-                connection.prepare("SELECT id,manifest FROM core_plugins WHERE installed=1")?;
-            query
-                .query_map([], |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-                })?
-                .collect::<Result<Vec<_>, _>>()?
-        };
-        for (id, manifest) in installed {
-            reconcile(
-                connection,
-                &id,
-                &legacy(&serde_json::from_str(&manifest)?),
-                false,
-            )?;
-        }
-    }
-    Ok(())
 }
 
 pub fn read_app(connection: &Connection, key: &str) -> CoreResult<Value> {
@@ -254,17 +190,17 @@ fn options(document: &Value) -> impl Iterator<Item = &Value> {
 }
 
 pub fn definition(connection: &Connection, id: &str) -> CoreResult<(Value, bool)> {
-    let (manifest, document): (String, Option<String>) = connection
+    let document: Option<String> = connection
         .query_row(
-            "SELECT manifest,settings_json FROM core_plugins WHERE id=?1 AND installed=1",
+            "SELECT settings_json FROM core_plugins WHERE id=?1 AND installed=1",
             [id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| row.get(0),
         )
         .optional()?
         .ok_or_else(|| CoreError::new("PLUGIN_NOT_FOUND", "插件尚未安装"))?;
     match document {
         Some(raw) => Ok((serde_json::from_str(&raw)?, true)),
-        None => Ok((legacy(&serde_json::from_str(&manifest)?), false)),
+        None => Ok((empty(), false)),
     }
 }
 
@@ -356,16 +292,6 @@ pub fn plugin_settings(
     Ok(Value::Object(result))
 }
 
-pub fn reset_prefix(connection: &Connection, id: &str, prefix: &str) -> CoreResult<Value> {
-    let (document, _) = definition(connection, id)?;
-    for option in options(&document) {
-        if let Some(key) = option["key"].as_str().filter(|key| key.starts_with(prefix)) {
-            set_plugin_value(connection, id, key, &option["default"])?;
-        }
-    }
-    plugin_settings(connection, id, None)
-}
-
 pub fn sdk(
     connection: &Connection,
     id: &str,
@@ -398,34 +324,26 @@ mod tests {
     use crate::core::database::Database;
 
     #[test]
-    fn migrates_legacy_values_and_splits_application_groups() {
-        let connection = Connection::open_in_memory().unwrap();
-        connection.execute_batch(
-            "CREATE TABLE core_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL,updated_at TEXT NOT NULL);
-             CREATE TABLE core_plugins(id TEXT PRIMARY KEY,manifest TEXT,installed INTEGER);
-             CREATE TABLE core_plugin_storage(plugin_id TEXT,kind TEXT,key TEXT,value TEXT,updated_at TEXT);
-             INSERT INTO core_plugins VALUES('example.test.plugin','{}',1);
-             INSERT INTO core_settings VALUES('ui.preferences','{\"theme\":\"dark\",\"reduceMotion\":true}','now');
-             INSERT INTO core_plugin_storage VALUES('example.test.plugin','settings','compact','true','now');"
-        ).unwrap();
-        migrate(&connection).unwrap();
-        migrate(&connection).unwrap();
-        assert_eq!(
-            read_app(&connection, "ui.preferences").unwrap(),
-            json!({"theme":"dark","reduceMotion":true})
-        );
-        assert_eq!(
-            plugin_value(&connection, "example.test.plugin", "compact").unwrap(),
-            json!(true)
-        );
-        let count: i64 = connection
-            .query_row(
-                "SELECT count(*) FROM core_settings WHERE scope='app'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(count, 2);
+    fn reset_actions_only_target_declared_value_prefixes() {
+        let mut settings = json!({"schemaVersion":1,"groups":[{"id":"view","title":"View","options":[
+            {"type":"action","key":"tool.reset","label":"Reset","action":"reset.tools"},
+            {"type":"boolean","key":"tools.visible","label":"Show tools","default":true}
+        ]}]});
+        assert!(declaration(&serde_json::to_vec(&settings).unwrap(), &[]).is_ok());
+        settings["groups"][0]["options"][0]["action"] = json!("reset.tool");
+        assert!(declaration(&serde_json::to_vec(&settings).unwrap(), &[]).is_err());
+    }
+
+    #[test]
+    fn settings_buttons_require_declared_exports() {
+        let raw = serde_json::to_vec(
+            &json!({"schemaVersion":1,"groups":[{"id":"data","title":"Data","options":[
+                {"type":"action","key":"refresh","label":"Refresh","action":"invoke.refresh"}
+            ]}]}),
+        )
+        .unwrap();
+        assert!(declaration(&raw, &[]).is_err());
+        assert!(declaration(&raw, &["refresh".into()]).is_ok());
     }
 
     #[test]
@@ -439,7 +357,7 @@ mod tests {
             {"type":"number","key":"width","label":"Width","default":25,"integer":true,"min":10,"max":50},
             {"type":"boolean","key":"compact","label":"Compact","default":false}
         ]}]});
-        let definition = declaration(&serde_json::to_vec(&document).unwrap(), false).unwrap();
+        let definition = declaration(&serde_json::to_vec(&document).unwrap(), &[]).unwrap();
         db.register_plugin_with_grants(&manifest, &schema, &[], Some(&definition))
             .unwrap();
         assert_eq!(db.plugin_setting_options(id, None).unwrap()["width"], 25);
@@ -462,7 +380,7 @@ mod tests {
         );
         db.remove_plugin(id, false).unwrap();
         assert_eq!(
-            plugin_value(&*db.lock().unwrap(), id, "width").unwrap(),
+            plugin_value(&db.lock().unwrap(), id, "width").unwrap(),
             Value::Null
         );
         db.register_plugin_with_grants(&manifest, &schema, &[], Some(&definition))

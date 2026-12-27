@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Info } from '@workspace/plugin-sdk/ui/icons';
+import { Info } from '@islune/plugin-sdk/ui/icons';
 import {
   Badge,
   Button,
@@ -32,9 +32,9 @@ import {
   FloatingMenu,
   FloatingMenuItem,
   FloatingMenuSeparator,
-} from '@workspace/plugin-sdk/ui';
-import '@workspace/plugin-sdk/ui/styles.css';
-import { invokePlugin } from '@workspace/plugin-sdk/web';
+} from '@islune/plugin-sdk/ui';
+import '@islune/plugin-sdk/ui/styles.css';
+import { invokePlugin } from '@islune/plugin-sdk';
 import './ui.css';
 
 function Page() {

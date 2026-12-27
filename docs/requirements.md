@@ -137,7 +137,7 @@ Core 不允许通过普通插件管理器关闭。
 
 ## 2.3 官方插件
 
-官方插件随应用安装，用户可按需启用或禁用。插件范围以[官方插件目录](https://github.com/mozhi-t/Islune-plugins/blob/dev/official-plugins.json)为准。
+插件由发布者独立分发，用户可以自行安装、启用、禁用和卸载。桌面安装包无需预装插件。
 
 官方插件应尽可能遵循与第三方插件一致的 API、资源协议和生命周期规范。
 
@@ -1041,7 +1041,7 @@ com.example.focus.islune-plugin
 
 实现：
 
-`@workspace/plugin-sdk`
+`@islune/plugin-sdk`
 
 提供：
 
@@ -1911,7 +1911,7 @@ task_list_recurrence
 
 卡片显示创建时间、正文和图片，更多菜单提供编辑、复制、删除。删除进入回收站，支持还原及永久删除。移除收藏、归档、整理状态、独立搜索和跨插件转换入口，保留已有资源引用的读取兼容。
 
-数据表为 `fragments_items`、`fragments_tags`、`fragments_item_tags`。正文、标签索引、草稿、分页接口和旧身份迁移见 [碎片笔记架构](architecture/fragments.md)。首页组件包括快速记录、最近笔记、笔记总数、随机回顾。
+数据表为 `fragments_items`、`fragments_tags`、`fragments_item_tags`。正文、标签索引、草稿、分页接口和安装同步见 [碎片笔记架构](architecture/fragments.md)。首页组件包括快速记录、最近笔记、笔记总数、随机回顾。
 
 ---
 
@@ -2259,7 +2259,7 @@ Theme Tokens 必须能被官方插件和第三方插件使用。
 
 ## 19.3 共享组件入口
 
-通用组件在 `packages/ui` 中封装或重导出；宿主通过 `@islune/ui` 使用，插件通过 `@workspace/plugin-sdk/ui` 及共享样式入口复用。业务逻辑、数据持久化与权限检查留在宿主服务或插件业务层。
+通用组件在 `packages/ui` 中封装或重导出；宿主通过 `@islune/ui` 使用，插件通过 `@islune/plugin-sdk/ui` 及共享样式入口复用。业务逻辑、数据持久化与权限检查留在宿主服务或插件业务层。
 
 ## 19.4 组件组合
 

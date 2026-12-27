@@ -46,7 +46,7 @@ pnpm test:desktop:windows
 
 ## 3. 生成发行程序或安装包
 
-从[插件发布页](https://github.com/mozhi-t/Islune-plugins/releases)获取同一批次的清单、签名、官方插件表和插件包，放在 `dist/official-plugins/` 中，或将 `ISLUNE_OFFICIAL_PLUGIN_DIR` 指向对应目录。退出应用后，按需选择构建命令。
+桌面构建无需下载任何插件。退出应用后，按需选择构建命令。需要插件时，在安装应用后单独导入发布者提供的安装包。
 
 ```powershell
 # 仅生成 release EXE，不生成安装程序
@@ -66,7 +66,7 @@ pnpm build:desktop
 
 `pnpm bundle:desktop` 仅打包已经构建的 release 程序。修改源码或前端后，应重新执行 `pnpm build:desktop`。两条打包命令都会将本次生成的安装程序发布到仓库根目录的 `dist/`。
 
-Windows 安装后，`islune.exe` 加载应用核心 `islune_core.dll`。SQLCipher 和 OpenSSL 的数据库加密运行库以独立 DLL 随包安装，界面和字体位于 `app/`，随包插件位于 `official-plugins/`。发布者显示为 Islune。请保留这些运行文件的相对路径。
+Windows 安装后，`islune.exe` 加载应用核心 `islune_core.dll`。SQLCipher 和 OpenSSL 的数据库加密运行库以独立 DLL 随包安装，界面和字体位于 `app/`。发布者显示为 Islune。请保留这些运行文件的相对路径。
 
 ## 4. 检查并分发
 
@@ -76,7 +76,7 @@ Get-FileHash -LiteralPath 'dist/Islune_0.1.0_x64-setup.exe' -Algorithm SHA256
 
 在独立安装目录验证安装、首次启动、实际数据操作和卸载保留数据，再分发对应安装包及其 SHA-256。GitHub 草稿的安装包签名与应用更新验证见 [桌面发行流程](../releases/README.md)。
 
-桌面浮动操作仍引用弹簧动画行为，Tauri 随包附带 `licenses/AndroidLiquidGlass-LICENSE.txt` 和 `licenses/NOTICE.txt`。旧光学引擎已删除，插件 UI 不再附带该桌面动画许可。需要同时提供示例插件时，附上 `pnpm plugin pack` 生成的 `.workspace-plugin` 包及插件使用说明。
+桌面浮动操作仍引用弹簧动画行为，Tauri 随包附带 `licenses/AndroidLiquidGlass-LICENSE.txt` 和 `licenses/NOTICE.txt`。旧光学引擎已删除，插件 UI 不再附带该桌面动画许可。需要同时提供示例插件时，附上 `pnpm plugin pack` 生成的 `.islune-plugin` 包及插件使用说明。
 
 不要将个人数据库、附件、备份、恢复密钥、云凭据或签名私钥放入交付包。根 `.gitignore` 已排除构建输出和本地运行数据；打包命令不会自动提交或推送 Git。
 
@@ -91,7 +91,7 @@ Get-FileHash -LiteralPath 'dist/Islune_0.1.0_x64-setup.exe' -Algorithm SHA256
 
 ## macOS 与 Linux
 
-在目标平台安装 [Tauri 构建依赖](https://v2.tauri.app/start/prerequisites/)，运行 `pnpm install --frozen-lockfile`，然后使用相同的 `pnpm build:desktop` 命令。正式打包需要包含签名发布清单的官方插件目录，可通过 `ISLUNE_OFFICIAL_PLUGIN_DIR` 指定。
+在目标平台安装 [Tauri 构建依赖](https://v2.tauri.app/start/prerequisites/)，运行 `pnpm install --frozen-lockfile`，然后使用相同的 `pnpm build:desktop` 命令。
 
 | 平台    | 发行产物                | 默认安装目录与卸载入口                                                                                  |
 | ------- | ----------------------- | ------------------------------------------------------------------------------------------------------- |

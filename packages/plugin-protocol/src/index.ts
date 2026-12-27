@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import settingsSchema from '../schemas/settings.schema.json' with { type: 'json' };
 
+import { PLUGIN_SYSTEM } from '@islune/plugin-protocol/system';
+export { PLUGIN_SYSTEM };
 export const API_VERSION = '1.x' as const;
 export const permissions = [
   'storage.own',
@@ -10,6 +12,9 @@ export const permissions = [
   'events.publish',
   'events.subscribe',
   'scheduler.own',
+  'files.select',
+  'clipboard.image',
+  'links.open',
 ] as const;
 export const PermissionSchema = z.enum(permissions);
 const identity = z
@@ -116,6 +121,7 @@ export type PluginActionOption = {
 };
 
 export type PluginSettings = {
+  beforeSave?: string;
   schemaVersion: 1;
   groups: {
     id: string;
@@ -129,7 +135,10 @@ const settingsDocumentSchema = z.fromJSONSchema(
   settingsSchema as Parameters<typeof z.fromJSONSchema>[0],
 );
 
-export function parsePluginSettings(input: unknown, allowActions = false): PluginSettings {
+export function parsePluginSettings(
+  input: unknown,
+  actions: readonly string[] = [],
+): PluginSettings {
   const settings = settingsDocumentSchema.parse(input) as PluginSettings;
   const groups = new Set<string>();
   const keys = new Set<string>();
@@ -140,8 +149,25 @@ export function parsePluginSettings(input: unknown, allowActions = false): Plugi
       if (keys.has(option.key) || keys.size >= 128)
         throw new Error('Settings must have unique keys with a maximum of 128 options.');
       keys.add(option.key);
-      if (option.type === 'action' && !allowActions)
-        throw new Error('Host actions are reserved for bundled plugins.');
+      if (option.type === 'action') {
+        if (option.action.startsWith('invoke.')) {
+          const name = option.action.slice('invoke.'.length);
+          if (!actions.includes(name))
+            throw new Error('Settings action must be declared in entrypoints.actions.');
+        } else if (option.action.startsWith('reset.')) {
+          const prefix = option.action.slice('reset.'.length) + '.';
+          if (
+            !settings.groups.some((section) =>
+              section.options.some(
+                (field) => field.type !== 'action' && field.key.startsWith(prefix),
+              ),
+            )
+          )
+            throw new Error('Reset actions must match a declared settings prefix.');
+        } else if (!/^collection\.[A-Za-z][A-Za-z0-9._-]*$/.test(option.action)) {
+          throw new Error('Unsupported settings action.');
+        }
+      }
       if (
         option.type === 'select' &&
         (new Set(option.choices.map((choice) => choice.value)).size !== option.choices.length ||
@@ -166,20 +192,21 @@ export const ManifestSchema = z
     name: z.string().min(1).max(100),
     version: z.string().regex(/^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/),
     apiVersion: z.literal(API_VERSION),
+    systemVersion: z.literal(PLUGIN_SYSTEM.version),
     description: z.string().max(2000).optional(),
     author: z.string().max(200).optional(),
     dbNamespace: z.string().regex(/^[a-z][a-z0-9_]{1,31}$/),
     entrypoints: z
       .object({
         wasm: relativePath,
+        surface: z.literal('embedded').optional(),
         ui: relativePath
           .refine((p) => p.startsWith('ui/'), 'UI assets must be inside ui/')
           .optional(),
         actions: z.array(entrypoint).max(32).optional(),
       })
       .strict(),
-    permissions: z.array(PermissionSchema).max(8),
-    settingsOptions: z.array(PluginSettingOptionSchema).max(32).optional(),
+    permissions: z.array(PermissionSchema).max(permissions.length),
     contributes: z
       .object({
         pages: z
@@ -206,9 +233,14 @@ export const ManifestSchema = z
                 type: z.string().regex(/^[a-z][a-z0-9_-]{0,95}$/),
                 table: z.string().regex(/^[a-z][a-z0-9_]{0,62}$/),
                 actions: z
-                  .array(z.enum(['read', 'create']))
+                  .array(z.enum(['read', 'create', 'append']))
                   .min(1)
-                  .max(2),
+                  .max(3),
+                appendFields: z
+                  .array(z.string().regex(/^[a-z][a-z0-9_]{0,62}$/))
+                  .min(1)
+                  .max(128)
+                  .optional(),
                 fields: z
                   .array(z.string().regex(/^[a-z][a-z0-9_]{0,62}$/))
                   .max(128)
@@ -227,6 +259,14 @@ export const ManifestSchema = z
   })
   .strict()
   .superRefine((manifest, ctx) => {
+    if (
+      manifest.entrypoints.surface &&
+      !/^ui\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.html$/.test(manifest.entrypoints.ui ?? '')
+    )
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Embedded surfaces require an HTML entry under ui/.',
+      });
     if (new Set(manifest.permissions).size !== manifest.permissions.length)
       ctx.addIssue({ code: 'custom', message: 'Duplicate permission' });
     const ids = Object.values(manifest.contributes)
@@ -234,17 +274,9 @@ export const ManifestSchema = z
       .map((item) => item.id);
     if (new Set(ids).size !== ids.length)
       ctx.addIssue({ code: 'custom', message: 'Contribution IDs must be unique' });
-    const options = manifest.settingsOptions ?? [];
-    if (new Set(options.map((option) => option.key)).size !== options.length)
-      ctx.addIssue({ code: 'custom', message: 'Setting keys must be unique' });
-    for (const option of options) {
-      if (option.type !== 'select') continue;
-      const values = new Set(option.choices.map((choice) => choice.value));
-      if (values.size !== option.choices.length || !values.has(option.default))
-        ctx.addIssue({
-          code: 'custom',
-          message: 'Select choices must be unique and contain the default',
-        });
+    for (const resource of manifest.contributes.resources) {
+      if (resource.actions.includes('append') !== !!resource.appendFields)
+        ctx.addIssue({ code: 'custom', message: 'Declare append and appendFields together' });
     }
   });
 export type PluginManifest = z.infer<typeof ManifestSchema>;
@@ -320,6 +352,17 @@ export interface ResourceRef {
   resourceType: string;
   resourceId: string;
 }
+export type ResourceAction = 'read' | 'create' | 'append';
+export type ResourceFilter = { type?: string; actions?: ResourceAction[] };
+export type ResourceProvider = {
+  pluginId: string;
+  pluginName: string;
+  name: string;
+  resourceType: string;
+  actions: ResourceAction[];
+  pageId: string | null;
+};
+
 export interface ResourceQuery {
   provider: string;
   resource: string;
@@ -368,11 +411,44 @@ export interface UiNode {
   children?: UiNode[];
   action?: { entrypoint: string; payload?: Json };
 }
+type ResourceWrite = {
+  provider: string;
+  resource: string;
+  linkFrom?: { resource: string; id: string };
+};
+
+export type DatabaseStep =
+  | (ResourceWrite & { operation: 'createResource'; values: Record<string, Json> })
+  | (ResourceWrite & {
+      operation: 'appendResource';
+      id: string;
+      field: string;
+      value: Json;
+      expectedVersion?: number;
+    })
+  | { operation: 'insert'; table: string; values: Record<string, Json> }
+  | { operation: 'check'; table: string; id: string; expectedVersion: number }
+  | {
+      operation: 'update';
+      table: string;
+      id: string;
+      values: Record<string, Json>;
+      expectedVersion?: number;
+    }
+  | { operation: 'delete' | 'restore'; table: string; id: string; expectedVersion?: number };
+
+export type DatabaseReceipt = { id: string; version: number };
+
 export interface DatabaseQuery {
   table: string;
+  fields?: string[];
+  ids?: string[];
+  after?: { id: string; value?: Json };
+  conditions?: { field: string; op: 'lt' | 'lte' | 'gt' | 'gte' | 'ne'; value: Json }[];
   where?: Record<string, Json>;
-  orderBy?: string;
+  orderBy?: string | string[];
   descending?: boolean;
   limit?: number;
   offset?: number;
+  deletedOnly?: boolean;
 }

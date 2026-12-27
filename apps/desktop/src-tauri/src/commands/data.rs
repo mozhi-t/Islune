@@ -10,22 +10,7 @@ use serde_json::{Value, json};
 use std::{fs, path::PathBuf};
 use tauri::{Emitter, State};
 
-pub(crate) fn trusted_official(id: &str) -> CoreResult<()> {
-    if !matches!(
-        id,
-        "official.notes"
-            | "official.task-list"
-            | "official.fragments"
-            | "official.subscriptions"
-            | "official.whiteboard"
-    ) {
-        return Err(CoreError::new(
-            "PERMISSION_DENIED",
-            "此接口只允许可信官方界面调用",
-        ));
-    }
-    Ok(())
-}
+use crate::core::plugin::permissions;
 #[tauri::command]
 pub async fn database_request(
     _activity: crate::storage_maintenance::Activity,
@@ -42,20 +27,13 @@ pub async fn database_request(
             "只有主界面可以调用数据库接口",
         ));
     }
-    let plugin_id = if plugin_id == "official.calendar" {
-        "official.task-list".to_owned()
-    } else {
-        plugin_id
-    };
-    trusted_official(&plugin_id)?;
+    permissions::check_enabled(&state.database, &plugin_id)?;
     if serde_json::to_vec(&payload)?.len() > 8 * 1024 * 1024 {
         return Err(CoreError::new("LIMIT_EXCEEDED", "请求过大"));
     }
     let database = state.database.clone();
-    let writing = !matches!(
-        operation.as_str(),
-        "select" | "count" | "fragments.list" | "fragments.tagTree" | "notes.historyInventory"
-    );
+    let writing = !(operation == "procedure" && payload["readOnly"] == true)
+        && !matches!(operation.as_str(), "select" | "count");
     let result = tauri::async_runtime::spawn_blocking(move || {
         if operation == "purge" {
             let table = payload["table"]
@@ -196,22 +174,17 @@ pub async fn search_all(
             .as_array()
             .into_iter()
             .flatten()
-            .filter(|hit| {
-                hit["pluginId"]
-                    .as_str()
-                    .is_some_and(|id| id.starts_with("official."))
-            })
             .cloned()
             .collect();
-        let third_party = crate::core::plugin::search::search(&plugins, &query)?;
+        let providers = crate::core::plugin::search::search(&plugins, &query)?;
         results.extend(
-            third_party["results"]
+            providers["results"]
                 .as_array()
                 .into_iter()
                 .flatten()
                 .cloned(),
         );
-        Ok(json!({"results":results,"failures":third_party["failures"]}))
+        Ok(json!({"results":results,"failures":providers["failures"]}))
     })
     .await
 }
@@ -224,7 +197,7 @@ pub async fn resource_request(
     operation: String,
     payload: Value,
 ) -> CoreResult<Value> {
-    trusted_official(&caller)?;
+    permissions::check_enabled(&state.database, &caller)?;
     if !operation.starts_with("resources.") {
         return Err(CoreError::new("PERMISSION_DENIED", "资源操作无效"));
     }
@@ -245,32 +218,19 @@ pub async fn service_request(
     operation: String,
     payload: Value,
 ) -> CoreResult<Value> {
-    let plugin_id = if plugin_id == "official.calendar" {
-        "official.task-list".to_owned()
-    } else {
-        plugin_id
-    };
-    trusted_official(&plugin_id)?;
-    if !operation.starts_with("taskList.")
-        && !matches!(
-            operation.as_str(),
-            "attachments.create"
-                | "attachments.read"
-                | "attachments.delete"
-                | "resources.query"
-                | "resources.create"
-                | "resources.convert"
-                | "calendar.complete"
-                | "calendar.schedule"
-        )
-    {
+    permissions::check_enabled(&state.database, &plugin_id)?;
+    if !matches!(
+        operation.as_str(),
+        "attachments.create"
+            | "attachments.read"
+            | "attachments.delete"
+            | "resources.query"
+            | "resources.create"
+    ) {
         return Err(CoreError::new("PERMISSION_DENIED", "服务操作不允许"));
     }
     let services = state.services.clone();
-    let writing = !matches!(
-        operation.as_str(),
-        "attachments.read" | "resources.query" | "taskList.list" | "taskList.completedCount"
-    );
+    let writing = !matches!(operation.as_str(), "attachments.read" | "resources.query");
     let result = super::blocking(move || services.request(&plugin_id, &operation, payload)).await;
     if writing && result.is_ok() {
         let _ = app.emit("data-changed", ());
@@ -282,33 +242,22 @@ pub async fn attachment_import(
     _activity: crate::storage_maintenance::Activity,
     state: State<'_, AppState>,
     path: String,
-    plugin_id: Option<String>,
-    note_id: Option<String>,
+    plugin_id: String,
+    resource_id: Option<String>,
 ) -> CoreResult<Value> {
-    let plugin_id = plugin_id.unwrap_or_else(|| "official.notes".into());
-    let plugin_id = if plugin_id == "official.calendar" {
-        "official.task-list".to_owned()
-    } else {
-        plugin_id
-    };
-    trusted_official(&plugin_id)?;
+    permissions::require(&state.database, &plugin_id, "files.select")?;
     let services = state.services.clone();
-    super::blocking(move || services.import_attachment(&plugin_id, path, note_id.as_deref())).await
+    super::blocking(move || services.import_attachment(&plugin_id, path, resource_id.as_deref()))
+        .await
 }
 #[tauri::command]
 pub async fn attachment_read(
     _activity: crate::storage_maintenance::Activity,
     state: State<'_, AppState>,
     id: String,
-    plugin_id: Option<String>,
+    plugin_id: String,
 ) -> CoreResult<Value> {
-    let plugin_id = plugin_id.unwrap_or_else(|| "official.notes".into());
-    let plugin_id = if plugin_id == "official.calendar" {
-        "official.task-list".to_owned()
-    } else {
-        plugin_id
-    };
-    trusted_official(&plugin_id)?;
+    permissions::check_enabled(&state.database, &plugin_id)?;
     let services = state.services.clone();
     super::blocking(move || services.read_attachment(&plugin_id, &id)).await
 }
@@ -373,43 +322,51 @@ fn file_export_impl(
 }
 #[tauri::command]
 pub async fn file_import(
+    plugin_id: String,
+    state: State<'_, AppState>,
     _activity: crate::storage_maintenance::Activity,
     path: String,
 ) -> CoreResult<Value> {
+    permissions::require(&state.database, &plugin_id, "files.select")?;
     super::blocking(move || file_import_impl(path)).await
 }
 #[tauri::command]
 pub async fn file_export(
+    plugin_id: String,
+    state: State<'_, AppState>,
     _activity: crate::storage_maintenance::Activity,
     path: String,
     content: Option<String>,
     base64: Option<String>,
 ) -> CoreResult<()> {
+    permissions::require(&state.database, &plugin_id, "files.select")?;
     super::blocking(move || file_export_impl(path, content, base64)).await
 }
 #[tauri::command]
-pub async fn note_export(
+pub async fn markdown_export(
+    plugin_id: String,
     _activity: crate::storage_maintenance::Activity,
     state: State<'_, AppState>,
     path: String,
     content: String,
     attachment_ids: Vec<String>,
 ) -> CoreResult<()> {
+    permissions::require(&state.database, &plugin_id, "files.select")?;
     if attachment_ids.len() > 1000 || content.len() > 20 * 1024 * 1024 {
-        return Err(CoreError::new("LIMIT_EXCEEDED", "笔记导出内容过大"));
+        return Err(CoreError::new("LIMIT_EXCEEDED", "文档导出内容过大"));
     }
     let services = state.services.clone();
     super::blocking(move || {
         let target = safe_file(&path)?;
         if target.extension().and_then(|s| s.to_str()) != Some("md") {
-            return Err(CoreError::new("INVALID_PATH", "笔记需要保存为.md文件"));
+            return Err(CoreError::new("INVALID_PATH", "文档需要保存为.md文件"));
         }
         let folder_name = format!(
             "{}.assets",
             target
                 .file_stem()
                 .and_then(|s| s.to_str())
-                .unwrap_or("note")
+                .unwrap_or("document")
         );
         let folder = target
             .parent()
@@ -420,7 +377,7 @@ pub async fn note_export(
         }
         let mut markdown = content;
         for id in attachment_ids {
-            let data = services.read_attachment("official.notes", &id)?;
+            let data = services.read_attachment(&plugin_id, &id)?;
             let url = data["dataUrl"]
                 .as_str()
                 .ok_or_else(|| CoreError::new("ATTACHMENT_ERROR", "附件内容不可用"))?;

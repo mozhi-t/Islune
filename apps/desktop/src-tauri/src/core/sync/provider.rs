@@ -410,7 +410,8 @@ impl S3Provider {
             let completed = aws_sdk_s3::types::CompletedMultipartUpload::builder()
                 .set_parts(Some(parts))
                 .build();
-            match self.client
+            match self
+                .client
                 .complete_multipart_upload()
                 .bucket(&self.bucket)
                 .key(key)
@@ -421,9 +422,17 @@ impl S3Provider {
                 .await
             {
                 Ok(_) => Ok(true),
-                Err(error) if if_absent && error.as_service_error().is_some_and(|error| {
-                    matches!(error.code(), Some("PreconditionFailed" | "ConditionalRequestConflict"))
-                }) => Ok(false),
+                Err(error)
+                    if if_absent
+                        && error.as_service_error().is_some_and(|error| {
+                            matches!(
+                                error.code(),
+                                Some("PreconditionFailed" | "ConditionalRequestConflict")
+                            )
+                        }) =>
+                {
+                    Ok(false)
+                }
                 Err(_) => Err(remote_error()),
             }
         }

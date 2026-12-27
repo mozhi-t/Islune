@@ -25,7 +25,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { PluginManifest } from '@workspace/plugin-protocol';
+import type { PluginManifest } from '@islune/plugin-protocol';
 import {
   call,
   getSetting,

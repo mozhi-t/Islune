@@ -187,7 +187,7 @@ function Shell() {
         call<InstalledPlugin[]>('plugin_list'),
         call<Contributions>('plugin_contributions'),
       ]);
-      return { plugins: plugins.filter((plugin) => !plugin.official), contributions };
+      return { plugins, contributions };
     },
   });
   const installed = inventory.data?.plugins ?? [];

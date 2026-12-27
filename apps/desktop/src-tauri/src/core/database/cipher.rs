@@ -73,17 +73,17 @@ pub(crate) fn export_to(
             "PRAGMA islune_export.journal_mode=DELETE; PRAGMA islune_export.synchronous=FULL;",
         )?;
         let auto_vacuum: i64 =
-            source.pragma_query_value(Some("main".into()), "auto_vacuum", |row| row.get(0))?;
+            source.pragma_query_value(Some("main"), "auto_vacuum", |row| row.get(0))?;
         let user_version: i64 =
-            source.pragma_query_value(Some("main".into()), "user_version", |row| row.get(0))?;
+            source.pragma_query_value(Some("main"), "user_version", |row| row.get(0))?;
         let application_id: i64 =
-            source.pragma_query_value(Some("main".into()), "application_id", |row| row.get(0))?;
-        let target = Some("islune_export".into());
-        source.pragma_update(target.clone(), "auto_vacuum", auto_vacuum)?;
+            source.pragma_query_value(Some("main"), "application_id", |row| row.get(0))?;
+        let target = Some("islune_export");
+        source.pragma_update(target, "auto_vacuum", auto_vacuum)?;
         report(10);
         source.query_row("SELECT sqlcipher_export('islune_export')", [], |_| Ok(()))?;
         report(90);
-        source.pragma_update(target.clone(), "user_version", user_version)?;
+        source.pragma_update(target, "user_version", user_version)?;
         source.pragma_update(target, "application_id", application_id)?;
         Ok(())
     })();
@@ -149,7 +149,7 @@ pub(crate) fn check_vault(connection: &Connection, key: &VaultKey) -> CoreResult
 
 pub(super) fn raw_key(key: &VaultKey) -> Zeroizing<String> {
     let hex = Zeroizing::new(hex::encode(key.database.as_ref()));
-    Zeroizing::new(format!("x'{}'", &*hex))
+    Zeroizing::new(format!("x'{}'", *hex))
 }
 
 pub(crate) fn validate(connection: &Connection) -> CoreResult<()> {

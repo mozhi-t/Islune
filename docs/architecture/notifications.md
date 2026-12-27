@@ -24,7 +24,7 @@ SDK `scheduler.schedule({id,at,entrypoint,payload})` 持久化在 `core_plugin_j
 
 `events.subscribe` 持久化 topic/entrypoint；`events.publish` 同事务保存事件并为已授权订阅者排入回调。Core 保留 topic 不允许插件伪造。发布数据上限 64 KiB，每插件每分钟 120 条，订阅上限 100 条。领取时重新检查插件状态和对应权限，撤销授权不会绕过 PluginManager。
 
-插件声明并获得 `notifications.send` 权限后，通过宿主发送通知。来源由宿主按窗口或插件身份绑定。独立页面从 `@workspace/plugin-sdk/ui` 导入 `notify`，在 `PluginUIProvider` 下调用。官方嵌入页面使用共享 store 的 `notify`，撤回按钮通过已验证的 iframe 消息桥调用原插件回调。
+插件声明并获得 `notifications.send` 权限后，通过宿主发送通知。来源由宿主按窗口或插件身份绑定。独立页面从 `@islune/plugin-sdk/ui` 导入 `notify`，在 `PluginUIProvider` 下调用。官方嵌入页面使用共享 store 的 `notify`，撤回按钮通过已验证的 iframe 消息桥调用原插件回调。
 
 ```ts
 // 独立插件页面默认临时

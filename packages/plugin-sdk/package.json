@@ -1,5 +1,5 @@
 {
-  "name": "@workspace/plugin-sdk",
+  "name": "@islune/plugin-sdk",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -15,15 +15,14 @@
     "./ui/whiteboard": "./src/ui/whiteboard.ts",
     "./ui/whiteboard/styles.css": "./src/ui/whiteboard.css",
     "./ui/grid": "./src/ui/grid.ts",
-    "./ui/grid/styles.css": "./src/ui/grid.css",
-    "./web": "./src/web.ts"
+    "./ui/grid/styles.css": "./src/ui/grid.css"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@islune/ui": "workspace:*",
-    "@workspace/plugin-protocol": "workspace:*"
+    "@islune/plugin-protocol": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.0.0",

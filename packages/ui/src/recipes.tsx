@@ -71,13 +71,14 @@ export const WidgetEmpty = recipe('div', 'widget-empty');
 export const CalendarGrid = recipe('div', 'calendar-grid');
 export const CalendarPage = recipe('div', 'calendar-page');
 export const CalendarDay = recipe('div', 'calendar-day');
-export const TaskRow = recipe('div', 'task-row');
-export const IdeaCard = recipe('article', 'idea-card');
-export const BoardCard = recipe('button', 'board-card');
-export const WhiteboardCard = recipe('article', 'whiteboard-card');
+// Preserve the public SDK names with shared, content-independent styles.
+export const TaskRow = recipe('div', 'resource-row');
+export const IdeaCard = recipe('article', 'card');
+export const BoardCard = RecordCard;
+export const WhiteboardCard = recipe('article', 'card');
 export const PluginCard = recipe('article', 'plugin-card');
 export const ResourceRow = recipe('div', 'resource-row');
-export const ResourceSection = recipe('section', 'note-resources');
+export const ResourceSection = recipe('section', 'resource-section');
 export const ToastViewport = recipe('div', 'toasts');
 
 export { Toast } from './toast';

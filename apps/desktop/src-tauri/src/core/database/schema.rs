@@ -23,17 +23,55 @@ pub struct ColumnSpec {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct TableSpec {
+    #[serde(default, rename = "onWrite", skip_serializing_if = "Option::is_none")]
+    pub on_write: Option<String>,
+    #[serde(default, rename = "onIndex", skip_serializing_if = "Option::is_none")]
+    pub on_index: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub derived: Option<bool>,
     pub name: String,
     pub columns: Vec<ColumnSpec>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub indexes: Vec<IndexSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub history: Option<HistoryPolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search: Option<SearchSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notification: Option<NotificationRule>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retention: Option<Retention>,
+    #[serde(
+        default,
+        rename = "beforeUpdate",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub before_update: Option<Projection>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SearchSpec {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub fields: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Projection {
+    pub into: String,
+    pub fields: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub setting: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct IndexSpec {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unique: Option<bool>,
     pub name: String,
     pub columns: Vec<String>,
 }
@@ -48,10 +86,44 @@ pub struct HistoryPolicy {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SchemaSpec {
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub procedures: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub maintenance: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub migrate: Option<String>,
     pub schema_version: i64,
     pub tables: Vec<TableSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sync_from: Option<i64>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct NotificationRule {
+    pub at: String,
+    pub title: String,
+    pub body: String,
+    #[serde(default)]
+    pub local_time: Option<String>,
+    #[serde(default)]
+    pub advance: Option<String>,
+    #[serde(default)]
+    pub unit_minutes: Option<i64>,
+    #[serde(default)]
+    pub filter: std::collections::BTreeMap<String, Vec<Value>>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Retention {
+    pub days: i64,
+    #[serde(default)]
+    pub setting: Option<String>,
+    #[serde(default)]
+    pub tombstone: bool,
+    #[serde(default)]
+    pub preserve: Vec<String>,
 }
 
 pub fn invalid(message: impl Into<String>) -> CoreError {
@@ -75,6 +147,19 @@ pub fn quote(value: &str) -> String {
     format!("\"{}\"", value.replace('"', "\"\""))
 }
 
+impl SchemaSpec {
+    pub(crate) fn exports(&self) -> impl Iterator<Item = &String> {
+        self.procedures
+            .values()
+            .chain(self.migrate.iter())
+            .chain(self.maintenance.iter())
+            .chain(
+                self.tables
+                    .iter()
+                    .flat_map(|t| t.on_write.iter().chain(t.on_index.iter())),
+            )
+    }
+}
 pub fn normalize_schema(value: &Value) -> CoreResult<SchemaSpec> {
     let mut schema: SchemaSpec =
         serde_json::from_value(value.clone()).map_err(|_| invalid("数据库 Schema 格式不正确"))?;
@@ -87,9 +172,25 @@ pub fn normalize_schema(value: &Value) -> CoreResult<SchemaSpec> {
     {
         return Err(invalid("同步兼容版本无效"));
     }
+    if schema.procedures.len() > 128
+        || schema.procedures.keys().chain(schema.exports()).any(|s| {
+            s.is_empty()
+                || s.len() > 128
+                || !s
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+        })
+    {
+        return Err(invalid("无效的事务入口"));
+    }
     let mut tables = HashSet::new();
     for table in &mut schema.tables {
         identifier(&table.name)?;
+        if table.derived == Some(true)
+            && (table.on_write.is_some() || table.on_index.is_some() || table.retention.is_some())
+        {
+            return Err(invalid("派生表不可定义写入回调或清理规则"));
+        }
         if !tables.insert(table.name.clone()) || table.columns.len() > 128 {
             return Err(invalid("数据表重复或字段数量超出限制"));
         }
@@ -194,6 +295,97 @@ pub fn normalize_schema(value: &Value) -> CoreResult<SchemaSpec> {
                 }))
         {
             return Err(invalid("历史记录开关需要默认开启的非空整数字段"));
+        }
+    }
+    for table in &schema.tables {
+        let column = |name: &str| table.columns.iter().find(|c| c.name == name);
+        if let Some(search) = &table.search
+            && (search.fields.len() > 32
+                || (search.title.is_empty() && !search.fields.is_empty())
+                || (!search.title.is_empty()
+                    && column(&search.title).is_none_or(|c| c.kind != "TEXT"))
+                || search.fields.iter().any(|name| column(name).is_none()))
+        {
+            return Err(invalid("搜索字段无效"));
+        }
+        if let Some(rule) = &table.retention
+            && (!(1..=3650).contains(&rule.days)
+                || rule
+                    .setting
+                    .as_ref()
+                    .is_some_and(|s| s.is_empty() || s.len() > 96)
+                || ["purged_at", "trash_expires_at"].iter().any(|field| {
+                    column(field)
+                        .is_none_or(|c| c.kind != "TEXT" || c.not_null || c.default.is_some())
+                })
+                || (!rule.tombstone && !rule.preserve.is_empty())
+                || rule.preserve.iter().any(|field| {
+                    !table.columns.iter().skip(5).any(|c| c.name == *field)
+                        || matches!(field.as_str(), "purged_at" | "trash_expires_at")
+                })
+                || table
+                    .columns
+                    .iter()
+                    .skip(5)
+                    .any(|c| c.not_null && c.default.is_none() && !rule.preserve.contains(&c.name)))
+        {
+            return Err(invalid("保留期限或清理字段无效"));
+        }
+        if let Some(rule) = &table.notification
+            && (rule.title.trim().is_empty()
+                || rule.title.len() > 512
+                || column(&rule.at).is_none_or(|c| c.kind != "TEXT")
+                || column(&rule.body).is_none_or(|c| c.kind != "TEXT")
+                || rule
+                    .advance
+                    .as_ref()
+                    .is_some_and(|name| column(name).is_none_or(|c| c.kind != "INTEGER"))
+                || !(1..=10080).contains(&rule.unit_minutes.unwrap_or(1))
+                || rule
+                    .local_time
+                    .as_ref()
+                    .is_some_and(|time| chrono::NaiveTime::parse_from_str(time, "%H:%M").is_err())
+                || rule.filter.len() > 16
+                || rule.filter.iter().any(|(field, choices)| {
+                    column(field).is_none() || choices.is_empty() || choices.len() > 32
+                }))
+        {
+            return Err(invalid("通知时间、字段或过滤规则无效"));
+        }
+        if let Some(rule) = &table.before_update {
+            let target = schema
+                .tables
+                .iter()
+                .find(|t| t.name == rule.into)
+                .ok_or_else(|| invalid("写入目标表不存在"))?;
+            if rule.fields.is_empty()
+                || table.name == target.name
+                || rule
+                    .setting
+                    .as_ref()
+                    .is_some_and(|key| key.is_empty() || key.len() > 96)
+            {
+                return Err(invalid("更新前写入规则无效"));
+            }
+            for (dest, source) in &rule.fields {
+                let from = column(source).ok_or_else(|| invalid("来源字段不存在"))?;
+                if !target
+                    .columns
+                    .iter()
+                    .skip(5)
+                    .any(|c| c.name == *dest && c.kind == from.kind)
+                {
+                    return Err(invalid("写入字段不存在或类型不一致"));
+                }
+            }
+            if target
+                .columns
+                .iter()
+                .skip(5)
+                .any(|c| c.not_null && c.default.is_none() && !rule.fields.contains_key(&c.name))
+            {
+                return Err(invalid("缺少目标表必填字段"));
+            }
         }
     }
     Ok(schema)
@@ -322,7 +514,12 @@ pub fn install_schema(
                 .collect::<Vec<_>>()
                 .join(",");
             connection.execute_batch(&format!(
-                "CREATE INDEX IF NOT EXISTS {} ON {} ({fields})",
+                "CREATE {}INDEX IF NOT EXISTS {} ON {} ({fields})",
+                if index.unique == Some(true) {
+                    "UNIQUE "
+                } else {
+                    ""
+                },
                 quote(&name),
                 quote(&physical)
             ))?;
@@ -335,51 +532,6 @@ pub fn install_schema(
 pub fn init_core(connection: &Connection) -> CoreResult<()> {
     let transaction = connection.unchecked_transaction()?;
     transaction.execute_batch(CORE_SCHEMA)?;
-    super::settings::migrate(&transaction)?;
-    if transaction.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='core_note_block_versions')",
-        [], |row| row.get::<_, bool>(0),
-    )? {
-        transaction.execute(
-            "INSERT INTO core_plugin_storage(plugin_id,kind,key,value,updated_at)
-             SELECT 'official.notes','block-version:'||document_id,block_id,revision,?1
-             FROM core_note_block_versions WHERE true
-             ON CONFLICT(plugin_id,kind,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at
-             WHERE CAST(value AS INTEGER)<CAST(excluded.value AS INTEGER)",
-            [super::now()],
-        )?;
-        transaction.execute_batch("DROP TABLE core_note_block_versions")?;
-    }
-    let search_version: Option<String> = transaction
-        .query_row(
-            "SELECT value FROM core_meta WHERE key='search_rowid_version'",
-            [],
-            |row| row.get(0),
-        )
-        .optional()?;
-    match search_version.as_deref() {
-        Some("1") => {}
-        None => {
-            // Upgrade existing v1 databases and restored v1 snapshots once. The FTS identity
-            // columns are UNINDEXED; an ordinary keyed table makes later lookups logarithmic.
-            // Preserve the newest legacy row for each identity and remove any old duplicates
-            // in the same transaction as the mapping and its migration marker.
-            transaction.execute_batch(
-                "DELETE FROM core_search_keys;
-                 INSERT INTO core_search_keys(search_rowid,plugin_id,table_name,record_id)
-                 SELECT max(rowid),plugin_id,table_name,record_id FROM core_search
-                 GROUP BY plugin_id,table_name,record_id;
-                 DELETE FROM core_search WHERE rowid NOT IN (SELECT search_rowid FROM core_search_keys);
-                 INSERT INTO core_meta(key,value) VALUES('search_rowid_version','1');",
-            )?;
-        }
-        Some(_) => {
-            return Err(CoreError::new(
-                "UNSUPPORTED_SEARCH_INDEX",
-                "搜索索引版本较新，请升级应用后再打开数据",
-            ));
-        }
-    }
     transaction.commit()?;
     Ok(())
 }
@@ -388,9 +540,9 @@ use rusqlite::OptionalExtension;
 
 const CORE_SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS core_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS core_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_settings(scope TEXT NOT NULL CHECK(scope IN ('app','plugin')),owner_id TEXT NOT NULL,key TEXT NOT NULL,section TEXT NOT NULL DEFAULT '',value TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),updated_at TEXT NOT NULL,PRIMARY KEY(scope,owner_id,section,key));
 CREATE TABLE IF NOT EXISTS core_plugin_storage(plugin_id TEXT NOT NULL,kind TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(plugin_id,kind,key));
-CREATE TABLE IF NOT EXISTS core_plugins(id TEXT PRIMARY KEY,name TEXT NOT NULL,version TEXT NOT NULL,api_version TEXT NOT NULL,db_namespace TEXT NOT NULL UNIQUE,manifest TEXT NOT NULL,schema_json TEXT NOT NULL,schema_version INTEGER NOT NULL,enabled INTEGER NOT NULL DEFAULT 1,installed INTEGER NOT NULL DEFAULT 1,official INTEGER NOT NULL DEFAULT 0,installed_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_plugins(id TEXT PRIMARY KEY,name TEXT NOT NULL,version TEXT NOT NULL,api_version TEXT NOT NULL,db_namespace TEXT NOT NULL UNIQUE,manifest TEXT NOT NULL,settings_json TEXT,schema_json TEXT NOT NULL,schema_version INTEGER NOT NULL,enabled INTEGER NOT NULL DEFAULT 1,installed INTEGER NOT NULL DEFAULT 1,official INTEGER NOT NULL DEFAULT 0,installed_at TEXT NOT NULL,updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS core_plugin_tables(physical_name TEXT PRIMARY KEY,plugin_id TEXT NOT NULL REFERENCES core_plugins(id),logical_name TEXT NOT NULL,schema_json TEXT NOT NULL,schema_version INTEGER NOT NULL,UNIQUE(plugin_id,logical_name));
 CREATE TABLE IF NOT EXISTS core_plugin_permissions(plugin_id TEXT NOT NULL REFERENCES core_plugins(id),permission TEXT NOT NULL,granted INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL,PRIMARY KEY(plugin_id,permission));
 CREATE TABLE IF NOT EXISTS core_plugin_migrations(plugin_id TEXT NOT NULL REFERENCES core_plugins(id),version INTEGER NOT NULL,checksum TEXT NOT NULL,applied_at TEXT NOT NULL,PRIMARY KEY(plugin_id,version));

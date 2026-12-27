@@ -30,7 +30,7 @@ FloatingMenu 使用 HeroUI Popover 与 Floating UI 定位，提供菜单键盘�
 
 ## 专业视图与插件
 
-Tiptap、Excalidraw、Recharts 和 React Grid Layout 继续负责专业内容交互。呈现原语及通用样式放在 recipes，插件可使用 UiElement 组合样式。Surface、SegmentedControl 不再与旧同名布局包装器重复导出。所有共享导出经 @workspace/plugin-sdk/ui 开放；组件及声明式协议使用中性名称，旧前缀需更新并重新打包。
+Tiptap、Excalidraw、Recharts 和 React Grid Layout 继续负责专业内容交互。呈现原语及通用样式放在 recipes，插件可使用 UiElement 组合样式。Surface、SegmentedControl 不再与旧同名布局包装器重复导出。所有共享导出经 @islune/plugin-sdk/ui 开放；组件及声明式协议使用中性名称，旧前缀需更新并重新打包。
 
 来源及机器检查见 [UI 开放清单](../plugin-development/ui-inventory.md)，界面调整后运行 pnpm audit:ui。原生 Windows Mica 保留在桌面端，不进入插件共享样式。
 

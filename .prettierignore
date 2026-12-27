@@ -5,3 +5,9 @@ packages/plugin-protocol/schemas/widgets.schema.json
 docs/requirements.md
 *.ps1
 *.rs
+
+# Local tooling and generated Android build output
+.agents/skills/
+.impeccable/
+apps/mobile/src-tauri/gen/android/.tauri/
+apps/mobile/src-tauri/gen/android/**/build/

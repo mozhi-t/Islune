@@ -325,12 +325,12 @@ mod tests {
         };
         let store = MemorySecretStore::new();
         let source = workspace.unlock(&store, Unlock::Initialize).unwrap();
-        source.seed_official_plugins().unwrap();
+        source.seed_test_packages().unwrap();
         let layout = serde_json::json!({"desktop": [{"id":"local-widget","x":1}]});
         source.save_dashboard("default", layout.clone()).unwrap();
         source
             .dispatch(
-                "official.notes",
+                "org.example.library",
                 "insert",
                 serde_json::json!({
                     "table": "documents", "values": {"id": "local-note", "title": "之前的本地数据"}
@@ -369,7 +369,7 @@ mod tests {
         assert!(dashboard.parent_revision.is_none());
         let documents = migrated
             .dispatch(
-                "official.notes",
+                "org.example.library",
                 "select",
                 serde_json::json!({"table": "documents"}),
             )
@@ -414,7 +414,7 @@ mod tests {
         };
         let store = MemorySecretStore::new();
         let source = workspace.unlock(&store, Unlock::Initialize).unwrap();
-        source.seed_official_plugins().unwrap();
+        source.seed_test_packages().unwrap();
         source
             .save_dashboard(
                 "default",
@@ -423,7 +423,7 @@ mod tests {
             .unwrap();
         source
             .dispatch(
-                "official.notes",
+                "org.example.library",
                 "insert",
                 serde_json::json!({
                     "table": "documents", "values": {"id": "local-note", "title": "local only"}
@@ -477,7 +477,7 @@ mod tests {
         .unwrap();
         let title: String = database
             .query_row(
-                "SELECT title FROM notes_documents WHERE id='local-note'",
+                "SELECT title FROM library_documents WHERE id='local-note'",
                 [],
                 |row| row.get(0),
             )

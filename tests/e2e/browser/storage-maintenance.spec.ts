@@ -462,7 +462,7 @@ test('developer mode previews capture protection and both database conversions',
 
   const capture = page.getByRole('switch', { name: '防截屏模式' });
   const encryption = page.getByRole('switch', { name: '本地数据库加密' });
-  await expect(page.getByText('动效预演中。开关只显示此页面的模拟状态。')).toBeVisible();
+  await expect(page.getByText('当前处于预演模式，开关仅演示效果')).toBeVisible();
   await expect(capture).toBeEnabled();
   await expect(capture).not.toBeChecked();
   await capture.press('Space');

@@ -36,7 +36,7 @@ Islune 采用主程序与插件分离的架构。主程序负责界面框架、�
 
 1. 前往 [GitHub Releases](https://github.com/mozhi-t/Islune/releases)，选择适合操作系统的安装包，按提示完成安装。
 2. 首次启动时，创建本地数据库或从备份恢复数据。请妥善保管恢复密钥或恢复口令。
-3. 打开「插件管理」，点击「插件市场」旁的「浏览」，安装或启用需要的插件。
+3. 打开「插件管理」，点击「插件市场」旁的「浏览」，点击「获取官方目录」，选择「查看并安装」并确认权限。也可以开启「允许安装本地插件包」，从「本地插件包」导入 .islune-plugin 文件。
 4. 回到主页，点击「编辑主页 → 添加组件」，拖动组件或四角调整布局，退出编辑时自动保存。
 
 [个性化主页](docs/user-guide/dashboard.md) · [管理插件](docs/user-guide/plugins.md) · [备份与恢复](docs/user-guide/sync.md)
@@ -53,7 +53,7 @@ pnpm run doctor
 pnpm dev
 ```
 
-只需预览界面时，可以运行 `pnpm dev:web`。要在桌面端加载官方插件，请按[开发指南](DEVELOPMENT.md#代码与数据边界)配置插件包目录。Android 开发请参阅[移动端联调指南](apps/mobile/README.md)。
+只需预览界面时，可以运行 `pnpm dev:web`。需要测试签名目录时，请按[开发指南](DEVELOPMENT.md#代码与数据边界)配置测试目录。Android 开发请参阅[移动端联调指南](apps/mobile/README.md)。
 
 ## 开发插件
 

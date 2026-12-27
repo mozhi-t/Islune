@@ -7,8 +7,8 @@ mod frontend_assets;
 #[path = "../../installed-storage.rs"]
 mod installed_storage;
 mod notification_disturb;
-mod official_plugin_updates;
-mod plugin_webview;
+mod plugin_system;
+use plugin_system::{catalog as catalog_plugin_updates, surface as plugin_webview};
 mod privacy_password;
 mod state;
 mod storage;
@@ -58,7 +58,7 @@ fn request_native_exit(app: &tauri::AppHandle) {
 }
 
 fn block_application_exit(app: &tauri::AppHandle) -> bool {
-    official_plugin_updates::block_exit(app)
+    catalog_plugin_updates::block_exit(app)
         || storage_verification_exit::block_exit(app)
         || storage_maintenance::block_normal_exit(app)
 }
@@ -165,7 +165,7 @@ pub fn run() {
             },
         )
         .register_asynchronous_uri_scheme_protocol(
-            "islune-official",
+            "islune-surface",
             |context, request, responder| {
                 let app = context.app_handle().clone();
                 if context.webview_label() != "main"
@@ -181,7 +181,7 @@ pub fn run() {
                 };
                 tauri::async_runtime::spawn_blocking(move || {
                     let _activity = activity;
-                    responder.respond(plugin_webview::official_embed(&app, request));
+                    responder.respond(plugin_webview::embedded_surface(&app, request));
                 });
             },
         )
@@ -217,7 +217,7 @@ pub fn run() {
                 window.state::<ShortcutRecording>().set(false);
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event
-                && (official_plugin_updates::block_exit(window.app_handle())
+                && (catalog_plugin_updates::block_exit(window.app_handle())
                     || storage_maintenance::block_normal_exit(window.app_handle())
                     || (matches!(window.label(), "main" | "vault-locked")
                         && storage_verification_exit::block_exit(window.app_handle())))
@@ -262,9 +262,10 @@ pub fn run() {
         .invoke_handler({
             let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
                 commands::capture::capture_create,
+                commands::capture::capture_targets,
                 commands::capture::application_capture_open,
-                commands::notes::note_import,
-                commands::notes::note_import_clipboard_image,
+                commands::documents::markdown_import,
+                commands::documents::attachment_import_clipboard_image,
                 application_exit,
                 desktop_updates::desktop_update_status,
                 desktop_updates::desktop_update_check,
@@ -311,7 +312,7 @@ pub fn run() {
                 commands::data::attachment_import,
                 commands::data::attachment_read,
                 commands::data::file_export,
-                commands::data::note_export,
+                commands::data::markdown_export,
                 commands::data::file_import,
                 commands::data::notification_list,
                 desktop_notifications::notification_send,
@@ -330,9 +331,13 @@ pub fn run() {
                 commands::plugins::plugin_list,
                 commands::plugins::plugin_market_open,
                 commands::plugins::plugin_market_catalog,
-                commands::plugins::plugin_install_official,
+                commands::plugins::plugin_catalog_restore,
+                catalog_plugin_updates::plugin_catalog_browse,
+                catalog_plugin_updates::plugin_catalog_inspect,
+                catalog_plugin_updates::plugin_catalog_install,
                 commands::plugins::plugin_open_market_directory,
                 commands::plugins::plugin_updates,
+                commands::plugins::plugin_procedure,
                 commands::plugins::plugin_settings_get,
                 commands::plugins::plugin_setting_set,
                 commands::plugins::plugin_settings_save,
@@ -344,11 +349,11 @@ pub fn run() {
                 commands::plugins::plugin_invoke,
                 commands::plugins::plugin_contributions,
                 commands::plugins::plugin_open_page,
-                official_plugin_updates::official_plugin_updates_check,
-                official_plugin_updates::official_plugin_update_status,
-                official_plugin_updates::official_plugin_update_start,
-                official_plugin_updates::official_plugin_update_clear,
-                official_plugin_updates::official_plugin_update_restart,
+                catalog_plugin_updates::catalog_plugin_updates_check,
+                catalog_plugin_updates::catalog_plugin_update_status,
+                catalog_plugin_updates::catalog_plugin_update_start,
+                catalog_plugin_updates::catalog_plugin_update_clear,
+                catalog_plugin_updates::catalog_plugin_update_restart,
                 commands::sync::sync_status,
                 commands::sync::sync_configure,
                 commands::sync::storage_source_delete,
@@ -402,7 +407,7 @@ pub fn run() {
             if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
                 if storage_maintenance::block_normal_exit(app)
                     || (code != Some(tauri::RESTART_EXIT_CODE)
-                        && (official_plugin_updates::block_exit(app)
+                        && (catalog_plugin_updates::block_exit(app)
                             || storage_verification_exit::block_exit(app)))
                 {
                     api.prevent_exit();
@@ -522,20 +527,16 @@ fn build_state(
     database: Database,
 ) -> core::error::CoreResult<AppState> {
     let database = Arc::new(database);
-    database.seed_official_plugins()?;
     let services = Arc::new(CoreServices::new(data_dir.clone(), database.clone())?);
     let plugins = Arc::new(PluginManager::new(
         data_dir.join("plugins"),
         database.clone(),
     )?);
-    let bundled_plugin_error =
-        official_plugin_updates::install_bundled(app, &data_dir, &database, &plugins)
+    let plugin_startup_error =
+        catalog_plugin_updates::install_test_catalog(app, &database, &plugins)
             .err()
             .map(|error| {
-                log::warn!(
-                    "Could not load bundled official plugins ({}): {error}",
-                    error.code
-                );
+                log::warn!("Could not load test catalog ({}): {error}", error.code);
                 error
             });
     let dispatcher = services.clone();
@@ -553,8 +554,8 @@ fn build_state(
     Ok(AppState {
         database,
         plugins,
-        official_updates: official_plugin_updates::OfficialUpdates::default(),
-        bundled_plugin_error,
+        catalog_updates: catalog_plugin_updates::CatalogUpdates::default(),
+        plugin_startup_error,
         services,
         sync,
         data_dir,
@@ -631,7 +632,7 @@ fn start_workers(app: &tauri::AppHandle) {
             let state = handle.state::<AppState>();
             let trash_database = state.database.clone();
             match tauri::async_runtime::spawn_blocking(move || {
-                trash_database.purge_expired_fragments(chrono::Utc::now())
+                trash_database.purge_expired_records(chrono::Utc::now())
             })
             .await
             {
@@ -640,42 +641,9 @@ fn start_workers(app: &tauri::AppHandle) {
                 }
                 Ok(Ok(_)) => {}
                 Ok(Err(error)) => {
-                    log::warn!("Fragment trash cleanup failed: {}", error.code)
+                    log::warn!("Plugin trash cleanup failed: {}", error.code)
                 }
-                Err(error) => log::warn!("Fragment trash cleanup worker failed: {error}"),
-            }
-            let task_services = handle.state::<AppState>().services.clone();
-            match tauri::async_runtime::spawn_blocking(move || {
-                task_services.cleanup_completed_tasks(chrono::Utc::now())
-            })
-            .await
-            {
-                Ok(Ok(count)) if count > 0 => {
-                    let _ = handle.emit("data-changed", ());
-                }
-                Ok(Err(error)) => log::warn!("Completed task cleanup failed: {}", error.code),
-                Err(error) => log::warn!("Completed task cleanup worker failed: {error}"),
-                _ => {}
-            }
-            match services.purge_expired_tasks(chrono::Utc::now()) {
-                Ok(count) if count > 0 => {
-                    let _ = handle.emit("data-changed", ());
-                }
-                Err(error) => log::warn!("Task trash cleanup failed: {}", error.code),
-                _ => {}
-            }
-            let notes_database = state.database.clone();
-            match tauri::async_runtime::spawn_blocking(move || {
-                notes_database.purge_expired_notes(chrono::Utc::now())
-            })
-            .await
-            {
-                Ok(Ok(count)) if count > 0 => {
-                    let _ = handle.emit("data-changed", ());
-                }
-                Ok(Ok(_)) => {}
-                Ok(Err(error)) => log::warn!("Note trash cleanup failed: {}", error.code),
-                Err(error) => log::warn!("Note trash cleanup worker failed: {error}"),
+                Err(error) => log::warn!("Plugin trash cleanup worker failed: {error}"),
             }
             match services.due_plugin_jobs() {
                 Ok(jobs) => {

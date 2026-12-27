@@ -275,7 +275,10 @@ pub(super) fn prepare_restore_with_key(
     let mut magic = [0u8; 8];
     file.read_exact(&mut magic)?;
     if &magic != MAGIC {
-        return Err(CoreError::new("INVALID_BACKUP", "所选文件不是 Islune 备份文件"));
+        return Err(CoreError::new(
+            "INVALID_BACKUP",
+            "所选文件不是 Islune 备份文件",
+        ));
     }
     let mut length = [0; 4];
     file.read_exact(&mut length)?;
@@ -485,7 +488,6 @@ pub(crate) fn restore_new_workspace(
     vault: Arc<VaultKey>,
 ) -> CoreResult<Database> {
     let stage = Database::open_keyed(&prepared.database_path, vault.clone())?;
-    stage.seed_official_plugins()?;
     stage.reset_restored_workspace()?;
     restore_attachments(&mut prepared, data_dir, &stage, &|_, _| {})?;
     stage.create_backup(target)?;
@@ -500,7 +502,7 @@ fn encrypted_backup_restores_into_new_and_existing_databases() {
     let key = Arc::new(VaultKey::new(id, encryption::random_key()).unwrap());
     let encrypted =
         Database::initialize_keyed(&directory.path().join("encrypted.db"), key.clone()).unwrap();
-    encrypted.seed_official_plugins().unwrap();
+    encrypted.seed_test_packages().unwrap();
     encrypted
         .set_setting("sentinel", serde_json::json!("vault-round-trip"))
         .unwrap();

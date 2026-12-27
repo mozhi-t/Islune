@@ -1,6 +1,6 @@
 use super::{
     super::{
-        attachment_paths::note_attachment_path,
+        attachment_paths::resource_attachment_path,
         attachment_staging::StagedAttachment,
         error::{CoreError, CoreResult},
     },
@@ -18,7 +18,6 @@ use std::{
 
 const MAX_IMPORT: u64 = 256 * 1024 * 1024;
 const MAX_PREVIEW: u64 = 20 * 1024 * 1024;
-const NOTES_PLUGIN: &str = "official.notes";
 
 fn safe_stored_path(root: &Path, value: &str) -> CoreResult<PathBuf> {
     let relative = Path::new(value);
@@ -127,20 +126,13 @@ impl CoreServices {
                 "data URL 附件最多 20 MiB",
             ));
         }
-        if let Some(note_id) = payload["noteId"]
-            .as_str()
-            .filter(|_| plugin_id == NOTES_PLUGIN)
-        {
-            self.import_note_attachment_bytes(note_id, name, &bytes)
-        } else {
-            self.import_attachment_bytes(plugin_id, name, &bytes)
-        }
+        self.import_bytes(plugin_id, payload["resourceId"].as_str(), name, &bytes)
     }
     pub fn import_attachment(
         &self,
         plugin_id: &str,
         path: String,
-        note_id: Option<&str>,
+        resource_id: Option<&str>,
     ) -> CoreResult<Value> {
         let source = Path::new(&path);
         let metadata = fs::symlink_metadata(source)?;
@@ -161,7 +153,7 @@ impl CoreServices {
             .take(255)
             .collect::<String>();
         let mut input = File::open(source)?;
-        self.import_reader(Owner::Plugin(plugin_id), note_id, &name, &mut input)
+        self.import_reader(Owner::Plugin(plugin_id), resource_id, &name, &mut input)
     }
 
     /// A plugin host can accept bounded bytes, never a caller-supplied native path.
@@ -174,19 +166,20 @@ impl CoreServices {
         self.import_bytes(plugin_id, None, name, bytes)
     }
 
-    pub fn import_note_attachment_bytes(
+    pub fn import_resource_attachment_bytes(
         &self,
-        note_id: &str,
+        plugin_id: &str,
+        resource_id: &str,
         name: &str,
         bytes: &[u8],
     ) -> CoreResult<Value> {
-        self.import_bytes(NOTES_PLUGIN, Some(note_id), name, bytes)
+        self.import_bytes(plugin_id, Some(resource_id), name, bytes)
     }
 
     fn import_bytes(
         &self,
         plugin_id: &str,
-        note_id: Option<&str>,
+        resource_id: Option<&str>,
         name: &str,
         bytes: &[u8],
     ) -> CoreResult<Value> {
@@ -198,7 +191,7 @@ impl CoreServices {
         }
         self.import_reader(
             Owner::Plugin(plugin_id),
-            note_id,
+            resource_id,
             name,
             &mut std::io::Cursor::new(bytes),
         )
@@ -207,13 +200,13 @@ impl CoreServices {
     fn import_reader(
         &self,
         owner: Owner<'_>,
-        note_id: Option<&str>,
+        resource_id: Option<&str>,
         name: &str,
         reader: &mut impl Read,
     ) -> CoreResult<Value> {
         let plugin_id = owner.id();
-        if note_id.is_some_and(|id| plugin_id != NOTES_PLUGIN || id.is_empty() || id.len() > 256) {
-            return Err(CoreError::new("INVALID_ARGUMENT", "笔记附件归属无效"));
+        if resource_id.is_some_and(|id| id.is_empty() || id.len() > 256) {
+            return Err(CoreError::new("INVALID_ARGUMENT", "附件归属无效"));
         }
         {
             let connection = self.db.connection.lock().map_err(|_| unavailable())?;
@@ -244,7 +237,7 @@ impl CoreServices {
         }
         let digest = hex::encode(hash.finalize());
         let mime = media_type(&prefix);
-        let relative = if let Some(note_id) = note_id {
+        let relative = if let Some(resource_id) = resource_id {
             let extension = match mime {
                 "image/png" => "png",
                 "image/jpeg" => "jpg",
@@ -253,7 +246,7 @@ impl CoreServices {
                 "application/pdf" => "pdf",
                 _ => "bin",
             };
-            note_attachment_path(note_id, &digest, extension)
+            resource_attachment_path(resource_id, &digest, extension)
         } else {
             format!("{}/{}", &digest[..2], digest)
         };
@@ -269,19 +262,13 @@ impl CoreServices {
         owner.authorize(&tx)?;
         let id = uuid::Uuid::new_v4().to_string();
         let time = chrono::Utc::now().to_rfc3339();
-        let filename = if plugin_id == NOTES_PLUGIN {
-            let policy = database::settings::plugin_value(&tx, NOTES_PLUGIN, "attachmentName")?;
-            let prefix = match policy.as_str() {
-                Some("date") => Some(chrono::Local::now().format("%Y-%m-%d").to_string()),
-                Some("title") => note_id.map(|document| {
-                    tx.query_row("SELECT title FROM notes_documents WHERE id=?1 AND deleted_at IS NULL", [document], |row| row.get::<_, String>(0)).optional()
-                }).transpose()?.flatten(),
-                _ => None,
-            };
-            attachment_display_name(name, prefix.as_deref())
-        } else {
-            name.to_owned()
-        };
+        let metadata = database::procedures::metadata(
+            &tx,
+            plugin_id,
+            "attachmentMetadata",
+            json!({"name":name,"resourceId":resource_id,"mimeType":mime,"date":chrono::Local::now().format("%Y-%m-%d").to_string()}),
+        )?;
+        let filename = attachment_display_name(name, metadata["prefix"].as_str());
         tx.execute("INSERT INTO core_attachments(id,plugin_id,name,path,mime_type,size,sha256,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",params![id,plugin_id,filename,relative,mime,size as i64,digest,time])?;
         tx.commit()?;
         Ok(
@@ -350,6 +337,41 @@ impl CoreServices {
     }
 }
 
+fn attachment_display_name(original: &str, prefix: Option<&str>) -> String {
+    let Some(prefix) = prefix else {
+        return original.to_owned();
+    };
+    let prefix = prefix
+        .chars()
+        .map(|ch| {
+            if ch.is_control() || "<>:\"/\\|?*".contains(ch) {
+                '_'
+            } else {
+                ch
+            }
+        })
+        .take(80)
+        .collect::<String>();
+    let prefix = prefix.trim().trim_matches('.');
+    if prefix.is_empty() {
+        return original.to_owned();
+    }
+    let extension = original
+        .rsplit_once('.')
+        .map(|(_, ext)| ext)
+        .filter(|ext| !ext.is_empty() && ext.len() <= 20);
+    let stem = extension
+        .and_then(|_| original.rsplit_once('.'))
+        .map_or(original, |(stem, _)| stem);
+    let max_stem = 255usize
+        .saturating_sub(prefix.chars().count() + 1 + extension.map_or(0, |ext| ext.len() + 1));
+    let stem = stem.chars().take(max_stem).collect::<String>();
+    match extension {
+        Some(ext) => format!("{prefix}-{stem}.{ext}"),
+        None => format!("{prefix}-{stem}"),
+    }
+}
+
 #[cfg(test)]
 mod cleanup_race_tests {
     use super::*;
@@ -382,7 +404,7 @@ mod cleanup_race_tests {
         let directory = tempfile::tempdir().unwrap();
         let db =
             Arc::new(Database::open(&directory.path().join("user_data/workspace.db")).unwrap());
-        db.seed_official_plugins().unwrap();
+        db.seed_test_packages().unwrap();
         let services = CoreServices::new(directory.path().to_owned(), db.clone()).unwrap();
         let bytes = b"concurrent import";
         let hash = hex::encode(Sha256::digest(bytes));
@@ -402,7 +424,7 @@ mod cleanup_race_tests {
             };
             done_tx
                 .send(services.import_reader(
-                    Owner::Plugin("official.notes"),
+                    Owner::Plugin("org.example.library"),
                     None,
                     "file.txt",
                     &mut reader,
@@ -434,22 +456,5 @@ mod cleanup_race_tests {
             )
             .unwrap();
         assert_eq!(stored, format!("{}/{}", &hash[..2], hash));
-    }
-}
-
-fn attachment_display_name(original: &str, prefix: Option<&str>) -> String {
-    let Some(prefix) = prefix else { return original.to_owned() };
-    let prefix = prefix.chars().map(|ch| if ch.is_control() || "<>:\"/\\|?*".contains(ch) { '_' } else { ch }).take(80).collect::<String>();
-    let prefix = prefix.trim().trim_matches('.');
-    if prefix.is_empty() {
-        return original.to_owned();
-    }
-    let extension = original.rsplit_once('.').map(|(_, ext)| ext).filter(|ext| !ext.is_empty() && ext.len() <= 20);
-    let stem = extension.and_then(|_| original.rsplit_once('.')).map_or(original, |(stem, _)| stem);
-    let max_stem = 255usize.saturating_sub(prefix.chars().count() + 1 + extension.map_or(0, |ext| ext.len() + 1));
-    let stem = stem.chars().take(max_stem).collect::<String>();
-    match extension {
-        Some(ext) => format!("{prefix}-{stem}.{ext}"),
-        None => format!("{prefix}-{stem}"),
     }
 }

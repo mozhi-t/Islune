@@ -8,26 +8,27 @@ fn hex_name(value: &str, length: usize) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-fn note_key(note_id: &str) -> Option<Uuid> {
-    Uuid::parse_str(note_id)
+fn resource_key(resource_id: &str) -> Option<Uuid> {
+    Uuid::parse_str(resource_id)
         .ok()
-        .filter(|id| id.to_string() == note_id)
+        .filter(|id| id.to_string() == resource_id)
 }
 
-pub(super) fn note_attachment_path(note_id: &str, hash: &str, extension: &str) -> String {
-    let key = if note_key(note_id).is_some() {
-        note_id.to_owned()
+pub(super) fn resource_attachment_path(resource_id: &str, hash: &str, extension: &str) -> String {
+    let key = if resource_key(resource_id).is_some() {
+        resource_id.to_owned()
     } else {
-        hex::encode(Sha256::digest(note_id))
+        hex::encode(Sha256::digest(resource_id))
     };
-    format!("note-{key}/{hash}.{extension}")
+    format!("resource-{key}/{hash}.{extension}")
 }
 
 pub(super) fn content_directory(name: &str) -> bool {
     hex_name(name, 2)
         || name
-            .strip_prefix("note-")
-            .is_some_and(|key| hex_name(key, 64) || note_key(key).is_some())
+            .strip_prefix("resource-")
+            .or_else(|| name.strip_prefix("note-"))
+            .is_some_and(|key| hex_name(key, 64) || resource_key(key).is_some())
 }
 
 pub(super) fn content_hash<'a>(directory: &str, file: &'a str) -> Option<&'a str> {

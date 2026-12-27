@@ -1,0 +1,206 @@
+.catalog-update-content {
+  animation: catalog-update-state 160ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+@keyframes catalog-update-state {
+  from {
+    opacity: 0.72;
+    transform: translateY(0.2rem);
+  }
+}
+.catalog-update-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  color: var(--text);
+}
+.catalog-update-list > li {
+  padding: 0.8rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.catalog-update-list > li:last-child {
+  border-bottom: 0;
+}
+.catalog-update-list summary {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem 0.85rem;
+  flex-wrap: wrap;
+  cursor: pointer;
+}
+.catalog-update-list summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.catalog-update-version,
+.catalog-update-percent {
+  font-variant-numeric: tabular-nums;
+}
+.catalog-update-log-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-inline-start: auto;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.catalog-update-log-label svg {
+  transition: transform 150ms var(--ease-out);
+}
+.catalog-update-list details[open] .catalog-update-log-label svg {
+  transform: rotate(180deg);
+}
+.catalog-update-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center;
+  column-gap: 0.85rem;
+}
+.catalog-update-row > strong {
+  overflow-wrap: anywhere;
+}
+.catalog-update-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.85rem;
+  margin-block-start: 0.2rem;
+  font-size: 0.8125rem;
+}
+.catalog-update-progress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4ch;
+  align-items: center;
+  gap: 0.55rem;
+}
+.catalog-update-progressbar,
+.catalog-update-progressbar [data-slot='progress-bar-track'] {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+.catalog-update-progressbar [data-slot='progress-bar-fill'] {
+  /* HeroUI sets the fill width inline. Scale the full-width fill for accurate compositor motion. */
+  width: 100% !important;
+  transform-origin: left center;
+  transition: transform 140ms linear;
+}
+.catalog-update-percent {
+  text-align: end;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+.catalog-update-restart-label {
+  white-space: nowrap;
+}
+.catalog-update-countdown {
+  margin-inline-start: 0.35em;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.catalog-update-countdown-number {
+  display: inline-block;
+  inline-size: 2ch;
+  vertical-align: baseline;
+  text-align: center;
+  transition: inline-size 180ms var(--ease-out);
+}
+.catalog-update-countdown-number[data-single-digit] {
+  inline-size: 1ch;
+}
+:root.reduce-motion .catalog-update-content {
+  animation: none;
+}
+:root.reduce-motion .catalog-update-progressbar [data-slot='progress-bar-fill'],
+:root.reduce-motion .catalog-update-log-label svg,
+:root.reduce-motion .catalog-update-countdown-number {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .catalog-update-content {
+    animation: none;
+  }
+  .catalog-update-progressbar [data-slot='progress-bar-fill'],
+  .catalog-update-log-label svg,
+  .catalog-update-countdown-number {
+    transition: none;
+  }
+}
+.catalog-update-error {
+  color: var(--danger);
+}
+.catalog-update-list p.catalog-update-error {
+  margin-block-start: 0.32rem;
+  overflow-wrap: anywhere;
+}
+.catalog-changelog {
+  padding-block: 0.25rem 0.1rem;
+  padding-inline: 1.5rem 0.1rem;
+}
+.catalog-changelog h4 {
+  font: inherit;
+  font-weight: 650;
+  margin: 0.8rem 0 0.25rem;
+}
+.catalog-changelog h4::before {
+  content: '';
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-inline-end: 0.5rem;
+  border-radius: 50%;
+  background: var(--changelog-marker);
+}
+.catalog-changelog-added {
+  --changelog-marker: #4ba373;
+}
+.catalog-changelog-fixed {
+  --changelog-marker: #e48d96;
+}
+.catalog-changelog-other {
+  --changelog-marker: #92959b;
+}
+.catalog-changelog ul {
+  list-style: disc;
+  padding-inline-start: 2.5rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.catalog-changelog li::marker {
+  color: var(--muted);
+}
+.plugin-origin-badge {
+  display: inline-block;
+  padding: 0.05rem 0.45rem;
+  margin-inline-start: 0.45rem;
+  border-radius: 0.35rem;
+  background: var(--default);
+  color: var(--default-foreground);
+}
+.plugin-origin-badge[data-managed='true'] {
+  color: #17492e;
+  background: #caefda;
+}
+.content[data-embedded-plugin] {
+  display: flex;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.plugin-surface {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+.plugin-surface-frame {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.plugin-surface-frame[data-ready='false'] {
+  visibility: hidden;
+}
+.plugin-surface[data-settings='true'] {
+  height: min(58vh, 33rem);
+}

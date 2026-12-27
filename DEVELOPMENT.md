@@ -14,7 +14,7 @@ Windows 构建 SQLCipher 需要 MSVC、Windows 原生 Perl 和 NASM。项目的 
 
 ## UI 组件开发
 
-主程序、官方插件和共享基础组件统一使用 HeroUI v3（`@heroui/react`、`@heroui/styles`），版本以 `packages/ui/package.json` 为准。宿主从 `@islune/ui` 使用共享封装或官方组件导出，插件通过 `@workspace/plugin-sdk/ui` 复用同一实现。Tiptap、Excalidraw、Recharts 和 React Grid Layout 继续承担专业内容交互。
+主程序、官方插件和共享基础组件统一使用 HeroUI v3（`@heroui/react`、`@heroui/styles`），版本以 `packages/ui/package.json` 为准。宿主从 `@islune/ui` 使用共享封装或官方组件导出，插件通过 `@islune/plugin-sdk/ui` 复用同一实现。Tiptap、Excalidraw、Recharts 和 React Grid Layout 继续承担专业内容交互。
 
 新增或修改 UI 组件前，必须使用 HeroUI React MCP 查阅对应版本的官方文档和示例，核对组件结构、API、变体、状态及键盘和焦点行为，再进行实现。优先使用功能对应的官方组件；布局、颜色和尺寸遵循 [DESIGN.md](DESIGN.md)，具体选型及共享 API 见 [HeroUI 组件系统](docs/design-system/heroui.md)。
 
@@ -106,13 +106,13 @@ WebView2 150及以上的管理员宿主会忽略环境变量中的调试参数�
 
 ## 代码与数据边界
 
-React 外壳位于 `apps/desktop/src`，Rust Core 位于 `apps/desktop/src-tauri/src/core`。Windows 发行包从 [Islune-plugins](https://github.com/mozhi-t/Islune-plugins) 获取已签名的官方插件包，安装到数据目录后加载各自的页面和小组件。插件页面在独立的浏览器源中运行，通过受控消息桥请求宿主能力，WASM 走绑定身份的 HostBridge。
+React 外壳位于 `apps/desktop/src`，Rust Core 位于 `apps/desktop/src-tauri/src/core`。主程序按安装清单加载插件页面和小组件。插件页面在独立的浏览器源中运行，通过受控消息桥请求宿主能力，WASM 走绑定身份的 HostBridge。
 
-将 `ISLUNE_OFFICIAL_PLUGIN_DIR` 指向包含发布清单、签名和全部插件包的目录后执行 `pnpm build:desktop`。安装器携带清单所列的 `.islune-plugin`、`manifest.json` 和 `manifest.json.sig`。应用启动时验证签名并把插件装到数据目录。`pnpm dev` 同样读取该目录，默认使用 `dist/official-plugins`。`pnpm dev:web` 预览宿主界面。插件的界面测试在 `Islune-plugins` 中运行，宿主的原生装包验收可用 `pnpm test:desktop:windows -Spec tests/e2e/native/official-plugins.e2e.mjs`，该用例使用隔离数据目录。
+`pnpm build:desktop` 和 `pnpm dev` 均不需要插件仓库、签名清单或插件包。`pnpm dev:web` 预览宿主界面。插件界面测试在插件仓库中运行。正式使用时可从插件市场按需获取签名目录，确认权限后安装。验证本地签名目录时，仅在调试测试进程中将 `ISLUNE_PLUGIN_CATALOG_DIR` 指向含签名清单和兼容当前协议的插件包目录，运行 `pnpm test:desktop:windows -Spec tests/e2e/native/official-plugins.e2e.mjs`。该用例使用隔离数据目录。
 
-业务修改、版本历史和同步日志在同一事务内提交。跨插件使用授权 Resource API，附件使用 Core API。插件不得获得 SQLite 连接、任意本机路径或主窗口 IPC。收集窗口仅允许受限的 `capture_create`。
+业务修改、版本历史和同步日志在同一事务内提交。跨插件使用授权 Resource API，附件使用 Core API。插件不得获得 SQLite 连接、任意本机路径或主窗口 IPC。收集窗口通过 `capture_targets` 读取目标 ID 和名称，通过受限的 `capture_create` 将文本交给目标插件。
 
-运行数据包含 `user_data/workspace.db`、`attachments/`、`plugins/`、`sync/`、`backups/`、`cache/`。凭据和随机密钥进入操作系统安全存储。完整备份不含第三方可执行包，恢复后按需重装。
+运行数据包含 `user_data/workspace.db`、`attachments/`、`plugins/`、`sync/`、`backups/`、`cache/`。凭据和随机密钥进入操作系统安全存储。完整备份不含插件可执行包。恢复保留本机的版本、安装凭据、启停状态和授权。新设备上需重新安装插件后再访问数据。
 
 ## 提交改动
 

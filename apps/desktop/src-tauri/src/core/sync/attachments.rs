@@ -197,14 +197,9 @@ async fn read_manifest(
     object: &str,
 ) -> CoreResult<AttachmentManifest> {
     let encrypted = provider.get(object, MANIFEST_LIMIT).await?;
-    let mut manifest: AttachmentManifest =
+    let manifest: AttachmentManifest =
         serde_json::from_slice(&encryption::open(key, &encrypted, object.as_bytes())?)?;
     validate_manifest(prefix, object, &manifest)?;
-    for owner in &mut manifest.metadata {
-        if owner.plugin_id == "official.ideas" {
-            owner.plugin_id = "official.fragments".into();
-        }
-    }
     Ok(manifest)
 }
 
@@ -217,10 +212,7 @@ fn merge_metadata(tx: &rusqlite::Connection, metadata: &AttachmentMetadata) -> C
         )
         .optional()?;
     if existing.is_some_and(|(path, hash, plugin)| {
-        path != metadata.path
-            || hash != metadata.sha256
-            || (plugin != metadata.plugin_id
-                && !(plugin == "official.ideas" && metadata.plugin_id == "official.fragments"))
+        path != metadata.path || hash != metadata.sha256 || plugin != metadata.plugin_id
     }) {
         return Err(encryption::authentication_error());
     }

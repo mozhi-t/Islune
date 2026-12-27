@@ -10,6 +10,8 @@ const csp =
 let directory: string;
 
 test.beforeAll(async () => {
+  // The cold build includes all optional libraries, fonts and the shared style bundle.
+  test.setTimeout(120_000);
   directory = await mkdtemp(join(root, '.test-runtime/ui-vendors-'));
   await mkdir(join(directory, 'src'));
   await copyFile(join(root, 'tests/e2e/fixtures/ui-vendors.tsx'), join(directory, 'src/ui.tsx'));

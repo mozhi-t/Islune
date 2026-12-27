@@ -39,7 +39,7 @@ import {
   FloatingMenuItem,
   FloatingMenuSeparator,
 } from '@islune/ui';
-import type { Json, UiNode } from '@workspace/plugin-protocol';
+import type { Json, UiNode } from '@islune/plugin-protocol';
 import { call } from '../services/core';
 import './DeclarativePlugin.css';
 

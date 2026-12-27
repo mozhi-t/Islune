@@ -10,16 +10,11 @@
   },
   "permissions": ["storage.own"],
   "contributes": {
-    "commands": [{ "id": "save", "name": "保存设置", "entrypoint": "save" }],
-    "widgets": [
+    "commands": [
       {
-        "id": "hello",
-        "name": "共享控件",
-        "entrypoint": "render",
-        "defaultSize": {
-          "w": 4,
-          "h": 3
-        }
+        "id": "save",
+        "name": "保存设置",
+        "entrypoint": "save"
       }
     ],
     "pages": [
@@ -28,5 +23,6 @@
         "name": "共享 UI 示例"
       }
     ]
-  }
+  },
+  "systemVersion": "1.0"
 }

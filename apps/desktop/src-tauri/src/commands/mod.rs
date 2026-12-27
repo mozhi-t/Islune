@@ -2,7 +2,7 @@ pub mod application;
 pub mod capture;
 pub mod data;
 pub mod developer_avatar;
-pub mod notes;
+pub mod documents;
 pub mod plugins;
 pub mod sync;
 

@@ -26,7 +26,7 @@ export async function buildPluginUI(directory, manifest) {
   const sdkPackage = JSON.parse(await readFile(join(sdkRoot, 'package.json'), 'utf8'));
   const imports = new Map(
     Object.entries(sdkPackage.exports).map(([key, value]) => [
-      `@workspace/plugin-sdk${key.slice(1)}`,
+      `${sdkPackage.name}${key.slice(1)}`,
       resolve(sdkRoot, value),
     ]),
   );
@@ -66,7 +66,7 @@ export async function buildPluginUI(directory, manifest) {
       {
         name: 'islune-plugin-sdk',
         setup(builder) {
-          builder.onResolve({ filter: /^@workspace\/plugin-sdk(?:\/|$)/ }, ({ path }) =>
+          builder.onResolve({ filter: /^@islune\/plugin-sdk(?:\/|$)/ }, ({ path }) =>
             imports.has(path) ? { path: imports.get(path) } : undefined,
           );
           // Independent plugins receive compiled HeroUI CSS and need no Tailwind setup.

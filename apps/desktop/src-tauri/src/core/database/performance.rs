@@ -45,7 +45,7 @@ fn file_size(path: &Path) -> u64 {
 
 fn snapshot_digest(connection: &Connection) -> (usize, String) {
     let mut statement = connection
-        .prepare("SELECT id,title,content,plain_text,version FROM notes_documents ORDER BY id")
+        .prepare("SELECT id,title,content,plain_text,version FROM benchmark_documents ORDER BY id")
         .unwrap();
     let records = statement
         .query_map([], |row| {
@@ -80,7 +80,10 @@ fn core_database_ten_thousand_chinese_notes_baseline() {
         Some(vault) => Database::initialize_keyed(&database_path, vault.clone()).unwrap(),
         None => Database::open(&database_path).unwrap(),
     };
-    database.seed_official_plugins().unwrap();
+    database.register_plugin(
+        &json!({"id":"org.example.benchmark","name":"Benchmark","version":"1.0.0","apiVersion":"1.x","dbNamespace":"benchmark","permissions":["storage.own"]}),
+        &json!({"schemaVersion":1,"tables":[{"name":"documents","search":{"title":"title","fields":["plain_text"]},"columns":[{"name":"title","type":"TEXT"},{"name":"plain_text","type":"TEXT"},{"name":"content","type":"JSON"}]}]})
+    ).unwrap();
     let initialization_ms = milliseconds(started);
 
     let mut insert_samples = Vec::with_capacity(NOTE_COUNT);
@@ -100,7 +103,7 @@ fn core_database_ten_thousand_chinese_notes_baseline() {
         let one_insert = Instant::now();
         let inserted = database
             .dispatch(
-                "official.notes",
+                "org.example.benchmark",
                 "insert",
                 json!({"table":"documents","values":values}),
             )
@@ -112,7 +115,11 @@ fn core_database_ten_thousand_chinese_notes_baseline() {
     let insert_total_ms = milliseconds(started);
     assert_eq!(
         database
-            .dispatch("official.notes", "count", json!({"table":"documents"}))
+            .dispatch(
+                "org.example.benchmark",
+                "count",
+                json!({"table":"documents"})
+            )
             .unwrap()["count"],
         NOTE_COUNT
     );
@@ -123,7 +130,7 @@ fn core_database_ten_thousand_chinese_notes_baseline() {
     for offset in (0..NOTE_COUNT).step_by(PAGE_SIZE) {
         let started = Instant::now();
         let page = database.dispatch(
-            "official.notes",
+            "org.example.benchmark",
             "select",
             json!({"table":"documents","orderBy":"id","descending":false,"limit":PAGE_SIZE,"offset":offset}),
         ).unwrap();
@@ -135,7 +142,7 @@ fn core_database_ten_thousand_chinese_notes_baseline() {
             assert_eq!(record["id"], note_id(index));
             assert_eq!(record["plain_text"], note_text(index));
             assert_eq!(
-                record["content"]["blocks"][0]["inlines"][0]["text"],
+                record["content"]["content"][0]["content"][0]["text"],
                 note_text(index)
             );
             assert_eq!(record["version"], 1);
@@ -146,7 +153,7 @@ fn core_database_ten_thousand_chinese_notes_baseline() {
     assert!(
         database
             .dispatch(
-                "official.notes",
+                "org.example.benchmark",
                 "select",
                 json!({"table":"documents","orderBy":"id","limit":PAGE_SIZE,"offset":NOTE_COUNT})
             )
@@ -167,9 +174,9 @@ fn core_database_ten_thousand_chinese_notes_baseline() {
         let records = results.as_array().unwrap();
         assert_eq!(records.len(), 1);
         assert_eq!(records[0]["id"], note_id(NOTE_COUNT - 1));
-        assert_eq!(records[0]["pluginId"], "official.notes");
+        assert_eq!(records[0]["pluginId"], "org.example.benchmark");
     }
-    let broad_search = database.search("序").unwrap();
+    let broad_search = database.search("文").unwrap();
     assert_eq!(broad_search.as_array().unwrap().len(), 50);
 
     let started = Instant::now();
@@ -177,41 +184,27 @@ fn core_database_ten_thousand_chinese_notes_baseline() {
     for index in 0..UPDATE_COUNT {
         let started = Instant::now();
         let changed = database.dispatch(
-            "official.notes", "update",
+            "org.example.benchmark", "update",
             json!({"table":"documents","where":{"id":note_id(index)},"expectedVersion":1,"values":{"title":format!("Islune 修改后性能笔记 {index:05}")}}),
         ).unwrap();
         update_samples.push(milliseconds(started));
         assert_eq!(changed["version"], 2);
     }
-    let update_with_revision_total_ms = milliseconds(started);
+    let update_total_ms = milliseconds(started);
 
     let started = Instant::now();
-    let expected_log_count = (3 * NOTE_COUNT + 2 * UPDATE_COUNT) as i64;
-    let (document_logs, revision_logs, block_logs, unlogged_records, log_count, live_digest) = {
+    let expected_log_count = (NOTE_COUNT + UPDATE_COUNT) as i64;
+    let (document_logs, unlogged_records, log_count, live_digest) = {
         let connection = database.connection.lock().unwrap();
         let document_logs: i64 = connection
             .query_row(
-                "SELECT count(*) FROM core_sync_changes WHERE table_name='notes_documents'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        let revision_logs: i64 = connection
-            .query_row(
-                "SELECT count(*) FROM core_sync_changes WHERE table_name='notes_revisions'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        let block_logs: i64 = connection
-            .query_row(
-                "SELECT count(*) FROM core_sync_changes WHERE table_name='notes_block_revisions'",
+                "SELECT count(*) FROM core_sync_changes WHERE table_name='benchmark_documents'",
                 [],
                 |row| row.get(0),
             )
             .unwrap();
         let unlogged_records: i64 = connection.query_row(
-            "SELECT count(*) FROM notes_documents d LEFT JOIN core_record_heads h ON h.table_name='notes_documents' AND h.record_id=d.id LEFT JOIN core_sync_changes c ON c.new_revision=h.revision WHERE h.revision IS NULL OR c.operation_id IS NULL OR c.record_id<>d.id OR c.version<>d.version OR json_extract(c.payload,'$.title')<>d.title OR json_extract(c.payload,'$.plain_text')<>d.plain_text", [], |row| row.get(0)
+            "SELECT count(*) FROM benchmark_documents d LEFT JOIN core_record_heads h ON h.table_name='benchmark_documents' AND h.record_id=d.id LEFT JOIN core_sync_changes c ON c.new_revision=h.revision WHERE h.revision IS NULL OR c.operation_id IS NULL OR c.record_id<>d.id OR c.version<>d.version OR json_extract(c.payload,'$.title')<>d.title OR json_extract(c.payload,'$.plain_text')<>d.plain_text", [], |row| row.get(0)
         ).unwrap();
         let log_count: i64 = connection
             .query_row("SELECT count(*) FROM core_sync_changes", [], |row| {
@@ -228,22 +221,18 @@ fn core_database_ten_thousand_chinese_notes_baseline() {
         assert_eq!(sequence.parse::<i64>().unwrap(), expected_log_count);
         (
             document_logs,
-            revision_logs,
-            block_logs,
             unlogged_records,
             log_count,
             snapshot_digest(&connection),
         )
     };
     assert_eq!(document_logs, (NOTE_COUNT + UPDATE_COUNT) as i64);
-    assert_eq!(revision_logs, (NOTE_COUNT + UPDATE_COUNT) as i64);
-    assert_eq!(block_logs, NOTE_COUNT as i64);
     assert_eq!(unlogged_records, 0);
     assert_eq!(log_count, expected_log_count);
     assert_eq!(live_digest.0, NOTE_COUNT);
-    // A stale update must not add business rows, history or change-log entries at this scale.
+    // A stale update must not add rows or change-log entries at this scale.
     assert_eq!(database.dispatch(
-        "official.notes", "update",
+        "org.example.benchmark", "update",
         json!({"table":"documents","where":{"id":note_id(0)},"expectedVersion":1,"values":{"title":"must roll back"}})
     ).unwrap_err().code, "VERSION_CONFLICT");
     let unchanged_log_count: i64 = database
@@ -291,7 +280,7 @@ fn core_database_ten_thousand_chinese_notes_baseline() {
         "os":std::env::consts::OS,"arch":std::env::consts::ARCH,"debugAssertions":cfg!(debug_assertions),
         "sqlcipher":vault.is_some(),
         "notes":NOTE_COUNT,"pageSize":PAGE_SIZE,"rowsReadAndVerified":read_count,
-        "updates":UPDATE_COUNT,"documentLogRows":document_logs,"historyLogRows":revision_logs,"blockHistoryLogRows":block_logs,
+        "updates":UPDATE_COUNT,"documentLogRows":document_logs,
         "totalLogRows":log_count,"unloggedRecords":unlogged_records,
         "searchIterations":SEARCH_COUNT,"shortChineseSearchMatches":1,"broadSearchResultLimit":50,
         "plainTextUtf8Bytes":plain_text_bytes,"insertValuesJsonBytes":payload_bytes,
@@ -302,7 +291,7 @@ fn core_database_ten_thousand_chinese_notes_baseline() {
         "paginatedReadAndVerifyMs":paginated_read_verify_ms,
         "pageP95Ms":percentile(&page_samples,0.95),
         "shortChineseSearchP50Ms":percentile(&search_samples,0.5),"shortChineseSearchP95Ms":percentile(&search_samples,0.95),
-        "updatesWithHistoryTotalMs":update_with_revision_total_ms,
+        "updatesTotalMs":update_total_ms,
         "updateP95Ms":percentile(&update_samples,0.95),
         "logIntegrityVerifyMs":log_integrity_verify_ms,"onlineBackupMs":online_backup_ms,"backupVerifyMs":backup_verify_ms
     });

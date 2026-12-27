@@ -11,13 +11,13 @@ import {
   Sheet,
   Toggle,
 } from '@islune/ui';
-import type { PluginActionOption, PluginValueOption } from '@workspace/plugin-protocol';
+import type { PluginActionOption, PluginValueOption } from '@islune/plugin-protocol';
 import { NumberStepper } from '../../components/NumberStepper';
 import { call } from '../../services/core';
 import { PluginWidget } from '../../components/DeclarativePlugin';
 import { useAppStore } from '../../stores/app';
 import { pluginOptionsQuery, type InstalledPlugin } from './plugin-management';
-import { confirmPluginSettingsSave, PluginSettingsHistory } from './PluginSettingsActions';
+import { confirmPluginSettingsSave, PluginCollection } from './PluginSettingsActions';
 
 type OptionValue = PluginValueOption['default'];
 type SavedOptions = Record<string, OptionValue>;
@@ -55,12 +55,7 @@ export function PluginSettingsPanel({
   onClose,
   onExited,
 }: PluginSettingsSheetProps) {
-  const legacy = plugin.settingsOptions ?? [];
-  const groups =
-    plugin.settings?.groups ??
-    (legacy.length
-      ? [{ id: 'legacy', title: '插件选项', description: undefined, options: legacy }]
-      : []);
+  const groups = plugin.settings?.groups ?? [];
   const options = groups.flatMap((group) =>
     group.options.filter((option) => option.type !== 'action'),
   );
@@ -84,8 +79,9 @@ export function PluginSettingsPanel({
   const [saved, setSaved] = useState<SavedOptions>();
   const [showErrors, setShowErrors] = useState(false);
   const [saveError, setSaveError] = useState<string>();
+  const [runningAction, setRunningAction] = useState<string>();
   const [saving, setSaving] = useState(false);
-  const [showHistory, setShowHistory] = useState(false);
+  const [collection, setCollection] = useState<PluginActionOption>();
   const saveLock = useRef(false);
   const readFailureReported = useRef(false);
   const persisted = saved ?? query.data;
@@ -197,18 +193,57 @@ export function PluginSettingsPanel({
     }
   }
 
+  async function runAction(entrypoint: string) {
+    if (runningAction || dirty || saving || !plugin.entrypoints?.actions?.includes(entrypoint))
+      return;
+    setRunningAction(entrypoint);
+    try {
+      await call('plugin_invoke', { id: plugin.id, entrypoint, payload: {} });
+      setSaved(undefined);
+      setDraft(new Map());
+      await client.invalidateQueries({ queryKey });
+      void client.invalidateQueries({ queryKey: ['plugin-widget', plugin.id] });
+      notify('操作已完成', 'success');
+    } catch (error) {
+      notify((error as Error).message, 'error');
+    } finally {
+      setRunningAction(undefined);
+    }
+  }
+
   function renderAction(option: PluginActionOption) {
-    if (!plugin.official || plugin.id !== 'official.notes') return null;
-    if (option.action === 'manageSnapshots') {
+    if (option.action.startsWith('invoke.')) {
+      const entrypoint = option.action.slice('invoke.'.length);
+      if (!plugin.entrypoints?.actions?.includes(entrypoint)) return null;
       return (
-        <Button variant="outline" disabled={!native} onClick={() => setShowHistory(true)}>
+        <Button
+          variant="outline"
+          busy={runningAction === entrypoint}
+          disabled={!native || !plugin.enabled || dirty || saving || !!runningAction}
+          title={dirty ? '请先保存设置' : option.label}
+          onClick={() => void runAction(entrypoint)}
+        >
+          执行
+        </Button>
+      );
+    }
+    if (option.action.startsWith('collection.')) {
+      return (
+        <Button
+          variant="outline"
+          disabled={!native || !plugin.enabled}
+          onClick={() => setCollection(option)}
+        >
           管理
         </Button>
       );
     }
-    if (option.action === 'resetTypography') {
+    const resetPrefix = option.action.startsWith('reset.')
+      ? option.action.slice('reset.'.length) + '.'
+      : undefined;
+    if (resetPrefix) {
       return (
-        <Button variant="outline" disabled={!ready} onClick={() => resetOptions('typography.')}>
+        <Button variant="outline" disabled={!ready} onClick={() => resetOptions(resetPrefix)}>
           恢复
         </Button>
       );
@@ -228,11 +263,11 @@ export function PluginSettingsPanel({
         if (next) setEntered(true);
         else onExited();
       }}
-      title={showHistory ? '管理历史快照' : title}
+      title={collection?.label ?? title}
       className="plugin-settings-sheet"
       footer={
         hasValues &&
-        !showHistory && (
+        !collection && (
           <>
             <span className="plugin-settings-save-status" role="status" data-error={!!saveError}>
               {saveError ??
@@ -264,10 +299,15 @@ export function PluginSettingsPanel({
         </div>
       )}
       <div className="plugin-settings-fields" data-loading={showLoading}>
-        {showLoading ? null : showHistory ? (
-          <PluginSettingsHistory pluginId={plugin.id} onBack={() => setShowHistory(false)} />
+        {showLoading ? null : collection ? (
+          <PluginCollection
+            pluginId={plugin.id}
+            name={collection.action.slice('collection.'.length)}
+            title={collection.label}
+            onBack={() => setCollection(undefined)}
+          />
         ) : (
-          <div inert={saving} aria-busy={saving}>
+          <div inert={saving || !!runningAction} aria-busy={saving || !!runningAction}>
             {!groups.length && !contributions.length && (
               <p className="muted">此插件暂未提供设置项。</p>
             )}

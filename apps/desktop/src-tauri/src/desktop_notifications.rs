@@ -61,7 +61,7 @@ struct PopupItem {
     persistent: bool,
     #[serde(skip)]
     generation: uuid::Uuid,
-    task_id: Option<String>,
+    resource: Option<Value>,
 }
 
 impl From<&Value> for PopupItem {
@@ -73,9 +73,8 @@ impl From<&Value> for PopupItem {
             body: notice["body"].as_str().unwrap_or_default().into(),
             persistent: notice["persistentInApp"] == true,
             generation: uuid::Uuid::new_v4(),
-            task_id: (reference["pluginId"] == "official.task-list")
-                .then(|| reference["resourceId"].as_str().map(str::to_owned))
-                .flatten(),
+            resource: (reference["pluginId"].is_string() && reference["resourceId"].is_string())
+                .then(|| reference.clone()),
         }
     }
 }
@@ -123,9 +122,6 @@ pub(crate) async fn notification_send(
     plugin_id: Option<String>,
     message: Message,
 ) -> CoreResult<bool> {
-    if let Some(id) = &plugin_id {
-        crate::commands::data::trusted_official(id)?;
-    }
     send_from_ui(&app, "main", plugin_id, message).await
 }
 
@@ -418,7 +414,7 @@ fn popup_height<'a>(items: impl DoubleEndedIterator<Item = &'a PopupItem>) -> f6
     for item in items.rev().take(MAX_VISIBLE) {
         height += if height == 0.0 { PADDING * 2.0 } else { GAP };
         height += CARD_HEIGHT;
-        if item.task_id.is_some() {
+        if item.resource.is_some() {
             height += ACTION_HEIGHT;
         }
     }
@@ -561,13 +557,13 @@ pub(crate) async fn notification_popup_action(
             return Ok(());
         }
         if open
-            && let Some(task_id) = item.task_id
+            && let Some(resource) = item.resource
             && let Some(main) = handle.get_webview_window("main")
         {
             main.unminimize()?;
             main.show()?;
             main.set_focus()?;
-            handle.emit_to("main", "notification-open-task", task_id)?;
+            handle.emit_to("main", "notification-open-resource", resource)?;
         }
         remove(&handle, &item.id)?;
         if open || item.persistent {
@@ -588,7 +584,7 @@ mod tests {
     fn popup_stack_only_reserves_action_space_for_visible_tasks() {
         let basic = PopupItem::from(&json!({}));
         let task = PopupItem::from(
-            &json!({"resourceRef":{"pluginId":"official.task-list","resourceId":"a"}}),
+            &json!({"resourceRef":{"pluginId":"org.example.schedule","resourceId":"a"}}),
         );
         assert_eq!(popup_height(std::iter::empty()), 0.0);
         assert_eq!(popup_height([&basic].into_iter()), 128.0);

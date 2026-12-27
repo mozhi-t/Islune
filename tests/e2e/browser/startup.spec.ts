@@ -1,13 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 
-type BundledPluginError = { code: string; message: string };
+type PluginStartupError = { code: string; message: string };
 
 declare global {
   interface Window {
     startupTest: {
       calls: string[];
       introFinished: boolean;
-      finishServices: (bundledPluginError?: BundledPluginError) => void;
+      finishServices: (bundledPluginError?: PluginStartupError) => void;
       finishDashboard: () => void;
       finishWidget: () => void;
     };
@@ -20,7 +20,7 @@ async function mockStartup(page: Page, locked = false, startupAnimation?: 'parti
       const state = {
         calls: [] as string[],
         introFinished: false,
-        finishServices: (_bundledPluginError?: BundledPluginError) => {},
+        finishServices: (_bundledPluginError?: PluginStartupError) => {},
         finishDashboard: () => {},
         finishWidget: () => {},
       };
@@ -42,7 +42,7 @@ async function mockStartup(page: Page, locked = false, startupAnimation?: 'parti
                   title != null &&
                   getComputedStyle(title).opacity === '1' &&
                   document.querySelector('.startup-feedback svg') !== null;
-                return new Promise<BundledPluginError | null>((resolve) => {
+                return new Promise<PluginStartupError | null>((resolve) => {
                   state.finishServices = (error) => resolve(error ?? null);
                 });
               }
@@ -71,14 +71,27 @@ async function mockStartup(page: Page, locked = false, startupAnimation?: 'parti
                   return [
                     {
                       id: 'official.notes',
+                      name: '笔记',
                       enabled: true,
                       version: '1',
-                      manifest: { entrypoints: { ui: 'ui/index.html' } },
+                      manifest: {
+                        entrypoints: { surface: 'embedded', ui: 'ui/index.html' },
+                        contributes: { pages: [{ id: 'notes' }] },
+                      },
                     },
                   ];
                 return [];
               case 'plugin_contributions':
-                return {};
+                return {
+                  widgets: [
+                    {
+                      pluginId: 'official.notes',
+                      id: 'recent-notes',
+                      name: '最近笔记',
+                      defaultSize: { w: 3, h: 2 },
+                    },
+                  ],
+                };
               default:
                 return null;
             }
@@ -90,7 +103,7 @@ async function mockStartup(page: Page, locked = false, startupAnimation?: 'parti
   );
 }
 
-test('a bundled plugin signature failure shows a warning after the workspace opens', async ({
+test('a plugin catalog signature failure shows a warning after the workspace opens', async ({
   page,
 }) => {
   await mockStartup(page);
@@ -100,7 +113,7 @@ test('a bundled plugin signature failure shows a warning after the workspace ope
   await page.evaluate(
     (message) =>
       window.startupTest.finishServices({
-        code: 'OFFICIAL_PLUGIN_SIGNATURE',
+        code: 'CATALOG_PLUGIN_SIGNATURE',
         message,
       }),
     reason,
@@ -112,7 +125,7 @@ test('a bundled plugin signature failure shows a warning after the workspace ope
   await expect(page.locator('.app')).toBeVisible();
   await expect(page.locator('.startup-splash')).toHaveCount(0);
   await expect(
-    page.getByText('官方插件签名验证失败，请检查一下插件是否为官方插件', { exact: true }),
+    page.getByText('无法验证插件包的签名，请检查安装包来源', { exact: true }),
   ).toBeVisible();
   await expect(page.getByText(reason, { exact: true })).toBeVisible();
 });
@@ -131,12 +144,12 @@ test('the main window can show a signature warning without the startup animation
     .toBe(true);
   await page.evaluate(() =>
     window.startupTest.finishServices({
-      code: 'OFFICIAL_PLUGIN_SIGNATURE',
+      code: 'CATALOG_PLUGIN_SIGNATURE',
       message: '官方发布签名校验失败',
     }),
   );
   await expect(
-    page.getByText('官方插件签名验证失败，请检查一下插件是否为官方插件', { exact: true }),
+    page.getByText('无法验证插件包的签名，请检查安装包来源', { exact: true }),
   ).toBeVisible();
   await expect(page.locator('.startup-splash')).toHaveCount(0);
 });
@@ -282,7 +295,21 @@ test('startup keeps the splash in place until the measured widgets have their da
   page,
 }) => {
   await mockStartup(page);
-  await page.addInitScript(() => sessionStorage.setItem('slow-widget', 'true'));
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'platform', { value: 'Win32' });
+    sessionStorage.setItem('slow-widget', 'true');
+  });
+  await page.route('http://islune-surface.official.notes.plugins.localhost/**', (route) =>
+    route.fulfill({
+      contentType: 'text/html; charset=utf-8',
+      body: `<body>正在读取<script>
+  addEventListener('message',({data})=>{if(data.type==='islune-plugin-response')document.body.textContent=data.value[0].title});
+  parent.postMessage({type:'islune-plugin-ready'},'*');
+  parent.postMessage({type:'islune-plugin-request',command:'database_request',args:{operation:'select',payload:{table:'documents'}},id:'read'},'*');
+  </script></body>`,
+    }),
+  );
+
   await page.goto('/');
   await expect.poll(() => page.evaluate(() => window.startupTest.introFinished)).toBe(true);
   await page.evaluate(() => window.startupTest.finishServices());
@@ -290,7 +317,7 @@ test('startup keeps the splash in place until the measured widgets have their da
     .poll(() => page.evaluate(() => window.startupTest.calls.includes('dashboard_load')))
     .toBe(true);
   await page.evaluate(() => window.startupTest.finishDashboard());
-  const widget = page.locator('[data-id="recent-notes"]');
+  const widget = page.frameLocator('[data-id="recent-notes"] iframe').locator('body');
   await expect(widget).toContainText('正在读取');
   await page.evaluate(
     () =>

@@ -26,20 +26,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { listen } from '@tauri-apps/api/event';
 import { isTauri } from '@tauri-apps/api/core';
-import {
-  Bell,
-  ListTodo,
-  ChevronRight,
-  FileText,
-  Home,
-  LayoutGrid,
-  Lightbulb,
-  Lock,
-  Search,
-  Settings,
-  Shapes,
-  Wallet,
-} from 'lucide-react';
+import { Bell, ChevronRight, Home, LayoutGrid, Lock, Search } from 'lucide-react';
 import {
   Button,
   Dialog,
@@ -87,8 +74,9 @@ import {
   pluginOptionsQuery,
   usePluginChangeEvents,
 } from '../pages/plugins/plugin-management';
-import { OfficialPluginUpdateController } from '../pages/plugins/OfficialPluginUpdates';
-import { OfficialPluginSurface, packagedOfficialUi } from '../pages/plugins/OfficialPluginSurface';
+import { CatalogPluginUpdateController } from '../pages/plugins/CatalogPluginUpdates';
+import { PluginSurface } from '../plugin-system/PluginSurface';
+import { embeddedEntry, embeddedRedirect } from '../plugin-system/registry';
 import { usePluginPreloads } from '../pages/plugins/usePluginPreloads';
 import { createPluginStartupData } from '../pages/plugins/plugin-startup-data';
 import { maxPluginPages, useRetainedPluginPages } from '../pages/plugins/useRetainedPluginPages';
@@ -96,15 +84,7 @@ import { maxPluginPages, useRetainedPluginPages } from '../pages/plugins/useReta
 const Dashboard = lazy(() => import('../pages/dashboard/Dashboard'));
 const SettingsPage = lazy(() => import('../pages/settings/Settings'));
 
-export const navigation = [
-  { path: '/', title: '主页', icon: Home },
-  { path: '/notes', title: '笔记', icon: FileText, plugin: 'official.notes' },
-  { path: '/task-list', title: '任务清单', icon: ListTodo, plugin: 'official.task-list' },
-  { path: '/fragments', title: '碎片笔记', icon: Lightbulb, plugin: 'official.fragments' },
-  { path: '/subscriptions', title: '订阅与开销', icon: Wallet, plugin: 'official.subscriptions' },
-  { path: '/whiteboard', title: '白板', icon: Shapes, plugin: 'official.whiteboard' },
-  { path: '/settings', title: '设置', icon: Settings },
-];
+import { destinations, useNavigation, resourceTarget } from '../plugin-system/registry';
 function StartupRouteReady({ onReady }: { onReady?: () => void }) {
   useEffect(() => onReady?.(), [onReady]);
   return null;
@@ -219,15 +199,21 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
   const navigate = useNavigate();
   useEffect(() => {
     if (!isTauri()) return;
-    const listener = listen<string>(
-      'notification-open-task',
-      ({ payload }) => navigate(`/task-list?id=${encodeURIComponent(payload)}`),
+    const listener = listen<{ pluginId: string; resourceId: string }>(
+      'notification-open-resource',
+      ({ payload }) => {
+        const page = resourceTarget(
+          destinations(client.getQueryData<PluginInfo[]>(['plugins']) ?? [], true),
+          payload,
+        );
+        if (page) navigate(page.url, { state: page.state });
+      },
       { target: 'main' },
     );
     return () => {
       void listener.then((unlisten) => unlisten()).catch(console.error);
     };
-  }, [navigate]);
+  }, [client, navigate]);
   const [ready, setReady] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const openNotifications = useCallback(() => setNotificationsOpen(true), []);
@@ -242,11 +228,12 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
     networkMode: 'always',
     enabled: isTauri(),
   });
+  const navigation = useMemo(() => destinations(installed.data ?? []), [installed.data]);
   const removeHome = prefs.data?.removeHome === true;
   const visibleTools = useMemo(
     () =>
       navigation
-        .slice(1, 6)
+        .slice(1, -1)
         .sort(
           (a, b) =>
             (prefs.data?.navigationOrder?.indexOf(a.path) ?? navigation.indexOf(a)) -
@@ -258,6 +245,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
             (!installed.isSuccess || installed.data.some((p) => p.id === item.plugin && p.enabled)),
         ),
     [
+      navigation,
       prefs.data?.navigationOrder,
       prefs.data?.hiddenNavigation,
       installed.isSuccess,
@@ -315,15 +303,16 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
   const isPluginPage =
     navigation.some(({ path, plugin }) => plugin && matchPath(path, location.pathname)) ||
     Boolean(matchPath('/plugin/:pluginId/:pageId', location.pathname));
-  const officialPages = useMemo(
+  const embeddedPages = useMemo(
     () =>
-      navigation.flatMap(({ path, plugin: id }) => {
+      navigation.flatMap(({ path, plugin: id, embedded }) => {
+        if (!embedded) return [];
         const plugin = installed.data?.find((plugin) => plugin.id === id && plugin.enabled);
-        const entry = packagedOfficialUi(plugin);
+        const entry = embeddedEntry(plugin);
         return plugin && entry
           ? [
               {
-                key: JSON.stringify([plugin.id, plugin.version, entry]),
+                key: JSON.stringify([plugin.id, plugin.version, entry, path]),
                 id: plugin.id,
                 entry,
                 version: plugin.version,
@@ -332,10 +321,16 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
             ]
           : [];
       }),
-    [installed.data],
+    [installed.data, navigation],
   );
-  const activeFrame = officialPages.find(({ id }) => id === activePage.plugin);
-  const unavailable = Boolean(activePage.plugin && !activeFrame);
+  const redirect = embeddedRedirect(navigation, location.pathname);
+  const activeFrame = embeddedPages.find(({ path }) => path === location.pathname);
+  // A bookmarked plugin route may outlive its installation.
+  const missingPage =
+    /^\/[a-z0-9_-]+$/.test(location.pathname) &&
+    !['/settings', '/plugins'].includes(location.pathname) &&
+    !activePage.plugin;
+  const unavailable = missingPage || Boolean(activePage.embedded && !activeFrame);
   const declaredPages = useMemo(() => {
     const pages = new Map<string, { key: string; id: string }>();
     for (const page of [
@@ -354,13 +349,13 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
     return pages;
   }, [contributions.data, installed.data]);
   const activeDeclared = declaredPages.get(location.pathname);
-  const startupTargets = useMemo(() => officialPages.map(({ key }) => key), [officialPages]);
+  const startupTargets = useMemo(() => embeddedPages.map(({ key }) => key), [embeddedPages]);
   const otherPluginIds = useMemo(
     () =>
       (installed.data ?? [])
-        .filter(({ id, enabled }) => enabled && !officialPages.some((page) => page.id === id))
+        .filter(({ id, enabled }) => enabled && !embeddedPages.some((page) => page.id === id))
         .map(({ id }) => id),
-    [installed.data, officialPages],
+    [installed.data, embeddedPages],
   );
   const [startupData] = useState(createPluginStartupData);
   const preloadEnabled = general.data?.preloadPlugins === true;
@@ -380,10 +375,10 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
     activeFrame?.key ?? activeDeclared?.key,
   );
   const warming = preloads.warming;
-  const warmingFrame = officialPages.find(({ key }) => key === warming?.key);
+  const warmingFrame = embeddedPages.find(({ key }) => key === warming?.key);
   const availablePageKeys = useMemo(
-    () => new Set([...officialPages, ...declaredPages.values()].map(({ key }) => key)),
-    [declaredPages, officialPages],
+    () => new Set([...embeddedPages, ...declaredPages.values()].map(({ key }) => key)),
+    [declaredPages, embeddedPages],
   );
   const activePlugin = activeFrame ?? activeDeclared;
   const activeKey = activePlugin?.key;
@@ -397,7 +392,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
     return retainedPages.find((page) => page.key === key)?.location;
   }
   function pluginDestination(path: string) {
-    const page = officialPages.find((page) => page.path === path) ?? declaredPages.get(path);
+    const page = embeddedPages.find((page) => page.path === path) ?? declaredPages.get(path);
     const last = page && retainedLocation(page.key);
     return last ? locationUrl(last) : path;
   }
@@ -412,8 +407,8 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
     };
   }
   function pluginIntent(path: string) {
-    const official = officialPages.find((page) => page.path === path);
-    const page = official ?? declaredPages.get(path);
+    const embedded = embeddedPages.find((page) => page.path === path);
+    const page = embedded ?? declaredPages.get(path);
     if (
       !page ||
       page.id === activePlugin?.id ||
@@ -422,7 +417,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
       return {};
     }
     return navigationIntent(path, () => {
-      if (official) preloads.warmOnIntent(official.key);
+      if (embedded) preloads.warmOnIntent(embedded.key);
       else void client.prefetchQuery({ ...pluginOptionsQuery(page.id), gcTime: 120_000 });
     });
   }
@@ -552,7 +547,9 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
             </NavigationItem>
           ))}
           {contributions.data?.sidebar
-            ?.filter((n) => !n.pluginId.startsWith('official.'))
+            ?.filter(
+              (n) => !navigation.some((p) => p.plugin === n.pluginId && p.pageId === n.pageId),
+            )
             .map((n) => (
               <NavigationItem
                 asChild
@@ -605,7 +602,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
             </span>
           </NavigationItem>
           <div className="rail-divider" />
-          {navigation.slice(6).map((item) => (
+          {navigation.slice(-1).map((item) => (
             <NavigationItem key={item.path} asChild title={item.title} aria-label={item.title}>
               <NavLink to={item.path}>
                 <item.icon size={20} />
@@ -620,7 +617,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
             浏览器正在显示界面预览。使用 pnpm dev 启动桌面应用，即可使用真实本地数据。
           </div>
         )}
-        <main className="content" data-official-plugin={Boolean(activeFrame) || undefined}>
+        <main className="content" data-embedded-plugin={Boolean(activeFrame) || undefined}>
           {mountDashboard && (
             <div className="content dashboard-page" inert={!atHome}>
               <PageBoundary onStartupReady={atHome ? onPageReady : undefined}>
@@ -635,7 +632,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
               </PageBoundary>
             </div>
           )}
-          {officialPages.map(({ key, id, entry, version, path }) => {
+          {embeddedPages.map(({ key, id, entry, version, path }) => {
             const last = retainedLocation(key);
             const speculative = warming?.intent === true && warming.key === key;
             if (key !== activeKey && !last && !speculative) return null;
@@ -646,7 +643,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
                 onPreloadError={finish}
                 onStartupReady={last || speculative ? undefined : onPageReady}
               >
-                <OfficialPluginSurface
+                <PluginSurface
                   id={id}
                   entry={entry}
                   version={version}
@@ -683,7 +680,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
               key={`preload:${warmingFrame.key}`}
               onPreloadError={() => preloads.finish(warming)}
             >
-              <OfficialPluginSurface
+              <PluginSurface
                 id={warmingFrame.id}
                 entry={warmingFrame.entry}
                 version={warmingFrame.version}
@@ -695,8 +692,15 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
             </PageBoundary>
           )}
           <PageBoundary key={location.pathname} onStartupReady={onPageReady}>
-            {(!homeReady && atHome) || (isTauri() && activePage.plugin && installed.isPending) ? (
+            {(!homeReady && atHome) ||
+            (isTauri() && (isPluginPage || missingPage) && installed.isPending) ? (
               <PageLoading />
+            ) : redirect ? (
+              <Navigate
+                replace
+                to={{ pathname: redirect, search: location.search, hash: location.hash }}
+                state={location.state}
+              />
             ) : unavailable ? (
               <>
                 <Empty
@@ -723,16 +727,6 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
                       )
                     }
                   />
-                  <Route
-                    path="/calendar"
-                    element={
-                      <Navigate to={`/task-list${location.search}${location.hash}`} replace />
-                    }
-                  />
-                  <Route
-                    path="/ideas"
-                    element={<Navigate to={`/fragments${location.search}`} replace />}
-                  />
                   <Route path="/plugins" element={<Navigate to={pluginManagementPath} replace />} />
                   <Route path="/settings" element={<SettingsPage />} />
                   <Route path="/plugin/:pluginId/:pageId" element={<PluginPage />} />
@@ -756,7 +750,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
       <CommandPalette />
       <QuickCapture />
       <Onboarding ready={ready && !onStartupReady} />
-      <OfficialPluginUpdateController />
+      <CatalogPluginUpdateController />
       <div className="toasts" aria-live="polite">
         {store.toasts.map((t) => (
           <Toast
@@ -775,6 +769,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
   );
 }
 function Onboarding({ ready }: { ready: boolean }) {
+  const navigation = useNavigation();
   const store = useAppStore();
   const navigate = useNavigate();
   const query = useQuery({
@@ -822,7 +817,7 @@ function Onboarding({ ready }: { ready: boolean }) {
         </div>
       ) : step === 1 ? (
         <>
-          {navigation.slice(1, 6).map((n) => (
+          {navigation.slice(1, -1).map((n) => (
             <label className="setting-row" key={n.path}>
               <span>{n.title}</span>
               <Switch

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
+import { seedPluginCache } from '../fixtures/plugin-cache';
 
 const menus = [
   ['general', '通用', ['语言与地区', '启动与退出', '窗口', '性能']],
@@ -304,10 +305,26 @@ async function waitForStorageSheet(page: Page) {
   });
 }
 
+async function seedScrollableNavigation(page: Page) {
+  // A fresh host can have no plugin pages. Supply enough real page declarations to exercise scrolling.
+  await seedPluginCache(page, {
+    plugins: Array.from({ length: 12 }, (_, index) => ({
+      id: 'org.example.tool' + index,
+      name: '示例工具 ' + index,
+      enabled: true,
+      manifest: {
+        entrypoints: { surface: 'embedded', ui: 'ui/index.html' },
+        contributes: { pages: [{ id: 'tool' + index }] },
+      },
+    })),
+  });
+}
+
 test('settings navigation reaches the bottom and stays fixed while content scrolls', async ({
   page,
 }) => {
   await page.goto('/settings');
+  await seedScrollableNavigation(page);
   const navigation = page.getByRole('navigation', { name: '设置分类' });
   await navigation.getByRole('button').first().waitFor();
   const widths = await navigation
@@ -364,6 +381,7 @@ test('settings content tapers toward the exit edge in both navigation directions
 }) => {
   await page.setViewportSize({ width: 780, height: 600 });
   await page.goto('/settings');
+  await seedScrollableNavigation(page);
   await page.addStyleTag({
     content: '.animated-title-incoming, .animated-title-outgoing { animation-play-state: paused; }',
   });
@@ -634,6 +652,18 @@ test('groups keep the settings controls labeled and fit a compact desktop window
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 780, height: 600 });
   await page.goto('/settings?section=appearance');
+  await seedPluginCache(page, {
+    plugins: ['资料库', '工具箱', '日历', '收藏', '时钟'].map((name, index) => ({
+      id: 'org.example.tool' + index,
+      name,
+      enabled: true,
+      version: '1.0.0',
+      manifest: {
+        entrypoints: { surface: 'embedded', ui: 'ui/index.html' },
+        contributes: { pages: [{ id: 'tool' + index }] },
+      },
+    })),
+  });
   await expect(page.getByRole('slider', { name: '背景柔和度' })).toHaveCount(0);
   const theme = page.getByRole('radiogroup', { name: '界面主题' });
   await expect(theme.getByRole('radio')).toHaveCount(3);
@@ -671,8 +701,8 @@ test('groups keep the settings controls labeled and fit a compact desktop window
   }
   await expect(page.getByRole('region', { name: '排列顺序' }).getByRole('button')).toHaveCount(10);
   const reorderButtons = page.getByRole('region', { name: '排列顺序' });
-  const moveUp = reorderButtons.getByRole('button', { name: '上移笔记', exact: true });
-  const moveDown = reorderButtons.getByRole('button', { name: '下移笔记', exact: true });
+  const moveUp = reorderButtons.getByRole('button', { name: '上移资料库', exact: true });
+  const moveDown = reorderButtons.getByRole('button', { name: '下移资料库', exact: true });
   await expect(moveUp).toBeDisabled();
   await expect(moveUp).toHaveCSS('box-shadow', 'none');
   await expect(moveDown).toHaveClass(/button--outline/);
@@ -1480,16 +1510,16 @@ test('developer mode previews partial plugin update, retry, and restart', async 
   await page.getByRole('button', { name: '部分失败', exact: true }).click();
   const pending = page.getByRole('dialog', { name: '插件需要更新', exact: true });
   await expect(pending.getByText('更新后需要重启 Islune，可展开查看更新日志。')).toBeVisible();
-  const notesLog = pending.locator('details').filter({ hasText: '笔记' });
-  const opener = notesLog.getByText('更新日志', { exact: true });
+  const libraryLog = pending.locator('details').filter({ hasText: '示例资料库' });
+  const opener = libraryLog.getByText('更新日志', { exact: true });
   const arrow = opener.locator('svg');
   await expect(opener).toHaveCSS('text-decoration-line', 'none');
   await expect(arrow).toHaveCSS('transform', 'none');
   await opener.click();
   await expect(arrow).toHaveCSS('transform', /^matrix\(-1,/);
-  await expect(notesLog.getByRole('heading', { name: '新增', exact: true })).toBeVisible();
+  await expect(libraryLog.getByRole('heading', { name: '新增', exact: true })).toBeVisible();
   const labelColor = await opener.evaluate((label) => getComputedStyle(label).color);
-  const logStyle = await notesLog.evaluate((details) => {
+  const logStyle = await libraryLog.evaluate((details) => {
     const heading = details.querySelector('h4')!;
     const listItem = details.querySelector('li')!;
     const text = document.createRange();
@@ -1505,11 +1535,11 @@ test('developer mode previews partial plugin update, retry, and restart', async 
   expect(logStyle.marker).toBe(labelColor);
   expect(logStyle.groupIndent).toBeGreaterThanOrEqual(24);
   expect(logStyle.itemIndent).toBeGreaterThanOrEqual(23);
-  await expect(notesLog.getByRole('heading', { name: '其他', exact: true })).toHaveCount(0);
-  const whiteboardLog = pending.locator('details').filter({ hasText: '白板' });
-  await whiteboardLog.getByText('更新日志', { exact: true }).click();
-  await expect(whiteboardLog.getByRole('heading', { name: '修复', exact: true })).toBeVisible();
-  await expect(whiteboardLog.getByRole('heading', { name: '新增', exact: true })).toHaveCount(0);
+  await expect(libraryLog.getByRole('heading', { name: '其他', exact: true })).toHaveCount(0);
+  const studioLog = pending.locator('details').filter({ hasText: '示例工作室' });
+  await studioLog.getByText('更新日志', { exact: true }).click();
+  await expect(studioLog.getByRole('heading', { name: '修复', exact: true })).toBeVisible();
+  await expect(studioLog.getByRole('heading', { name: '新增', exact: true })).toHaveCount(0);
   await expect(pending.getByText('无', { exact: true })).toHaveCount(0);
   const update = pending.getByRole('button', { name: '立即更新' });
   await expect(update).toHaveClass(/button--outline/);
@@ -1517,12 +1547,12 @@ test('developer mode previews partial plugin update, retry, and restart', async 
   await expect(pending.getByRole('button', { name: '稍后更新' })).toHaveClass(/button--outline/);
   await update.click();
   const working = page.getByRole('dialog', { name: '正在更新插件' });
-  const download = working.getByRole('progressbar', { name: '笔记 · 正在下载' });
+  const download = working.getByRole('progressbar', { name: '示例资料库 · 正在下载' });
   await expect(download).toBeVisible();
   const headingColor = await working
     .getByRole('heading')
     .evaluate((heading) => getComputedStyle(heading).color);
-  await expect(working.locator('.official-update-meta').first()).toHaveCSS('color', headingColor);
+  await expect(working.locator('.catalog-update-meta').first()).toHaveCSS('color', headingColor);
   await expect
     .poll(() =>
       download.evaluate((element) => {
@@ -1539,7 +1569,7 @@ test('developer mode previews partial plugin update, retry, and restart', async 
       }),
     )
     .toBe(true);
-  await expect(working.locator('.official-update-percent .storage-rolling-value')).toHaveCount(0);
+  await expect(working.locator('.catalog-update-percent .storage-rolling-value')).toHaveCount(0);
   const failed = page.getByRole('dialog', { name: '部分插件更新失败' });
   await failed.getByRole('button', { name: '重试失败项' }).click();
   await expect(failed).toBeVisible({ timeout: 12_000 });
@@ -1547,7 +1577,7 @@ test('developer mode previews partial plugin update, retry, and restart', async 
   const finished = page.getByRole('dialog', { name: '部分插件更新成功' });
   await expect(finished).toContainText('自动重启');
   await expect(finished).toContainText('保留原版本');
-  await expect(finished).toContainText('白板');
+  await expect(finished).toContainText('示例工作室');
   const restart = finished.getByRole('button', { name: /^立即重启.*\d+ 秒/ });
   await expect(restart).toHaveClass(/button--outline/);
   await restart.click();
@@ -1566,9 +1596,9 @@ test('plugin update preview rolls the percentage beside the bar and restarts at 
   await page.getByRole('button', { name: '立即更新' }).click();
 
   const working = page.getByRole('dialog', { name: '正在更新插件' });
-  const download = working.getByRole('progressbar', { name: '笔记 · 正在下载' });
+  const download = working.getByRole('progressbar', { name: '示例资料库 · 正在下载' });
   await expect(download).toBeVisible();
-  const row = working.locator('.official-update-row').filter({ hasText: '笔记' });
+  const row = working.locator('.catalog-update-row').filter({ hasText: '示例资料库' });
   const rollingOnes = row.locator('.storage-digit:last-child [data-roll-in]');
   await expect(rollingOnes).not.toHaveCount(0);
   const placement = await row.evaluate((element) => {
@@ -1576,7 +1606,7 @@ test('plugin update preview rolls the percentage beside the bar and restarts at 
     const track = element
       .querySelector('[data-slot="progress-bar-track"]')!
       .getBoundingClientRect();
-    const percent = element.querySelector('.official-update-percent')!.getBoundingClientRect();
+    const percent = element.querySelector('.catalog-update-percent')!.getBoundingClientRect();
     return {
       width: track.width,
       nameToTrack: track.left - name.right,
@@ -1586,7 +1616,7 @@ test('plugin update preview rolls the percentage beside the bar and restarts at 
   expect(placement.width).toBeGreaterThan(40);
   expect(placement.nameToTrack).toBeGreaterThan(0);
   expect(placement.trackToPercent).toBeGreaterThan(0);
-  await expect(working.getByRole('progressbar', { name: '笔记 · 正在安装' })).toBeVisible();
+  await expect(working.getByRole('progressbar', { name: '示例资料库 · 正在安装' })).toBeVisible();
   await expect(rollingOnes).not.toHaveCount(0);
 
   const finished = page.getByRole('dialog', { name: '插件更新成功' });
@@ -1596,7 +1626,7 @@ test('plugin update preview rolls the percentage beside the bar and restarts at 
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 200));
   await page.clock.fastForward(1_000);
   await expect(restart).toHaveAccessibleName('立即重启（14 秒）');
-  const seconds = restart.locator('.official-update-countdown-number');
+  const seconds = restart.locator('.catalog-update-countdown-number');
   await expect(seconds).toHaveText('14');
   await expect(seconds.locator('*')).toHaveCount(0);
   await expect(seconds).toHaveCSS('animation-name', 'none');

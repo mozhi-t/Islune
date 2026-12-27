@@ -188,10 +188,6 @@ impl Database {
 
     pub fn apply_remote_change(&self, change: &SyncChange) -> CoreResult<RemoteApplyOutcome> {
         validate_change(change)?;
-        let original = change;
-        let canonical =
-            super::task_list::canonical_change(&super::fragments::canonical_change(change));
-        let change = &canonical;
         let mut connection = self.lock()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let duplicate = transaction
@@ -225,16 +221,15 @@ impl Database {
         let registered: Option<(String, i64, bool, Option<i64>)> = if is_dashboard {
             Some(("dashboards".into(), 1, true, None))
         } else {
-            transaction.query_row("SELECT t.logical_name,t.schema_version,p.installed,json_extract(p.schema_json,'$.syncFrom') FROM core_plugin_tables t JOIN core_plugins p ON p.id=t.plugin_id WHERE t.plugin_id=?1 AND t.physical_name=?2",params![change.plugin_id,change.table_name],|row|Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?))).optional()?
+            transaction.query_row("SELECT t.logical_name,t.schema_version,p.installed AND ((json_extract(t.schema_json,'$.onIndex') IS NULL AND json_extract(p.schema_json,'$.procedures.upgradeRecord') IS NULL) OR (p.enabled=1 AND EXISTS(SELECT 1 FROM core_plugin_permissions g WHERE g.plugin_id=p.id AND g.permission='storage.own' AND g.granted=1))),json_extract(p.schema_json,'$.syncFrom') FROM core_plugin_tables t JOIN core_plugins p ON p.id=t.plugin_id WHERE t.plugin_id=?1 AND t.physical_name=?2",params![change.plugin_id,change.table_name],|row|Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?))).optional()?
         };
         let Some((logical, schema_version, true, sync_from)) = registered else {
-            defer(&transaction, original, "plugin_unavailable")?;
+            defer(&transaction, change, "plugin_unavailable")?;
             transaction.commit()?;
             return Ok(RemoteApplyOutcome::Deferred);
         };
-        // Prefer the installed package declaration, preserving old packages' compatibility.
         if !compatible_schema(change, schema_version, sync_from) {
-            defer(&transaction, original, "schema_version_mismatch")?;
+            defer(&transaction, change, "schema_version_mismatch")?;
             transaction.commit()?;
             return Ok(RemoteApplyOutcome::Deferred);
         }
@@ -243,8 +238,8 @@ impl Database {
         } else {
             query::access(&transaction, &change.plugin_id, &logical)?
         };
-        let object = change
-            .payload
+        let normalized = normalize_remote(&transaction, &table, change)?;
+        let object = normalized
             .as_object()
             .ok_or_else(|| CoreError::new("INVALID_SYNC_CHANGE", "同步记录必须是对象"))?;
         query::validate_values(&table, object, true)?;
@@ -260,7 +255,7 @@ impl Database {
         if already_resolved {
             // A resolution can arrive before one of the branches it references.
             // Preserve that late operation as history without reopening the conflict.
-            store_change(&transaction, original, Some(&time))?;
+            store_change(&transaction, change, Some(&time))?;
             transaction.execute(
                 "DELETE FROM core_sync_inbox WHERE operation_id=?1",
                 [&change.operation_id],
@@ -282,13 +277,13 @@ impl Database {
                 .optional()?
                 .is_none()
         {
-            defer(&transaction, original, "missing_parent_revision")?;
+            defer(&transaction, change, "missing_parent_revision")?;
             transaction.commit()?;
             return Ok(RemoteApplyOutcome::Deferred);
         }
         if local != change.parent_revision && !resolves_current {
             transaction.execute("INSERT INTO core_sync_conflicts(id,operation_id,plugin_id,table_name,record_id,local_revision,remote_revision,payload,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",params![Uuid::new_v4().to_string(),change.operation_id,change.plugin_id,change.table_name,change.record_id,local,change.new_revision,serde_json::to_string(change)?,time])?;
-            store_change(&transaction, original, Some(&time))?;
+            store_change(&transaction, change, Some(&time))?;
             transaction.execute(
                 "DELETE FROM core_sync_inbox WHERE operation_id=?1",
                 [&change.operation_id],
@@ -296,10 +291,9 @@ impl Database {
             transaction.commit()?;
             return Ok(RemoteApplyOutcome::Conflict);
         }
-        // Legacy tag operations are retained as history; the current tag tables
-        // are projections of item documents and cannot be overwritten remotely.
-        if change.plugin_id == super::fragments::PLUGIN && logical != "items" {
-            store_change(&transaction, original, Some(&time))?;
+        // Keep the remote operation in history without overwriting local projections.
+        if table.spec.derived == Some(true) {
+            store_change(&transaction, change, Some(&time))?;
             update_head(&transaction, change)?;
             transaction.execute(
                 "DELETE FROM core_sync_inbox WHERE operation_id=?1",
@@ -309,8 +303,8 @@ impl Database {
             return Ok(RemoteApplyOutcome::Applied);
         }
         query::insert_row(&transaction, &table, object, true)?;
-        query::index_record(&transaction, &change.plugin_id, &table, &change.payload)?;
-        store_change(&transaction, original, Some(&time))?;
+        query::index_record(&transaction, &change.plugin_id, &table, &normalized)?;
+        store_change(&transaction, change, Some(&time))?;
         update_head(&transaction, change)?;
         for revision in &change.resolved_revisions {
             transaction.execute("UPDATE core_sync_conflicts SET resolved_at=?2,resolution='remote-resolution' WHERE remote_revision=?1 AND resolved_at IS NULL",params![revision,time])?;
@@ -569,13 +563,15 @@ impl Database {
             None => Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?,
         };
         Self::validate_restore_source(&source)?;
+        let packages = Self::local_packages(&*self.lock()?)?;
         let stage = if let Some(vault) = &self.vault {
             cipher::check_vault(&source, vault)?;
             let directory = tempfile::tempdir_in(path.parent().unwrap_or(Path::new(".")))?;
             let staged_path = directory.path().join("restore.db");
             self.write_snapshot_from(&source, &staged_path, true)?;
             let staged = Self::open_keyed(&staged_path, vault.clone())?;
-            staged.seed_official_plugins()?;
+            let _engines = super::procedures::Pool::for_restore(self, &staged)?;
+            staged.restore_local_packages(&packages)?;
             Self::reset_restore_state(&mut *staged.lock()?, safety_created_at)?;
             cipher::validate(&*staged.lock()?)?;
             Some((staged, directory))
@@ -590,6 +586,12 @@ impl Database {
             return Err(CoreError::new(
                 "INVALID_ARGUMENT",
                 "恢复来源不能是当前数据库",
+            ));
+        }
+        if Self::local_packages(&connection)? != packages {
+            return Err(CoreError::new(
+                "PLUGIN_CHANGED",
+                "恢复期间本机插件发生变化，请重试",
             ));
         }
         // Include writes committed between packaging the archive and replacing the live data.
@@ -658,7 +660,7 @@ impl Database {
             super::settings::write_app(&connection, "sync.preferences", &sync_preferences, &now())?;
             Self::reset_restore_state(&mut connection, safety_created_at)?;
             drop(connection);
-            self.seed_official_plugins()?;
+            self.restore_local_packages(&packages)?;
         }
         Ok(())
     }
@@ -689,6 +691,8 @@ impl Database {
         }
         // Verify registry before replacing live data. No SQL supplied by a backup is executed.
         {
+            let mut by_owner =
+                std::collections::HashMap::<String, Vec<super::schema::TableSpec>>::new();
             let mut statement = source.prepare("SELECT t.physical_name,t.schema_json,p.db_namespace FROM core_plugin_tables t JOIN core_plugins p ON p.id=t.plugin_id")?;
             for item in statement.query_map([], |row| {
                 Ok((
@@ -706,7 +710,10 @@ impl Database {
                 {
                     return Err(CoreError::new("INVALID_BACKUP", "备份的数据表所有权不正确"));
                 }
-                schema::normalize_schema(&json!({"schemaVersion":1,"tables":[table]}))?;
+                by_owner.entry(namespace).or_default().push(table);
+            }
+            for tables in by_owner.into_values() {
+                schema::normalize_schema(&json!({"schemaVersion":1,"tables":tables}))?;
             }
         }
         Ok(())
@@ -730,6 +737,7 @@ impl Database {
     }
 
     pub(crate) fn reset_restored_workspace(&self) -> CoreResult<()> {
+        self.restore_local_packages(&[])?;
         let mut connection = self.lock()?;
         Self::reset_restore_state(&mut connection, None)?;
         connection.execute(
@@ -762,18 +770,38 @@ impl Database {
     }
 }
 
+/// Keep the authenticated envelope untouched, including its original version and payload.
+pub(super) fn normalize_remote(
+    c: &Connection,
+    table: &query::TableAccess,
+    change: &SyncChange,
+) -> CoreResult<Value> {
+    let mut record = change.payload.clone();
+    if change.schema_version < table.schema_version && table.spec.derived != Some(true) {
+        let extra = super::procedures::metadata(
+            c,
+            &change.plugin_id,
+            "upgradeRecord",
+            json!({"previousVersion":change.schema_version,"table":table.spec.name,"row":record}),
+        )?;
+        if let Some(fields) = extra.as_object() {
+            query::validate_values(table, fields, false)?;
+            if fields.contains_key("id") {
+                return Err(CoreError::new("INVALID_SYNC_CHANGE", "不可修改同步标识"));
+            }
+            if let Some(row) = record.as_object_mut() {
+                row.extend(fields.clone());
+            }
+        }
+    }
+    Ok(record)
+}
+
 fn compatible_schema(change: &SyncChange, schema_version: i64, sync_from: Option<i64>) -> bool {
     if let Some(minimum) = sync_from {
         return (minimum..=schema_version).contains(&change.schema_version);
     }
     change.schema_version == schema_version
-        || ((1..schema_version).contains(&change.schema_version)
-            && match change.plugin_id.as_str() {
-                "official.notes" => matches!(schema_version, 2..=6),
-                super::fragments::PLUGIN => matches!(schema_version, 2..=4),
-                super::task_list::PLUGIN => matches!(schema_version, 2 | 3),
-                _ => false,
-            })
 }
 
 fn validate_change(change: &SyncChange) -> CoreResult<()> {
@@ -829,15 +857,11 @@ fn defer(connection: &Connection, change: &SyncChange, reason: &str) -> CoreResu
 }
 
 pub(super) fn wake_plugin_inbox(connection: &Connection, plugin: Option<&str>) -> CoreResult<()> {
-    // Recognize the legacy plugin IDs kept in the original wire payload.
     let mut wake = connection.prepare(
         "UPDATE core_sync_inbox SET reason='plugin_registry_changed'
          WHERE reason IN ('plugin_unavailable','schema_version_mismatch') AND EXISTS (
              SELECT 1 FROM core_plugins p WHERE p.installed=1 AND (?1 IS NULL OR p.id=?1)
-             AND p.id=CASE json_extract(CASE WHEN json_valid(payload) THEN payload ELSE '{}' END,'$.plugin_id')
-                 WHEN 'official.ideas' THEN 'official.fragments'
-                 WHEN 'official.calendar' THEN 'official.task-list'
-                 ELSE json_extract(CASE WHEN json_valid(payload) THEN payload ELSE '{}' END,'$.plugin_id') END
+             AND p.id=json_extract(CASE WHEN json_valid(payload) THEN payload ELSE '{}' END,'$.plugin_id')
          ) RETURNING operation_id",
     )?;
     let operations = wake

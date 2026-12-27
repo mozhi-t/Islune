@@ -8,28 +8,28 @@
 
 主程序、官方插件和共享 UI 必须先选用满足需求的 HeroUI 官方组件或组件组合。官方组件只覆盖部分需求时，复用能直接使用的部分，再补充缺少的行为。没有合适的官方方案时才自行实现，并在交付说明和对应组件文档中注明组件名称、HeroUI 缺少的能力及采用的实现。混合实现应区分官方组件与自定义部分。
 
-通用控件统一采用 HeroUI。选择器用 Select，日期和时间用 DatePicker／TimeField，任务菜单用 Dropdown，底部面板用 Sheet，颜色选择用 ColorPicker。浮层、设置和卡片内的普通表单使用 `secondary` 变体，避免叠加输入框外投影。共享封装根据容器上下文选择默认变体，显式 variant 优先。宿主通过 `@islune/ui` 使用共享封装或官方导出，插件通过 `@workspace/plugin-sdk/ui` 使用；业务状态与存储留在调用方。
+通用控件统一采用 HeroUI。选择器用 Select，日期和时间用 DatePicker／TimeField，任务菜单用 Dropdown，底部面板用 Sheet，颜色选择用 ColorPicker。浮层、设置和卡片内的普通表单使用 `secondary` 变体，避免叠加输入框外投影。共享封装根据容器上下文选择默认变体，显式 variant 优先。宿主通过 `@islune/ui` 使用共享封装或官方导出，插件通过 `@islune/plugin-sdk/ui` 使用；业务状态与存储留在调用方。
 
 ## 共享 API
 
-| 宿主／SDK 入口                            | 当前实现                                                                 |
-| ----------------------------------------- | ------------------------------------------------------------------------ |
-| Button、Input、Textarea、Select、Checkbox | 对应 HeroUI 控件；保留业务与插件使用的原生值回调和 option 子项           |
-| Switch、Toggle                            | HeroUI Switch；保留原生输入回调                                          |
-| Slider                                    | HeroUI Slider；即时 onChange 与结束后的 onValueCommit                    |
-| SegmentedControl                          | HeroUI Tabs；点击和键盘选择立即提交                                      |
-| Breadcrumbs、ScrollShadow                 | HeroUI 面包屑与滚动渐隐                                                   |
-| IconButton、ActionButton                  | HeroUI Button；保留圆形入口和既有业务回调                                |
-| Surface                                   | HeroUI Surface，使用实色背景                                             |
-| Dialog、DialogFooter、confirmDialog       | HeroUI Modal 与固定底部操作；保留异步确认及 portal 表单关联              |
-| FloatingMenu、FloatingMenuItem            | HeroUI Popover 与 Button；Floating UI 定位，共享封装处理关闭与编辑器焦点 |
-| Card、Badge、Progress、Toast              | HeroUI Card、Chip、ProgressBar、Toast                                    |
-| Sheet                                    | HeroUI Sheet；底部居中，标题与底部操作固定，正文独立滚动                  |
-| DatePicker、DateField、TimeField          | 对应 HeroUI 日期与时间组件                                               |
-| InputOTP                                  | HeroUI 数字码输入，保留键盘、粘贴和焦点行为                              |
-| SelectControl、ListBox                    | HeroUI Select、ListBox；支持官方多选下拉列表组合                          |
-| Dropdown、RadioGroup、CheckboxGroup、NumberField、Disclosure | 对应 HeroUI 菜单、选项组、数字输入与折叠组件                  |
-| ColorPicker、ColorArea、ColorSlider、ColorField、ColorSwatch | 对应 HeroUI 颜色组件及组合                                   |
+| 宿主／SDK 入口                                               | 当前实现                                                                 |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| Button、Input、Textarea、Select、Checkbox                    | 对应 HeroUI 控件；保留业务与插件使用的原生值回调和 option 子项           |
+| Switch、Toggle                                               | HeroUI Switch；保留原生输入回调                                          |
+| Slider                                                       | HeroUI Slider；即时 onChange 与结束后的 onValueCommit                    |
+| SegmentedControl                                             | HeroUI Tabs；点击和键盘选择立即提交                                      |
+| Breadcrumbs、ScrollShadow                                    | HeroUI 面包屑与滚动渐隐                                                  |
+| IconButton、ActionButton                                     | HeroUI Button；保留圆形入口和既有业务回调                                |
+| Surface                                                      | HeroUI Surface，使用实色背景                                             |
+| Dialog、DialogFooter、confirmDialog                          | HeroUI Modal 与固定底部操作；保留异步确认及 portal 表单关联              |
+| FloatingMenu、FloatingMenuItem                               | HeroUI Popover 与 Button；Floating UI 定位，共享封装处理关闭与编辑器焦点 |
+| Card、Badge、Progress、Toast                                 | HeroUI Card、Chip、ProgressBar、Toast                                    |
+| Sheet                                                        | HeroUI Sheet；底部居中，标题与底部操作固定，正文独立滚动                 |
+| DatePicker、DateField、TimeField                             | 对应 HeroUI 日期与时间组件                                               |
+| InputOTP                                                     | HeroUI 数字码输入，保留键盘、粘贴和焦点行为                              |
+| SelectControl、ListBox                                       | HeroUI Select、ListBox；支持官方多选下拉列表组合                         |
+| Dropdown、RadioGroup、CheckboxGroup、NumberField、Disclosure | 对应 HeroUI 菜单、选项组、数字输入与折叠组件                             |
+| ColorPicker、ColorArea、ColorSlider、ColorField、ColorSwatch | 对应 HeroUI 颜色组件及组合                                               |
 
 外观设置复用 HeroUI RadioGroup、Select 和 ColorPicker。缩略窗口图示由 CSS 绘制，桌面主题揭幕使用浏览器 View Transition 与 Web Animations API 处理整个窗口的配色切换。
 

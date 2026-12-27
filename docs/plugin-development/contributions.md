@@ -24,7 +24,7 @@ import {
   type SearchProviderRequest,
   type SearchProviderHit,
   type Json,
-} from '@workspace/plugin-sdk';
+} from '@islune/plugin-sdk';
 
 export function search_records() {
   const { query, limit } = input<SearchProviderRequest>();

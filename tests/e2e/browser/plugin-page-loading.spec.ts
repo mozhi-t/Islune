@@ -1,3 +1,5 @@
+import { stripTypeScriptTypes } from 'node:module';
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { seedPluginCache } from '../fixtures/plugin-cache';
 
@@ -7,7 +9,7 @@ test('official plugin forms dispatch submit events while blocking native form na
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'platform', { value: 'Win32' });
   });
-  const frameOrigin = 'http://islune-official.official.task-list.localhost';
+  const frameOrigin = 'http://islune-surface.official.task-list.plugins.localhost';
   await page.route(frameOrigin + '/index.html?*', (route) =>
     route.fulfill({
       contentType: 'text/html; charset=utf-8',
@@ -49,9 +51,12 @@ test('official plugin forms dispatch submit events while blocking native form na
         id: 'official.task-list',
         name: '任务清单',
         version: '1.0.1',
-        official: true,
+        managed: true,
         enabled: true,
-        manifest: { entrypoints: { ui: 'ui/index.html' } },
+        manifest: {
+          entrypoints: { surface: 'embedded', ui: 'ui/index.html' },
+          contributes: { pages: [{ id: 'task-list' }] },
+        },
       },
     ],
   });
@@ -74,7 +79,7 @@ test('a packaged plugin page can be retried after failing to load', async ({ pag
   });
   await page.clock.install();
   await page.route(
-    'http://islune-official.official.notes.localhost/index.html?*',
+    'http://islune-surface.official.notes.plugins.localhost/index.html?*',
     async (route) => {
       const attempt = new URL(route.request().url()).searchParams.get('attempt');
       if (attempt === '0') return route.fulfill({ status: 504 });
@@ -91,9 +96,12 @@ test('a packaged plugin page can be retried after failing to load', async ({ pag
         id: 'official.notes',
         name: '笔记',
         version: '1.0.0',
-        official: true,
+        managed: true,
         enabled: true,
-        manifest: { entrypoints: { ui: 'ui/index.html' } },
+        manifest: {
+          entrypoints: { surface: 'embedded', ui: 'ui/index.html' },
+          contributes: { pages: [{ id: 'notes' }] },
+        },
       },
     ],
   });
@@ -111,4 +119,57 @@ test('a packaged plugin page can be retried after failing to load', async ({ pag
   await page.getByRole('button', { name: '重试', exact: true }).click();
   await expect(iframe).toHaveAttribute('data-ready', 'true');
   await expect(iframe.contentFrame().getByRole('heading', { name: '笔记' })).toBeVisible();
+});
+
+test('the public embedded SDK acknowledges empty saves, waits for writes and reports failures', async ({
+  page,
+}) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'Win32' }));
+  const source = stripTypeScriptTypes(readFileSync('packages/plugin-sdk/src/embedded.ts', 'utf8'));
+  await page.route(
+    'http://islune-surface.org.example.editor.plugins.localhost/index.html?*',
+    (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        body:
+          '<script type="module">' + source + '\nwindow.editor=embedded;embedded.ready()</script>',
+      }),
+  );
+  await page.goto('/plugin/org.example.editor/editor');
+  await seedPluginCache(page, {
+    plugins: [
+      {
+        id: 'org.example.editor',
+        name: 'Editor',
+        version: '1.0.0',
+        enabled: true,
+        managed: false,
+        manifest: {
+          entrypoints: { surface: 'embedded', ui: 'ui/index.html' },
+          contributes: { pages: [{ id: 'editor' }] },
+        },
+      },
+    ],
+  });
+  const iframe = page.locator('iframe[title="Editor"]');
+  await expect(iframe).toHaveAttribute('data-ready', 'true');
+  const flush = () =>
+    page.evaluate(async () => {
+      const path = '/src/services/autosave.ts';
+      const { flushAll } = await import(path);
+      await flushAll();
+    });
+  await flush();
+  const frame = iframe.contentFrame().locator('body');
+  await frame.evaluate(
+    `window.stopSaving=editor.onFlush(async()=>{await new Promise(resolve=>setTimeout(resolve,20));document.body.textContent='saved'})`,
+  );
+  await flush();
+  expect(await frame.textContent()).toBe('saved');
+  await frame.evaluate(
+    `window.stopSaving();window.stopSaving=editor.onFlush(()=>{throw new Error('write failed')})`,
+  );
+  await expect(flush()).rejects.toThrow('插件更改尚未保存');
+  await frame.evaluate('window.stopSaving()');
+  await flush();
 });

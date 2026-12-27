@@ -2,7 +2,7 @@ import { listen } from '@tauri-apps/api/event';
 import { isTauri } from '@tauri-apps/api/core';
 import { useEffect } from 'react';
 import { queryOptions, useQueryClient } from '@tanstack/react-query';
-import type { PluginManifest, PluginSettings } from '@workspace/plugin-protocol';
+import type { PluginManifest, PluginSettings } from '@islune/plugin-protocol';
 import { call, type PluginInfo } from '../../services/core';
 
 export const pluginManagementPath = '/settings?section=plugins';
@@ -14,13 +14,12 @@ export interface PluginPreferences {
 }
 
 export interface InstalledPlugin extends PluginInfo {
-  official?: boolean;
+  managed?: boolean;
   author?: string;
   grantedPermissions?: string[];
   runtimeError?: { message: string };
   entrypoints?: PluginManifest['entrypoints'];
   contributes?: Partial<PluginManifest['contributes']>;
-  settingsOptions?: PluginManifest['settingsOptions'];
   settings?: PluginSettings;
 }
 
@@ -29,9 +28,16 @@ export interface PluginPackage {
   manifest: PluginManifest;
 }
 
+export interface CatalogOffer {
+  id: string;
+  name: string;
+  version: string;
+  sha256: string;
+}
+
 export interface PluginCatalog {
   allowThirdParty: boolean;
-  official: InstalledPlugin[];
+  catalog: InstalledPlugin[];
   thirdParty: PluginPackage[];
 }
 
@@ -69,6 +75,7 @@ export function usePluginChangeEvents() {
       listen('plugins-changed', () => {
         for (const key of [
           'plugins',
+          'plugin-catalog',
           'plugin-contributions',
           'plugin-updates',
           'plugin-settings-options',

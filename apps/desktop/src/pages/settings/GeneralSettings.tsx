@@ -2,7 +2,7 @@ import { toast } from '../../services/feedback';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isTauri } from '@tauri-apps/api/core';
 import { Badge, Select, SettingGroup, SettingRow, Toggle } from '@islune/ui';
-import { navigation } from '../../app/App';
+import { useNavigation } from '../../plugin-system/registry';
 import { call } from '../../services/core';
 import {
   closeMode,
@@ -24,6 +24,7 @@ const renderingKey = ['desktop-rendering'];
 let restartNotice: string | undefined;
 
 export function GeneralSettings() {
+  const navigation = useNavigation();
   const client = useQueryClient();
   const general = useGeneralPreferences();
   const autostart = useQuery({

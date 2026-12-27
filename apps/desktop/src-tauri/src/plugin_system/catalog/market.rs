@@ -1,0 +1,123 @@
+//! On-demand discovery uses the same signed source and bounded download as updates.
+//! The market window can select an entry, never supply a download URL or file path.
+use super::*;
+use tempfile::NamedTempFile;
+
+#[derive(Default)]
+pub(super) struct Market {
+    listings: Mutex<Vec<(Package, Url)>>,
+    inspected: Mutex<Option<(String, NamedTempFile)>>,
+}
+
+pub(super) fn listings(
+    manifest: Manifest,
+    release: &Release,
+    host: &Version,
+) -> Vec<(Package, Url)> {
+    manifest
+        .plugins
+        .into_iter()
+        .filter(|package| package.supports_host(host))
+        .filter_map(|package| {
+            let asset = release_asset(release, &package.asset, &publisher::SOURCE)
+                .filter(|asset| asset.size == package.size)?;
+            Some((package, asset.browser_download_url.clone()))
+        })
+        .collect()
+}
+
+#[tauri::command]
+pub async fn plugin_catalog_browse(
+    _activity: Activity,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> CoreResult<Vec<Package>> {
+    let http = client()?;
+    let entries = if let Some(release) = latest_release(&http, &publisher::SOURCE).await? {
+        let manifest = remote_manifest(&http, &release, &publisher::SOURCE).await?;
+        listings(manifest, &release, &app.package_info().version)
+    } else {
+        Vec::new()
+    };
+    let items = entries.iter().map(|(package, _)| package.clone()).collect();
+    *state
+        .catalog_updates
+        .market
+        .listings
+        .lock()
+        .map_err(|_| failure("目录不可用"))? = entries;
+    Ok(items)
+}
+
+#[tauri::command]
+pub async fn plugin_catalog_inspect(
+    _activity: Activity,
+    state: State<'_, AppState>,
+    id: String,
+    sha256: String,
+) -> CoreResult<serde_json::Value> {
+    let market = &state.catalog_updates.market;
+    let (package, url) = market
+        .listings
+        .lock()
+        .map_err(|_| failure("目录不可用"))?
+        .iter()
+        .find(|(p, _)| p.id == id && p.sha256 == sha256)
+        .cloned()
+        .ok_or_else(|| failure("插件目录已变化，请重新获取"))?;
+    let root = state.data_dir.join("plugins/.staging");
+    let file = download(&client()?, url, &root, &package, |_| {}).await?;
+    let plugins = state.plugins.clone();
+    let db = state.database.clone();
+    let (file, value) = crate::commands::blocking(move || {
+        let inspection = plugins.inspect(file.path())?;
+        let manifest = &inspection.manifest;
+        if !inspection.managed
+            || manifest.id != id
+            || manifest.version != package.version.to_string()
+            || manifest.system_version != package.system_version
+            || inspection.sha256 != package.sha256
+        {
+            return Err(failure("插件安装包与签名目录不符"));
+        }
+        let mut value = serde_json::to_value(inspection)?;
+        if db.package_receipt(&id)?.is_some() {
+            value["previousPermissions"] = serde_json::to_value(db.plugin_permissions(&id)?)?;
+        }
+        Ok((file, value))
+    })
+    .await?;
+    *market
+        .inspected
+        .lock()
+        .map_err(|_| failure("无法暂存插件"))? = Some((sha256, file));
+    Ok(value)
+}
+
+#[tauri::command]
+pub async fn plugin_catalog_install(
+    _activity: Activity,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    sha256: String,
+    permissions: Vec<String>,
+    password: Option<String>,
+) -> CoreResult<()> {
+    crate::privacy_password::authorize_plugin_install(&app, &state, password)?;
+    let (_, file) = state
+        .catalog_updates
+        .market
+        .inspected
+        .lock()
+        .map_err(|_| failure("无法读取暂存插件"))?
+        .take_if(|(hash, _)| *hash == sha256)
+        .ok_or_else(|| failure("安装确认已失效，请重新检查插件"))?;
+    let plugins = state.plugins.clone();
+    crate::commands::blocking(move || {
+        plugins.install_reviewed(file.path(), &permissions, false, Some(&sha256))
+    })
+    .await?;
+    crate::commands::plugins::close_invalid_windows(&app);
+    let _ = app.emit("plugins-changed", ());
+    Ok(())
+}

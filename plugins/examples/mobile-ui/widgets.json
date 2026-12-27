@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "widgets": [
+    {
+      "id": "saved-values",
+      "name": "已保存的组件值",
+      "entrypoint": "render",
+      "icon": "sliders-horizontal",
+      "defaultSize": {
+        "w": 2,
+        "h": 3
+      },
+      "minSize": {
+        "w": 1,
+        "h": 2
+      }
+    }
+  ]
+}

@@ -2,12 +2,12 @@ import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, LayoutGrid, Settings2 } from 'lucide-react';
 import { Button } from '@islune/ui';
-import type { PluginContributions } from '@workspace/plugin-protocol';
+import type { PluginContributions } from '@islune/plugin-protocol';
 import { call } from '../services/core';
 import './PluginContributions.css';
 
-export const pluginPagePath = (pluginId: string, pageId: string) =>
-  `/plugin/${encodeURIComponent(pluginId)}/${encodeURIComponent(pageId)}`;
+import { pluginPagePath, useNavigation } from '../plugin-system/registry';
+export { pluginPagePath };
 
 function ContributionLinks({
   kind,
@@ -23,8 +23,9 @@ function ContributionLinks({
     queryFn: () => call<PluginContributions>('plugin_contributions'),
     retry: false,
   });
+  const navigation = useNavigation(true);
   const items = (query.data?.[kind] ?? []).filter(
-    (item) => !item.pluginId.startsWith('official.') && (!pluginId || pluginId === item.pluginId),
+    (item) => !pluginId || pluginId === item.pluginId,
   );
   const Icon = kind === 'settings' ? Settings2 : LayoutGrid;
   return (
@@ -54,7 +55,10 @@ function ContributionLinks({
         <Link
           className="plugin-contribution-link"
           key={`${item.pluginId}:${item.id}`}
-          to={pluginPagePath(item.pluginId, item.id)}
+          to={
+            navigation.find((p) => p.plugin === item.pluginId && p.pageId === item.id)?.path ??
+            pluginPagePath(item.pluginId, item.id)
+          }
         >
           <Icon size={17} />
           <span>

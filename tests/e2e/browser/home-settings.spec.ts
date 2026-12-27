@@ -51,6 +51,10 @@ async function workspace(page: Page, preferences: Record<string, unknown> = {}) 
               return [
                 {
                   id: 'official.notes',
+                  manifest: {
+                    entrypoints: { surface: 'embedded', ui: 'ui/index.html' },
+                    contributes: { pages: [{ id: 'notes' }] },
+                  },
                   name: '笔记',
                   version: '1.0.0',
                   enabled: true,

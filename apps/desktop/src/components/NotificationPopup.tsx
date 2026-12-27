@@ -13,7 +13,7 @@ interface PopupItem {
   id: string;
   title: string;
   body: string;
-  taskId?: string | null;
+  resource?: { pluginId: string; resourceId: string } | null;
 }
 
 interface PopupSnapshot {
@@ -68,7 +68,7 @@ export default function NotificationPopup() {
       aria-label="Islune 提醒"
       aria-live="polite"
     >
-      {snapshot.items.map(({ id, title, body, taskId }) => (
+      {snapshot.items.map(({ id, title, body, resource }) => (
         <Surface key={id} className="notification-popup-card">
           <div className="notification-popup-brand">
             <img src={appIcon} alt="" width={24} height={24} />
@@ -85,13 +85,13 @@ export default function NotificationPopup() {
             <X size={16} aria-hidden="true" />
           </Button>
           {body && <p>{body}</p>}
-          {taskId && (
+          {resource && (
             <Button
               variant="ghost"
               className="notification-popup-action"
               onClick={() => act(id, true)}
             >
-              查看任务
+              查看详情
             </Button>
           )}
         </Surface>

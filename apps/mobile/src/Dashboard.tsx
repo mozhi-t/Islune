@@ -23,7 +23,7 @@ import { useEffect, useState } from 'react';
 import GridLayout, { useContainerWidth, type Layout } from 'react-grid-layout';
 import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
-import type { Json } from '@workspace/plugin-protocol';
+import type { Json } from '@islune/plugin-protocol';
 import { PluginWidget } from '../../desktop/src/components/DeclarativePlugin';
 import { call, localId, type Notify, type WidgetDefinition } from './api';
 import { PluginIcon } from './Navigation';

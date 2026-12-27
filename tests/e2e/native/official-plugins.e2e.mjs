@@ -1,34 +1,60 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { completeOnboarding, invoke, navigate } from './helpers.mjs';
+import {
+  assertDenied,
+  completeOnboarding,
+  invoke,
+  invokeResult,
+  navigate,
+  switchToOtherWindow,
+} from './helpers.mjs';
 
-describe('independent official plugins', function () {
+describe('independent signed plugins', function () {
+  const pages = [];
+  let release;
   before(async function () {
-    if (!process.env.ISLUNE_OFFICIAL_PLUGIN_DIR) this.skip();
+    if (!process.env.ISLUNE_PLUGIN_CATALOG_DIR) this.skip();
     await completeOnboarding();
+    const failure = await invoke('startup_load');
+    assert.equal(failure, null, failure?.message);
+    const items = await invoke('plugin_list');
+    release = JSON.parse(
+      await readFile(join(process.env.ISLUNE_PLUGIN_CATALOG_DIR, 'manifest.json'), 'utf8'),
+    );
+    assert.ok(release.plugins.length);
+    const routes = new Set(['/settings', '/plugins', '/plugin']);
+    for (const plugin of items) {
+      const { entrypoints, contributes } = plugin.manifest;
+      if (!plugin.enabled || entrypoints?.surface !== 'embedded' || !entrypoints.ui) continue;
+      for (const page of contributes?.pages ?? []) {
+        if (page.entrypoint || (page.path && page.path !== entrypoints.ui)) continue;
+        const short = '/' + page.id;
+        const path =
+          /^\/[a-z0-9_-]+$/.test(short) && !routes.has(short)
+            ? short
+            : '/plugin/' + encodeURIComponent(plugin.id) + '/' + encodeURIComponent(page.id);
+        routes.add(path);
+        pages.push({ path, id: plugin.id, pageId: page.id });
+      }
+    }
   });
 
-  it('installs all signed packages and opens their isolated page', async () => {
+  it('installs every signed package and opens its declared embedded pages', async () => {
     const items = await invoke('plugin_list');
-    assert.equal(await invoke('official_plugin_update_status'), null);
-    const release = JSON.parse(
-      await readFile(join(process.env.ISLUNE_OFFICIAL_PLUGIN_DIR, 'manifest.json'), 'utf8'),
-    );
-    const ids = ['notes', 'task-list', 'fragments', 'subscriptions', 'whiteboard'];
-    for (const slug of ids) {
-      const id = 'official.' + slug;
+    assert.equal(await invoke('catalog_plugin_update_status'), null);
+    assert.equal(new Set(release.plugins.map((item) => item.id)).size, release.plugins.length);
+    for (const { id, version } of release.plugins) {
       const plugin = items.find((item) => item.id === id);
-      assert.equal(plugin?.official, true, id);
-      assert.equal(plugin.version, release.plugins.find((entry) => entry.id === id).version, id);
-      assert.equal(plugin.entrypoints?.ui, 'ui/index.html', id);
+      assert.equal(plugin?.managed, true, id);
+      assert.equal(plugin.version, version, id);
       const installed = await readdir(join(process.env.ISLUNE_DATA_DIR, 'plugins', id));
       assert.ok(installed.includes('signature.json'), id);
     }
 
-    for (const slug of ids) {
-      await navigate('/' + slug);
-      const frame = await $('iframe.official-plugin-frame');
+    for (const { id, path } of pages) {
+      await navigate(path);
+      const frame = await $('main .plugin-surface:not([hidden]) iframe.plugin-surface-frame');
       await frame.waitForExist({ timeout: 10_000 });
       try {
         await browser.waitUntil(async () => (await frame.getAttribute('data-ready')) === 'true', {
@@ -46,7 +72,7 @@ describe('independent official plugins', function () {
         }));
         await browser.switchFrame(null);
         throw new Error(
-          `Plugin iframe ${slug} did not become ready at ${src}: ${JSON.stringify(documentStatus)}`,
+          `Plugin iframe ${id} did not become ready at ${src}: ${JSON.stringify(documentStatus)}`,
           { cause: error },
         );
       }
@@ -59,7 +85,9 @@ describe('independent official plugins', function () {
           async () =>
             browser.execute(() => {
               const pane = document.querySelector('main.content');
-              const content = pane?.querySelector('iframe.official-plugin-frame');
+              const content = pane?.querySelector(
+                '.plugin-surface:not([hidden]) iframe.plugin-surface-frame',
+              );
               if (!pane || !content) return false;
               const a = pane.getBoundingClientRect();
               const b = content.getBoundingClientRect();
@@ -70,53 +98,59 @@ describe('independent official plugins', function () {
                 Math.abs(a.bottom - b.bottom) < 2
               );
             }),
-          { timeoutMsg: `${slug} should fill the host at ${width} × ${height}` },
+          { timeoutMsg: `${id} should fill the host at ${width} × ${height}` },
         );
-        await browser.switchFrame(frame);
-        await browser.waitUntil(
-          async () =>
-            browser.execute((taskList) => {
-              const page = document.querySelector('.official-page-content');
-              if (!page || page.clientWidth <= 0 || page.scrollWidth > page.clientWidth + 1)
-                return false;
-              if (Math.abs(page.getBoundingClientRect().bottom - innerHeight) >= 2) return false;
-              if (!taskList) return true;
-              const sidebar = document.querySelector('.task-sidebar');
-              const action = document.querySelector('.task-add-slot');
-              return (
-                action &&
-                innerHeight - action.getBoundingClientRect().bottom < 28 &&
-                sidebar &&
-                sidebar.scrollWidth <= sidebar.clientWidth + 1
-              );
-            }, slug === 'task-list'),
-          { timeoutMsg: `${slug} should fit the frame at ${width} × ${height}` },
-        );
-        await browser.switchFrame(null);
       }
       await browser.switchFrame(frame);
-      assert.ok(
-        await browser.execute(() => document.getElementById('root').childElementCount > 0),
-        slug,
-      );
-      assert.deepEqual(
-        await browser.execute(async () => {
-          const latin = await document.fonts.load('400 14px "HarmonyOS Sans"', 'Islune');
-          const chinese = await document.fonts.load('400 14px "HarmonyOS Sans SC"', '中文');
-          return [
-            getComputedStyle(document.body).fontFamily.startsWith('"HarmonyOS Sans"'),
-            latin[0]?.status,
-            chinese[0]?.status,
-          ];
-        }),
-        [true, 'loaded', 'loaded'],
-        `${slug} uses the built-in Latin and Chinese fonts`,
-      );
+      assert.ok(await browser.execute(() => document.body.childElementCount > 0), id);
       await browser.switchFrame(null);
     }
   });
 
-  it('releases startup frames, promotes an intent preview, and preserves visited pages', async () => {
+  it('resolves SDK resource links to declared pages and preserves query and anchor', async function () {
+    const page = pages.find(({ path }) => !path.startsWith('/plugin/'));
+    if (!page) this.skip();
+    await navigate('/');
+    await browser.execute(({ id, pageId }) => {
+      history.pushState(
+        null,
+        '',
+        '/plugin/' +
+          encodeURIComponent(id) +
+          '/' +
+          encodeURIComponent(pageId) +
+          '?source=bookmark#saved',
+      );
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }, page);
+    await browser.waitUntil(
+      async () =>
+        browser.execute(
+          (path) =>
+            location.pathname === path &&
+            location.search === '?source=bookmark' &&
+            location.hash === '#saved' &&
+            !!document.querySelector(
+              'main .plugin-surface:not([hidden]) iframe[data-ready="true"]',
+            ),
+          page.path,
+        ),
+      { timeout: 16_000 },
+    );
+  });
+
+  it('can run the installed widget entrypoints through WASM', async () => {
+    const { widgets = [] } = await invoke('plugin_contributions');
+    const entries = widgets.filter(({ entrypoint }) => entrypoint);
+    assert.ok(entries.length > 0);
+    for (const { pluginId: id, entrypoint } of entries) {
+      const view = await invoke('plugin_invoke', { id, entrypoint, payload: {} });
+      assert.ok(view?.type, `${id}.${entrypoint} did not return a widget`);
+    }
+  });
+
+  it('releases startup frames, promotes an intent preview, and preserves visited pages', async function () {
+    if (!pages.length) this.skip();
     await navigate('/settings');
     const general = await $('button=通用');
     await general.waitForClickable();
@@ -139,7 +173,7 @@ describe('independent official plugins', function () {
     await browser.refresh();
 
     await browser.execute(() => {
-      const selector = 'main .official-plugin-surface[hidden] iframe.official-plugin-frame';
+      const selector = 'main .plugin-surface[hidden] iframe.plugin-surface-frame';
       window.startupFrames = { maximum: 0, titles: new Set() };
       const collect = () => {
         const frames = document.querySelectorAll(selector);
@@ -155,9 +189,10 @@ describe('independent official plugins', function () {
       await browser.waitUntil(
         () =>
           browser.execute(
-            () =>
-              window.startupFrames.titles.has('白板') &&
-              !document.querySelector('main .official-plugin-surface[hidden]'),
+            (required) =>
+              window.startupFrames.titles.size >= required &&
+              !document.querySelector('main .plugin-surface[hidden]'),
+            new Set(pages.map((page) => page.id)).size,
           ),
         { timeout: 55_000 },
       );
@@ -166,7 +201,7 @@ describe('independent official plugins', function () {
         route: location.href,
         titles: [...window.startupFrames.titles],
         hidden: Array.from(
-          document.querySelectorAll('main .official-plugin-surface[hidden] iframe'),
+          document.querySelectorAll('main .plugin-surface[hidden] iframe'),
           (frame) => [frame.title, frame.dataset.ready],
         ),
       }));
@@ -184,30 +219,64 @@ describe('independent official plugins', function () {
       1,
     );
 
-    const notesLink = await $('.sidebar a.nav-item[href="/notes"]');
-    await notesLink.moveTo();
-    const notes = await $('iframe.official-plugin-frame[title="笔记"]');
-    await notes.waitForExist();
-    assert.equal(await notes.isDisplayed(), false);
+    const [{ path }, next] = pages;
+    const link = await $(`.sidebar a.nav-item[href="${path}"]`);
+    await link.moveTo();
+    const frame = await $('main .plugin-surface[hidden] iframe.plugin-surface-frame');
+    await frame.waitForExist();
+    assert.equal(await frame.isDisplayed(), false);
     await browser.execute(() => {
-      window.visitedNotes = document.querySelector('iframe[title="笔记"]');
+      window.visitedFrame = document.querySelector(
+        'main .plugin-surface[hidden] iframe.plugin-surface-frame',
+      );
     });
-    await notesLink.click();
-    await notes.waitForDisplayed();
-    assert.ok(
-      await browser.execute(
-        () => window.visitedNotes === document.querySelector('iframe[title="笔记"]'),
-      ),
-    );
-    await navigate('/task-list');
-    assert.equal(await notes.isDisplayed(), false);
-    assert.ok(await notes.isExisting());
-    await navigate('/notes');
-    await notes.waitForDisplayed();
-    assert.ok(
-      await browser.execute(
-        () => window.visitedNotes === document.querySelector('iframe[title="笔记"]'),
-      ),
-    );
+    await link.click();
+    await frame.waitForDisplayed();
+    const isSameFrame = () =>
+      browser.execute(
+        () =>
+          window.visitedFrame?.isConnected === true &&
+          window.visitedFrame.matches(
+            'main .plugin-surface:not([hidden]) iframe.plugin-surface-frame',
+          ) &&
+          window.visitedFrame.getBoundingClientRect().width > 0,
+      );
+    assert.ok(await isSameFrame());
+    await navigate(next?.path ?? '/');
+    await frame.waitForDisplayed({ reverse: true });
+    assert.ok(await frame.isExisting());
+    await navigate(path);
+    await frame.waitForDisplayed();
+    assert.ok(await isSameFrame());
+  });
+
+  it('uninstalls and verifies offline packages before restoring their permissions', async function () {
+    const { id } = release.plugins[0];
+    const installed = async () => (await invoke('plugin_list')).find((item) => item.id === id);
+    const previous = await installed();
+    assert.ok(previous);
+    const root = join(process.env.ISLUNE_DATA_DIR, 'plugins');
+    await invoke('plugin_uninstall', { id, purge: false });
+    assert.equal(await installed(), undefined);
+    assert.ok(!(await readdir(root)).includes(id));
+    assert.ok((await readdir(join(root, '.offline', id))).includes('signature.json'));
+    assertDenied(await invokeResult('plugin_catalog_restore', { id }));
+    const main = await browser.getWindowHandle();
+    try {
+      await invoke('plugin_market_open');
+      await switchToOtherWindow(
+        main,
+        () => window.__TAURI_INTERNALS__?.metadata?.currentWindow?.label === 'marketplace',
+      );
+      await invoke('plugin_catalog_restore', { id });
+      await browser.closeWindow();
+    } finally {
+      await browser.switchToWindow(main);
+    }
+    const restored = await installed();
+    assert.equal(restored.version, previous.version);
+    assert.equal(restored.enabled, true);
+    assert.deepEqual(restored.grantedPermissions, previous.grantedPermissions);
+    assert.ok(!(await readdir(join(root, '.offline'))).includes(id));
   });
 });

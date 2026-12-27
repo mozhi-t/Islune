@@ -220,7 +220,7 @@ fn attachment_path(root: &Path, relative: &Path, create: bool) -> CoreResult<Pat
     if parts.peek().is_none() {
         return Err(encryption::authentication_error());
     }
-    while let Some(component) = parts.next() {
+    for component in parts {
         let Component::Normal(part) = component else {
             return Err(encryption::authentication_error());
         };

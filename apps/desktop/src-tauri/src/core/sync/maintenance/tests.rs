@@ -6,7 +6,7 @@ use std::{fs, sync::Arc};
 fn workspace() -> (tempfile::TempDir, Arc<Database>, SyncService) {
     let directory = tempfile::tempdir().unwrap();
     let db = Arc::new(Database::open(&directory.path().join("user_data/workspace.db")).unwrap());
-    db.seed_official_plugins().unwrap();
+    db.seed_test_packages().unwrap();
     let service = SyncService::with_secrets(
         directory.path().to_owned(),
         db.clone(),
@@ -35,7 +35,7 @@ fn blob(root: &Path, bytes: &[u8], old: bool) -> (String, PathBuf) {
 
 fn protect(db: &Database, path: &str, deleted: bool) {
     db.connection.lock().unwrap().execute(
-        "INSERT INTO core_attachments(id,plugin_id,name,path,mime_type,size,sha256,created_at,deleted_at) VALUES(?1,'official.notes','file',?2,'text/plain',1,?3,'2020-01-01',?4)",
+        "INSERT INTO core_attachments(id,plugin_id,name,path,mime_type,size,sha256,created_at,deleted_at) VALUES(?1,'org.example.library','file',?2,'text/plain',1,?3,'2020-01-01',?4)",
         params![uuid::Uuid::new_v4().to_string(),path,path.split('/').nth(1).unwrap(),deleted.then_some("2020-01-02")],
     ).unwrap();
 }

@@ -5,8 +5,8 @@
 在项目根目录执行：
 
 ```powershell
-pnpm --filter @workspace/plugin-cli start build plugins/examples/focus-timer
-pnpm --filter @workspace/plugin-cli start pack plugins/examples/focus-timer
+pnpm --filter @islune/plugin-cli start build plugins/examples/focus-timer
+pnpm --filter @islune/plugin-cli start pack plugins/examples/focus-timer
 ```
 
 从 Islune 的插件管理页面选择生成的 `.islune-plugin` 文件，检查权限并确认来源后安装。允许访问自身存储即可运行；提醒及后台完成需要另外授予通知和调度权限。权限撤销不会丢失专注数据。卸载默认保留数据。

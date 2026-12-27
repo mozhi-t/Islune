@@ -1,57 +1,44 @@
 import type {
   DatabaseQuery,
+  DatabaseReceipt,
+  DatabaseStep,
   Json,
   PluginRequest,
   PluginResponse,
   ResourceCreate,
   ResourceQuery,
+  ResourceFilter,
+  ResourceProvider,
   ResourceRef,
   UiNode,
-} from '@workspace/plugin-protocol';
+} from '@islune/plugin-protocol';
 export type {
   DatabaseQuery,
+  DatabaseReceipt,
+  DatabaseStep,
   Json,
   PluginManifest,
   PluginSettingOption,
   ResourceCreate,
   ResourceQuery,
+  ResourceFilter,
+  ResourceProvider,
   ResourceRef,
   SearchProviderHit,
   SearchProviderRequest,
   UiComponent,
   UiNode,
-} from '@workspace/plugin-protocol';
+} from '@islune/plugin-protocol';
 
-export class PluginApiError extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'PluginApiError';
-  }
-}
+import { PluginApiError } from './error';
+
+export { PluginApiError };
+export { invokePlugin, web, resourcePage, type PluginWebHost } from './web';
+
 export type HostTransport = (request: string) => string;
 
-interface ExtismEnvironment {
-  Host: {
-    getFunctions(): { islune_request(offset: bigint): bigint };
-    inputString(): string;
-    outputString(value: string): void;
-  };
-  Memory: {
-    fromString(value: string): { offset: bigint };
-    find(offset: bigint): { readString(): string };
-  };
-}
-function wasmTransport(request: string): string {
-  const { Host, Memory } = globalThis as unknown as ExtismEnvironment;
-  if (!Host || !Memory)
-    throw new PluginApiError('HOST_UNAVAILABLE', 'The Islune host is unavailable.');
-  const input = Memory.fromString(request);
-  return Memory.find(Host.getFunctions().islune_request(input.offset)).readString();
-}
-
+import { wasmTransport } from './transport';
+export { input, output } from './transport';
 export function createPluginContext(transport: HostTransport = wasmTransport) {
   let sequence = 0;
   const request = <T extends Json = Json>(operation: string, payload: Json): T => {
@@ -72,6 +59,18 @@ export function createPluginContext(transport: HostTransport = wasmTransport) {
   };
   return {
     database: {
+      procedure: <T extends Json = Json>(name: string, payload: Json = {}) =>
+        request<T>('database.procedure', { name, payload }),
+      transaction: (operations: DatabaseStep[]) =>
+        request<DatabaseReceipt[]>('database.transaction', { operations }),
+      count: (query: Pick<DatabaseQuery, 'table' | 'where' | 'deletedOnly'>) =>
+        request<{ count: number }>('database.count', query).count,
+      restore: (table: string, id: string, expectedVersion?: number) =>
+        request('database.restore', {
+          table,
+          where: { id },
+          ...(expectedVersion === undefined ? {} : { expectedVersion }),
+        }),
       select: <T extends Json = Json>(query: DatabaseQuery) =>
         request<T[]>('database.select', query as unknown as Json),
       insert: <T extends Json = Json>(table: string, values: Record<string, Json>) =>
@@ -88,9 +87,16 @@ export function createPluginContext(transport: HostTransport = wasmTransport) {
           values,
           ...(expectedVersion === undefined ? {} : { expectedVersion }),
         }),
-      delete: (table: string, id: string) => request('database.delete', { table, where: { id } }),
+      delete: (table: string, id: string, expectedVersion?: number) =>
+        request('database.delete', {
+          table,
+          where: { id },
+          ...(expectedVersion === undefined ? {} : { expectedVersion }),
+        }),
     },
     resources: {
+      discover: (filter: ResourceFilter = {}) =>
+        request<ResourceProvider[]>('resources.discover', { ...filter }),
       query: <T extends Json = Json>(query: ResourceQuery) =>
         request<T[]>('resources.query', { ...query, action: 'read' } as unknown as Json),
       get: <T extends Json = Json>(ref: ResourceRef) =>
@@ -142,12 +148,18 @@ export function createPluginContext(transport: HostTransport = wasmTransport) {
 }
 export type PluginContext = ReturnType<typeof createPluginContext>;
 
-export function input<T = Json>(): T {
-  return JSON.parse((globalThis as unknown as ExtismEnvironment).Host.inputString() || 'null') as T;
-}
-export function output(value: Json | UiNode): void {
-  (globalThis as unknown as ExtismEnvironment).Host.outputString(JSON.stringify(value));
-}
 export function definePlugin(exports: Record<string, () => void>): Record<string, () => void> {
   return exports;
 }
+
+export {
+  procedure,
+  transactionContext,
+  type Change,
+  type DataRow,
+  type LocalWrite,
+  type TransactionContext,
+} from './transaction';
+
+export { embedded, invokeEmbedded, isEmbedded, createSurfaceClient, surface } from './embedded';
+export { PLUGIN_SYSTEM } from '@islune/plugin-protocol/system';

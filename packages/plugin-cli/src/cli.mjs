@@ -5,10 +5,16 @@ import { fileURLToPath } from 'node:url';
 import { createHash, sign, createPrivateKey } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { build as esbuild, transform } from 'esbuild';
+import { assertHostImport, hostInterface } from './host-interface.mjs';
 import { assertExportContract } from './export-contract.mjs';
 import { buildPluginUI } from './ui-build.mjs';
 import { zipSync, strToU8 } from 'fflate';
-import { ManifestSchema, WidgetsFileSchema, parsePluginSettings } from '@workspace/plugin-protocol';
+import {
+  ManifestSchema,
+  WidgetsFileSchema,
+  parsePluginSettings,
+  PLUGIN_SYSTEM,
+} from '@islune/plugin-protocol';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const args = process.argv.slice(2);
@@ -35,14 +41,14 @@ const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 async function manifestAt(dir) {
   const source = await json(join(dir, 'manifest.json'));
+  if (source.contributes && Object.hasOwn(source.contributes, 'widgets'))
+    throw new Error('Declare widgets in widgets.json.');
   const file = await readFile(join(dir, 'widgets.json')).catch((error) => {
     if (error.code === 'ENOENT') return null;
     throw error;
   });
   if (file) {
     if (file.length > 128 * 1024) throw new Error('widgets.json exceeds 128 KiB.');
-    if (source.contributes?.widgets?.length)
-      throw new Error('Use widgets.json or manifest.contributes.widgets, not both.');
     const { widgets } = WidgetsFileSchema.parse(JSON.parse(file.toString('utf8')));
     source.contributes = { ...source.contributes, widgets };
   }
@@ -82,8 +88,7 @@ async function validate(dir, requireWasm = true) {
   });
   if (settings) {
     if (settings.length > 128 * 1024) throw new Error('Settings declaration exceeds 128 KiB.');
-    if (manifest.settingsOptions) throw new Error('Use settings.json or manifest.settingsOptions.');
-    parsePluginSettings(JSON.parse(settings.toString('utf8')), manifest.id.startsWith('official.'));
+    parsePluginSettings(JSON.parse(settings.toString('utf8')), manifest.entrypoints.actions);
   }
   if (requireWasm) {
     const wasm = await readFile(join(dir, manifest.entrypoints.wasm));
@@ -124,7 +129,7 @@ async function compile(dir) {
   const bundle = await esbuild({
     entryPoints: [join(dir, 'src/index.ts')],
     outfile: join(dir, '.build/plugin.cjs'),
-    alias: { '@workspace/plugin-sdk': resolve(packageRoot, 'packages/plugin-sdk/src/index.ts') },
+    alias: { '@islune/plugin-sdk': resolve(packageRoot, 'packages/plugin-sdk/src/index.ts') },
     bundle: true,
     platform: 'neutral',
     format: 'esm',
@@ -134,7 +139,24 @@ async function compile(dir) {
     write: false,
   });
   const exported = Object.values(bundle.metafile.outputs).flatMap((output) => output.exports);
-  assertExportContract(exported, await readFile(join(dir, 'src/plugin.d.ts'), 'utf8'), manifest);
+  const declarations = await readFile(join(dir, 'src/plugin.d.ts'), 'utf8');
+  assertExportContract(exported, declarations, manifest);
+  const compilerInterface = join(dir, '.build/plugin.d.ts');
+  await writeFile(compilerInterface, hostInterface(declarations));
+  const schema = await json(join(dir, 'database/schema.json')).catch((error) => {
+    if (error.code === 'ENOENT') return { tables: [] };
+    throw error;
+  });
+  const hooks = [
+    schema.migrate,
+    schema.maintenance,
+    ...Object.values(schema.procedures ?? {}),
+    ...schema.tables.flatMap((table) => [table.onWrite, table.onIndex]),
+  ];
+  for (const hook of hooks) {
+    if (hook !== undefined && !exported.includes(hook))
+      throw new Error(`Missing transaction entrypoint: ${hook}`);
+  }
   const compiled = await transform(bundle.outputFiles[0].text, {
     format: 'cjs',
     target: 'es2020',
@@ -157,12 +179,14 @@ async function compile(dir) {
     [
       join(dir, '.build/plugin.cjs'),
       '-i',
-      join(dir, 'src/plugin.d.ts'),
+      compilerInterface,
       '-o',
       join(dir, manifest.entrypoints.wasm),
     ],
     dir,
   );
+  if (compiled.code.includes('.islune_request('))
+    assertHostImport(await readFile(join(dir, manifest.entrypoints.wasm)));
   await buildPluginUI(dir, manifest);
   await validate(dir);
   console.log(`Built ${manifest.id}@${manifest.version}`);
@@ -268,6 +292,7 @@ async function create(dir) {
     name: option('name') ?? 'My Plugin',
     version: '1.0.0',
     apiVersion: '1.x',
+    systemVersion: PLUGIN_SYSTEM.version,
     dbNamespace,
     entrypoints: { wasm: 'engine.wasm', ...(withUi ? { ui: 'ui/index.html' } : {}) },
     permissions: ['storage.own'],
@@ -308,7 +333,7 @@ async function create(dir) {
   );
   await writeFile(
     join(dir, 'src/index.ts'),
-    `import { output } from '@workspace/plugin-sdk';\nexport function render() { output({ type: 'Text', props: { text: 'Hello, Islune!' } }); }\n`,
+    `import { output } from '@islune/plugin-sdk';\nexport function render() { output({ type: 'Text', props: { text: 'Hello, Islune!' } }); }\n`,
   );
   await writeFile(
     join(dir, 'src/plugin.d.ts'),
@@ -340,9 +365,9 @@ declare module 'extism:host' {
       join(dir, 'src/ui.tsx'),
       `import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Button, Field, Slider, Switch, PluginUIProvider } from '@workspace/plugin-sdk/ui';
-import '@workspace/plugin-sdk/ui/styles.css';
-import { invokePlugin } from '@workspace/plugin-sdk/web';
+import { Button, Field, Slider, Switch, PluginUIProvider } from '@islune/plugin-sdk/ui';
+import '@islune/plugin-sdk/ui/styles.css';
+import { invokePlugin } from '@islune/plugin-sdk';
 
 function Page() {
   const [enabled, setEnabled] = useState(true);
@@ -368,7 +393,7 @@ createRoot(document.getElementById('root')!).render(<PluginUIProvider><Page /></
         private: true,
         type: 'module',
         dependencies: {
-          '@workspace/plugin-sdk': 'workspace:*',
+          '@islune/plugin-sdk': 'workspace:*',
           ...(withUi ? { react: '^19.0.0', 'react-dom': '^19.0.0' } : {}),
         },
       },
@@ -416,7 +441,7 @@ try {
   else if (command === 'dev') await development(directory);
   else
     console.log(
-      'workspace-plugin <create|dev|build|validate|pack> [directory] [--ui] [--out file] [--id com.example.plugin] [--sign-key key.pem --key-id publisher]',
+      'islune-plugin <create|dev|build|validate|pack> [directory] [--ui] [--out file] [--id com.example.plugin] [--sign-key key.pem --key-id publisher]',
     );
 } catch (error) {
   console.error(error.message);

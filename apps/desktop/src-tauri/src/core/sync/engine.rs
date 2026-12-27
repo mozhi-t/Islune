@@ -415,7 +415,11 @@ impl SyncService {
                     if failures.0.as_ref().map_or(0, |issues| issues.count) == initial_issues {
                         failures.remember(CoreError::new(
                             "SYNC_SEQUENCE_GAP",
-                            format!("远端同步日志缺少序号 {}–{}，后续变更已保留", cursor + 1, sequence - 1),
+                            format!(
+                                "远端同步日志缺少序号 {}–{}，后续变更已保留",
+                                cursor + 1,
+                                sequence - 1
+                            ),
                         ));
                     }
                     break;

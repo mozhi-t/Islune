@@ -129,11 +129,8 @@ fn restore_records(connection: &Connection) -> CoreResult<()> {
          ORDER BY c.plugin_id,c.table_name,c.record_id",
     )?;
     for row in statement.query_map([], change_from_row)? {
-        let original = row?;
-        validate_change(&original)?;
-        let change = super::super::task_list::canonical_change(
-            &super::super::fragments::canonical_change(&original),
-        );
+        let change = row?;
+        validate_change(&change)?;
         let table = if change.plugin_id == "core.dashboard"
             && change.table_name == "core_dashboards"
         {
@@ -152,14 +149,15 @@ fn restore_records(connection: &Connection) -> CoreResult<()> {
             if !compatible_schema(&change, version, sync_from) {
                 return Err(invalid_baseline());
             }
-            if change.plugin_id == super::super::fragments::PLUGIN && logical != "items" {
-                continue;
-            }
             query::access(connection, &change.plugin_id, &logical)?
         };
-        let values = change.payload.as_object().ok_or_else(invalid_baseline)?;
+        if table.spec.derived == Some(true) {
+            continue;
+        }
+        let normalized = super::normalize_remote(connection, &table, &change)?;
+        let values = normalized.as_object().ok_or_else(invalid_baseline)?;
         query::insert_row(connection, &table, values, true)?;
-        query::index_record(connection, &change.plugin_id, &table, &change.payload)?;
+        query::index_record(connection, &change.plugin_id, &table, &normalized)?;
     }
     Ok(())
 }

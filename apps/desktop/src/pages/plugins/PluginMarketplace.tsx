@@ -12,6 +12,7 @@ import {
   matchesPlugin,
   usePluginChangeEvents,
   type InstalledPlugin,
+  type CatalogOffer,
   type PluginCatalog,
 } from './plugin-management';
 import './plugins.css';
@@ -41,7 +42,18 @@ export default function PluginMarketplace() {
     dialog,
     busy: installing,
   } = usePluginInstall(installed, allowed && plugins.isSuccess);
-  const official = (catalog.data?.official ?? []).filter((plugin) => matchesPlugin(plugin, search));
+  const offers = useQuery({
+    queryKey: ['plugin-catalog-offers'],
+    queryFn: () => call<CatalogOffer[]>('plugin_catalog_browse'),
+    enabled: false,
+    retry: false,
+  });
+  const local = catalog.data?.catalog ?? [];
+  const listed = local.filter((plugin) => matchesPlugin(plugin, search));
+  const available = (offers.data ?? []).filter(
+    (offer) => !local.some((entry) => entry.id === offer.id) && matchesPlugin(offer, search),
+  );
+  const working = busy || installing !== null || !plugins.isSuccess;
   const thirdParty = (catalog.data?.thirdParty ?? []).filter((item) =>
     matchesPlugin(item.manifest, search),
   );
@@ -66,77 +78,123 @@ export default function PluginMarketplace() {
       <h1>插件市场</h1>
       <PluginSearch label="搜索插件" value={search} onChange={setSearch} />
       <QueryError error={plugins.error} retry={plugins.refetch} />
-      <Tabs defaultSelectedKey="official">
+      <Tabs defaultSelectedKey="catalog">
         <Tabs.ListContainer>
           <Tabs.List aria-label="插件市场分类">
-            <Tabs.Tab id="official">
-              官方插件
+            <Tabs.Tab id="catalog">
+              目录插件
               <Tabs.Indicator />
             </Tabs.Tab>
             <Tabs.Tab id="third">
-              第三方插件
+              本地插件包
               <Tabs.Indicator />
             </Tabs.Tab>
           </Tabs.List>
         </Tabs.ListContainer>
-        <Tabs.Panel id="official">
+        <Tabs.Panel id="catalog">
           <div className="plugin-market-toolbar">
             <Button
+              busy={offers.isFetching}
+              disabled={!native || busy || installing !== null || offers.isFetching}
+              onClick={() => void offers.refetch()}
+            >
+              <Download size={16} />
+              {offers.isSuccess ? '重新获取官方目录' : '获取官方目录'}
+            </Button>
+            <Button
               isIconOnly
-              aria-label="刷新官方插件"
-              title="刷新官方插件"
+              aria-label="刷新目录插件"
+              title="刷新目录插件"
               disabled={!native || refreshing}
               onClick={() => void refresh()}
             >
               <RefreshCw size={16} />
             </Button>
           </div>
+          <QueryError error={offers.error} retry={offers.refetch} />
           <QueryError error={catalog.error} retry={catalog.refetch} />
           {native && catalog.isPending ? (
-            <PageLoading className="plugin-market-state" size={64} label="正在加载官方插件" />
-          ) : official.length ? (
+            <PageLoading className="plugin-market-state" size={64} label="正在加载目录插件" />
+          ) : listed.length || available.length ? (
             <ul className="plugin-market-list">
-              {official.map((plugin) => {
+              {listed.map((plugin) => {
                 const current = installed.find((entry) => entry.id === plugin.id);
+                const blocked = !current && !plugin.managed && !allowed;
+                const offer =
+                  !current && plugin.managed && offers.data?.find((item) => item.id === plugin.id);
                 return (
                   <li key={plugin.id}>
                     <PluginIdentity
                       plugin={{
                         ...plugin,
-                        official: true,
                         version: current?.version ?? plugin.version,
                       }}
                     />
+                    {offer && (
+                      <Button
+                        variant="ghost"
+                        disabled={working}
+                        onClick={() => void choosePackage(offer)}
+                      >
+                        重新下载
+                      </Button>
+                    )}
                     {current?.enabled ? (
                       <Badge color="gray">已启用</Badge>
                     ) : native ? (
                       <Button
-                        disabled={busy || !plugins.isSuccess}
+                        disabled={working || blocked}
+                        title={blocked ? '请在插件管理中开启本地插件包安装' : undefined}
                         onClick={() =>
                           void run(async () => {
                             if (current)
                               await call('plugin_enable', { id: plugin.id, enabled: true });
                             else if (
                               !(await protection.run((password) =>
-                                call('plugin_install_official', { id: plugin.id, password }),
+                                call('plugin_catalog_restore', { id: plugin.id, password }),
                               ))
                             )
                               return;
-                            await plugins.refetch();
+                            await refresh();
                           })
                         }
                       >
-                        {current ? '启用' : '安装'}
+                        {current ? '启用' : blocked ? '本地安装已关闭' : '离线重装'}
                       </Button>
                     ) : (
-                      <Badge color="gray">内置</Badge>
+                      <Badge color="gray">已登记</Badge>
                     )}
                   </li>
                 );
               })}
+              {available.map((offer) => (
+                <li key={offer.id}>
+                  <PluginIdentity plugin={{ ...offer, managed: true }} />
+                  <Button disabled={working} onClick={() => void choosePackage(offer)}>
+                    查看并安装
+                  </Button>
+                </li>
+              ))}
             </ul>
           ) : (
-            <p className="plugin-market-state">没有匹配的官方插件</p>
+            <div className="plugin-market-state">
+              {search.trim() ? (
+                '没有匹配的目录插件'
+              ) : (
+                <div>
+                  <p>
+                    {offers.isFetching
+                      ? '正在验证官方目录…'
+                      : offers.isSuccess
+                        ? '当前没有适用的官方插件'
+                        : '获取官方目录，选择插件并确认权限后安装。'}
+                  </p>
+                  <p className="muted">
+                    已有 .islune-plugin 文件？在插件管理中开启本地安装，再前往“本地插件包”导入。
+                  </p>
+                </div>
+              )}
+            </div>
           )}
         </Tabs.Panel>
         <Tabs.Panel id="third">
@@ -148,11 +206,11 @@ export default function PluginMarketplace() {
             (allowed ? (
               <>
                 <div className="plugin-market-toolbar">
-                  <ButtonGroup variant="secondary" aria-label="第三方插件操作">
+                  <ButtonGroup variant="secondary" aria-label="本地插件包操作">
                     <Button
                       isIconOnly
-                      aria-label="刷新第三方插件"
-                      title="刷新第三方插件"
+                      aria-label="刷新本地插件包"
+                      title="刷新本地插件包"
                       disabled={refreshing}
                       onClick={() => void refresh()}
                     >
@@ -193,7 +251,7 @@ export default function PluginMarketplace() {
                     })}
                   </ul>
                 ) : search.trim() ? (
-                  <p className="plugin-market-state">没有匹配的第三方插件</p>
+                  <p className="plugin-market-state">没有匹配的本地插件包</p>
                 ) : (
                   <div className="plugin-market-state">
                     <div>
@@ -211,7 +269,7 @@ export default function PluginMarketplace() {
                 )}
               </>
             ) : (
-              <p className="plugin-market-state">第三方插件已被禁用</p>
+              <p className="plugin-market-state">本地插件包安装已关闭</p>
             ))
           )}
         </Tabs.Panel>

@@ -1,4 +1,4 @@
-import { createPluginContext, input, output, type UiNode } from '@workspace/plugin-sdk';
+import { createPluginContext, input, output, type UiNode } from '@islune/plugin-sdk';
 import { accents, defaults, normalize } from './values';
 
 const context = createPluginContext();

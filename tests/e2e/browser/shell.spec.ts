@@ -30,7 +30,15 @@ test('sidebar keeps plugin navigation and utilities without the bookmark entry',
   await expect(sidebar.getByRole('link', { name: '主页' })).toBeVisible();
   await seedPluginCache(page, {
     plugins: [
-      { id: 'official.notes', enabled: true },
+      {
+        id: 'official.notes',
+        name: '笔记',
+        enabled: true,
+        manifest: {
+          entrypoints: { surface: 'embedded', ui: 'ui/index.html' },
+          contributes: { pages: [{ id: 'notes' }] },
+        },
+      },
       { id: 'com.example.timer', enabled: true },
     ],
     'plugin-contributions': {
@@ -98,7 +106,8 @@ test('command palette and quick capture work from the keyboard', async ({ page }
   await expect(capture).toBeVisible();
   await expect(capture.getByRole('button', { name: '保存' })).toBeDisabled();
   await capture.getByPlaceholder('此刻，你在想什么？').fill('A preview-only draft');
-  await expect(capture.getByRole('button', { name: '保存' })).toBeEnabled();
+  await expect(capture.getByRole('button', { name: '没有可用的收集插件' })).toBeVisible();
+  await expect(capture.getByRole('button', { name: '保存' })).toBeDisabled();
   await page.keyboard.press('Escape');
   await expect(capture).toBeHidden();
 });
@@ -114,20 +123,22 @@ test('plugin management uses the settings route and opens a searchable marketpla
   const market = await opened;
   await expect(market.getByRole('heading', { name: '插件市场' })).toBeVisible();
   await seedPluginCache(market, {
+    plugins: [{ id: 'org.example.canvas', name: '白板', enabled: true, managed: false }],
     'plugin-catalog': {
       allowThirdParty: false,
       thirdParty: [],
-      official: [
-        { id: 'official.whiteboard', name: '白板', official: true, version: '1.0.0' },
-        { id: 'official.task-list', name: '任务清单', official: true, version: '1.0.0' },
+      catalog: [
+        { id: 'org.example.canvas', name: '白板', managed: false, version: '1.0.0' },
+        { id: 'org.example.queue', name: '任务清单', managed: true, version: '1.0.0' },
       ],
     },
   });
   await market.getByRole('searchbox', { name: '搜索插件' }).fill('白板');
   await expect(market.getByRole('tabpanel').getByText('白板', { exact: true })).toBeVisible();
   await expect(market.getByRole('tabpanel').getByText('任务清单', { exact: true })).toHaveCount(0);
-  await market.getByRole('tab', { name: '第三方插件' }).click();
-  await expect(market.getByText('第三方插件已被禁用')).toBeVisible();
+  await expect(market.locator('.plugin-origin-badge')).toHaveText('本地');
+  await market.getByRole('tab', { name: '本地插件包' }).click();
+  await expect(market.getByText('本地插件包安装已关闭')).toBeVisible();
 });
 
 test('installed plugins use the inline controls, right sheets and a compact action menu', async ({
@@ -161,7 +172,7 @@ test('installed plugins use the inline controls, right sheets and a compact acti
   await expect(settings).toBeVisible();
   await expect(installed.getByRole('button', { name: '示例 · 卸载', exact: true })).toBeDisabled();
   await settings.click();
-  const options = page.getByRole('dialog', { name: '示例插件-设置项' });
+  const options = page.getByRole('dialog', { name: '示例插件设置' });
   await expect(options.getByRole('switch', { name: '记录历史' })).toBeVisible();
   const closePanel = options.getByRole('button', { name: '关闭面板' });
   await expect(closePanel).toHaveClass(/button--outline/);
@@ -288,14 +299,13 @@ test('desktop renders official settings in the same sheet using the app font', a
             Object.assign(window, { savedPluginSettings: changes });
             return changes;
           }
-          if (
-            command === 'database_request' &&
-            Reflect.get(args, 'operation') === 'notes.historyInventory'
-          ) {
+          if (command === 'plugin_procedure' && Reflect.get(args, 'name') === 'snapshots') {
             return {
               items: [
-                { id: 'sample', title: '历史笔记', count: 2, lastSnapshot: '2026-12-06T00:00:00Z' },
+                { id: 'sample', title: '历史笔记', cells: [2, { date: '2026-12-06T00:00:00Z' }] },
               ],
+              columns: ['笔记', '快照数', '最近快照'],
+              action: '删除所选快照',
               hasMore: false,
             };
           }
@@ -317,9 +327,12 @@ test('desktop renders official settings in the same sheet using the app font', a
         id: 'official.notes',
         name: '笔记',
         version: '1.0.0',
-        official: true,
+        managed: true,
         enabled: true,
-        manifest: { entrypoints: { ui: 'ui/index.html' } },
+        manifest: {
+          entrypoints: { surface: 'embedded', ui: 'ui/index.html' },
+          contributes: { pages: [{ id: 'notes' }] },
+        },
         settings: {
           schemaVersion: 1,
           groups: [
@@ -332,7 +345,7 @@ test('desktop renders official settings in the same sheet using the app font', a
                   key: 'manageSnapshots',
                   type: 'action',
                   label: '管理历史快照',
-                  action: 'manageSnapshots',
+                  action: 'collection.snapshots',
                 },
               ],
             },

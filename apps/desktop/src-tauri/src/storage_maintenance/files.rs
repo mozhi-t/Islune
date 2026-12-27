@@ -812,9 +812,9 @@ mod tests {
         let before = fixture.secrets.0.lock().unwrap().clone();
         {
             let db = workspace.unlock(&fixture.secrets, Unlock::Retry).unwrap();
-            db.seed_official_plugins().unwrap();
+            db.seed_test_packages().unwrap();
             db.dispatch(
-                "official.notes",
+                "org.example.library",
                 "insert",
                 serde_json::json!({
                     "table": "documents",
@@ -830,9 +830,9 @@ mod tests {
             connection.execute_batch(
                 "PRAGMA user_version=13;
                  INSERT INTO core_search_keys(search_rowid,plugin_id,table_name,record_id)
-                    VALUES(42,'official.notes','documents','original-note');
+                    VALUES(42,'org.example.library','documents','original-note');
                  INSERT INTO core_search(rowid,plugin_id,table_name,record_id,title,body)
-                    VALUES(42,'official.notes','documents','original-note','Sentinel Note','Index payload');",
+                    VALUES(42,'org.example.library','documents','original-note','Sentinel Note','Index payload');",
             ).unwrap();
         }
 
@@ -872,7 +872,7 @@ mod tests {
                 assert_eq!(search_row, 42);
                 let title: String = connection
                     .query_row(
-                        "SELECT title FROM notes_documents WHERE id='converted-note'",
+                        "SELECT title FROM library_documents WHERE id='converted-note'",
                         [],
                         |row| row.get(0),
                     )
@@ -880,7 +880,7 @@ mod tests {
                 assert_eq!(title, "Preserved note");
                 let queued: i64 = connection
                     .query_row(
-                        "SELECT count(*) FROM core_sync_changes WHERE plugin_id='official.notes'
+                        "SELECT count(*) FROM core_sync_changes WHERE plugin_id='org.example.library'
                      AND record_id='converted-note' AND synced_at IS NULL",
                         [],
                         |row| row.get(0),

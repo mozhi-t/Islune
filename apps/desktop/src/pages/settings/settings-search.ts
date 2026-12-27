@@ -1,14 +1,6 @@
 import { settingsSections, type SettingsSection } from '../../services/settings-sections';
 import { shortcutDefinitions, shortcutIds } from '../../services/shortcuts';
 
-export const navigationTools = [
-  ['/notes', '笔记'],
-  ['/task-list', '任务清单'],
-  ['/fragments', '碎片笔记'],
-  ['/subscriptions', '订阅与开销'],
-  ['/whiteboard', '白板'],
-] as const;
-
 type SearchEntry = [
   id: string,
   title: string,
@@ -43,10 +35,6 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
   'home-navigation': [
     ['remove-home', '移除主页', '隐藏 移除 首页 侧边栏 左侧导航栏 跳过 精简 布局'],
     ['expand-dashboard', '扩展主页摆放范围', '滚动 高度 行 无限 扩展 首页 组件 拖拽 布局'],
-    ...navigationTools.flatMap(([path, title]): SearchEntry[] => [
-      [`show-${path.slice(1)}`, `显示${title}`, '隐藏 侧边栏 左侧导航栏 导航入口'],
-      [`order-${path.slice(1)}`, `调整${title}顺序`, '排列 上移 下移 侧边栏 左侧导航栏 导航入口'],
-    ]),
   ],
   shortcuts: shortcutIds.map((id): SearchEntry => [
     `shortcut-${id}`,
@@ -99,10 +87,10 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
     ['backup-history', '历史备份', '本地 云端 恢复'],
   ],
   plugins: [
-    ['plugin-market', '插件市场', '浏览 官方插件 第三方插件'],
-    ['third-party-plugins', '允许安装第三方插件', '授权 导入'],
+    ['plugin-market', '插件市场', '浏览 目录插件 本地插件包 第三方插件'],
+    ['third-party-plugins', '允许安装本地插件包', '授权 导入'],
     ['plugin-update-check', '自动检测插件更新', '检查 版本'],
-    ['official-plugin-updates', '官方插件更新', '检查更新 发布 版本'],
+    ['catalog-plugin-updates', '目录插件更新', '检查更新 发布 版本'],
     ['installed-plugins', '已安装插件', '插件设置 权限 授权 管理 卸载'],
   ],
   update: [
@@ -150,26 +138,45 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
 
 const normalize = (value: string) => value.normalize('NFKC').toLowerCase().trim();
 
-const searchIndex = settingsSections.flatMap(([section, category]) =>
-  entries[section].map(([id, title, keywords, requiresMica, subpage]) => ({
-    id: `setting-${id}`,
-    section,
-    category: subpage === 'developer' ? `${category} › 开发者选项` : category,
-    title,
-    requiresMica,
-    subpage,
-    name: normalize(title),
-    terms: normalize(`${title} ${keywords ?? ''} ${category}`),
-  })),
-);
+const createIndex = (navigationTools: readonly (readonly [string, string])[]) =>
+  settingsSections.flatMap(([section, category]) =>
+    (section === 'home-navigation'
+      ? [
+          ...entries[section],
+          ...navigationTools.flatMap(([path, title]): SearchEntry[] => [
+            [`show-${path.slice(1)}`, `显示${title}`, '隐藏 侧边栏 左侧导航栏 导航入口'],
+            [
+              `order-${path.slice(1)}`,
+              `调整${title}顺序`,
+              '排列 上移 下移 侧边栏 左侧导航栏 导航入口',
+            ],
+          ]),
+        ]
+      : entries[section]
+    ).map(([id, title, keywords, requiresMica, subpage]) => ({
+      id: `setting-${id}`,
+      section,
+      category: subpage === 'developer' ? `${category} › 开发者选项` : category,
+      title,
+      requiresMica,
+      subpage,
+      name: normalize(title),
+      terms: normalize(`${title} ${keywords ?? ''} ${category}`),
+    })),
+  );
 
+const searchIndex = createIndex([]);
 export type SettingsSearchResult = (typeof searchIndex)[number];
 
-export function findSettings(query: string, micaAvailable: boolean): SettingsSearchResult[] {
+export function findSettings(
+  query: string,
+  micaAvailable: boolean,
+  navigationTools: readonly (readonly [string, string])[] = [],
+): SettingsSearchResult[] {
   const term = normalize(query);
   if (!term) return [];
   const words = term.split(/\s+/);
-  return searchIndex
+  return (navigationTools.length ? createIndex(navigationTools) : searchIndex)
     .filter(
       (entry) =>
         (!entry.requiresMica || micaAvailable) && words.every((word) => entry.terms.includes(word)),
