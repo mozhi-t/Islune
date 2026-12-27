@@ -79,6 +79,21 @@ import { Plus } from '@islune/plugin-sdk/ui/icons';
 
 `NavigationItem` 是宿主内置页面和第三方页面共用的侧栏入口，使用 HeroUI Button 的按压和焦点反馈。SDK 同步导出此组件；插件自建导航时可使用 `asChild` 包裹链接，并提供 `aria-label` 和 `title`。
 
+### 插件图标
+
+在清单的 `icon` 字段填写 [Lucide 图标名](https://lucide.dev/icons/)，例如 `file-text`、`telescope` 或 `cloud-moon`。也可以填写对应的 React 组件名，如 `FileText`。图标随主程序提供，无需联网。可用范围取决于宿主内置的 Lucide 版本。
+
+```json
+{
+  "pages": [{ "id": "editor", "name": "文档", "icon": "file-text", "path": "ui/index.html" }],
+  "sidebar": [{ "id": "nav-editor", "pageId": "editor", "name": "文档" }]
+}
+```
+
+上例为 `contributes` 的片段。插件管理使用第一个页面的图标，侧栏默认沿用对应页面的图标，也可以单独声明 `sidebar[].icon`。命令、设置和小组件同样支持 `icon`。宿主只解析本地图标名，未识别的名字会回退到相应入口的默认图标。
+
+独立页面可从 `@islune/plugin-sdk/ui/icons` 按需导入已知图标，工具提示可从 `@islune/plugin-sdk/ui` 导入 `Tooltip`。声明式视图通过 `Icon` 的 `name` 选择图标。
+
 ### 主程序使用的第三方视图库
 
 这些独立入口重导出主程序所用版本；按需导入，不会把整套编辑器或白板加载进普通插件页面。

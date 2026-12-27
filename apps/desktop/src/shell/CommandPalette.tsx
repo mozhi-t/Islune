@@ -12,6 +12,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { Command, FileText, LayoutGrid, Plus, Settings2, X, type LucideIcon } from 'lucide-react';
+import { resolveIcon } from '@islune/ui/icons';
 import type {
   PluginContribution,
   PluginContributions,
@@ -323,7 +324,7 @@ export function CommandPalette() {
                   {commands.map((command) => (
                     <CommandRow
                       key={`${command.pluginId}:${command.id}`}
-                      icon={Command}
+                      icon={resolveIcon(command.icon) ?? Command}
                       title={command.name}
                       description={
                         busy === `${command.pluginId}:${command.id}`
@@ -344,7 +345,7 @@ export function CommandPalette() {
                     return (
                       <CommandRow
                         key={`${page.pluginId}:${page.id}`}
-                        icon={setting ? Settings2 : LayoutGrid}
+                        icon={resolveIcon(page.icon) ?? (setting ? Settings2 : LayoutGrid)}
                         title={page.name}
                         description={`${setting ? '插件设置' : '插件页面'} · ${page.pluginId}`}
                         onClick={() =>

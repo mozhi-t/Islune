@@ -49,7 +49,8 @@ import {
 import { PersonalDialog } from './PersonalWidgets';
 import { photoSession } from './photos';
 import { DashboardActive, SystemWidget } from './SystemWidget';
-import { pluginIcon } from '../../plugin-system/registry';
+import { pluginIcon, type RegisteredIcons } from '../../plugin-system/registry';
+import { resolveIcon } from '@islune/ui/icons';
 import { WidgetPicker } from './WidgetPicker';
 import { WidgetGrid } from './WidgetGrid';
 import { prepareCardDissolve } from '../../app/card-particles';
@@ -98,7 +99,7 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
   });
   const contributions = useQuery({
     queryKey: ['plugin-contributions'],
-    queryFn: () => call<{ widgets?: Contribution[] }>('plugin_contributions'),
+    queryFn: () => call<RegisteredIcons & { widgets?: Contribution[] }>('plugin_contributions'),
     enabled: desktop,
     networkMode: 'always',
     refetchOnMount: false,
@@ -357,7 +358,7 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
         />
       );
     const info = plugin(item);
-    const PluginIcon = pluginIcon(info);
+    const PluginIcon = resolveIcon(d?.icon) ?? pluginIcon(info, contributions.data);
     const entry = embeddedEntry(info);
     return (
       <>

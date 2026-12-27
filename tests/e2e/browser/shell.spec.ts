@@ -58,6 +58,75 @@ test('sidebar keeps plugin navigation and utilities without the bookmark entry',
   await expect(page).toHaveURL(/\/settings/);
 });
 
+test('plugin navigation and commands render icons declared by the plugin', async ({ page }) => {
+  await page.goto('/');
+  await seedPluginCache(page, {
+    plugins: [
+      {
+        id: 'example.sky',
+        name: '星图',
+        enabled: true,
+        manifest: {
+          contributes: {
+            pages: [
+              { id: 'sky', icon: 'telescope' },
+              { id: 'weather', icon: 'cloud-sun' },
+            ],
+            sidebar: [{ pageId: 'sky' }, { pageId: 'weather', name: '天气', icon: 'cloud-sun' }],
+          },
+        },
+      },
+    ],
+    'plugin-contributions': {
+      sidebar: [
+        {
+          id: 'weather',
+          pageId: 'weather',
+          pluginId: 'example.sky',
+          name: '天气',
+          icon: 'CloudMoon',
+        },
+        { id: 'time', pageId: 'timer', pluginId: 'example.clock', name: '计时', icon: 'timer' },
+        {
+          id: 'other',
+          pageId: 'other',
+          pluginId: 'example.other',
+          name: '其他',
+          icon: '__proto__',
+        },
+      ],
+      commands: [
+        {
+          id: 'pin',
+          pluginId: 'example.sky',
+          name: '标记地点',
+          icon: 'map-pin',
+          entrypoint: 'pin',
+        },
+      ],
+    },
+  });
+  const sidebar = page.getByRole('navigation', { name: '主要导航' });
+  for (const [name, glyph] of [
+    ['星图', 'telescope'],
+    ['天气', 'cloud-moon'],
+    ['计时', 'timer'],
+    ['其他', 'layout-grid'],
+  ]) {
+    await expect(
+      sidebar.getByRole('link', { name, exact: true }).locator('svg.lucide-' + glyph),
+    ).toBeVisible();
+  }
+  await page.keyboard.press('Control+Shift+f');
+  const palette = page.getByRole('dialog', { name: '搜索与命令' });
+  await expect(
+    palette.getByRole('button', { name: /标记地点/ }).locator('svg.lucide-map-pin'),
+  ).toBeVisible();
+  await expect(
+    palette.getByRole('button', { name: '天气' }).locator('svg.lucide-cloud-moon'),
+  ).toBeVisible();
+});
+
 test('command palette and quick capture work from the keyboard', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: '主页', exact: true })).toBeVisible();

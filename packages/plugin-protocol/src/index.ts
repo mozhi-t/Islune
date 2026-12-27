@@ -321,6 +321,7 @@ export interface PluginContribution {
   id: string;
   pluginId: string;
   name: string;
+  icon?: string;
   description?: string;
   entrypoint?: string;
   shortcut?: string;
