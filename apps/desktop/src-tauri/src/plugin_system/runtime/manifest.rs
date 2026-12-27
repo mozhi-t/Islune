@@ -67,21 +67,27 @@ pub fn safe_relative_path(name: &str) -> CoreResult<()> {
     Ok(())
 }
 
+static MANIFEST_SCHEMA: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| {
+    serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../packages/plugin-protocol/schemas/manifest.schema.json"
+    )))
+    .expect("bundled manifest schema")
+});
+static SCHEMA: std::sync::LazyLock<jsonschema::Validator> = std::sync::LazyLock::new(|| {
+    jsonschema::validator_for(&MANIFEST_SCHEMA).expect("valid manifest schema")
+});
+
+pub(crate) fn supports_system(version: &str) -> bool {
+    MANIFEST_SCHEMA["properties"]["systemVersion"]["const"] == version
+}
+
 impl PluginManifest {
     pub fn parse(bytes: &[u8]) -> CoreResult<Self> {
         if bytes.len() > 256 * 1024 {
             return Err(invalid("插件清单超过大小限制"));
         }
         let value: Value = serde_json::from_slice(bytes)?;
-        static SCHEMA: std::sync::LazyLock<jsonschema::Validator> =
-            std::sync::LazyLock::new(|| {
-                let schema: Value = serde_json::from_str(include_str!(concat!(
-                    env!("CARGO_MANIFEST_DIR"),
-                    "/../../../packages/plugin-protocol/schemas/manifest.schema.json"
-                )))
-                .expect("bundled manifest schema");
-                jsonschema::validator_for(&schema).expect("valid manifest schema")
-            });
         let validator = &*SCHEMA;
         if !validator.is_valid(&value) {
             let errors = validator

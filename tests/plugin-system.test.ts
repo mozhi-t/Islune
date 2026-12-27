@@ -92,6 +92,7 @@ it('verifies a signed catalog from a configurable publisher and rejects modified
     const metadata = {
       id: 'example.library',
       version: '3.1.4',
+      systemVersion: '1.0',
       minimumHostVersion: '0.0.0',
       name: 'Library',
       nameEn: 'Library',
@@ -113,6 +114,12 @@ it('verifies a signed catalog from a configurable publisher and rejects modified
     write('manifest.json.sig', sign(null, Buffer.from(manifest), privateKey).toString('base64'));
     const valid = validate();
     expect(valid.status, valid.stderr).toBe(0);
+    const mismatch = manifest.replace('"systemVersion":"1.0"', '"systemVersion":"2.0"');
+    write('manifest.json', mismatch);
+    write('manifest.json.sig', sign(null, Buffer.from(mismatch), privateKey).toString('base64'));
+    expect(validate().stderr).toContain('Plugin metadata differs');
+    write('manifest.json', manifest);
+    write('manifest.json.sig', sign(null, Buffer.from(manifest), privateKey).toString('base64'));
     write(asset, 'xyz');
     expect(validate().stderr).toContain('failed verification');
     write('manifest.json', manifest + ' ');

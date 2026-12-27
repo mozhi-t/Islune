@@ -76,7 +76,7 @@ import {
 } from '../pages/plugins/plugin-management';
 import { CatalogPluginUpdateController } from '../pages/plugins/CatalogPluginUpdates';
 import { PluginSurface } from '../plugin-system/PluginSurface';
-import { embeddedEntry } from '../plugin-system/registry';
+import { embeddedEntry, embeddedRedirect } from '../plugin-system/registry';
 import { usePluginPreloads } from '../pages/plugins/usePluginPreloads';
 import { createPluginStartupData } from '../pages/plugins/plugin-startup-data';
 import { maxPluginPages, useRetainedPluginPages } from '../pages/plugins/useRetainedPluginPages';
@@ -323,6 +323,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
       }),
     [installed.data, navigation],
   );
+  const redirect = embeddedRedirect(navigation, location.pathname);
   const activeFrame = embeddedPages.find(({ path }) => path === location.pathname);
   // A bookmarked plugin route may outlive its installation.
   const missingPage =
@@ -692,8 +693,14 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
           )}
           <PageBoundary key={location.pathname} onStartupReady={onPageReady}>
             {(!homeReady && atHome) ||
-            (isTauri() && (activePage.plugin || missingPage) && installed.isPending) ? (
+            (isTauri() && (isPluginPage || missingPage) && installed.isPending) ? (
               <PageLoading />
+            ) : redirect ? (
+              <Navigate
+                replace
+                to={{ pathname: redirect, search: location.search, hash: location.hash }}
+                state={location.state}
+              />
             ) : unavailable ? (
               <>
                 <Empty

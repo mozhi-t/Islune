@@ -372,7 +372,15 @@ async function validatePlugins(directory, tag) {
       `Plugin manifest is missing ${id}.`,
     );
     if (catalog) {
-      const fields = ['id', 'name', 'nameEn', 'version', 'description', 'minimumHostVersion'];
+      const fields = [
+        'id',
+        'name',
+        'nameEn',
+        'version',
+        'description',
+        'minimumHostVersion',
+        'systemVersion',
+      ];
       const entry = catalog.plugins.find((plugin) => plugin.id === id);
       requireCondition(
         entry &&

@@ -37,6 +37,8 @@ pub struct Package {
     id: String,
     name: String,
     version: Version,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    system_version: Option<String>,
     host_version_range: VersionReq,
     #[serde(skip)]
     minimum_host_version: Option<Version>,
@@ -49,7 +51,17 @@ pub struct Package {
 }
 
 impl Package {
+    fn updates(&self, current: &Version, on_system: bool) -> bool {
+        self.version > *current
+            || (self.version == *current && !on_system && self.system_version.is_some())
+    }
+
     fn supports_host(&self, host: &Version) -> bool {
+        if let Some(version) = &self.system_version
+            && !crate::core::plugin::manifest::supports_system(version)
+        {
+            return false;
+        }
         if let Some(minimum) = &self.minimum_host_version {
             return *minimum == Version::new(0, 0, 0)
                 || host >= minimum
@@ -207,7 +219,7 @@ pub fn install_test_catalog(
             {
                 continue;
             }
-            legacy |= !record.packaged;
+            legacy |= record.system_version.is_none();
         }
         pending.push(package);
     }
@@ -226,6 +238,7 @@ pub fn install_test_catalog(
             &package.id,
             &package.version.to_string(),
             Some(&package.sha256),
+            package.system_version.as_deref(),
             |_| {},
         );
         if let Err(error) = result {
@@ -432,7 +445,10 @@ pub async fn catalog_plugin_updates_check(
                 .then(|| {
                     Some((
                         plugin["id"].as_str()?.to_string(),
-                        Version::parse(plugin["version"].as_str()?).ok()?,
+                        (
+                            Version::parse(plugin["version"].as_str()?).ok()?,
+                            plugin["systemVersion"].is_string(),
+                        ),
                     ))
                 })
                 .flatten()
@@ -444,7 +460,11 @@ pub async fn catalog_plugin_updates_check(
         return Ok(Vec::new());
     }
     let current = |update: &Candidate| {
-        local_versions.get(&update.package.id) == Some(&update.current_version)
+        local_versions
+            .get(&update.package.id)
+            .is_some_and(|(version, on_system)| {
+                version == &update.current_version && update.package.updates(version, *on_system)
+            })
     };
     if !manual
         && scan
@@ -464,10 +484,10 @@ pub async fn catalog_plugin_updates_check(
     if let Some(release) = latest_release(&http).await? {
         let manifest = remote_manifest(&http, &release).await?;
         for package in manifest.plugins {
-            let Some(old) = local_versions.get(&package.id) else {
+            let Some((old, on_system)) = local_versions.get(&package.id) else {
                 continue;
             };
-            if *old >= package.version || !package.supports_host(host) {
+            if !package.updates(old, *on_system) || !package.supports_host(host) {
                 continue;
             }
             let asset = release_asset(&release, &package.asset)
@@ -557,6 +577,7 @@ async fn install_one(
             &package.id,
             &package.version.to_string(),
             Some(&package.sha256),
+            package.system_version.as_deref(),
             |progress| update_item(&app, index, Stage::Installing, progress, None),
         )
     })

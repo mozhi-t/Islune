@@ -86,6 +86,19 @@ export function destinations(
     { path: '/settings', title: '设置', icon: Settings },
   ];
 }
+// Deep links from earlier installations use the fully qualified plugin route.
+export function embeddedRedirect(routes: Destination[], pathname: string) {
+  if (!pathname.startsWith('/plugin/')) return;
+  return routes.find(
+    (page) =>
+      page.embedded &&
+      page.plugin &&
+      page.pageId &&
+      page.path !== pathname &&
+      pluginPagePath(page.plugin, page.pageId) === pathname,
+  )?.path;
+}
+
 export function useNavigation(includeContributedPages = false) {
   const { data } = useQuery({
     queryKey: ['plugins'],

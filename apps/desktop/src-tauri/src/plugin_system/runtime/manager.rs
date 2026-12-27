@@ -243,6 +243,7 @@ impl PluginManager {
         expected_id: &str,
         expected_version: &str,
         expected_digest: Option<&str>,
+        expected_system: Option<&str>,
         progress: impl Fn(u8),
     ) -> CoreResult<bool> {
         let _guard = self.lifecycle.lock().map_err(lock_error)?;
@@ -254,6 +255,8 @@ impl PluginManager {
         if !package.inspection.managed
             || manifest.id != expected_id
             || manifest.version != expected_version
+            || expected_system
+                .is_some_and(|system| manifest.system_version.as_deref() != Some(system))
             || expected_digest.is_some_and(|digest| digest != package.inspection.sha256)
         {
             return Err(invalid("插件安装包与目录发布清单不符"));

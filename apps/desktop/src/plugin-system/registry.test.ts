@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { destinations, resourceTarget } from './registry';
+import { destinations, embeddedRedirect, resourceTarget } from './registry';
 
 it('opens notifications on the contributing plugin page and passes the resource as data', () => {
   const plugin = {
@@ -38,6 +38,10 @@ it('uses the same embedded surface for all publishers and protects existing rout
     [catalog, local],
   ]) {
     const pages = destinations([first, second]).filter((page) => page.plugin);
+    expect(embeddedRedirect(pages, '/plugin/' + first.id + '/library')).toBe('/library');
+    expect(embeddedRedirect(pages, '/plugin/' + second.id + '/library')).toBeUndefined();
+    expect(embeddedRedirect(pages, '/plugin/' + first.id + '/settings')).toBeUndefined();
+    expect(embeddedRedirect(pages, '/library')).toBeUndefined();
     expect(pages.every((page) => page.embedded)).toBe(true);
     expect(pages.map((page) => page.path)).toEqual([
       '/library',

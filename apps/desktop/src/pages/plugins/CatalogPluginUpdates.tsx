@@ -22,6 +22,7 @@ export interface CatalogUpdate {
   name: string;
   version: string;
   currentVersion: string;
+  systemVersion?: string;
   changes: Changes;
   changesEn?: Changes;
 }
@@ -86,6 +87,12 @@ export function CheckCatalogPluginUpdatesButton() {
       {busy ? '正在检查…' : '检查更新'}
     </Button>
   );
+}
+
+function versionLabel(update: CatalogUpdate) {
+  return update.systemVersion && update.currentVersion === update.version
+    ? `v${update.version} · 迁移至 Islune Plugin System ${update.systemVersion}`
+    : `v${update.currentVersion} → v${update.version}`;
 }
 
 function Changelog({ update }: { update: CatalogUpdate }) {
@@ -228,9 +235,7 @@ function UpdateDialog({
                 <details>
                   <summary>
                     <strong>{update.name}</strong>
-                    <span className="catalog-update-version">
-                      v{update.currentVersion} → v{update.version}
-                    </span>
+                    <span className="catalog-update-version">{versionLabel(update)}</span>
                     <span className="catalog-update-log-label">
                       更新日志 <ChevronDown size={14} aria-hidden="true" />
                     </span>
@@ -272,9 +277,7 @@ function UpdateDialog({
                   )}
                 </div>
                 <div className="catalog-update-meta">
-                  <span className="catalog-update-version">
-                    v{update.currentVersion} → v{update.version}
-                  </span>
+                  <span className="catalog-update-version">{versionLabel(update)}</span>
                   <span className={stage === 'failed' ? 'catalog-update-error' : undefined}>
                     {stages[stage]}
                   </span>

@@ -35,7 +35,7 @@ describe('independent signed plugins', function () {
             ? short
             : '/plugin/' + encodeURIComponent(plugin.id) + '/' + encodeURIComponent(page.id);
         routes.add(path);
-        pages.push({ path, id: plugin.id });
+        pages.push({ path, id: plugin.id, pageId: page.id });
       }
     }
   });
@@ -104,6 +104,48 @@ describe('independent signed plugins', function () {
       await browser.switchFrame(frame);
       assert.ok(await browser.execute(() => document.body.childElementCount > 0), id);
       await browser.switchFrame(null);
+    }
+  });
+
+  it('opens old fully qualified bookmarks inside the app after migration', async function () {
+    const page = pages.find(({ path }) => !path.startsWith('/plugin/'));
+    if (!page) this.skip();
+    await navigate('/');
+    await browser.execute(({ id, pageId }) => {
+      history.pushState(
+        null,
+        '',
+        '/plugin/' +
+          encodeURIComponent(id) +
+          '/' +
+          encodeURIComponent(pageId) +
+          '?source=bookmark#saved',
+      );
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }, page);
+    await browser.waitUntil(
+      async () =>
+        browser.execute(
+          (path) =>
+            location.pathname === path &&
+            location.search === '?source=bookmark' &&
+            location.hash === '#saved' &&
+            !!document.querySelector(
+              'main .plugin-surface:not([hidden]) iframe[data-ready="true"]',
+            ),
+          page.path,
+        ),
+      { timeout: 16_000 },
+    );
+  });
+
+  it('can run the installed widget entrypoints through WASM', async () => {
+    const { widgets = [] } = await invoke('plugin_contributions');
+    const entries = widgets.filter(({ entrypoint }) => entrypoint);
+    assert.ok(entries.length > 0);
+    for (const { pluginId: id, entrypoint } of entries) {
+      const view = await invoke('plugin_invoke', { id, entrypoint, payload: {} });
+      assert.ok(view?.type, `${id}.${entrypoint} did not return a widget`);
     }
   });
 

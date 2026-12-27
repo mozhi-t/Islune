@@ -66,13 +66,13 @@ fn signed_official_packages_migrate_legacy_rows_and_keep_uninstalled_plugins() {
         let expected = *id != "official.whiteboard";
         assert_eq!(
             manager
-                .install_catalog_package(&path, id, "1.0.0", None, |_| {})
+                .install_catalog_package(&path, id, "1.0.0", None, None, |_| {})
                 .unwrap_or_else(|error| panic!("{id}: {error}")),
             expected
         );
         assert!(
             !manager
-                .install_catalog_package(&path, id, "1.0.0", None, |_| {})
+                .install_catalog_package(&path, id, "1.0.0", None, None, |_| {})
                 .unwrap()
         );
     }
@@ -117,7 +117,7 @@ fn signed_official_packages_migrate_legacy_rows_and_keep_uninstalled_plugins() {
         db.set_plugin_permissions(id, &[]).unwrap();
         assert!(
             manager
-                .install_catalog_package(&update, id, "1.0.1", Some("wrong digest"), |_| {})
+                .install_catalog_package(&update, id, "1.0.1", Some("wrong digest"), None, |_| {})
                 .is_err()
         );
         assert_eq!(
@@ -126,7 +126,7 @@ fn signed_official_packages_migrate_legacy_rows_and_keep_uninstalled_plugins() {
         );
         assert!(
             manager
-                .install_catalog_package(&update, id, "1.0.1", None, |_| {})
+                .install_catalog_package(&update, id, "1.0.1", None, None, |_| {})
                 .unwrap()
         );
         assert!(
@@ -135,6 +135,7 @@ fn signed_official_packages_migrate_legacy_rows_and_keep_uninstalled_plugins() {
                     &root.join("official.notes-1.0.0.islune-plugin"),
                     id,
                     "1.0.0",
+                    None,
                     None,
                     |_| {}
                 )
@@ -1238,4 +1239,66 @@ fn upgrading_replaces_failed_instances_and_revokes_their_window_tokens() {
     install("1.1.0");
     assert!(manager.list().unwrap()[0]["runtimeError"].is_null());
     assert!(manager.bound_identity("plugin-failed", &token).is_err());
+}
+
+#[test]
+#[ignore = "requires pre-system plugin directories and signed replacement packages"]
+fn signed_same_version_migration_runs_each_declared_widget() {
+    let previous = PathBuf::from(std::env::var_os("ISLUNE_TEST_PRE_SYSTEM_PLUGINS").unwrap());
+    let catalog = PathBuf::from(std::env::var_os("ISLUNE_PLUGIN_CATALOG_DIR").unwrap());
+    let read_json =
+        |path: PathBuf| -> Value { serde_json::from_slice(&fs::read(path).unwrap()).unwrap() };
+    let (temp, db, manager) = setup();
+    let release = read_json(catalog.join("manifest.json"));
+    let mut count = 0;
+    for item in release["plugins"].as_array().unwrap() {
+        let id = item["id"].as_str().unwrap();
+        assert!(super::publisher::owns(id));
+        let version = item["version"].as_str().unwrap();
+        let source = previous.join(id);
+        let old = read_json(source.join("manifest.json"));
+        assert_eq!(old["id"], id);
+        assert_eq!(old["version"], version);
+        assert!(old["systemVersion"].is_null());
+        let root = temp.path().join("plugins").join(id);
+        fs::create_dir(&root).unwrap();
+        fs::copy(source.join("manifest.json"), root.join("manifest.json")).unwrap();
+        let grants = ["storage.own".into()];
+        db.register_catalog_package(
+            &old,
+            &read_json(source.join("database/schema.json")),
+            &grants,
+            None,
+        )
+        .unwrap();
+        let install = || {
+            manager.install_catalog_package(
+                &catalog.join(format!("{id}-{version}.islune-plugin")),
+                id,
+                version,
+                item["sha256"].as_str(),
+                Some("1.0"),
+                |_| {},
+            )
+        };
+        assert!(install().unwrap(), "{id}");
+        assert!(!install().unwrap(), "{id}");
+        db.require_surface(id).unwrap();
+        assert_eq!(db.plugin_permissions(id).unwrap(), grants);
+        let updated = read_json(root.join("manifest.json"));
+        for widget in updated["contributes"]["widgets"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            if let Some(entry) = widget["entrypoint"].as_str() {
+                let result = manager
+                    .invoke(id, entry, json!({}))
+                    .unwrap_or_else(|e| panic!("{id}.{entry}: {e}"));
+                assert!(result["type"].is_string());
+                count += 1;
+            }
+        }
+    }
+    assert!(count > 0);
 }

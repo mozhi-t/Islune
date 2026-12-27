@@ -19,6 +19,8 @@ struct CatalogEntry {
     name: String,
     name_en: String,
     version: Version,
+    #[serde(default)]
+    system_version: Option<String>,
     description: String,
     minimum_host_version: Version,
 }
@@ -106,6 +108,7 @@ fn with_catalog(manifest: ReleaseManifest, catalog: Option<&[u8]>) -> CoreResult
             id: entry.id,
             name: entry.name,
             version: entry.version,
+            system_version: entry.system_version,
             host_version_range: VersionReq::STAR,
             minimum_host_version: Some(entry.minimum_host_version),
             asset: item.asset,
@@ -183,6 +186,29 @@ mod tests {
         assert!(bounded.supports_host(&Version::parse("0.1.1-beta.1").unwrap()));
         assert!(bounded.supports_host(&Version::new(0, 1, 1)));
         assert_eq!(bounded.changes_en.as_ref().unwrap().added, ["Added"]);
+    }
+
+    #[test]
+    fn same_version_migration_is_only_offered_for_a_declared_system_transition() {
+        let (mut manifest, catalog) = batch();
+        let mut catalog: Value = serde_json::from_slice(&catalog).unwrap();
+        manifest["plugins"][0]["systemVersion"] = json!("1.0");
+        let original = serde_json::to_vec(&catalog).unwrap();
+        assert!(parse_manifest(manifest.clone(), Some(&original), None).is_err());
+        catalog["plugins"][0]["systemVersion"] = json!("1.0");
+        let bytes = serde_json::to_vec(&catalog).unwrap();
+        manifest["officialCatalogSha256"] = json!(hex::encode(Sha256::digest(&bytes)));
+        let release = parse_manifest(manifest, Some(&bytes), None).unwrap();
+        let package = &release.plugins[0];
+        assert!(package.updates(&package.version, false));
+        assert!(!package.updates(&package.version, true));
+        assert!(!release.plugins[1].updates(&package.version, false));
+        assert!(!package.updates(&Version::new(1, 0, 2), false));
+        assert!(package.updates(&Version::new(1, 0, 0), true));
+        assert!(package.supports_host(&Version::new(1, 0, 0)));
+        let mut future = package.clone();
+        future.system_version = Some("99.0".into());
+        assert!(!future.supports_host(&Version::new(1, 0, 0)));
     }
 
     #[test]
