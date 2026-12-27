@@ -3,23 +3,16 @@ use std::path::Path;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use super::{Database, legacy_official_registrations, official_schemas};
+use super::{Database, fixture_manifests, fixture_schemas};
 use crate::core::sync::types::RemoteApplyOutcome;
 
 fn seeded(path: &Path) -> Database {
     let database = Database::open(path).unwrap();
-    database.seed_official_plugins().unwrap();
-    database
-        .dispatch(
-            "official.notes",
-            "settings.set",
-            json!({"key":"historyEnabled","value":true}),
-        )
-        .unwrap();
+    database.seed_test_packages().unwrap();
     database
 }
 fn note(database: &Database, id: &str, title: &str) -> Value {
-    database.dispatch("official.notes","insert",json!({"table":"documents","values":{"id":id,"title":title,"content":{"type":"doc","content":[]}}})).unwrap()
+    database.dispatch("org.example.library","insert",json!({"table":"documents","values":{"id":id,"title":title,"content":{"type":"doc","content":[]}}})).unwrap()
 }
 
 #[test]
@@ -29,7 +22,7 @@ fn stale_editor_update_does_not_write_data_history_or_sync_changes() {
     let read_by_editor = note(&database, "n", "version one");
     let latest = database
         .dispatch(
-            "official.notes",
+            "org.example.library",
             "update",
             json!({"table":"documents","where":{"id":"n"},"values":{"title":"updated elsewhere"},"expectedVersion":read_by_editor["version"]}),
         )
@@ -37,11 +30,11 @@ fn stale_editor_update_does_not_write_data_history_or_sync_changes() {
     assert_eq!(latest["version"], 2);
     let pending_before = database.pending_sync_changes().unwrap().len();
     let revisions_before = database
-        .dispatch("official.notes", "count", json!({"table":"revisions"}))
+        .dispatch("org.example.library", "count", json!({"table":"revisions"}))
         .unwrap();
     let failure = database
         .dispatch(
-            "official.notes",
+            "org.example.library",
             "update",
             json!({"table":"documents","where":{"id":"n"},"values":{"title":"stale local draft"},"expectedVersion":read_by_editor["version"]}),
         )
@@ -49,7 +42,7 @@ fn stale_editor_update_does_not_write_data_history_or_sync_changes() {
     assert_eq!(failure.code, "VERSION_CONFLICT");
     let actual = database
         .dispatch(
-            "official.notes",
+            "org.example.library",
             "select",
             json!({"table":"documents","where":{"id":"n"}}),
         )
@@ -61,20 +54,20 @@ fn stale_editor_update_does_not_write_data_history_or_sync_changes() {
     );
     assert_eq!(
         database
-            .dispatch("official.notes", "count", json!({"table":"revisions"}))
+            .dispatch("org.example.library", "count", json!({"table":"revisions"}))
             .unwrap(),
         revisions_before
     );
     // Internal Core operations may omit the token; callers that supply one must
     // supply an integer, so null or a floating point token cannot skip the guard.
     for invalid in [Value::Null, json!(1.5), json!("2"), json!(0), json!(-1)] {
-        assert_eq!(database.dispatch("official.notes", "update", json!({"table":"documents","where":{"id":"n"},"values":{"title":"invalid"},"expectedVersion":invalid})).unwrap_err().code,"INVALID_ARGUMENT");
+        assert_eq!(database.dispatch("org.example.library", "update", json!({"table":"documents","where":{"id":"n"},"values":{"title":"invalid"},"expectedVersion":invalid})).unwrap_err().code,"INVALID_ARGUMENT");
     }
-    let saved = database.dispatch("official.notes", "update", json!({"table":"documents","where":{"id":"n"},"values":{"title":"fresh editor"},"expectedVersion":latest["version"]})).unwrap();
+    let saved = database.dispatch("org.example.library", "update", json!({"table":"documents","where":{"id":"n"},"values":{"title":"fresh editor"},"expectedVersion":latest["version"]})).unwrap();
     assert_eq!(saved["version"], 3);
     assert_eq!(
         database.pending_sync_changes().unwrap().len(),
-        pending_before + 2 // business row and its automatic revision
+        pending_before + 1
     );
 }
 fn plugin() -> Value {
@@ -209,9 +202,13 @@ fn persists_json_and_searches_chinese_after_reopen() {
     }
     let database = seeded(&path);
     let rows = database
-        .dispatch("official.notes", "select", json!({"table":"documents"}))
+        .dispatch(
+            "org.example.library",
+            "select",
+            json!({"table":"documents"}),
+        )
         .unwrap();
-    assert_eq!(rows[0]["content"]["format"], "islune.note");
+    assert_eq!(rows[0]["content"], json!({"type":"doc","content":[]}));
     assert_eq!(database.get_setting("appearance").unwrap()["theme"], "dark");
     assert_eq!(database.search("中文").unwrap()[0]["id"], "n1");
 }
@@ -222,13 +219,13 @@ fn ownership_rejects_cross_plugin_core_and_injected_identifiers() {
     let database = seeded(&temp.path().join("db"));
     note(&database, "n", "secret");
     for table in [
-        "notes_documents",
+        "library_documents",
         "core_settings",
-        "documents; DROP TABLE notes_documents;--",
+        "documents; DROP TABLE library_documents;--",
     ] {
         assert_eq!(
             database
-                .dispatch("official.fragments", "select", json!({"table":table}))
+                .dispatch("org.example.store", "select", json!({"table":table}))
                 .unwrap_err()
                 .code,
             "PERMISSION_DENIED"
@@ -237,15 +234,19 @@ fn ownership_rejects_cross_plugin_core_and_injected_identifiers() {
     assert!(
         database
             .dispatch(
-                "official.notes",
+                "org.example.library",
                 "select",
-                json!({"table":"documents","orderBy":"title; DROP TABLE notes_documents"})
+                json!({"table":"documents","orderBy":"title; DROP TABLE library_documents"})
             )
             .is_err()
     );
     assert_eq!(
         database
-            .dispatch("official.notes", "select", json!({"table":"documents"}))
+            .dispatch(
+                "org.example.library",
+                "select",
+                json!({"table":"documents"})
+            )
             .unwrap()
             .as_array()
             .unwrap()
@@ -258,14 +259,15 @@ fn ownership_rejects_cross_plugin_core_and_injected_identifiers() {
 fn sqlite_authorizer_denies_core_reads_and_attach_then_clears_its_scope() {
     let temp = TempDir::new().unwrap();
     let database = seeded(&temp.path().join("db"));
+    let registered = database.plugin_list().unwrap().as_array().unwrap().len() as i64;
     let connection = database.lock().unwrap();
-    let forbidden = super::query::guarded(&connection, "notes_documents", || {
+    let forbidden = super::query::guarded(&connection, "library_documents", || {
         let _: i64 =
             connection.query_row("SELECT count(*) FROM core_plugins", [], |row| row.get(0))?;
         Ok(())
     });
     assert!(forbidden.is_err());
-    let attach = super::query::guarded(&connection, "notes_documents", || {
+    let attach = super::query::guarded(&connection, "library_documents", || {
         connection.execute_batch("ATTACH DATABASE ':memory:' AS escape")?;
         Ok(())
     });
@@ -273,7 +275,7 @@ fn sqlite_authorizer_denies_core_reads_and_attach_then_clears_its_scope() {
     let core_count: i64 = connection
         .query_row("SELECT count(*) FROM core_plugins", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(core_count, 5);
+    assert_eq!(core_count, registered);
 }
 
 #[test]
@@ -284,29 +286,29 @@ fn count_uses_owned_table_and_excludes_tombstones() {
     note(&database, "b", "two");
     assert_eq!(
         database
-            .dispatch("official.notes", "count", json!({"table":"documents"}))
+            .dispatch("org.example.library", "count", json!({"table":"documents"}))
             .unwrap()["count"],
         2
     );
     database
         .dispatch(
-            "official.notes",
+            "org.example.library",
             "delete",
             json!({"table":"documents","where":{"id":"a"}}),
         )
         .unwrap();
     assert_eq!(
         database
-            .dispatch("official.notes", "count", json!({"table":"documents"}))
+            .dispatch("org.example.library", "count", json!({"table":"documents"}))
             .unwrap()["count"],
         1
     );
     assert!(
         database
             .dispatch(
-                "official.fragments",
+                "org.example.store",
                 "count",
-                json!({"table":"notes_documents"})
+                json!({"table":"library_documents"})
             )
             .is_err()
     );
@@ -317,31 +319,39 @@ fn permission_revocation_and_disable_apply_immediately() {
     let temp = TempDir::new().unwrap();
     let database = seeded(&temp.path().join("db"));
     database
-        .set_plugin_permissions("official.notes", &[])
+        .set_plugin_permissions("org.example.library", &[])
         .unwrap();
     assert_eq!(
         database
-            .dispatch("official.notes", "select", json!({"table":"documents"}))
+            .dispatch(
+                "org.example.library",
+                "select",
+                json!({"table":"documents"})
+            )
             .unwrap_err()
             .code,
         "PERMISSION_DENIED"
     );
-    database.seed_official_plugins().unwrap();
+    database.seed_test_packages().unwrap();
     assert!(
         database
-            .plugin_permissions("official.notes")
+            .plugin_permissions("org.example.library")
             .unwrap()
             .is_empty()
     );
     database
-        .set_plugin_permissions("official.notes", &["storage.own".into()])
+        .set_plugin_permissions("org.example.library", &["storage.own".into()])
         .unwrap();
     database
-        .set_plugin_enabled("official.notes", false)
+        .set_plugin_enabled("org.example.library", false)
         .unwrap();
     assert_eq!(
         database
-            .dispatch("official.notes", "select", json!({"table":"documents"}))
+            .dispatch(
+                "org.example.library",
+                "select",
+                json!({"table":"documents"})
+            )
             .unwrap_err()
             .code,
         "PLUGIN_DISABLED"
@@ -355,7 +365,7 @@ fn money_is_integer_and_metadata_cannot_be_spoofed() {
     assert!(
         database
             .dispatch(
-                "official.subscriptions",
+                "org.example.store",
                 "insert",
                 json!({"table":"services","values":{"name":"Example","price_minor":12.34}})
             )
@@ -364,7 +374,7 @@ fn money_is_integer_and_metadata_cannot_be_spoofed() {
     assert!(
         database
             .dispatch(
-                "official.notes",
+                "org.example.library",
                 "insert",
                 json!({"table":"documents","values":{"title":"bad","version":900}})
             )
@@ -372,7 +382,7 @@ fn money_is_integer_and_metadata_cannot_be_spoofed() {
     );
     let row = database
         .dispatch(
-            "official.subscriptions",
+            "org.example.store",
             "insert",
             json!({"table":"services","values":{"name":"Example","price_minor":1234}}),
         )
@@ -443,7 +453,7 @@ fn writes_and_sync_log_roll_back_together() {
     assert!(
         database
             .dispatch(
-                "official.notes",
+                "org.example.library",
                 "insert",
                 json!({"table":"documents","values":{"id":"n","title":"must rollback"}})
             )
@@ -451,7 +461,11 @@ fn writes_and_sync_log_roll_back_together() {
     );
     assert!(
         database
-            .dispatch("official.notes", "select", json!({"table":"documents"}))
+            .dispatch(
+                "org.example.library",
+                "select",
+                json!({"table":"documents"})
+            )
             .unwrap()
             .as_array()
             .unwrap()
@@ -467,19 +481,27 @@ fn updates_keep_versions_and_delete_creates_tombstone() {
     note(&database, "n", "first");
     let updated = database
         .dispatch(
-            "official.notes",
+            "org.example.library",
             "update",
             json!({"table":"documents","where":{"id":"n"},"values":{"title":"second"}}),
         )
         .unwrap();
     assert_eq!(updated["version"], 2);
     let revisions = database
-        .dispatch("official.notes", "select", json!({"table":"revisions"}))
+        .dispatch(
+            "org.example.library",
+            "select",
+            json!({"table":"revisions"}),
+        )
         .unwrap();
-    assert_eq!(revisions[0]["title"], "first");
+    assert_eq!(
+        revisions,
+        json!([]),
+        "the host must not invent undeclared history writes"
+    );
     let deleted = database
         .dispatch(
-            "official.notes",
+            "org.example.library",
             "delete",
             json!({"table":"documents","where":{"id":"n"}}),
         )
@@ -488,7 +510,11 @@ fn updates_keep_versions_and_delete_creates_tombstone() {
     assert!(deleted["deleted_at"].is_string());
     assert!(
         database
-            .dispatch("official.notes", "select", json!({"table":"documents"}))
+            .dispatch(
+                "org.example.library",
+                "select",
+                json!({"table":"documents"})
+            )
             .unwrap()
             .as_array()
             .unwrap()
@@ -523,7 +549,11 @@ fn remote_changes_are_idempotent_and_never_echo_to_outbox() {
     assert!(second.pending_sync_changes().unwrap().is_empty());
     assert_eq!(
         second
-            .dispatch("official.notes", "select", json!({"table":"documents"}))
+            .dispatch(
+                "org.example.library",
+                "select",
+                json!({"table":"documents"})
+            )
             .unwrap()[0]["title"],
         "synced"
     );
@@ -541,7 +571,7 @@ fn concurrent_edits_keep_both_payloads() {
     for (database, title) in [(&first, "first"), (&second, "second")] {
         database
             .dispatch(
-                "official.notes",
+                "org.example.library",
                 "update",
                 json!({"table":"documents","where":{"id":"n"},"values":{"title":title}}),
             )
@@ -551,7 +581,7 @@ fn concurrent_edits_keep_both_payloads() {
         .pending_sync_changes()
         .unwrap()
         .into_iter()
-        .rfind(|change| change.table_name == "notes_documents")
+        .rfind(|change| change.table_name == "library_documents")
         .unwrap();
     assert_eq!(
         second.apply_remote_change(&change).unwrap(),
@@ -559,7 +589,11 @@ fn concurrent_edits_keep_both_payloads() {
     );
     assert_eq!(
         second
-            .dispatch("official.notes", "select", json!({"table":"documents"}))
+            .dispatch(
+                "org.example.library",
+                "select",
+                json!({"table":"documents"})
+            )
             .unwrap()[0]["title"],
         "second"
     );
@@ -675,14 +709,18 @@ fn backup_is_consistent_and_restore_rotates_device_identity() {
     database.restore_from_backup(&backup).unwrap();
     assert_eq!(
         database
-            .dispatch("official.notes", "select", json!({"table":"documents"}))
+            .dispatch(
+                "org.example.library",
+                "select",
+                json!({"table":"documents"})
+            )
             .unwrap()
             .as_array()
             .unwrap()
             .len(),
         1
     );
-    assert_eq!(database.pending_sync_changes().unwrap().len(), 2); // note + creation history
+    assert_eq!(database.pending_sync_changes().unwrap().len(), 1);
     let restored: String = database
         .lock()
         .unwrap()
@@ -722,7 +760,11 @@ fn plugin_storage_is_separate_and_uninstall_retains_data() {
         .unwrap();
     assert!(
         database
-            .dispatch("official.notes", "storage.get", json!({"key":"shared"}))
+            .dispatch(
+                "org.example.library",
+                "storage.get",
+                json!({"key":"shared"})
+            )
             .unwrap()
             .is_null()
     );
@@ -764,7 +806,7 @@ fn resource_api_checks_grants_and_exported_fields() {
         .unwrap();
     let rows = database
         .dispatch(
-            "official.notes",
+            "org.example.library",
             "resources.query",
             json!({"provider":"com.example.test","resource":"sessions","action":"read"}),
         )
@@ -776,19 +818,23 @@ fn resource_api_checks_grants_and_exported_fields() {
             .dispatch(
                 "com.example.test",
                 "resources.query",
-                json!({"provider":"official.notes","resource":"documents"})
+                json!({"provider":"org.example.library","resource":"documents"})
             )
             .is_err()
     );
 }
 
 #[test]
-fn all_official_schema_tables_are_registered() {
+fn legacy_tables_are_accessible_and_reserved_ids_cannot_be_claimed() {
     let temp = TempDir::new().unwrap();
-    let database = seeded(&temp.path().join("db"));
-    assert_eq!(database.plugin_list().unwrap().as_array().unwrap().len(), 5);
-    for (plugin, schema) in official_schemas() {
-        let legacy = legacy_official_registrations()
+    let database = Database::open(&temp.path().join("db")).unwrap();
+    database.seed_legacy_workspace().unwrap();
+    assert_eq!(
+        database.plugin_list().unwrap().as_array().unwrap().len(),
+        fixture_manifests().count()
+    );
+    for (plugin, schema) in fixture_schemas() {
+        let legacy = fixture_manifests()
             .find(|manifest| manifest["id"] == plugin)
             .unwrap();
         assert_eq!(
@@ -813,14 +859,14 @@ fn trash_restore_and_permanent_delete_are_distinct() {
     note(&database, "n", "trash");
     assert_eq!(
         database
-            .purge_record("official.notes", "documents", "n")
+            .purge_record("org.example.library", "documents", "n")
             .unwrap_err()
             .code,
         "CONFIRMATION_REQUIRED"
     );
     database
         .dispatch(
-            "official.notes",
+            "org.example.library",
             "delete",
             json!({"table":"documents","where":{"id":"n"}}),
         )
@@ -828,7 +874,7 @@ fn trash_restore_and_permanent_delete_are_distinct() {
     assert_eq!(
         database
             .dispatch(
-                "official.notes",
+                "org.example.library",
                 "select",
                 json!({"table":"documents","deletedOnly":true})
             )
@@ -840,31 +886,35 @@ fn trash_restore_and_permanent_delete_are_distinct() {
     );
     database
         .dispatch(
-            "official.notes",
+            "org.example.library",
             "restore",
             json!({"table":"documents","where":{"id":"n"}}),
         )
         .unwrap();
     assert_eq!(
         database
-            .dispatch("official.notes", "select", json!({"table":"documents"}))
+            .dispatch(
+                "org.example.library",
+                "select",
+                json!({"table":"documents"})
+            )
             .unwrap()[0]["title"],
         "trash"
     );
     database
         .dispatch(
-            "official.notes",
+            "org.example.library",
             "delete",
             json!({"table":"documents","where":{"id":"n"}}),
         )
         .unwrap();
     database
-        .purge_record("official.notes", "documents", "n")
+        .purge_record("org.example.library", "documents", "n")
         .unwrap();
     assert!(
         database
             .dispatch(
-                "official.notes",
+                "org.example.library",
                 "select",
                 json!({"table":"documents","includeDeleted":true})
             )
@@ -930,7 +980,7 @@ fn conflict_resolution_propagates_and_preserves_user_choice() {
     for (database, title) in [(&first, "first"), (&second, "second")] {
         database
             .dispatch(
-                "official.notes",
+                "org.example.library",
                 "update",
                 json!({"table":"documents","where":{"id":"n"},"values":{"title":title}}),
             )
@@ -940,7 +990,7 @@ fn conflict_resolution_propagates_and_preserves_user_choice() {
         .pending_sync_changes()
         .unwrap()
         .into_iter()
-        .rfind(|change| change.table_name == "notes_documents")
+        .rfind(|change| change.table_name == "library_documents")
         .unwrap();
     second.apply_remote_change(&first_edit).unwrap();
     let conflicts = second.sync_conflicts().unwrap();
@@ -968,7 +1018,11 @@ fn conflict_resolution_propagates_and_preserves_user_choice() {
     );
     assert_eq!(
         first
-            .dispatch("official.notes", "select", json!({"table":"documents"}))
+            .dispatch(
+                "org.example.library",
+                "select",
+                json!({"table":"documents"})
+            )
             .unwrap()[0]["title"],
         "first"
     );
@@ -987,7 +1041,7 @@ fn a_late_resolved_branch_does_not_reopen_the_conflict() {
     for (database, title) in [(&first, "first"), (&second, "second")] {
         database
             .dispatch(
-                "official.notes",
+                "org.example.library",
                 "update",
                 json!({"table":"documents","where":{"id":"n"},"values":{"title":title}}),
             )
@@ -997,13 +1051,13 @@ fn a_late_resolved_branch_does_not_reopen_the_conflict() {
         .pending_sync_changes()
         .unwrap()
         .into_iter()
-        .rfind(|change| change.table_name == "notes_documents")
+        .rfind(|change| change.table_name == "library_documents")
         .unwrap();
     let second_edit = second
         .pending_sync_changes()
         .unwrap()
         .into_iter()
-        .rfind(|change| change.table_name == "notes_documents")
+        .rfind(|change| change.table_name == "library_documents")
         .unwrap();
     second.apply_remote_change(&first_edit).unwrap();
     let conflict = second.sync_conflicts().unwrap();
@@ -1032,55 +1086,65 @@ fn a_late_resolved_branch_does_not_reopen_the_conflict() {
     );
     assert_eq!(
         third
-            .dispatch("official.notes", "select", json!({"table":"documents"}))
+            .dispatch(
+                "org.example.library",
+                "select",
+                json!({"table":"documents"})
+            )
             .unwrap()[0]["title"],
         "first"
     );
 }
 
 #[test]
-fn whiteboard_history_preference_and_uninstall_modes_preserve_the_expected_data() {
+fn declared_projection_obeys_settings_and_uninstall_modes() {
     let directory = tempfile::tempdir().unwrap();
-    let database = seeded(&directory.path().join("whiteboard.db"));
-    let plugin = "official.whiteboard";
+    let database = Database::open(&directory.path().join("audit.db")).unwrap();
+    let plugin = "org.example.audit";
+    let install = || {
+        database.register_plugin(
+        &json!({"id":plugin,"name":"Audit","version":"1.0.0","apiVersion":"1.x","dbNamespace":"audit","permissions":["storage.own"]}),
+        &json!({"schemaVersion":1,"tables":[
+            {"name":"items","columns":[{"name":"title","type":"TEXT"}],"beforeUpdate":{"into":"revisions","setting":"auditEnabled","fields":{"title":"title"}}},
+            {"name":"revisions","columns":[{"name":"title","type":"TEXT"}]}
+        ]})).unwrap()
+    };
+    install();
     let request = |operation, payload| database.dispatch(plugin, operation, payload).unwrap();
     let revision_count = || {
         request("count", json!({"table":"revisions"}))["count"]
             .as_u64()
             .unwrap()
     };
-    let history = || request("settings.get", json!({"key":"historyEnabled"}));
+    let history = || request("settings.get", json!({"key":"auditEnabled"}));
 
     request(
         "insert",
-        json!({"table":"boards","values":{"id":"board","title":"原白板"}}),
+        json!({"table":"items","values":{"id":"board","title":"原记录"}}),
     );
     request(
         "update",
-        json!({"table":"boards","where":{"id":"board"},"values":{"title":"更新"}}),
+        json!({"table":"items","where":{"id":"board"},"values":{"title":"更新"}}),
     );
     assert_eq!(revision_count(), 1);
-    request(
-        "settings.set",
-        json!({"key":"historyEnabled","value":false}),
-    );
+    request("settings.set", json!({"key":"auditEnabled","value":false}));
     request(
         "update",
-        json!({"table":"boards","where":{"id":"board"},"values":{"title":"停用后更新"}}),
+        json!({"table":"items","where":{"id":"board"},"values":{"title":"停用后更新"}}),
     );
     assert_eq!(revision_count(), 1);
 
     database.remove_plugin(plugin, false).unwrap();
-    database.restore_catalog_plugin(plugin).unwrap();
+    install();
     assert_eq!(history(), false);
     assert_eq!(
-        request("select", json!({"table":"boards"}))[0]["title"],
+        request("select", json!({"table":"items"}))[0]["title"],
         "停用后更新"
     );
 
     database.remove_plugin(plugin, true).unwrap();
-    database.restore_catalog_plugin(plugin).unwrap();
+    install();
     assert_eq!(history(), Value::Null);
-    assert_eq!(request("select", json!({"table":"boards"})), json!([]));
+    assert_eq!(request("select", json!({"table":"items"})), json!([]));
     assert_eq!(revision_count(), 0);
 }

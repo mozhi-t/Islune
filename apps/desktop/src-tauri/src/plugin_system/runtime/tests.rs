@@ -45,14 +45,14 @@ fn setup() -> (tempfile::TempDir, Arc<Database>, PluginManager) {
 #[ignore = "requires the independently built signed v1.0.0 packages"]
 fn signed_official_packages_migrate_legacy_rows_and_keep_uninstalled_plugins() {
     let (_temp, db, manager) = setup();
-    db.seed_official_plugins().unwrap();
+    db.seed_legacy_workspace().unwrap();
     db.dispatch(
         "official.notes",
         "settings.set",
         json!({"key":"historyEnabled","value":true}),
     )
     .unwrap();
-    db.seed_official_plugins().unwrap();
+    db.seed_legacy_workspace().unwrap();
     assert_eq!(
         db.plugin_setting_options("official.notes", None).unwrap(),
         json!({})
@@ -60,10 +60,11 @@ fn signed_official_packages_migrate_legacy_rows_and_keep_uninstalled_plugins() {
     db.set_plugin_enabled("official.notes", false).unwrap();
     manager.uninstall("official.whiteboard", false).unwrap();
     let root = PathBuf::from(std::env::var_os("ISLUNE_TEST_OFFICIAL_PLUGIN_PACKAGES").unwrap());
-    for (id, _) in crate::core::database::legacy_fixtures::IDENTITIES {
+    for fixture in db.distribution_catalog(false).unwrap() {
+        let id = fixture["id"].as_str().unwrap();
         let path = root.join(format!("{id}-1.0.0.islune-plugin"));
         assert!(manager.inspect(&path).unwrap().managed, "{id}");
-        let expected = *id != "official.whiteboard";
+        let expected = id != "official.whiteboard";
         assert_eq!(
             manager
                 .install_catalog_package(&path, id, "1.0.0", None, None, |_| {})
@@ -76,7 +77,7 @@ fn signed_official_packages_migrate_legacy_rows_and_keep_uninstalled_plugins() {
                 .unwrap()
         );
     }
-    db.seed_official_plugins().unwrap();
+    db.seed_legacy_workspace().unwrap();
     let plugins = manager.list().unwrap();
     let items = plugins.as_array().unwrap();
     assert_eq!(items.len(), 4);
@@ -154,15 +155,6 @@ fn market_uses_valid_local_packages_and_detects_newer_versions() {
     let (temp, db, manager) = setup();
     assert_eq!(manager.market_catalog().unwrap()["allowThirdParty"], false);
     assert_eq!(manager.market_catalog().unwrap()["catalog"], json!([]));
-    db.seed_official_plugins().unwrap();
-    manager.uninstall("official.whiteboard", false).unwrap();
-    assert!(
-        manager.market_catalog().unwrap()["catalog"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|entry| entry["id"] == "official.whiteboard" && entry["name"] == "白板")
-    );
     let directory = temp.path().join("plugins/market");
     fs::create_dir(&directory).unwrap();
     package(&directory, &manifest("1.2.0"), &schema(1));
@@ -172,7 +164,7 @@ fn market_uses_valid_local_packages_and_detects_newer_versions() {
     db.set_setting("ui.pluginPreferences", json!({"allowThirdParty": true}))
         .unwrap();
     let catalog = manager.market_catalog().unwrap();
-    assert_eq!(catalog["catalog"].as_array().unwrap().len(), 5);
+    assert_eq!(catalog["catalog"], json!([]));
     assert_eq!(catalog["thirdParty"].as_array().unwrap().len(), 1);
     assert_eq!(catalog["thirdParty"][0]["manifest"]["version"], "1.10.0");
     let old = package(temp.path(), &manifest("1.2.0"), &schema(1));
@@ -189,9 +181,9 @@ fn market_uses_valid_local_packages_and_detects_newer_versions() {
 }
 
 #[test]
-fn bundled_plugins_can_be_removed_and_reinstalled_without_losing_records() {
+fn legacy_registration_keeps_data_but_cannot_restore_without_an_executable_package() {
     let (_temp, db, manager) = setup();
-    db.seed_official_plugins().unwrap();
+    db.seed_legacy_workspace().unwrap();
     let id = "official.notes";
     let item = db
         .dispatch(
@@ -201,7 +193,7 @@ fn bundled_plugins_can_be_removed_and_reinstalled_without_losing_records() {
         )
         .unwrap();
     manager.uninstall(id, false).unwrap();
-    db.seed_official_plugins().unwrap();
+    db.seed_legacy_workspace().unwrap();
     assert!(
         !manager
             .list()
@@ -211,16 +203,20 @@ fn bundled_plugins_can_be_removed_and_reinstalled_without_losing_records() {
             .iter()
             .any(|plugin| plugin["id"] == id)
     );
-    manager.restore_catalog(id).unwrap();
-    assert_eq!(
-        db.dispatch(
-            id,
-            "select",
-            json!({"table":"documents","where":{"id":item["id"]}})
+    assert_eq!(manager.market_catalog().unwrap()["catalog"], json!([]));
+    assert!(manager.restore_catalog(id).is_err());
+    assert!(!db.plugin_install_record(id).unwrap().unwrap().installed);
+    let title: String = db
+        .connection
+        .lock()
+        .unwrap()
+        .query_row(
+            "SELECT title FROM notes_documents WHERE id = ?1",
+            [item["id"].as_str().unwrap()],
+            |row| row.get(0),
         )
-        .unwrap()[0]["title"],
-        "Kept"
-    );
+        .unwrap();
+    assert_eq!(title, "Kept");
 }
 
 #[test]
@@ -1167,6 +1163,7 @@ fn catalog_uninstall_removes_active_files_and_rejects_unverified_recovery() {
         serde_json::to_vec(&info).unwrap(),
     )
     .unwrap();
+    fs::write(path.join("signature.json"), b"{}").unwrap();
     let token = manager.bind_window("plugin-checked", &id).unwrap();
     manager.uninstall(&id, false).unwrap();
     assert!(!path.exists());
@@ -1179,7 +1176,6 @@ fn catalog_uninstall_removes_active_files_and_rejects_unverified_recovery() {
     assert!(manager.bound_identity("plugin-checked", &token).is_err());
     assert!(manager.restore_catalog(&id).is_err());
     assert!(!db.plugin_install_record(&id).unwrap().unwrap().installed);
-    assert!(db.restore_catalog_plugin(&id).is_err());
 }
 
 #[test]
@@ -1301,4 +1297,157 @@ fn signed_same_version_migration_runs_each_declared_widget() {
         }
     }
     assert!(count > 0);
+}
+
+#[test]
+fn local_same_version_adoption_and_verified_offline_recovery() {
+    let (dir, db, manager) = setup();
+    let id = "com.example.test";
+    let allow = |value| {
+        db.set_setting("ui.pluginPreferences", json!({"allowThirdParty":value}))
+            .unwrap()
+    };
+    allow(true);
+    let grants = ["storage.own".into()];
+    manager
+        .install(
+            &package(dir.path(), &manifest("1.0.0"), &schema(1)),
+            &grants,
+            true,
+        )
+        .unwrap();
+    db.dispatch(
+        id,
+        "insert",
+        json!({"table":"items","values":{"id":"one","title":"preserved"}}),
+    )
+    .unwrap();
+    manager.set_enabled(id, false).unwrap();
+    let market = dir.path().join("plugins/market");
+    fs::create_dir_all(&market).unwrap();
+    let mut next = manifest("1.0.0");
+    next["systemVersion"] = json!("1.0");
+    next["permissions"] = json!(["storage.own", "files.select"]);
+    let path = package(&market, &next, &schema(1));
+    assert_eq!(manager.available_updates().unwrap()[id]["version"], "1.0.0");
+    manager.install(&path, &grants, true).unwrap();
+    assert_eq!(db.plugin_list().unwrap()[0]["enabled"], false);
+    assert_eq!(manager.available_updates().unwrap(), json!({}));
+    assert!(manager.install(&path, &grants, true).is_err());
+    manager.uninstall(id, false).unwrap();
+    fs::remove_file(path).unwrap();
+    assert_eq!(
+        manager.market_catalog().unwrap()["catalog"][0]["managed"],
+        false
+    );
+    allow(false);
+    assert_eq!(manager.market_catalog().unwrap()["catalog"], json!([]));
+    assert!(manager.restore_catalog(id).is_err());
+    allow(true);
+    let cached = dir.path().join("plugins/.offline").join(id);
+    let wasm = cached.join("engine.wasm");
+    let original = fs::read(&wasm).unwrap();
+    fs::write(&wasm, b"\0asm\x01\0\0\0\0\x01\0").unwrap();
+    assert!(manager.restore_catalog(id).is_err());
+    assert!(!db.plugin_install_record(id).unwrap().unwrap().installed);
+    fs::write(&wasm, original).unwrap();
+    fs::write(cached.join("extra.js"), b"ignored").unwrap();
+    manager.restore_catalog(id).unwrap();
+    assert!(
+        !dir.path()
+            .join("plugins")
+            .join(id)
+            .join("extra.js")
+            .exists()
+    );
+    assert!(!cached.exists());
+    allow(false);
+    assert_eq!(
+        manager.market_catalog().unwrap()["catalog"][0]["installed"],
+        true
+    );
+    assert_eq!(db.plugin_permissions(id).unwrap(), grants);
+    assert_eq!(
+        db.dispatch(id, "select", json!({"table":"items"})).unwrap()[0]["title"],
+        "preserved"
+    );
+}
+
+#[test]
+fn trusted_feed_is_bound_to_the_installed_signer_and_requires_opt_in() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use ed25519_dalek::{Signer, SigningKey};
+    use sha2::{Digest, Sha256};
+    let (dir, db, manager) = setup();
+    let id = "com.example.test";
+    let key = SigningKey::from_bytes(&[9; 32]);
+    manager
+        .trust_signer(
+            "example".into(),
+            STANDARD.encode(key.verifying_key().to_bytes()),
+        )
+        .unwrap();
+    let signed = |version: &str| {
+        let path = package(dir.path(), &manifest(version), &schema(1));
+        let mut hashes = std::collections::BTreeMap::new();
+        for (name, data) in [
+            (
+                "manifest.json",
+                serde_json::to_vec(&manifest(version)).unwrap(),
+            ),
+            (
+                "database/schema.json",
+                serde_json::to_vec(&schema(1)).unwrap(),
+            ),
+            ("engine.wasm", b"\0asm\x01\0\0\0".to_vec()),
+        ] {
+            hashes.insert(name, hex::encode(Sha256::digest(data)));
+        }
+        let sig = key.sign(&serde_json::to_vec(&hashes).unwrap());
+        let file = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&path)
+            .unwrap();
+        let mut zip = zip::ZipWriter::new_append(file).unwrap();
+        zip.start_file("signature.json", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(&serde_json::to_vec(&json!({"algorithm":"Ed25519","keyId":"example","files":hashes,"signature":STANDARD.encode(sig.to_bytes())})).unwrap()).unwrap();
+        zip.finish().unwrap();
+        path
+    };
+    let config = dir.path().join("plugins/update-sources.json");
+    let configure = |prefix: &str| {
+        fs::write(&config,serde_json::to_vec(&json!([{"repo":"example/plugins","keyId":"example","catalog":"index.json","prefix":prefix}])).unwrap()).unwrap()
+    };
+    configure("com.example.");
+    assert_eq!(manager.update_sources().unwrap().len(), 1);
+    db.set_setting("ui.pluginPreferences", json!({"allowThirdParty":true}))
+        .unwrap();
+    let source = manager.update_sources().unwrap().pop().unwrap();
+    assert!(!manager.matches_source(id, &source).unwrap());
+    manager
+        .install(&signed("1.0.0"), &["storage.own".into()], false)
+        .unwrap();
+    assert!(manager.matches_source(id, &source).unwrap());
+    let file = signed("1.1.0");
+    let hash = manager.inspect(&file).unwrap().sha256;
+    let install =
+        || manager.install_release(&file, &source, (id, "1.1.0", Some(&hash), None), |_| {});
+    configure(&super::publisher::SOURCE.prefix);
+    assert!(manager.update_sources().is_err());
+    assert!(install().is_err());
+    configure("com.example.");
+    assert!(install().unwrap());
+    assert!(!install().unwrap());
+    let unsigned = package(dir.path(), &manifest("1.2.0"), &schema(1));
+    assert!(
+        manager
+            .install(&unsigned, &["storage.own".into()], true)
+            .is_err()
+    );
+    manager.uninstall(id, false).unwrap();
+    assert!(!install().unwrap());
+    manager.restore_catalog(id).unwrap();
+    assert_eq!(manager.list().unwrap()[0]["version"], "1.1.0");
 }

@@ -1,8 +1,6 @@
 //! Import the immutable, pre-package workspace format. Only a fingerprinted archive
 //! descriptor can name physical tables. Plugin manifests cannot supply SQL or aliases.
 use super::{CoreResult, Database, now};
-#[cfg(test)]
-use super::{query, settings, trash};
 use crate::core::{error::CoreError, sync::types::SyncChange};
 use rusqlite::{Connection, params};
 use serde::Deserialize;
@@ -208,8 +206,6 @@ pub(super) fn canonical_change(change: &SyncChange) -> SyncChange {
             rule.canonical_refs(&mut result.payload);
         }
     }
-    #[cfg(test)]
-    task_list::legacy_remote(&mut result);
     result
 }
 pub(super) fn migrate_identity(c: &Connection, id: &str) -> CoreResult<()> {
@@ -506,14 +502,6 @@ pub(super) fn aliases() -> &'static str {
     });
     &ALIASES
 }
-
-#[cfg(test)]
-#[path = "../../../../../../tests/fixtures/legacy-plugins/fragments.rs"]
-pub(crate) mod fragments;
-
-#[cfg(test)]
-#[path = "../../../../../../tests/fixtures/legacy-plugins/task_list.rs"]
-pub(crate) mod task_list;
 
 #[cfg(test)]
 #[test]

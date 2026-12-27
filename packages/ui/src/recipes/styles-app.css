@@ -239,7 +239,7 @@
   font-size: 11px;
   border-bottom: 1px solid var(--border);
 }
-.note-resources {
+.resource-section {
   margin-top: 26px;
   padding-top: 18px;
   border-top: 1px solid var(--border);
@@ -405,50 +405,9 @@
 .mini-bars span:last-child {
   background: var(--accent);
 }
-.note-icon {
-  width: 30px;
-  height: 33px;
-  background: light-dark(#f3f4f5, var(--selection));
-  color: light-dark(#666b72, var(--muted));
-  display: grid;
-  place-items: center;
-  border-radius: var(--radius);
-  corner-shape: var(--ui-corner-shape);
-}
-input.task-check {
-  appearance: none;
-  width: 15px !important;
-  height: 15px;
-  border: 1.4px solid var(--border);
-  border-radius: var(--radius);
-  corner-shape: var(--ui-corner-shape);
-  cursor: pointer;
-  flex-shrink: 0;
-  margin: 0;
-}
-input.task-check:checked {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-input.task-check:checked:after {
-  content: '✓';
-  color: var(--accent-foreground);
-  display: block;
-  text-align: center;
-  font-size: 10px;
-}
 .completed {
   text-decoration: line-through;
   color: var(--muted);
-}
-.idea-preview {
-  background: light-dark(#f7f7f8, var(--surface-hover));
-  border-radius: var(--radius);
-  corner-shape: var(--ui-corner-shape);
-  padding: 12px;
-  margin: 6px 0;
-  font-size: 12px;
-  line-height: 1.8;
 }
 .dashboard-footer {
   display: flex;
@@ -903,41 +862,6 @@ input.task-check:checked:after {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
   gap: 16px;
-}
-.idea-card {
-  padding: 22px;
-}
-.idea-card p {
-  font-size: var(--ui-font-control, 13px);
-  white-space: pre-wrap;
-  line-height: 1.9;
-}
-.idea-card-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 20px;
-  border-top: 1px solid var(--border);
-  padding-top: 13px;
-  font-size: 10px;
-  color: var(--muted);
-}
-.capture-composer {
-  padding: 20px;
-  margin-bottom: 22px;
-}
-.capture-composer textarea {
-  border: none;
-  background: none;
-  min-height: 85px;
-  padding: 0;
-  outline: none;
-}
-.capture-composer-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: 10px;
 }
 .filter-tabs {
   display: flex;
@@ -1855,77 +1779,6 @@ input.task-check:checked:after {
   white-space: nowrap;
   cursor: grab;
 }
-.calendar-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 245px;
-  gap: 20px;
-}
-.tasks-panel {
-  padding: 20px;
-  align-self: start;
-}
-.tasks-panel h3 {
-  margin-bottom: 14px;
-}
-.task-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--border);
-  font-size: 11px;
-}
-.task-row .task-check {
-  margin-top: 2px;
-}
-.task-row > div {
-  flex: 1;
-}
-.task-row small {
-  color: var(--muted);
-  display: block;
-  margin-top: 5px;
-  font-size: 9px;
-}
-.board-canvas {
-  height: calc(100vh - 184px);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  corner-shape: var(--ui-corner-shape);
-  overflow: hidden;
-}
-.board-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 14px;
-}
-.board-toolbar select {
-  width: 220px;
-}
-.board-card {
-  height: 175px;
-  padding: 20px;
-  cursor: pointer;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  corner-shape: var(--ui-corner-shape);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-.board-preview {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--muted);
-  background: light-dark(#f7f7f8, var(--surface-hover));
-  margin-bottom: 15px;
-  border-radius: var(--radius);
-  corner-shape: var(--ui-corner-shape);
-}
 .disabled-page {
   padding: 40px;
 }
@@ -2031,12 +1884,6 @@ input.task-check:checked:after {
   .settings-page {
     --settings-page-top: 20px;
     --settings-page-inline: 28px;
-  }
-  .calendar-layout {
-    grid-template-columns: 1fr;
-  }
-  .tasks-panel {
-    margin-top: 10px;
   }
   .stats-grid {
     grid-template-columns: repeat(2, 1fr);

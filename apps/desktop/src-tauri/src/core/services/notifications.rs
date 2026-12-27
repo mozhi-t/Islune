@@ -21,8 +21,6 @@ impl CoreServices {
     /// Persists the notification center entry before handing off native delivery.
     /// A crash can repeat native delivery, but never duplicates center entries.
     pub fn due_notifications(&self) -> CoreResult<Vec<Value>> {
-        #[cfg(test)]
-        self.materialize_tasks()?;
         self.rebuild_reminder_jobs()?;
         let mut connection = self.db.connection.lock().map_err(|_| unavailable())?;
         let tx = connection.transaction()?;
@@ -82,13 +80,6 @@ impl CoreServices {
             .unwrap_or(chrono_tz::Asia::Shanghai);
         let mut candidates = Vec::new();
         let now = Utc::now();
-        #[cfg(test)]
-        {
-            self.fixture_notifications(&mut candidates, timezone, now)?;
-            for candidate in &mut candidates {
-                candidate.payload["persistentInApp"] = json!(true);
-            }
-        }
         let mut connection = self.db.connection.lock().map_err(|_| unavailable())?;
         let tx = connection.transaction()?;
         collect_maintenance(&tx, &mut candidates, now, timezone)?;
@@ -106,9 +97,6 @@ impl CoreServices {
         Ok(())
     }
 }
-
-#[cfg(test)]
-include!("../../../../../../tests/fixtures/legacy-plugins/reminders.rs");
 
 pub(super) fn recurrence_set(
     row: &Value,

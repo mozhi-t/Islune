@@ -60,7 +60,7 @@ impl Database {
                     None,
                     package.settings.as_ref(),
                     registration,
-                    None,
+                    super::PackageMetadata::default(),
                 )?;
             }
         }

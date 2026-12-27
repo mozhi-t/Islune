@@ -96,3 +96,38 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(add).toBeFocused();
   });
 }
+
+test('widget previews fit the value regardless of the package or widget ID', async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const pluginId = 'org.example.readings';
+  await seedPluginCache(page, {
+    plugins: [{ id: pluginId, enabled: true, name: '示例插件' }],
+    'plugin-contributions': {
+      widgets: ['monthly-cost', 'today', 'total'].map((id, i) => ({
+        pluginId,
+        id,
+        name: ['读数 A', '读数 B', '累计读数'][i],
+        defaultSize: { w: 4, h: 3 },
+        preview: { value: i === 2 ? '12345.67' : '42' },
+      })),
+    },
+  });
+  await page.getByRole('button', { name: '编辑主页', exact: true }).click();
+  await page.getByRole('button', { name: '添加组件', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '添加小组件' });
+  await dialog.getByRole('tab', { name: '插件组件' }).click();
+  const values = dialog.locator('.plugin-preview > b');
+  await expect(values).toHaveCount(3);
+  const sizes = await values.evaluateAll((items) =>
+    items.map((item) => parseFloat(getComputedStyle(item).fontSize)),
+  );
+  expect(sizes[0]).toBe(sizes[1]);
+  expect(sizes[2]).toBeLessThan(sizes[0]);
+  await testInfo.attach('widget-previews', {
+    body: await dialog.screenshot({ animations: 'disabled' }),
+    contentType: 'image/png',
+  });
+});

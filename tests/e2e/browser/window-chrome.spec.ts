@@ -51,7 +51,7 @@ for (const viewport of [
         }),
       ).toBe(true);
     }
-    await page.getByRole('button', { name: '侧边栏', exact: true }).click();
+    await page.getByRole('button', { name: '首页与导航', exact: true }).click();
     await page.locator('main.content').evaluate((element) => {
       element.scrollTop = element.scrollHeight;
     });

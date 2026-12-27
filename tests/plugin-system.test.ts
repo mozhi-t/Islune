@@ -128,3 +128,41 @@ it('verifies a signed catalog from a configurable publisher and rejects modified
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+it('keeps widget and page styling independent of package identifiers', () => {
+  const roots = ['apps/desktop/src', 'apps/mobile/src', 'packages/ui/src'];
+  const violations: string[] = [];
+  for (const root of roots) {
+    for (const file of readdirSync(root, { recursive: true, encoding: 'utf8' })) {
+      if (!file.endsWith('.css')) continue;
+      const rules = readFileSync(join(root, file), 'utf8');
+      if (
+        /\.example-card\s*\[data-(?:id|plugin)\s*=|\.(?:task-list-page|tasks-panel|note-resources|sample-(?:note|cost|board)|task-completion|board-preview)\b/.test(
+          rules,
+        )
+      )
+        violations.push(file);
+    }
+  }
+  expect(violations).toEqual([]);
+});
+
+it('runs the host tests without compiling legacy business handlers', () => {
+  const fixtures = readdirSync('tests/fixtures/legacy-plugins', {
+    recursive: true,
+    encoding: 'utf8',
+  });
+  expect(fixtures.filter((file) => file.endsWith('.rs'))).toEqual([]);
+  for (const name of [
+    'database/mod.rs',
+    'database/query.rs',
+    'database/records.rs',
+    'services/mod.rs',
+    'services/notifications.rs',
+  ]) {
+    const source = readFileSync(join('apps/desktop/src-tauri/src/core', name), 'utf8');
+    expect(source).not.toMatch(
+      /legacy_(?:request|dispatch|insert|update|archive|merge)|fixture_notifications/,
+    );
+  }
+});

@@ -52,8 +52,12 @@ pub struct Package {
 
 impl Package {
     fn updates(&self, current: &Version, on_system: bool) -> bool {
-        self.version > *current
-            || (self.version == *current && !on_system && self.system_version.is_some())
+        crate::core::plugin::manager::is_upgrade(
+            current,
+            on_system,
+            &self.version,
+            self.system_version.is_some(),
+        )
     }
 
     fn supports_host(&self, host: &Version) -> bool {
@@ -99,6 +103,8 @@ pub struct Candidate {
     current_version: Version,
     #[serde(skip)]
     url: Url,
+    #[serde(skip)]
+    source: publisher::Distribution,
 }
 
 #[derive(Deserialize)]
@@ -306,7 +312,11 @@ async fn read(mut response: Response, max: u64) -> CoreResult<Vec<u8>> {
     Ok(bytes)
 }
 
-fn validate_manifest(manifest: &Manifest, tag: &str) -> CoreResult<()> {
+fn validate_manifest(
+    manifest: &Manifest,
+    tag: &str,
+    source: &publisher::Distribution,
+) -> CoreResult<()> {
     let expected_tag = format!("plugins-{}", manifest.date);
     if !matches!(manifest.schema_version, 1 | 2)
         || tag != manifest.release_tag
@@ -319,7 +329,7 @@ fn validate_manifest(manifest: &Manifest, tag: &str) -> CoreResult<()> {
     }
     let mut ids = HashSet::new();
     for package in &manifest.plugins {
-        if !publisher::owns(&package.id)
+        if !source.accepts(&package.id)
             || !ids.insert(&package.id)
             || package.name.trim().is_empty()
             || package.name.len() > 300
@@ -343,7 +353,7 @@ fn validate_manifest(manifest: &Manifest, tag: &str) -> CoreResult<()> {
                         line.trim().is_empty() || line.len() > 4000 || line.contains(['\r', '\n'])
                     })
                 {
-                    return Err(failure("官方更新日志格式无效"));
+                    return Err(failure("插件更新日志格式无效"));
                 }
             }
         }
@@ -351,13 +361,16 @@ fn validate_manifest(manifest: &Manifest, tag: &str) -> CoreResult<()> {
     Ok(())
 }
 
-fn release_asset<'a>(release: &'a Release, name: &str) -> Option<&'a Asset> {
+fn release_asset<'a>(
+    release: &'a Release,
+    name: &str,
+    source: &publisher::Distribution,
+) -> Option<&'a Asset> {
     let asset = release.assets.iter().find(|asset| asset.name == name)?;
     let url = &asset.browser_download_url;
     let expected_path = format!(
         "/{}/releases/download/{}/{name}",
-        publisher::SOURCE.repo,
-        release.tag_name
+        source.repo, release.tag_name
     );
     (url.scheme() == "https"
         && url.host_str() == Some("github.com")
@@ -369,9 +382,14 @@ fn release_asset<'a>(release: &'a Release, name: &str) -> Option<&'a Asset> {
     .then_some(asset)
 }
 
-async fn remote_manifest(client: &Client, release: &Release) -> CoreResult<Manifest> {
+async fn remote_manifest(
+    client: &Client,
+    release: &Release,
+    source: &publisher::Distribution,
+) -> CoreResult<Manifest> {
     let asset = |name| {
-        release_asset(release, name).ok_or_else(|| failure("目录插件发布页缺少签名清单或插件表"))
+        release_asset(release, name, source)
+            .ok_or_else(|| failure("目录插件发布页缺少签名清单或插件表"))
     };
     let data = asset("manifest.json")?;
     let signature = asset("manifest.json.sig")?;
@@ -385,7 +403,7 @@ async fn remote_manifest(client: &Client, release: &Release) -> CoreResult<Manif
         1024,
     )
     .await?;
-    publisher::verify(
+    source.verify(
         &bytes,
         std::str::from_utf8(&signature).map_err(|_| failure("发布签名格式无效"))?,
     )?;
@@ -393,13 +411,7 @@ async fn remote_manifest(client: &Client, release: &Release) -> CoreResult<Manif
     let catalog = if value["schemaVersion"] == 2 {
         Some(
             read(
-                request(
-                    client,
-                    asset(&publisher::SOURCE.catalog)?
-                        .browser_download_url
-                        .clone(),
-                )
-                .await?,
+                request(client, asset(&source.catalog)?.browser_download_url.clone()).await?,
                 MAX_MANIFEST,
             )
             .await?,
@@ -407,14 +419,17 @@ async fn remote_manifest(client: &Client, release: &Release) -> CoreResult<Manif
     } else {
         None
     };
-    release::parse_manifest(value, catalog.as_deref(), Some(&release.tag_name))
+    release::parse_for_source(value, catalog.as_deref(), Some(&release.tag_name), source)
 }
 
-async fn latest_release(client: &Client) -> CoreResult<Option<Release>> {
+async fn latest_release(
+    client: &Client,
+    source: &publisher::Distribution,
+) -> CoreResult<Option<Release>> {
     let response = client
         .get(format!(
             "https://api.github.com/repos/{}/releases/latest",
-            publisher::SOURCE.repo
+            source.repo
         ))
         .send()
         .await
@@ -436,24 +451,28 @@ pub async fn catalog_plugin_updates_check(
 ) -> CoreResult<Vec<Candidate>> {
     let mut scan = state.catalog_updates.scan.lock().await;
     let local = state.database.plugin_list()?;
-    let local_versions: BTreeMap<_, _> = local
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|plugin| {
-            (plugin["managed"] == true)
-                .then(|| {
-                    Some((
-                        plugin["id"].as_str()?.to_string(),
-                        (
-                            Version::parse(plugin["version"].as_str()?).ok()?,
-                            plugin["systemVersion"].is_string(),
-                        ),
-                    ))
-                })
-                .flatten()
-        })
-        .collect();
+    let sources = state.plugins.update_sources().unwrap_or_else(|error| {
+        // A broken optional configuration must not disable the pinned source.
+        log::warn!("Ignoring invalid plugin update sources: {}", error.code);
+        vec![publisher::SOURCE.clone()]
+    });
+    let mut local_versions = BTreeMap::new();
+    for plugin in local.as_array().into_iter().flatten() {
+        let Some(id) = plugin["id"].as_str() else {
+            continue;
+        };
+        for source in &sources {
+            if state.plugins.matches_source(id, source)? {
+                let version = Version::parse(plugin["version"].as_str().unwrap_or_default())
+                    .map_err(|_| failure("插件版本无效"))?;
+                local_versions.insert(
+                    id.to_string(),
+                    (version, plugin["systemVersion"].is_string(), source),
+                );
+                break;
+            }
+        }
+    }
     if local_versions.is_empty() {
         scan.fetched = None;
         scan.candidates.clear();
@@ -462,8 +481,10 @@ pub async fn catalog_plugin_updates_check(
     let current = |update: &Candidate| {
         local_versions
             .get(&update.package.id)
-            .is_some_and(|(version, on_system)| {
-                version == &update.current_version && update.package.updates(version, *on_system)
+            .is_some_and(|(version, on_system, source)| {
+                *source == &update.source
+                    && version == &update.current_version
+                    && update.package.updates(version, *on_system)
             })
     };
     if !manual
@@ -481,24 +502,69 @@ pub async fn catalog_plugin_updates_check(
     let host = &app.package_info().version;
     let http = client()?;
     let mut updates = Vec::new();
-    if let Some(release) = latest_release(&http).await? {
-        let manifest = remote_manifest(&http, &release).await?;
-        for package in manifest.plugins {
-            let Some((old, on_system)) = local_versions.get(&package.id) else {
-                continue;
+    // Query independent sources concurrently. A failed feed cannot discard another publisher's updates.
+    let mut scans = tokio::task::JoinSet::new();
+    for source in &sources {
+        if !local_versions.values().any(|(_, _, s)| *s == source) {
+            continue;
+        }
+        let source = source.clone();
+        let http = http.clone();
+        scans.spawn(async move {
+            let Some(release) = latest_release(&http, &source).await? else {
+                return Ok(None);
             };
-            if !package.updates(old, *on_system) || !package.supports_host(host) {
+            let manifest = remote_manifest(&http, &release, &source).await?;
+            Ok::<_, CoreError>(Some((source, release, manifest)))
+        });
+    }
+    let mut errors = Vec::new();
+    while let Some(result) = scans.join_next().await {
+        let (source, release, manifest) = match result {
+            Ok(Ok(Some(data))) => data,
+            Ok(Ok(None)) => continue,
+            Ok(Err(error)) => {
+                errors.push(error);
                 continue;
             }
-            let asset = release_asset(&release, &package.asset)
+            Err(_) => {
+                errors.push(failure("检查插件更新失败"));
+                continue;
+            }
+        };
+        for package in manifest.plugins {
+            let Some((old, on_system, origin)) = local_versions.get(&package.id) else {
+                continue;
+            };
+            if *origin != &source
+                || !package.updates(old, *on_system)
+                || !package.supports_host(host)
+            {
+                continue;
+            }
+            let Some(asset) = release_asset(&release, &package.asset, &source)
                 .filter(|asset| asset.size == package.size)
-                .ok_or_else(|| failure("目录发布清单中有缺失或大小不符的安装包"))?;
+            else {
+                errors.push(failure("目录发布清单中有缺失或大小不符的安装包"));
+                continue;
+            };
             updates.push(Candidate {
                 package,
                 current_version: old.clone(),
                 url: asset.browser_download_url.clone(),
+                source: source.clone(),
             });
         }
+    }
+    if updates.is_empty()
+        && let Some(error) = errors.pop()
+    {
+        scan.fetched = None;
+        scan.candidates.clear();
+        return Err(error);
+    }
+    for error in errors {
+        log::warn!("Plugin source update check failed: {}", error.code);
     }
     updates.sort_by(|left, right| left.package.id.cmp(&right.package.id));
     scan.candidates = updates;
@@ -572,12 +638,15 @@ async fn install_one(
     update_item(app, index, Stage::Installing, 0, None);
     let app = app.clone();
     crate::commands::blocking(move || {
-        plugins.install_catalog_package(
+        plugins.install_release(
             file.path(),
-            &package.id,
-            &package.version.to_string(),
-            Some(&package.sha256),
-            package.system_version.as_deref(),
+            &update.source,
+            (
+                &package.id,
+                &package.version.to_string(),
+                Some(&package.sha256),
+                package.system_version.as_deref(),
+            ),
             |progress| update_item(&app, index, Stage::Installing, progress, None),
         )
     })

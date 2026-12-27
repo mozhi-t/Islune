@@ -17,7 +17,7 @@ fn runtime<F: Future>(future: F) -> F::Output {
 fn workspace() -> (tempfile::TempDir, Arc<Database>, SyncService) {
     let directory = tempfile::tempdir().unwrap();
     let db = Arc::new(Database::open(&directory.path().join("user_data/workspace.db")).unwrap());
-    db.seed_official_plugins().unwrap();
+    db.seed_test_packages().unwrap();
     let service = SyncService::with_secrets(
         directory.path().to_path_buf(),
         db.clone(),
@@ -34,7 +34,7 @@ fn keyed_workspace(
     let db = Arc::new(
         Database::initialize_keyed(&directory.path().join("user_data/workspace.db"), key).unwrap(),
     );
-    db.seed_official_plugins().unwrap();
+    db.seed_test_packages().unwrap();
     let service = SyncService::with_secrets(
         directory.path().to_path_buf(),
         db.clone(),
@@ -45,7 +45,7 @@ fn keyed_workspace(
 }
 
 fn create_note(db: &Database, title: &str) {
-    db.dispatch("official.notes", "insert", json!({"table":"documents", "values":{"id":"n1","title":title,"content":{"type":"doc","content":[]}}})).unwrap();
+    db.dispatch("org.example.library", "insert", json!({"table":"documents", "values":{"id":"n1","title":title,"content":{"type":"doc","content":[]}}})).unwrap();
 }
 
 #[test]
@@ -303,7 +303,7 @@ fn minio_switching_the_same_vault_to_an_empty_bucket_backfills_saved_data() {
         configure_minio(&peer, old.clone()).await;
         create_note(&db, "old bucket revision");
         for index in 0..34 {
-            db.dispatch("official.notes", "update", json!({
+            db.dispatch("org.example.library", "update", json!({
                 "table":"documents", "where":{"id":"n1"}, "values":{"title":format!("revision {index}")}
             })).unwrap();
         }
@@ -311,7 +311,7 @@ fn minio_switching_the_same_vault_to_an_empty_bucket_backfills_saved_data() {
         db.save_dashboard("default", layout.clone()).unwrap();
         let services = CoreServices::new(directory.path().to_path_buf(), db.clone()).unwrap();
         let attachment = services
-            .import_attachment_bytes("official.notes", "old-attachment.txt", b"old content")
+            .import_attachment_bytes("org.example.library", "old-attachment.txt", b"old content")
             .unwrap();
         owner.sync_now().await.unwrap();
         peer.sync_now().await.unwrap();
@@ -330,7 +330,7 @@ fn minio_switching_the_same_vault_to_an_empty_bucket_backfills_saved_data() {
 
         let old_device = owner.status().unwrap().device_id;
         let peer_old_device = peer.status().unwrap().device_id;
-        db.dispatch("official.notes", "update", json!({
+        db.dispatch("org.example.library", "update", json!({
             "table":"documents", "where":{"id":"n1"}, "values":{"title":"unsent edit from old bucket"}
         })).unwrap();
         let before = note_record(&db, "n1");
@@ -446,7 +446,7 @@ fn minio_switching_the_same_vault_to_an_empty_bucket_backfills_saved_data() {
         assert_eq!(clean_db.load_dashboard("default").unwrap(), layout);
         assert!(clean_db.pending_sync_changes().unwrap().is_empty());
 
-        db.dispatch("official.notes", "update", json!({
+        db.dispatch("org.example.library", "update", json!({
             "table":"documents", "where":{"id":"n1"}, "values":{"title":"first edit after backfill"}
         })).unwrap();
         let next = db.pending_sync_changes().unwrap();
@@ -486,7 +486,7 @@ fn minio_verification_merges_local_data_into_existing_vault_with_fresh_sequences
                 .unlock(owner_secrets.as_ref(), Unlock::Initialize)
                 .unwrap(),
         );
-        owner_db.seed_official_plugins().unwrap();
+        owner_db.seed_test_packages().unwrap();
         let owner =
             SyncService::with_secrets(owner_workspace.root, owner_db.clone(), owner_secrets)
                 .unwrap();
@@ -534,7 +534,7 @@ fn minio_verification_merges_local_data_into_existing_vault_with_fresh_sequences
             .unwrap();
         create_note(&owner_db, "cloud note");
         let insert_identical = |db: &Database| {
-            db.dispatch("official.notes", "insert", json!({
+            db.dispatch("org.example.library", "insert", json!({
                 "table": "documents", "values": {"id": "identical", "title": "same note", "content": {"type": "doc", "content": []}}
             })).unwrap();
         };
@@ -555,7 +555,7 @@ fn minio_verification_merges_local_data_into_existing_vault_with_fresh_sequences
                 .unlock(joining_secrets.as_ref(), Unlock::Initialize)
                 .unwrap(),
         );
-        local.seed_official_plugins().unwrap();
+        local.seed_test_packages().unwrap();
         create_note(&local, "local edit of the cloud note");
         insert_identical(&local);
         let local_layout = json!({"desktop": [{"id": "local-widget", "x": 0}]});
@@ -564,7 +564,7 @@ fn minio_verification_merges_local_data_into_existing_vault_with_fresh_sequences
             .unwrap();
         local
             .dispatch(
-                "official.notes",
+                "org.example.library",
                 "insert",
                 json!({"table":"documents","values":{"id":"local-note","title":"local note"}}),
             )
@@ -686,7 +686,7 @@ fn minio_verification_merges_local_data_into_existing_vault_with_fresh_sequences
         let conflicts = conflict_list.as_array().unwrap();
         let conflict = conflicts
             .iter()
-            .find(|row| row["pluginId"] == "official.notes")
+            .find(|row| row["pluginId"] == "org.example.library")
             .unwrap();
         let dashboard_conflict = conflicts
             .iter()
@@ -1083,7 +1083,7 @@ fn foreign_backup_requires_its_key_and_restores_data_under_the_current_vault() {
             .lock()
             .unwrap()
             .query_row(
-                "SELECT title FROM notes_documents WHERE id='n1'",
+                "SELECT title FROM library_documents WHERE id='n1'",
                 [],
                 |row| row.get::<_, String>(0),
             )
@@ -1164,7 +1164,7 @@ fn local_backup_restores_database_and_attachment_and_rotates_device() {
     assert!(service.list_backups().unwrap().is_empty());
     assert_eq!(service.status().unwrap().last_backup_at, None);
     db.dispatch(
-        "official.notes",
+        "org.example.library",
         "update",
         json!({"table":"documents","where":{"id":"n1"},"values":{"title":"after backup"}}),
     )
@@ -1219,8 +1219,12 @@ fn local_backup_restores_database_and_attachment_and_rotates_device() {
     assert!(std::path::Path::new(&safety.path).exists());
     assert_ne!(service.status().unwrap().device_id, device_before);
     assert_eq!(
-        db.dispatch("official.notes", "select", json!({"table":"documents"}))
-            .unwrap()[0]["title"],
+        db.dispatch(
+            "org.example.library",
+            "select",
+            json!({"table":"documents"})
+        )
+        .unwrap()[0]["title"],
         "before backup"
     );
     assert_eq!(
@@ -1314,8 +1318,12 @@ fn backup_authentication_failure_never_changes_live_records() {
         .is_err()
     );
     assert_eq!(
-        db.dispatch("official.notes", "select", json!({"table":"documents"}))
-            .unwrap()[0]["title"],
+        db.dispatch(
+            "org.example.library",
+            "select",
+            json!({"table":"documents"})
+        )
+        .unwrap()[0]["title"],
         "keep me"
     );
 }
@@ -1374,13 +1382,13 @@ fn encrypted_two_device_changes_are_idempotent_and_preserve_conflicts() {
         RemoteApplyOutcome::Duplicate
     );
     a.dispatch(
-        "official.notes",
+        "org.example.library",
         "update",
         json!({"table":"documents","where":{"id":"n1"},"values":{"title":"device A"}}),
     )
     .unwrap();
     b.dispatch(
-        "official.notes",
+        "org.example.library",
         "update",
         json!({"table":"documents","where":{"id":"n1"},"values":{"title":"device B"}}),
     )
@@ -1401,8 +1409,12 @@ fn encrypted_two_device_changes_are_idempotent_and_preserve_conflicts() {
         RemoteApplyOutcome::Duplicate
     );
     assert_eq!(
-        b.dispatch("official.notes", "select", json!({"table":"documents"}))
-            .unwrap()[0]["title"],
+        b.dispatch(
+            "org.example.library",
+            "select",
+            json!({"table":"documents"})
+        )
+        .unwrap()[0]["title"],
         "device B"
     );
     let count: i64 = b
@@ -1515,8 +1527,12 @@ fn corrupt_sync_configuration_disables_cloud_without_blocking_local_data() {
     assert!(!recovered.status().unwrap().config.enabled);
     assert_eq!(recovered.export_recovery_key(None).unwrap(), exported);
     assert_eq!(
-        db.dispatch("official.notes", "select", json!({"table":"documents"}))
-            .unwrap()[0]["title"],
+        db.dispatch(
+            "org.example.library",
+            "select",
+            json!({"table":"documents"})
+        )
+        .unwrap()[0]["title"],
         "local data survives"
     );
 }
@@ -1550,8 +1566,12 @@ fn minio_two_device_encrypted_sync_and_remote_backup_restore() {
         service_a.sync_now().await.unwrap();
         service_b.sync_now().await.unwrap();
         assert_eq!(
-            b.dispatch("official.notes", "select", json!({"table":"documents"}))
-                .unwrap()[0]["title"],
+            b.dispatch(
+                "org.example.library",
+                "select",
+                json!({"table":"documents"})
+            )
+            .unwrap()[0]["title"],
             "from device A"
         );
         // This third device receives no exported recovery key file.
@@ -1569,8 +1589,12 @@ fn minio_two_device_encrypted_sync_and_remote_backup_restore() {
         configure_minio(&service_c, config_c.config).await;
         service_c.sync_now().await.unwrap();
         assert_eq!(
-            c.dispatch("official.notes", "select", json!({"table":"documents"}))
-                .unwrap()[0]["title"],
+            c.dispatch(
+                "org.example.library",
+                "select",
+                json!({"table":"documents"})
+            )
+            .unwrap()[0]["title"],
             "from device A"
         );
         let record = service_a.backup_now().await.unwrap();
@@ -1582,14 +1606,14 @@ fn minio_two_device_encrypted_sync_and_remote_backup_restore() {
             remote.path.rsplit('/').next().unwrap()
         );
         a.dispatch(
-            "official.notes",
+            "org.example.library",
             "update",
             json!({"table":"documents","where":{"id":"n1"},"values":{"title":"later cloud revision after snapshot"}}),
         )
         .unwrap();
         service_a.sync_now().await.unwrap();
         b.dispatch(
-            "official.notes",
+            "org.example.library",
             "update",
             json!({"table":"documents","where":{"id":"n1"},"values":{"title":"local edit preserved in safety backup"}}),
         )
@@ -1729,7 +1753,7 @@ async fn minio_pair() -> (MinioDevice, MinioDevice, SyncConfig) {
 
 fn note_record(db: &Database, id: &str) -> serde_json::Value {
     db.dispatch(
-        "official.notes",
+        "org.example.library",
         "select",
         json!({"table":"documents","where":{"id":id},"includeDeleted":true}),
     )
@@ -1770,14 +1794,14 @@ fn minio_offline_conflicts_deletion_and_replay_are_lossless() {
         // Both commits descend from the same received revision while neither sees the other.
         for (db, title) in [(&a, "offline edit A"), (&b, "offline edit B")] {
             db.dispatch(
-                "official.notes",
+                "org.example.library",
                 "update",
                 json!({"table":"documents","where":{"id":"n1"},"values":{"title":title}}),
             )
             .unwrap();
         }
         b.dispatch(
-            "official.notes",
+            "org.example.library",
             "insert",
             json!({"table":"documents","values":{"id":"from-b","title":"independent B note"}}),
         )
@@ -1824,7 +1848,7 @@ fn minio_offline_conflicts_deletion_and_replay_are_lossless() {
         assert_eq!(service_b.status().unwrap().pending_changes, 0);
 
         a.dispatch(
-            "official.notes",
+            "org.example.library",
             "insert",
             json!({"table":"documents","values":{"id":"delete-race","title":"before deletion"}}),
         )
@@ -1832,13 +1856,13 @@ fn minio_offline_conflicts_deletion_and_replay_are_lossless() {
         service_a.sync_now().await.unwrap();
         service_b.sync_now().await.unwrap();
         a.dispatch(
-            "official.notes",
+            "org.example.library",
             "delete",
             json!({"table":"documents","where":{"id":"delete-race"}}),
         )
         .unwrap();
         b.dispatch(
-            "official.notes",
+            "org.example.library",
             "update",
             json!({"table":"documents","where":{"id":"delete-race"},"values":{"title":"concurrent edit after offline delete"}}),
         )
@@ -1862,7 +1886,7 @@ fn minio_offline_conflicts_deletion_and_replay_are_lossless() {
             assert!(note_record(db, "delete-race")["deleted_at"].is_string());
             assert!(
                 db.dispatch(
-                    "official.notes",
+                    "org.example.library",
                     "select",
                     json!({"table":"documents","where":{"id":"delete-race"}}),
                 )
@@ -1890,7 +1914,7 @@ fn minio_real_attachments_tampering_and_wrong_key_preserve_data() {
         let bytes: Vec<u8> = (0..4 * 1024 * 1024 + 37).map(|i| (i % 251) as u8).collect();
         let digest = hex::encode(Sha256::digest(&bytes));
         let attachment = services_a
-            .import_attachment_bytes("official.notes", "跨设备附件.bin", &bytes)
+            .import_attachment_bytes("org.example.library", "跨设备附件.bin", &bytes)
             .unwrap();
         let attachment_id = attachment["id"].as_str().unwrap();
         assert_eq!(attachment["sha256"], digest);
@@ -1900,7 +1924,7 @@ fn minio_real_attachments_tampering_and_wrong_key_preserve_data() {
             1
         );
         let received = services_b
-            .read_attachment("official.notes", attachment_id)
+            .read_attachment("org.example.library", attachment_id)
             .unwrap();
         let received_bytes = STANDARD
             .decode(
@@ -1916,7 +1940,7 @@ fn minio_real_attachments_tampering_and_wrong_key_preserve_data() {
         assert_eq!(hex::encode(Sha256::digest(&received_bytes)), digest);
 
         let duplicate = services_a
-            .import_attachment_bytes("official.notes", "同内容不同引用.bin", &bytes)
+            .import_attachment_bytes("org.example.library", "同内容不同引用.bin", &bytes)
             .unwrap();
         assert_ne!(duplicate["id"], attachment["id"]);
         service_a.sync_now().await.unwrap();
@@ -1925,7 +1949,7 @@ fn minio_real_attachments_tampering_and_wrong_key_preserve_data() {
             0
         );
         services_b
-            .read_attachment("official.notes", duplicate["id"].as_str().unwrap())
+            .read_attachment("org.example.library", duplicate["id"].as_str().unwrap())
             .unwrap();
         let distinct_blobs: i64 = b
             .connection
@@ -1940,7 +1964,7 @@ fn minio_real_attachments_tampering_and_wrong_key_preserve_data() {
         assert_eq!(distinct_blobs, 1);
         let reverse = services_b
             .import_attachment_bytes(
-                "official.notes",
+                "org.example.library",
                 "from-b.txt",
                 b"real attachment from device B",
             )
@@ -1948,7 +1972,7 @@ fn minio_real_attachments_tampering_and_wrong_key_preserve_data() {
         service_b.sync_now().await.unwrap();
         service_a.sync_now().await.unwrap();
         let returned = services_a
-            .read_attachment("official.notes", reverse["id"].as_str().unwrap())
+            .read_attachment("org.example.library", reverse["id"].as_str().unwrap())
             .unwrap();
         assert_eq!(
             STANDARD
@@ -2042,7 +2066,7 @@ fn minio_real_attachments_tampering_and_wrong_key_preserve_data() {
         service_c.sync_now().await.unwrap();
         let services_c = CoreServices::new(three.path().to_path_buf(), c.clone()).unwrap();
         services_c
-            .read_attachment("official.notes", attachment_id)
+            .read_attachment("org.example.library", attachment_id)
             .unwrap();
 
         // A syntactically valid key for the same Vault ID is still rejected before any upload.
@@ -2055,7 +2079,7 @@ fn minio_real_attachments_tampering_and_wrong_key_preserve_data() {
         CoreServices::new(four.path().to_path_buf(), d.clone())
             .unwrap()
             .import_attachment_bytes(
-                "official.notes",
+                "org.example.library",
                 "wrong-key-local.txt",
                 b"must never upload",
             )
@@ -2081,13 +2105,13 @@ fn minio_archived_changes_reconstruct_a_fresh_device() {
         let ((_, a, sender), (_, b, receiver), config) = minio_pair().await;
         create_note(&a, "original");
         a.dispatch(
-            "official.notes",
+            "org.example.library",
             "update",
             json!({"table":"documents","where":{"id":"n1"},"values":{"title":"latest"}}),
         )
         .unwrap();
         for i in 0..40 {
-            a.dispatch("official.notes", "insert", json!({"table":"documents","values":{"id":format!("archived-{i}"),"title":format!("Note {i}"),"content":{"type":"doc","content":[]}}})).unwrap();
+            a.dispatch("org.example.library", "insert", json!({"table":"documents","values":{"id":format!("archived-{i}"),"title":format!("Note {i}"),"content":{"type":"doc","content":[]}}})).unwrap();
         }
         let pending = a.pending_sync_changes().unwrap().len();
         assert!(pending >= 32);
@@ -2160,7 +2184,7 @@ fn minio_new_device_uses_snapshot_then_backup_then_history() {
         create_note(&owner_db, "before snapshot");
         let services = CoreServices::new(owner_dir.path().to_path_buf(), owner_db.clone()).unwrap();
         let attachment = services
-            .import_attachment_bytes("official.notes", "bootstrap.txt", b"snapshot fixture")
+            .import_attachment_bytes("org.example.library", "bootstrap.txt", b"snapshot fixture")
             .unwrap();
         let attachment_id = attachment["id"].as_str().unwrap();
         owner_db
@@ -2175,7 +2199,7 @@ fn minio_new_device_uses_snapshot_then_backup_then_history() {
         owner.backup_now().await.unwrap();
         owner_db
             .dispatch(
-                "official.notes",
+                "org.example.library",
                 "update",
                 json!({
                     "table":"documents","where":{"id":"n1"},"values":{"title":"after baseline"}
@@ -2212,7 +2236,7 @@ fn minio_new_device_uses_snapshot_then_backup_then_history() {
                 CoreServices::new(joining_dir.path().to_path_buf(), joining_db.clone()).unwrap();
             assert!(
                 services
-                    .read_attachment("official.notes", attachment_id)
+                    .read_attachment("org.example.library", attachment_id)
                     .is_ok()
             );
             let progress = progress.into_inner().unwrap();
@@ -2272,7 +2296,7 @@ fn minio_corrupt_change_does_not_block_the_next_record() {
     runtime(async {
         let ((_, a, sender), (_, b, receiver), config) = minio_pair().await;
         create_note(&a, "damaged object");
-        a.dispatch("official.notes", "insert", json!({"table":"documents","values":{"id":"independent","title":"independent record","content":{"type":"doc","content":[]}}})).unwrap();
+        a.dispatch("org.example.library", "insert", json!({"table":"documents","values":{"id":"independent","title":"independent record","content":{"type":"doc","content":[]}}})).unwrap();
         let first = a.pending_sync_changes().unwrap().remove(0);
         sender.sync_now().await.unwrap();
         let provider = sender.provider(&config).await.unwrap();
@@ -2311,7 +2335,7 @@ fn minio_repeated_attachment_conflict_records_partial_sync_completion() {
         let services = CoreServices::new(one.path().to_owned(), a.clone()).unwrap();
         let contents = b"original attachment contents";
         let attachment = services
-            .import_attachment_bytes("official.notes", "shared.bin", contents)
+            .import_attachment_bytes("org.example.library", "shared.bin", contents)
             .unwrap();
         sender.sync_now().await.unwrap();
         receiver.sync_now().await.unwrap();
@@ -2369,10 +2393,10 @@ fn minio_deleted_attachment_reclaims_only_the_last_owner_bytes() {
         let services_a = CoreServices::new(one.path().to_path_buf(), a.clone()).unwrap();
         let services_b = CoreServices::new(two.path().to_path_buf(), b.clone()).unwrap();
         let first = services_a
-            .import_attachment_bytes("official.notes", "first.bin", b"shared")
+            .import_attachment_bytes("org.example.library", "first.bin", b"shared")
             .unwrap();
         let second = services_a
-            .import_attachment_bytes("official.notes", "second.bin", b"shared")
+            .import_attachment_bytes("org.example.library", "second.bin", b"shared")
             .unwrap();
         let first_id = first["id"].as_str().unwrap();
         let second_id = second["id"].as_str().unwrap();
@@ -2385,7 +2409,7 @@ fn minio_deleted_attachment_reclaims_only_the_last_owner_bytes() {
         receiver.sync_now().await.unwrap();
         services_b
             .request(
-                "official.notes",
+                "org.example.library",
                 "attachments.delete",
                 json!({"id":first_id}),
             )
@@ -2395,12 +2419,12 @@ fn minio_deleted_attachment_reclaims_only_the_last_owner_bytes() {
         assert!(one.path().join(&path).is_file());
         assert!(!provider.list(&chunks).await.unwrap().is_empty());
         services_a
-            .read_attachment("official.notes", second_id)
+            .read_attachment("org.example.library", second_id)
             .unwrap();
 
         services_a
             .request(
-                "official.notes",
+                "org.example.library",
                 "attachments.delete",
                 json!({"id":second_id}),
             )
@@ -2421,12 +2445,12 @@ fn minio_deleted_attachment_reclaims_only_the_last_owner_bytes() {
         let services_c = CoreServices::new(three.path().to_path_buf(), c).unwrap();
         assert!(
             services_c
-                .read_attachment("official.notes", first_id)
+                .read_attachment("org.example.library", first_id)
                 .is_err()
         );
         assert!(
             services_c
-                .read_attachment("official.notes", second_id)
+                .read_attachment("org.example.library", second_id)
                 .is_err()
         );
     });
@@ -2483,15 +2507,15 @@ fn sync_inbox_parks_incompatible_entries_and_backs_off_other_retries() {
 fn minio_reinstall_recovers_parked_inbox_and_prior_expiry_from_both_log_formats() {
     runtime(async {
         let ((_, a, sender), (_, b, receiver), _) = minio_pair().await;
-        b.remove_plugin("official.notes", false).unwrap();
+        b.remove_plugin("org.example.library", false).unwrap();
         for i in 0..40 {
-            a.dispatch("official.notes", "insert", json!({"table":"documents","values":{"id":format!("paused-{i}"),"title":format!("Note {i}"),"content":{"type":"doc","content":[]}}})).unwrap();
+            a.dispatch("org.example.library", "insert", json!({"table":"documents","values":{"id":format!("paused-{i}"),"title":format!("Note {i}"),"content":{"type":"doc","content":[]}}})).unwrap();
         }
         let changes = a.pending_sync_changes().unwrap();
         let operation = |id: &str| {
             &changes
                 .iter()
-                .find(|change| change.record_id == id && change.table_name == "notes_documents")
+                .find(|change| change.record_id == id && change.table_name == "library_documents")
                 .unwrap()
                 .operation_id
         };
@@ -2542,7 +2566,7 @@ fn minio_reinstall_recovers_parked_inbox_and_prior_expiry_from_both_log_formats(
                 )
                 .unwrap();
         }
-        b.restore_catalog_plugin("official.notes").unwrap();
+        b.seed_test_packages().unwrap();
         let report = receiver.sync_now().await.unwrap();
         assert!(report.issues.is_none());
         assert_eq!(report.downloaded, 2);
@@ -2583,7 +2607,7 @@ fn minio_legacy_attachment_migrates_and_later_reclaims_its_chunks() {
             .unwrap();
         let contents = serde_json::to_vec(&json!({
             "format":1,"id":upload,"path":path,"sha256":hash,"size":bytes.len(),"chunks":[chunk],
-            "metadata":[{"id":owner,"plugin_id":"official.notes","name":"legacy.bin","path":path,
+            "metadata":[{"id":owner,"plugin_id":"org.example.library","name":"legacy.bin","path":path,
                 "mime_type":null,"size":bytes.len(),"sha256":hash,"created_at":"2026-01-01T00:00:00Z","deleted_at":null}]
         })).unwrap();
         provider
@@ -2596,9 +2620,17 @@ fn minio_legacy_attachment_migrates_and_later_reclaims_its_chunks() {
 
         assert_eq!(receiver.sync_now().await.unwrap().attachments_downloaded, 1);
         let services = CoreServices::new(directory.path().to_owned(), db).unwrap();
-        assert!(services.read_attachment("official.notes", &owner).is_ok());
+        assert!(
+            services
+                .read_attachment("org.example.library", &owner)
+                .is_ok()
+        );
         services
-            .request("official.notes", "attachments.delete", json!({"id":owner}))
+            .request(
+                "org.example.library",
+                "attachments.delete",
+                json!({"id":owner}),
+            )
             .unwrap();
         receiver.sync_now().await.unwrap();
         assert!(provider.get_optional(&chunk, 1024).await.unwrap().is_none());

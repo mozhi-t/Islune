@@ -123,18 +123,20 @@ test('plugin management uses the settings route and opens a searchable marketpla
   const market = await opened;
   await expect(market.getByRole('heading', { name: '插件市场' })).toBeVisible();
   await seedPluginCache(market, {
+    plugins: [{ id: 'org.example.canvas', name: '白板', enabled: true, managed: false }],
     'plugin-catalog': {
       allowThirdParty: false,
       thirdParty: [],
       catalog: [
-        { id: 'official.whiteboard', name: '白板', managed: true, version: '1.0.0' },
-        { id: 'official.task-list', name: '任务清单', managed: true, version: '1.0.0' },
+        { id: 'org.example.canvas', name: '白板', managed: false, version: '1.0.0' },
+        { id: 'org.example.queue', name: '任务清单', managed: true, version: '1.0.0' },
       ],
     },
   });
   await market.getByRole('searchbox', { name: '搜索插件' }).fill('白板');
   await expect(market.getByRole('tabpanel').getByText('白板', { exact: true })).toBeVisible();
   await expect(market.getByRole('tabpanel').getByText('任务清单', { exact: true })).toHaveCount(0);
+  await expect(market.locator('.plugin-origin-badge')).toHaveText('本地');
   await market.getByRole('tab', { name: '本地插件包' }).click();
   await expect(market.getByText('本地插件包安装已关闭')).toBeVisible();
 });

@@ -1,11 +1,30 @@
 import { expect, test } from '@playwright/test';
+import { seedPluginCache } from '../fixtures/plugin-cache';
 
 test('navigation settings are searchable in the new category', async ({ page }) => {
   await page.goto('/settings?section=appearance');
+  await seedPluginCache(page, {
+    plugins: [
+      {
+        id: 'org.example.library',
+        name: '文库',
+        enabled: true,
+        manifest: {
+          entrypoints: { surface: 'embedded', ui: 'ui/index.html' },
+          contributes: {
+            pages: [
+              { id: 'library', name: '文库' },
+              { id: 'shelves', name: '书架' },
+            ],
+          },
+        },
+      },
+    ],
+  });
   const search = page.getByRole('combobox', { name: '搜索设置' });
   for (const [query, title, target] of [
-    ['显示笔记', '显示笔记', 'setting-show-notes'],
-    ['调整白板顺序', '调整白板顺序', 'setting-order-whiteboard'],
+    ['显示文库', '显示文库', 'setting-show-library'],
+    ['调整书架顺序', '调整书架顺序', 'setting-order-shelves'],
   ]) {
     await search.fill(query);
     const result = page.getByRole('option', { name: new RegExp(title) });

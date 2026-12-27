@@ -192,9 +192,16 @@ test('dependent settings pop with a spring, clear their blur and separate the in
     expect(frames[index]!.height).toBeGreaterThanOrEqual(frames[index - 1]!.height - 0.1);
   const shell = root.locator('.setting-children');
   await expect(shell).toHaveAttribute('data-reveal-phase', 'open');
-  expect(
-    await shell.evaluate((element) => element.getBoundingClientRect().height),
-  ).toBeGreaterThanOrEqual(80);
+  // Opening must reveal the complete row, including the shared recipe's bottom inset.
+  const height = await shell.evaluate((element) => {
+    const row = element.querySelector<HTMLElement>('.setting-row')!;
+    return {
+      visible: element.getBoundingClientRect().height,
+      row: row.getBoundingClientRect().height,
+    };
+  });
+  expect(height.row).toBeGreaterThanOrEqual(60);
+  expect(height.visible).toBeCloseTo(height.row + 8, 1);
   expect(await shell.evaluate((element) => element.style.height)).toBe('auto');
   const parent = (await root.locator('.setting-row').first().boundingBox())!;
   const child = (await root.getByRole('slider').boundingBox())!;

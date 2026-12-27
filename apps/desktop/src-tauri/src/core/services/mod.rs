@@ -1,17 +1,8 @@
 mod attachments;
-#[cfg(test)]
-#[path = "../../../../../../tests/fixtures/legacy-plugins/calendar.rs"]
-mod calendar; // Legacy calendar.schedule adapter.
 mod notification_history;
 pub(crate) mod notifications;
 mod plugin_jobs;
 pub(crate) mod storage_analysis;
-#[cfg(test)]
-#[path = "../../../../../../tests/fixtures/legacy-plugins/task_service.rs"]
-pub(crate) mod task_list;
-#[cfg(test)]
-mod task_list_tests;
-
 use super::{
     database::{self, Database},
     error::{CoreError, CoreResult},
@@ -55,10 +46,6 @@ impl CoreServices {
                 "PAYLOAD_TOO_LARGE",
                 "请求内容超过允许的大小限制",
             ));
-        }
-        #[cfg(test)]
-        if let Some(result) = self.legacy_request(caller, operation, &payload)? {
-            return Ok(result);
         }
         match operation {
             "resources.query" => self.db.dispatch(caller, "resources.query", payload),
@@ -136,6 +123,3 @@ fn unavailable() -> CoreError {
 
 #[cfg(test)]
 mod tests;
-
-#[cfg(test)]
-include!("../../../../../../tests/fixtures/legacy-plugins/service.rs");

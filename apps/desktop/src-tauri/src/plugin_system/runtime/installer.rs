@@ -25,6 +25,8 @@ pub struct PackageInspection {
     pub manifest: PluginManifest,
     pub sha256: String,
     pub signature: String,
+    #[serde(skip)]
+    pub(crate) signer_key: Option<String>,
     pub managed: bool,
     pub files: usize,
     pub expanded_bytes: u64,
@@ -34,6 +36,7 @@ pub struct PackageInspection {
 #[derive(Debug)]
 pub struct PreparedPackage {
     pub inspection: PackageInspection,
+    pub(crate) receipt: crate::core::database::PackageReceipt,
     pub schema: Value,
     pub settings: Option<Value>,
     pub staging: tempfile::TempDir,
@@ -146,10 +149,11 @@ fn prepare_bytes(
     inspect_staging(staging, checksums, expanded, checksum, trusted_keys)
 }
 
-// Recreate staging from the signed file list. Never reactivate a directory in
+// Recreate staging from the original receipt or a legacy signed file list. Never reactivate a directory in
 // place: extra files are not part of the package and may have appeared later.
 pub(super) fn prepare_cached(
     directory: &Path,
+    receipt: Option<&crate::core::database::PackageReceipt>,
     staging_root: &Path,
     trusted_keys: &BTreeMap<String, String>,
 ) -> CoreResult<PreparedPackage> {
@@ -170,43 +174,54 @@ pub(super) fn prepare_cached(
         }
         Ok(bytes)
     };
-    let signature = read_file("signature.json", MAX_FILE_BYTES)?;
-    let signed: PackageSignature = serde_json::from_slice(&signature)?;
-    if signed.files.len() >= 4096 {
+    let legacy;
+    let files = if let Some(receipt) = receipt {
+        &receipt.files
+    } else {
+        let signature = read_file("signature.json", MAX_FILE_BYTES)?;
+        let signed: PackageSignature = serde_json::from_slice(&signature)?;
+        legacy = {
+            let mut files = signed.files;
+            files.insert(
+                "signature.json".into(),
+                hex::encode(Sha256::digest(&signature)),
+            );
+            files
+        };
+        &legacy
+    };
+    if files.len() > 4096 || files.is_empty() {
         return Err(invalid("插件文件数量无效"));
     }
     let staging = tempfile::Builder::new()
         .prefix("restore-")
         .tempdir_in(staging_root)?;
-    fs::write(staging.path().join("signature.json"), &signature)?;
-    let mut total = signature.len() as u64;
-    let mut names = HashSet::from([String::from("signature.json")]);
+    let mut total = 0u64;
+    let mut names = HashSet::new();
     let mut checksums = BTreeMap::new();
-    for name in signed.files.keys() {
+    for (name, expected) in files {
         if !names.insert(name.to_lowercase()) {
             return Err(invalid("插件缓存文件重名"));
         }
         let data = read_file(name, MAX_FILE_BYTES.min(MAX_EXPANDED_BYTES - total))?;
         total += data.len() as u64;
+        let digest = hex::encode(Sha256::digest(&data));
+        if &digest != expected {
+            return Err(invalid("离线插件文件与安装记录不符"));
+        }
         let path = staging.path().join(name);
         fs::create_dir_all(path.parent().unwrap())?;
         fs::write(path, &data)?;
-        checksums.insert(name.clone(), hex::encode(Sha256::digest(&data)));
+        checksums.insert(name.clone(), digest);
     }
-    // No transport archive exists during offline recovery. Its signed manifest
-    // identifies the cached package, and all file digests are rechecked below.
-    inspect_staging(
-        staging,
-        checksums,
-        total,
-        hex::encode(Sha256::digest(signature)),
-        trusted_keys,
-    )
+    // An unsigned package can only be recovered against a receipt recorded at explicit install.
+    let digest = hex::encode(Sha256::digest(serde_json::to_vec(&checksums)?));
+    inspect_staging(staging, checksums, total, digest, trusted_keys)
 }
 
 fn inspect_staging(
     staging: tempfile::TempDir,
-    mut checksums: BTreeMap<String, String>,
+    checksums: BTreeMap<String, String>,
     expanded: u64,
     checksum: String,
     trusted_keys: &BTreeMap<String, String>,
@@ -257,7 +272,7 @@ fn inspect_staging(
     };
     let signature_path = staging.path().join("signature.json");
     let mut warnings = vec![];
-    let signature = if signature_path.is_file() {
+    let (signature, signer_key) = if signature_path.is_file() {
         let signature_error = |message| {
             if reserved_identity {
                 publisher::signature_error(message)
@@ -274,8 +289,13 @@ fn inspect_staging(
         if signed.algorithm != "Ed25519" {
             return Err(signature_error("不支持此插件签名算法"));
         }
-        checksums.remove("signature.json");
-        if signed.files != checksums {
+        if signed.files.len() + 1 != checksums.len()
+            || signed.files.contains_key("signature.json")
+            || signed
+                .files
+                .iter()
+                .any(|(name, digest)| checksums.get(name) != Some(digest))
+        {
             return Err(signature_error("插件签名文件清单不匹配"));
         }
         let encoded = if signed.key_id == publisher::SOURCE.key_id {
@@ -300,10 +320,13 @@ fn inspect_staging(
         .map_err(|_| signature_error("插件签名长度无效"))?;
         key.verify_strict(&serde_json::to_vec(&signed.files)?, &signature)
             .map_err(|_| signature_error("插件签名验证失败，文件可能被篡改"))?;
-        format!("verified:{}", signed.key_id)
+        (
+            format!("verified:{}", signed.key_id),
+            Some(encoded.to_owned()),
+        )
     } else {
         warnings.push("此插件未签名；仅安装您信任来源的插件".into());
-        "unsigned".into()
+        ("unsigned".into(), None)
     };
     let managed =
         reserved_identity && signature == format!("verified:{}", publisher::SOURCE.key_id);
@@ -312,13 +335,20 @@ fn inspect_staging(
             "目录插件必须使用目录发布密钥签名",
         ));
     }
+    let file_count = checksums.len() - usize::from(checksums.contains_key("signature.json"));
     Ok(PreparedPackage {
+        receipt: crate::core::database::PackageReceipt {
+            signature: signature.clone(),
+            signer_key: signer_key.clone(),
+            files: checksums,
+        },
         inspection: PackageInspection {
             manifest,
             sha256: checksum,
             signature,
             managed,
-            files: checksums.len(),
+            signer_key,
+            files: file_count,
             expanded_bytes: expanded,
             warnings,
         },
@@ -473,10 +503,10 @@ mod tests {
         let original = prepare_bytes(&package(false), "hash".into(), temp.path(), &trust).unwrap();
         let cached = original.staging.path();
         fs::write(cached.join("extra.js"), "unexpected").unwrap();
-        let restored = prepare_cached(cached, temp.path(), &trust).unwrap();
+        let restored = prepare_cached(cached, None, temp.path(), &trust).unwrap();
         assert_eq!(restored.inspection.signature, "verified:example");
         assert!(!restored.staging.path().join("extra.js").exists());
         fs::write(cached.join("engine.wasm"), b"\0asm\x01\0\0\0altered").unwrap();
-        assert!(prepare_cached(cached, temp.path(), &trust).is_err());
+        assert!(prepare_cached(cached, None, temp.path(), &trust).is_err());
     }
 }

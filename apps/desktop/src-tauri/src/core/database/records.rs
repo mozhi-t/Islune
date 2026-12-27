@@ -514,8 +514,6 @@ impl Database {
                 selected[key] = value;
             }
         }
-        #[cfg(test)]
-        super::legacy_merge(&transaction, &remote.plugin_id, &table, &local, &selected)?;
         query::project_before_update(&transaction, &remote.plugin_id, &table, &local)?;
         query::insert_row(
             &transaction,

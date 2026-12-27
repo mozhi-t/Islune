@@ -35,12 +35,6 @@ pub(crate) fn access(
     let (physical, encoded, schema_version) =
         record.ok_or_else(|| CoreError::new("PERMISSION_DENIED", "插件无权访问该数据表"))?;
     let spec: TableSpec = serde_json::from_str(&encoded)?;
-    #[cfg(test)]
-    let mut spec = spec;
-    #[cfg(test)]
-    if spec.retention.is_none() && spec.columns.iter().any(|c| c.name == "purged_at") {
-        spec.retention = super::trash::legacy(plugin_id, logical, schema_version);
-    }
     Ok(TableAccess {
         physical,
         spec,
@@ -438,19 +432,6 @@ pub(crate) fn validate_values(
                 format!("必填字段不能留空：{name}"),
             ));
         }
-        #[cfg(test)]
-        if table
-            .spec
-            .history
-            .as_ref()
-            .is_some_and(|rule| rule.enabled_column == *name)
-            && !matches!(value.as_i64(), Some(0 | 1))
-        {
-            return Err(CoreError::new(
-                "INVALID_ARGUMENT",
-                "历史记录开关只接受 0 或 1",
-            ));
-        }
         sql_value(value, &column.kind)?;
     }
     Ok(())
@@ -540,19 +521,6 @@ pub(crate) fn mutate(
     payload: Value,
     allow_all: bool,
 ) -> CoreResult<Value> {
-    apply_mutation(connection, plugin_id, operation, payload, allow_all, None)
-}
-
-fn apply_mutation(
-    connection: &Connection,
-    plugin_id: &str,
-    operation: &str,
-    payload: Value,
-    allow_all: bool,
-    _history_source: Option<&str>,
-) -> CoreResult<Value> {
-    #[cfg(test)]
-    let history_source = _history_source;
     let logical = payload["table"]
         .as_str()
         .ok_or_else(|| CoreError::new("INVALID_ARGUMENT", "缺少逻辑表名"))?;
@@ -608,8 +576,6 @@ fn apply_mutation(
         values.insert("created_at".into(), json!(time));
         values.insert("updated_at".into(), json!(time));
         values.insert("version".into(), json!(1));
-        #[cfg(test)]
-        let record_history = legacy_insert(connection, plugin_id, &table, &id, &mut values)?;
         insert_row(connection, &table, &values, false)?;
         let row = read_rows(
             connection,
@@ -623,10 +589,6 @@ fn apply_mutation(
         .ok_or_else(|| CoreError::new("DATABASE_ERROR", "新记录读取失败"))?;
         super::sync::append_change(connection, plugin_id, &table, "insert", &row, 0)?;
         index_record(connection, plugin_id, &table, &row)?;
-        #[cfg(test)]
-        if record_history {
-            legacy_archive(connection, None, &row, "create", None)?;
-        }
         return Ok(row);
     }
     if operation != "update" && operation != "delete" && operation != "restore" {
@@ -739,17 +701,6 @@ fn apply_mutation(
         } else {
             supplied.clone()
         };
-        #[cfg(test)]
-        let mut supplied = supplied;
-        #[cfg(test)]
-        let record_history = legacy_update(
-            connection,
-            plugin_id,
-            &table,
-            operation,
-            &before,
-            &mut supplied,
-        )?;
         if operation == "update" {
             project_before_update(connection, plugin_id, &table, &before)?;
         }
@@ -771,25 +722,9 @@ fn apply_mutation(
             if has_expiry {
                 after.insert("trash_expires_at".into(), Value::Null);
             }
-            #[cfg(test)]
-            legacy_restore(plugin_id, &table, &mut after, &time);
         }
         insert_row(connection, &table, &after, true)?;
         let row = Value::Object(after);
-        #[cfg(test)]
-        if record_history {
-            legacy_archive(
-                connection,
-                Some(&before),
-                &row,
-                if history_source.is_some() {
-                    "restore"
-                } else {
-                    "edit"
-                },
-                history_source,
-            )?;
-        }
         super::sync::append_change(
             connection,
             plugin_id,
@@ -897,10 +832,6 @@ pub(crate) fn index_record(
             Ok(())
         })?;
     }
-    #[cfg(test)]
-    let canonical = legacy_index(connection, plugin_id, table, row)?;
-    #[cfg(test)]
-    let row = canonical.as_ref().unwrap_or(row);
     index_search(connection, plugin_id, table, row)
 }
 
@@ -938,20 +869,7 @@ fn index_search(
             search.fields.iter().map(String::as_str).collect(),
         )
     } else {
-        #[cfg(not(test))]
         return Ok(());
-        #[cfg(test)]
-        {
-            if matches!(table.spec.name.as_str(), "revisions" | "block_revisions")
-                || row.get("title").is_none() && row.get("name").is_none()
-            {
-                return Ok(());
-            }
-            (
-                row["title"].as_str().or_else(|| row["name"].as_str()),
-                vec!["plain_text", "description", "content", "notes", "url"],
-            )
-        }
     };
     let title = title.filter(|title| !title.is_empty()).unwrap_or("未命名");
     let body = fields
@@ -1180,9 +1098,6 @@ pub(crate) fn resource_create(
 }
 
 #[cfg(test)]
-include!("../../../../../../tests/fixtures/legacy-plugins/writes.rs");
-
-#[cfg(test)]
 mod search_index_tests {
     use crate::core::database::{Database, schema};
     use serde_json::{Value, json};
@@ -1190,13 +1105,13 @@ mod search_index_tests {
 
     fn seeded(path: &Path) -> Database {
         let database = Database::open(path).unwrap();
-        database.seed_official_plugins().unwrap();
+        database.seed_test_packages().unwrap();
         database
     }
 
     fn insert_note(database: &Database, id: &str, title: &str) -> Value {
         database.dispatch(
-            "official.notes", "insert",
+            "org.example.library", "insert",
             json!({"table":"documents","values":{"id":id,"title":title,"plain_text":"迁移前正文"}}),
         ).unwrap()
     }
@@ -1204,7 +1119,7 @@ mod search_index_tests {
     fn document_index_rows(database: &Database, id: &str) -> Vec<(i64, String)> {
         let connection = database.connection.lock().unwrap();
         let mut statement = connection.prepare(
-            "SELECT rowid,title FROM core_search WHERE plugin_id='official.notes' AND table_name='documents' AND record_id=?1 ORDER BY rowid"
+            "SELECT rowid,title FROM core_search WHERE plugin_id='org.example.library' AND table_name='documents' AND record_id=?1 ORDER BY rowid"
         ).unwrap();
         statement
             .query_map([id], |row| Ok((row.get(0)?, row.get(1)?)))
@@ -1256,7 +1171,7 @@ mod search_index_tests {
             1
         );
         database.dispatch(
-            "official.notes", "update",
+            "org.example.library", "update",
             json!({"table":"documents","where":{"id":"legacy-note"},"values":{"title":"迁移后新标题"}}),
         ).unwrap();
         let updated = document_index_rows(&database, "legacy-note");
@@ -1271,7 +1186,7 @@ mod search_index_tests {
         );
         database
             .dispatch(
-                "official.notes",
+                "org.example.library",
                 "delete",
                 json!({"table":"documents","where":{"id":"legacy-note"}}),
             )
@@ -1283,7 +1198,7 @@ mod search_index_tests {
         );
         database
             .dispatch(
-                "official.notes",
+                "org.example.library",
                 "restore",
                 json!({"table":"documents","where":{"id":"legacy-note"}}),
             )
@@ -1304,7 +1219,7 @@ mod search_index_tests {
         let database = seeded(&directory.path().join("rollback.db"));
         database
             .dispatch(
-                "official.notes",
+                "org.example.library",
                 "settings.set",
                 json!({"key":"historyEnabled","value":true}),
             )
@@ -1321,7 +1236,7 @@ mod search_index_tests {
                 .unwrap();
         }
         let failure = database.dispatch(
-            "official.notes", "update",
+            "org.example.library", "update",
             json!({"table":"documents","where":{"id":"rollback-note"},"values":{"title":"必须回滚的新标题"}}),
         );
         database
@@ -1333,7 +1248,7 @@ mod search_index_tests {
         assert!(failure.is_err());
         let actual = database
             .dispatch(
-                "official.notes",
+                "org.example.library",
                 "select",
                 json!({"table":"documents","where":{"id":"rollback-note"}}),
             )
@@ -1357,9 +1272,9 @@ mod search_index_tests {
         );
         assert_eq!(
             database
-                .dispatch("official.notes", "count", json!({"table":"revisions"}))
+                .dispatch("org.example.library", "count", json!({"table":"revisions"}))
                 .unwrap()["count"],
-            1 // the creation baseline predates the failed transaction
+            0 // no side effects beyond the declared table
         );
         let key_count: i64 = database
             .connection
@@ -1384,7 +1299,7 @@ mod search_index_tests {
         assert!(document_index_rows(&database, "before-restore").is_empty());
         assert_eq!(document_index_rows(&database, "legacy-note").len(), 1);
         database.dispatch(
-            "official.notes", "update",
+            "org.example.library", "update",
             json!({"table":"documents","where":{"id":"legacy-note"},"values":{"title":"旧备份恢复后更新"}}),
         ).unwrap();
         assert_eq!(document_index_rows(&database, "legacy-note").len(), 1);
@@ -1394,7 +1309,7 @@ mod search_index_tests {
         );
         database
             .dispatch(
-                "official.notes",
+                "org.example.library",
                 "delete",
                 json!({"table":"documents","where":{"id":"legacy-note"}}),
             )

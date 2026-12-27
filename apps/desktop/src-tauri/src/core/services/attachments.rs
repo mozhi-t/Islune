@@ -404,7 +404,7 @@ mod cleanup_race_tests {
         let directory = tempfile::tempdir().unwrap();
         let db =
             Arc::new(Database::open(&directory.path().join("user_data/workspace.db")).unwrap());
-        db.seed_official_plugins().unwrap();
+        db.seed_test_packages().unwrap();
         let services = CoreServices::new(directory.path().to_owned(), db.clone()).unwrap();
         let bytes = b"concurrent import";
         let hash = hex::encode(Sha256::digest(bytes));
@@ -424,7 +424,7 @@ mod cleanup_race_tests {
             };
             done_tx
                 .send(services.import_reader(
-                    Owner::Plugin("official.notes"),
+                    Owner::Plugin("org.example.library"),
                     None,
                     "file.txt",
                     &mut reader,

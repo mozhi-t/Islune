@@ -1,21 +1,9 @@
 pub(crate) mod cipher;
 #[cfg(test)]
-use legacy_storage::fragments;
-#[cfg(test)]
-mod fragments_tests;
-#[cfg(test)]
-#[path = "../../../../../../tests/fixtures/legacy-plugins/schemas.rs"]
-pub(crate) mod legacy_fixtures;
+mod legacy_identity_tests;
 pub(crate) mod legacy_storage;
 #[cfg(test)]
-#[path = "../../../../../../tests/fixtures/legacy-plugins/note_format.rs"]
-mod note_format;
-#[cfg(test)]
-#[path = "../../../../../../tests/fixtures/legacy-plugins/note_history.rs"]
-mod note_history;
-#[cfg(test)]
-#[path = "../../../../../../tests/fixtures/legacy-plugins/note_tree.rs"]
-mod note_tree;
+mod legacy_storage_tests;
 mod packages;
 pub(crate) mod procedures;
 pub(crate) mod query;
@@ -23,21 +11,15 @@ pub(crate) mod records;
 pub(crate) mod schema;
 pub(crate) mod settings;
 mod sync;
-#[cfg(test)]
-pub(crate) use legacy_storage::task_list;
-#[cfg(test)]
-mod task_list_tests;
 mod transaction;
 pub(crate) mod trash;
 
 #[cfg(test)]
-mod note_format_tests;
-#[cfg(test)]
-mod note_history_tests;
-#[cfg(test)]
 mod package_schema_tests;
 #[cfg(test)]
 mod performance;
+#[cfg(test)]
+mod test_packages;
 #[cfg(test)]
 mod tests;
 
@@ -59,9 +41,7 @@ use crate::core::{
 };
 
 #[cfg(test)]
-use legacy_fixtures::legacy_official_registrations;
-#[cfg(test)]
-use package_schema_tests::fixture_schemas as official_schemas;
+use package_schema_tests::{fixture_manifests, fixture_schemas};
 
 pub(crate) const DATABASE_DIRECTORY: &str = "user_data";
 pub(crate) const DATABASE_FILENAME: &str = "workspace.db";
@@ -76,6 +56,19 @@ pub struct Database {
     pub(crate) vault: Option<Arc<VaultKey>>,
     pub(crate) encrypted: bool,
     attachment_publication: Mutex<()>,
+}
+
+#[derive(serde::Deserialize, serde::Serialize, Debug)]
+pub(crate) struct PackageReceipt {
+    pub signature: String,
+    pub signer_key: Option<String>,
+    pub files: std::collections::BTreeMap<String, String>,
+}
+
+#[derive(Default)]
+pub(crate) struct PackageMetadata<'a> {
+    pub archive: Option<&'a str>,
+    pub receipt: Option<&'a PackageReceipt>,
 }
 
 pub(crate) struct PluginInstallRecord {
@@ -211,30 +204,30 @@ impl Database {
     }
 
     #[cfg(test)]
-    pub fn seed_official_plugins(&self) -> CoreResult<()> {
-        let schemas = official_schemas();
-        for manifest in legacy_official_registrations() {
+    pub fn seed_legacy_workspace(&self) -> CoreResult<()> {
+        let schemas = fixture_schemas();
+        for manifest in fixture_manifests() {
             let id = manifest["id"].as_str().unwrap_or_default();
             if !self
                 .plugin_install_record(id)?
                 .is_some_and(|row| row.packaged)
                 && let Some((_, schema)) = schemas.iter().find(|(key, _)| key == id)
             {
-                self.register_legacy_official(&manifest, schema)?;
+                self.register_legacy_fixture(&manifest, schema)?;
             }
         }
         Ok(())
     }
 
     #[cfg(test)]
-    fn register_legacy_official(&self, manifest: &Value, schema: &Value) -> CoreResult<()> {
+    fn register_legacy_fixture(&self, manifest: &Value, schema: &Value) -> CoreResult<()> {
         self.register_inner(
             manifest,
             schema,
             None,
             None,
             PluginRegistration::LegacyBundle,
-            None,
+            PackageMetadata::default(),
         )
     }
 
@@ -246,7 +239,7 @@ impl Database {
             None,
             None,
             PluginRegistration::ThirdParty,
-            None,
+            PackageMetadata::default(),
         )
     }
 
@@ -264,7 +257,7 @@ impl Database {
             Some(permissions),
             settings,
             PluginRegistration::ThirdParty,
-            None,
+            PackageMetadata::default(),
         )
     }
 
@@ -276,7 +269,14 @@ impl Database {
         permissions: &[String],
         settings: Option<&Value>,
     ) -> CoreResult<()> {
-        self.register_package(manifest, schema, permissions, settings, true, None)
+        self.register_package(
+            manifest,
+            schema,
+            permissions,
+            settings,
+            true,
+            PackageMetadata::default(),
+        )
     }
     pub(crate) fn register_package(
         &self,
@@ -285,9 +285,9 @@ impl Database {
         permissions: &[String],
         settings: Option<&Value>,
         managed: bool,
-        archive: Option<&str>,
+        metadata: PackageMetadata<'_>,
     ) -> CoreResult<()> {
-        if let Some(text) = archive {
+        if let Some(text) = metadata.archive {
             if !managed {
                 return Err(schema::invalid("历史工作区声明需要已验证的目录来源"));
             }
@@ -303,8 +303,21 @@ impl Database {
             } else {
                 PluginRegistration::ThirdParty
             },
-            archive,
+            metadata,
         )
+    }
+
+    pub(crate) fn package_receipt(&self, id: &str) -> CoreResult<Option<PackageReceipt>> {
+        let raw: Option<String> = self
+            .lock()?
+            .query_row(
+                "SELECT value FROM core_meta WHERE key=?1",
+                [format!("plugin.receipt.{id}")],
+                |row| row.get(0),
+            )
+            .optional()?;
+        raw.map(|value| serde_json::from_str(&value).map_err(Into::into))
+            .transpose()
     }
 
     pub(crate) fn plugin_install_record(
@@ -332,7 +345,7 @@ impl Database {
         grants: Option<&[String]>,
         package_settings: Option<&Value>,
         registration: PluginRegistration,
-        archive: Option<&str>,
+        metadata: PackageMetadata<'_>,
     ) -> CoreResult<()> {
         let id = manifest["id"]
             .as_str()
@@ -393,7 +406,7 @@ impl Database {
         let mut connection = self.lock()?;
         legacy_storage::snapshot_before_rename(self, &connection, id)?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if let Some(text) = archive {
+        if let Some(text) = metadata.archive {
             legacy_storage::record(&transaction, text)?;
         }
         legacy_storage::migrate_identity(&transaction, id)?;
@@ -444,6 +457,15 @@ impl Database {
              params![id,name,version,api,namespace,serde_json::to_string(manifest)?,encoded,schema.schema_version,
                      managed,time,registration != PluginRegistration::LegacyBundle],
         )?;
+        if let Some(receipt) = metadata.receipt {
+            transaction.execute(
+                "INSERT OR REPLACE INTO core_meta(key,value) VALUES(?1,?2)",
+                params![
+                    format!("plugin.receipt.{id}"),
+                    serde_json::to_string(receipt)?
+                ],
+            )?;
+        }
         schema::install_schema(&transaction, id, namespace, &schema, previous.as_ref())?;
         if let Some(old) = &previous {
             for table in &schema.tables {
@@ -476,8 +498,6 @@ impl Database {
                 package_settings.is_some(),
             )?;
         }
-        #[cfg(test)]
-        legacy_registration(&transaction, id, &schema)?;
         transaction.execute("INSERT OR IGNORE INTO core_plugin_migrations(plugin_id,version,checksum,applied_at) VALUES(?1,?2,?3,?4)",params![id,schema.schema_version,checksum,time])?;
         transaction.execute("UPDATE core_plugin_permissions SET granted=0,updated_at=?2 WHERE plugin_id=?1 AND permission NOT IN (SELECT value FROM json_each(?3))",params![id,time,serde_json::to_string(&requested)?])?;
         for permission in &requested {
@@ -521,15 +541,23 @@ impl Database {
 
     // Preserve catalog metadata for packages the user can re-enable, even when
     // uninstalled. Do not advertise IDs without an installation record.
-    pub(crate) fn distribution_catalog(&self) -> CoreResult<Vec<Value>> {
+    pub(crate) fn distribution_catalog(&self, allow_local: bool) -> CoreResult<Vec<Value>> {
         let connection = self.lock()?;
         let mut statement = connection.prepare(
-            "SELECT manifest FROM core_plugins WHERE official=1 ORDER BY installed_at,id",
+            "SELECT manifest,official,installed FROM core_plugins WHERE installed=1 OR official=1 OR ?1 ORDER BY installed_at,id",
         )?;
-        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+        let rows = statement.query_map([allow_local], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, bool>(1)?,
+                row.get::<_, bool>(2)?,
+            ))
+        })?;
         rows.map(|row| {
-            let mut manifest: Value = serde_json::from_str(&row?)?;
-            manifest["managed"] = json!(true);
+            let (raw, managed, installed) = row?;
+            let mut manifest: Value = serde_json::from_str(&raw)?;
+            manifest["managed"] = json!(managed);
+            manifest["installed"] = json!(installed);
             Ok(manifest)
         })
         .collect()
@@ -645,23 +673,6 @@ impl Database {
         Ok(())
     }
 
-    pub(crate) fn restore_catalog_plugin(&self, id: &str) -> CoreResult<()> {
-        let mut connection = self.lock()?;
-        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if tx.execute(
-            "UPDATE core_plugins SET installed=1,enabled=1,updated_at=?2 WHERE id=?1 AND installed=0 AND official=1 AND json_type(manifest, '$.entrypoints.wasm') IS NULL",
-            params![id, now()],
-        )? == 0 {
-            return Err(CoreError::new("PLUGIN_NOT_FOUND", "未找到目录插件"));
-        }
-        let (definition, declared) = settings::definition(&tx, id)?;
-        settings::reconcile(&tx, id, &definition, declared)?;
-        procedures::migrate(&tx, id, None)?;
-        sync::wake_plugin_inbox(&tx, Some(id))?;
-        tx.commit()?;
-        Ok(())
-    }
-
     pub fn get_setting(&self, key: &str) -> CoreResult<Value> {
         validate_key(key)?;
         settings::read_app(&*self.lock()?, key)
@@ -754,13 +765,7 @@ impl Database {
         if serde_json::to_vec(&payload)?.len() > 1024 * 1024 {
             return Err(CoreError::new("PAYLOAD_TOO_LARGE", "请求内容超过大小限制"));
         }
-        #[cfg(test)]
-        let plugin_id = { legacy_storage::resource_provider(plugin_id) };
         let mut connection = self.lock()?;
-        #[cfg(test)]
-        if let Some(result) = legacy_dispatch(&mut connection, plugin_id, operation, &payload)? {
-            return Ok(result);
-        }
         ensure_active(&connection, plugin_id)?;
         if operation == "resources.discover" {
             return query::discover_resources(&connection, plugin_id, &payload);
@@ -970,6 +975,3 @@ fn plugin_kv(
         _ => Err(CoreError::new("UNKNOWN_OPERATION", "存储操作不受支持")),
     }
 }
-
-#[cfg(test)]
-include!("../../../../../../tests/fixtures/legacy-plugins/dispatch.rs");

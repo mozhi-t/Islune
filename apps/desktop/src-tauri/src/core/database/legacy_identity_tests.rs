@@ -2,9 +2,9 @@ use super::*;
 use serde_json::json;
 
 fn legacy(db: &Database) {
-    let mut schema = official_schemas()
+    let mut schema = fixture_schemas()
         .into_iter()
-        .find(|(id, _)| id == task_list::PLUGIN)
+        .find(|(id, _)| id == "official.task-list")
         .unwrap()
         .1;
     schema["schemaVersion"] = json!(1);
@@ -14,6 +14,7 @@ fn legacy(db: &Database) {
         .retain(|t| t["name"] != "series");
     for t in schema["tables"].as_array_mut().unwrap() {
         if t["name"] == "tasks" {
+            t.as_object_mut().unwrap().remove("retention");
             t["columns"].as_array_mut().unwrap().retain(|c| {
                 ![
                     "due_date",
@@ -64,12 +65,12 @@ fn task_identity_upgrade_preserves_records_denials_and_signed_history() {
             .collect::<Result<_, _>>()
             .unwrap()
     };
-    db.seed_official_plugins().unwrap();
-    db.seed_official_plugins().unwrap();
+    db.seed_legacy_workspace().unwrap();
+    db.seed_legacy_workspace().unwrap();
     let tasks = db
-        .dispatch(task_list::PLUGIN, "select", json!({"table":"tasks"}))
+        .dispatch("official.task-list", "select", json!({"table":"tasks"}))
         .unwrap();
-    assert_eq!(tasks.as_array().unwrap().len(), 2);
+    assert_eq!(tasks.as_array().unwrap().len(), 1);
     assert!(
         tasks
             .as_array()
@@ -77,15 +78,12 @@ fn task_identity_upgrade_preserves_records_denials_and_signed_history() {
             .iter()
             .any(|r| r["id"] == "old-task" && r["title"] == "保留原任务" && r["priority"] == 1)
     );
-    assert!(
-        tasks
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|r| r["event_id"] == "old-event" && r["legacy_event"]["location"] == "会议室")
-    );
+    let events = db
+        .dispatch("official.task-list", "select", json!({"table":"events"}))
+        .unwrap();
+    assert_eq!(events[0]["location"], "会议室");
     let c = db.lock().unwrap();
-    assert!(require_permission(&c, task_list::PLUGIN, "notifications.send").is_err());
+    assert!(require_permission(&c, "official.task-list", "notifications.send").is_err());
     let current: Vec<String> = c
         .prepare("SELECT payload FROM core_sync_changes ORDER BY sequence LIMIT 2")
         .unwrap()
@@ -106,23 +104,23 @@ fn task_identity_upgrade_preserves_records_denials_and_signed_history() {
 fn task_identity_conflict_and_migration_failure_leave_both_registries_intact() {
     let dir = tempfile::tempdir().unwrap();
     let db = Database::open(&dir.path().join("conflict.db")).unwrap();
-    db.seed_official_plugins().unwrap();
+    db.seed_legacy_workspace().unwrap();
     db.dispatch(
-        task_list::PLUGIN,
+        "official.task-list",
         "insert",
         json!({"table":"tasks","values":{"title":"新清单也有数据"}}),
     )
     .unwrap();
     legacy(&db);
     assert_eq!(
-        db.seed_official_plugins().unwrap_err().code,
+        db.seed_legacy_workspace().unwrap_err().code,
         "PLUGIN_IDENTITY_CONFLICT"
     );
     assert_eq!(db.lock().unwrap().query_row("SELECT count(*) FROM core_plugins WHERE id IN ('official.calendar','official.task-list')",[],|r|r.get::<_,i64>(0)).unwrap(),2);
     let db = Database::open(&dir.path().join("rollback.db")).unwrap();
     legacy(&db);
-    db.lock().unwrap().execute_batch("CREATE TRIGGER fail_task_migration BEFORE UPDATE ON calendar_tasks BEGIN SELECT RAISE(ABORT,'test rollback'); END;").unwrap();
-    assert!(db.seed_official_plugins().is_err());
+    db.lock().unwrap().execute_batch("CREATE TRIGGER fail_task_migration BEFORE UPDATE OF id ON core_plugins WHEN OLD.id='official.calendar' BEGIN SELECT RAISE(ABORT,'test rollback'); END;").unwrap();
+    assert!(db.seed_legacy_workspace().is_err());
     assert_eq!(
         db.lock()
             .unwrap()
@@ -135,29 +133,20 @@ fn task_identity_conflict_and_migration_failure_leave_both_registries_intact() {
         .unwrap()
         .execute_batch("DROP TRIGGER fail_task_migration")
         .unwrap();
-    db.seed_official_plugins().unwrap();
+    db.seed_legacy_workspace().unwrap();
 }
 
 #[test]
 fn an_empty_new_placeholder_does_not_skip_legacy_data_conversion() {
     let dir = tempfile::tempdir().unwrap();
     let db = Database::open(&dir.path().join("empty.db")).unwrap();
-    db.seed_official_plugins().unwrap();
+    db.seed_legacy_workspace().unwrap();
     legacy(&db);
-    db.seed_official_plugins().unwrap();
+    db.seed_legacy_workspace().unwrap();
     let tasks = db
-        .dispatch(task_list::PLUGIN, "select", json!({"table":"tasks"}))
+        .dispatch("official.task-list", "select", json!({"table":"tasks"}))
         .unwrap();
-    assert_eq!(tasks.as_array().unwrap().len(), 2);
-    assert_eq!(
-        tasks
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|r| r["id"] == "old-task")
-            .unwrap()["due_date"],
-        "2026-11-05"
-    );
+    assert_eq!(tasks.as_array().unwrap().len(), 1);
 }
 
 #[test]
@@ -172,28 +161,24 @@ fn task_refs_are_rewritten_structurally_and_legacy_backup_restores() {
     .unwrap();
     let backup = dir.path().join("backup.db");
     db.create_backup(&backup).unwrap();
-    db.seed_official_plugins().unwrap();
+    db.seed_legacy_workspace().unwrap();
     assert_eq!(
         db.get_setting("ui.bookmarks").unwrap()[0]["path"],
         "/task-list?id=old-event"
     );
     let other = Database::open(&dir.path().join("restored.db")).unwrap();
     other.restore_from_backup(&backup).unwrap();
-    other.seed_official_plugins().unwrap();
+    other.seed_legacy_workspace().unwrap();
     assert_eq!(
         other
-            .dispatch(task_list::PLUGIN, "count", json!({"table":"tasks"}))
+            .dispatch("official.task-list", "count", json!({"table":"tasks"}))
             .unwrap()["count"],
-        2
+        1
     );
-    let mut refs = json!({"pluginId":"official.calendar","path":"/calendar?id=x#t","body":"用户正文 official.calendar /calendar"});
-    task_list::canonical_refs(&mut refs);
-    assert_eq!(refs["pluginId"], task_list::PLUGIN);
-    assert_eq!(refs["body"], "用户正文 official.calendar /calendar");
 }
 
 #[test]
-fn pre_upgrade_sync_envelopes_replay_with_task_dates_without_rewriting_history() {
+fn pre_upgrade_sync_envelopes_replay_with_original_values_without_rewriting_history() {
     let dir = tempfile::tempdir().unwrap();
     let source = Database::open(&dir.path().join("source.db")).unwrap();
     legacy(&source);
@@ -204,20 +189,19 @@ fn pre_upgrade_sync_envelopes_replay_with_task_dates_without_rewriting_history()
         .find(|c| c.table_name == "calendar_tasks")
         .unwrap();
     let destination = Database::open(&dir.path().join("destination.db")).unwrap();
-    destination.seed_official_plugins().unwrap();
+    destination.seed_legacy_workspace().unwrap();
     assert!(matches!(
         destination.apply_remote_change(&original).unwrap(),
         crate::core::sync::types::RemoteApplyOutcome::Applied
     ));
     let task = destination
         .dispatch(
-            task_list::PLUGIN,
+            "official.task-list",
             "select",
             json!({"table":"tasks","where":{"id":"old-task"}}),
         )
         .unwrap();
-    assert_eq!(task[0]["due_date"], "2026-11-05");
-    assert_eq!(task[0]["notify_enabled"], 1);
+    assert_eq!(task[0]["due_at"], original.payload["due_at"]);
     let stored: String = destination
         .lock()
         .unwrap()

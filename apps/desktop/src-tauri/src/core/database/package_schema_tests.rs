@@ -1,19 +1,30 @@
 use super::Database;
 use serde_json::{Value, json};
 
-// Frozen input for pre-package upgrade tests, never linked into the application.
+// Data only. Compatibility tests never replace host operations with plugin code.
+fn registrations() -> &'static [Value] {
+    static ROWS: std::sync::LazyLock<Vec<Value>> = std::sync::LazyLock::new(|| {
+        serde_json::from_str(include_str!(
+            "../../../../../../tests/fixtures/legacy-plugins/registrations.json"
+        ))
+        .unwrap()
+    });
+    &ROWS
+}
+
+pub(super) fn fixture_manifests() -> impl Iterator<Item = Value> {
+    registrations().iter().map(|row| row["manifest"].clone())
+}
 pub(super) fn fixture_schemas() -> Vec<(String, Value)> {
-    let mut schemas = super::legacy_fixtures::official_schemas();
-    let old = serde_json::from_str(include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../tests/fixtures/notes-v6.json"
-    )))
-    .unwrap();
-    schemas.insert(0, ("official.notes".into(), old));
-    for (_, schema) in &mut schemas {
-        schema["syncFrom"] = json!(1);
-    }
-    schemas
+    registrations()
+        .iter()
+        .map(|row| {
+            (
+                row["manifest"]["id"].as_str().unwrap().to_owned(),
+                row["schema"].clone(),
+            )
+        })
+        .collect()
 }
 
 fn bind_engine(
@@ -55,17 +66,23 @@ fn legacy_revision_counters_survive_reopening_and_remain_private() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("test.db");
     let db = Database::open(&path).unwrap();
-    db.seed_official_plugins().unwrap();
+    db.seed_legacy_workspace().unwrap();
     db.lock().unwrap().execute_batch(
         "CREATE TABLE core_note_block_versions(document_id TEXT,block_id TEXT,revision INTEGER);
          INSERT INTO core_note_block_versions VALUES('doc','part',12);"
     ).unwrap();
     drop(db);
     let db = Database::open(&path).unwrap();
-    let row = db.dispatch("official.notes","insert",json!({"table":"documents","values":{
-        "id":"doc","content":{"type":"doc","content":[{"type":"paragraph","attrs":{"blockId":"part"}}]}
-    }})).unwrap();
-    assert_eq!(row["content"]["blocks"][0]["revision"], 13);
+    let row = db
+        .lock()
+        .unwrap()
+        .query_row(
+            "SELECT value FROM core_plugin_storage WHERE plugin_id=?1 AND key='part' LIMIT 1",
+            ["official.notes"],
+            |row| row.get::<_, String>(0),
+        )
+        .unwrap();
+    assert_eq!(row, "12");
     assert!(
         db.dispatch("official.notes", "storage.get", json!({"key":"part"}))
             .unwrap()
@@ -116,7 +133,7 @@ fn notes_package_installs_cleanly_and_upgrades_existing_documents() {
             )
         };
         if legacy {
-            db.seed_official_plugins().unwrap();
+            db.seed_legacy_workspace().unwrap();
             create();
             let peer = Database::open(&dir.path().join("peer.db")).unwrap();
             let _peer_pool = bind_engine(&peer, dir.path(), &root, "official.notes");
@@ -241,7 +258,7 @@ fn external_package_supports_install_and_upgrade() {
         let db = Database::open(&dir.path().join("test.db")).unwrap();
         let _pool = bind_engine(&db, dir.path(), &root, id);
         if legacy {
-            db.seed_official_plugins().unwrap();
+            db.seed_legacy_workspace().unwrap();
         }
         db.register_catalog_package(&manifest, &schema, &permissions, Some(&settings))
             .unwrap();
@@ -334,4 +351,102 @@ fn projected_pages_use_id_to_break_ties_and_validate_columns() {
     assert_eq!(next[0]["id"], "b");
     page["fields"] = json!(["not_a_field"]);
     assert!(db.dispatch(id, "select", page).is_err());
+}
+
+#[test]
+fn notes_schema_upgrade_keeps_legacy_content_and_adds_history_and_lock_defaults() {
+    let temp = tempfile::tempdir().unwrap();
+    let db = Database::open(&temp.path().join("upgrade.db")).unwrap();
+    let mut schema = super::fixture_schemas()
+        .into_iter()
+        .find(|(id, _)| id == "official.notes")
+        .unwrap()
+        .1;
+    schema["schemaVersion"] = json!(1);
+    schema["tables"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|table| table["name"] != "block_revisions");
+    schema["tables"][0]["columns"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|column| column["name"] != "locked");
+    let manifest = super::fixture_manifests()
+        .find(|manifest| manifest["id"] == "official.notes")
+        .unwrap();
+    db.register_legacy_fixture(&manifest, &schema).unwrap();
+    let content = json!({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"升级前正文"}]}]});
+    db.connection.lock().unwrap().execute("INSERT INTO notes_documents(id,title,content,plain_text,created_at,updated_at) VALUES('old','旧笔记',?1,'升级前正文','before','before')", [content.to_string()]).unwrap();
+    db.seed_legacy_workspace().unwrap();
+    let row = db
+        .dispatch(
+            "official.notes",
+            "select",
+            json!({"table":"documents","where":{"id":"old"}}),
+        )
+        .unwrap()[0]
+        .clone();
+    assert_eq!(row["content"], content);
+    assert_eq!(row["locked"], 0);
+    assert_eq!(
+        db.dispatch(
+            "official.notes",
+            "count",
+            json!({"table":"block_revisions"})
+        )
+        .unwrap()["count"],
+        0
+    );
+    assert_eq!(db.connection.lock().unwrap().query_row("SELECT count(*) FROM sqlite_master WHERE type='index' AND name='idx_notes_block_revisions_identity'", [], |row| row.get::<_, i64>(0)).unwrap(), 1);
+}
+
+#[test]
+fn pending_notes_changes_from_before_the_sorting_upgrade_remain_replayable() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = Database::open(&temp.path().join("source")).unwrap();
+    let target = Database::open(&temp.path().join("target")).unwrap();
+    source.seed_legacy_workspace().unwrap();
+    target.seed_legacy_workspace().unwrap();
+    source
+        .dispatch(
+            "official.notes",
+            "insert",
+            json!({"table":"documents","values":{"id":"n","title":"legacy"}}),
+        )
+        .unwrap();
+    for mut change in source.pending_sync_changes().unwrap() {
+        change.schema_version = 2;
+        if change.table_name == "notes_documents" {
+            let fields = change.payload.as_object_mut().unwrap();
+            fields.remove("sort_order");
+            fields.remove("purged_at");
+        }
+        assert_eq!(
+            target.apply_remote_change(&change).unwrap(),
+            crate::core::sync::types::RemoteApplyOutcome::Applied
+        );
+    }
+    let row = target
+        .dispatch(
+            "official.notes",
+            "select",
+            json!({"table":"documents","where":{"id":"n"}}),
+        )
+        .unwrap()[0]
+        .clone();
+    assert_eq!(row["sort_order"], 0);
+    assert_eq!(row["title"], "legacy");
+    source
+        .dispatch(
+            "official.notes",
+            "insert",
+            json!({"table":"documents","values":{"id":"future","title":"future"}}),
+        )
+        .unwrap();
+    let mut future = source.pending_sync_changes().unwrap().pop().unwrap();
+    future.schema_version += 1;
+    assert_eq!(
+        target.apply_remote_change(&future).unwrap(),
+        crate::core::sync::types::RemoteApplyOutcome::Deferred
+    );
 }

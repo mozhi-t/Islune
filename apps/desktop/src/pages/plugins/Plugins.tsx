@@ -185,7 +185,7 @@ export default function Plugins() {
         <SettingRow
           id="setting-third-party-plugins"
           title="允许安装本地插件包"
-          description="开启后可导入任意发布者的插件包，安装时检查签名和权限"
+          description="允许导入本地包、从离线缓存恢复插件，并检查已配置的第三方签名源"
         >
           <Toggle
             checked={allowThirdParty}
@@ -196,7 +196,7 @@ export default function Plugins() {
         <SettingRow
           id="setting-plugin-update-check"
           title="自动检测插件更新"
-          description="定期检查目录插件发布和本地市场目录中的新版本"
+          description="定期检查已授权的发布源和本地市场目录中的新版本"
         >
           <Toggle
             checked={autoCheckUpdates}

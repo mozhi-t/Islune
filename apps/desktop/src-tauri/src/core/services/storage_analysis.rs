@@ -374,14 +374,14 @@ mod tests {
         let key = VaultKey::new(uuid::Uuid::new_v4().to_string(), [7; 32].into()).unwrap();
         let path = workspace_database_path(directory.path());
         let db = Arc::new(Database::initialize_keyed(&path, Arc::new(key)).unwrap());
-        db.seed_official_plugins().unwrap();
+        db.seed_test_packages().unwrap();
         let services = CoreServices::new(directory.path().into(), db.clone()).unwrap();
         let before = services.storage_analysis().unwrap().database.unwrap();
         let usage_for_notes = |usage: &DatabaseUsage| {
             usage
                 .plugins
                 .iter()
-                .find(|plugin| plugin.id == "official.notes")
+                .find(|plugin| plugin.id == "org.example.library")
                 .unwrap()
                 .bytes
         };
@@ -393,7 +393,7 @@ mod tests {
              CREATE INDEX example_body ON notes_storage_example(body);
              INSERT INTO notes_storage_example(body) VALUES ('hello');
              INSERT INTO core_plugin_tables VALUES
-                ('notes_storage_example', 'official.notes', 'storage_example', '{}', 1);
+                ('notes_storage_example', 'org.example.library', 'storage_example', '{}', 1);
              CREATE TABLE discarded(value BLOB);
              INSERT INTO discarded VALUES (zeroblob(65536));
              DROP TABLE discarded;",

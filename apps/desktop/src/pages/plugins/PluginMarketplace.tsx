@@ -103,7 +103,6 @@ export default function PluginMarketplace() {
                     <PluginIdentity
                       plugin={{
                         ...plugin,
-                        managed: true,
                         version: current?.version ?? plugin.version,
                       }}
                     />
@@ -122,7 +121,7 @@ export default function PluginMarketplace() {
                               ))
                             )
                               return;
-                            await plugins.refetch();
+                            await refresh();
                           })
                         }
                       >
@@ -176,11 +175,7 @@ export default function PluginMarketplace() {
                       const current = installed.find((entry) => entry.id === manifest.id);
                       const sameVersion =
                         current?.version === manifest.version &&
-                        !(
-                          current?.managed &&
-                          !current.manifest?.systemVersion &&
-                          manifest.systemVersion
-                        );
+                        !(!current.manifest?.systemVersion && manifest.systemVersion);
                       return (
                         <li key={manifest.id}>
                           <PluginIdentity plugin={manifest} />

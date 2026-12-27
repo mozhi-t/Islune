@@ -886,9 +886,6 @@ body {
   padding: 18px 25px;
   border-top: 1px solid var(--border);
 }
-.reduce-motion .task-list-page * {
-  animation-duration: 0.12s !important;
-}
 .islune-toast-region [data-slot='toast'] {
   align-items: center;
 }

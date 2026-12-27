@@ -305,10 +305,26 @@ async function waitForStorageSheet(page: Page) {
   });
 }
 
+async function seedScrollableNavigation(page: Page) {
+  // A fresh host can have no plugin pages. Supply enough real page declarations to exercise scrolling.
+  await seedPluginCache(page, {
+    plugins: Array.from({ length: 12 }, (_, index) => ({
+      id: 'org.example.tool' + index,
+      name: '示例工具 ' + index,
+      enabled: true,
+      manifest: {
+        entrypoints: { surface: 'embedded', ui: 'ui/index.html' },
+        contributes: { pages: [{ id: 'tool' + index }] },
+      },
+    })),
+  });
+}
+
 test('settings navigation reaches the bottom and stays fixed while content scrolls', async ({
   page,
 }) => {
   await page.goto('/settings');
+  await seedScrollableNavigation(page);
   const navigation = page.getByRole('navigation', { name: '设置分类' });
   await navigation.getByRole('button').first().waitFor();
   const widths = await navigation
@@ -365,6 +381,7 @@ test('settings content tapers toward the exit edge in both navigation directions
 }) => {
   await page.setViewportSize({ width: 780, height: 600 });
   await page.goto('/settings');
+  await seedScrollableNavigation(page);
   await page.addStyleTag({
     content: '.animated-title-incoming, .animated-title-outgoing { animation-play-state: paused; }',
   });

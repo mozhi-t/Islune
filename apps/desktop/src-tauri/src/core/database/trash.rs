@@ -5,17 +5,6 @@ use crate::core::error::CoreResult;
 
 pub const DEFAULT_DAYS: i64 = 30;
 
-#[cfg(test)]
-pub fn days(connection: &Connection, plugin: &str) -> CoreResult<i64> {
-    Ok(
-        super::settings::plugin_value(connection, plugin, "trashRetentionDays")?
-            .as_f64()
-            .map(|number| number as i64)
-            .filter(|days| (1..=365).contains(days))
-            .unwrap_or(DEFAULT_DAYS),
-    )
-}
-
 pub fn expiry(deleted: &str, stored: Option<&str>) -> Option<DateTime<Utc>> {
     let deleted = DateTime::parse_from_rfc3339(deleted).ok()?.to_utc();
     match stored {
@@ -56,6 +45,3 @@ impl super::schema::Retention {
             .checked_add_signed(Duration::days(self.days))
     }
 }
-
-#[cfg(test)]
-include!("../../../../../../tests/fixtures/legacy-plugins/retention.rs");

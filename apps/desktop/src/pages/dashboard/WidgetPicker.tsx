@@ -14,7 +14,7 @@ function Example({ d }: { d: Definition }) {
         <LayoutGrid />
         {d.title}
       </strong>
-      {preview.value && <b>{preview.value}</b>}
+      {preview.value && <b data-long={preview.value.length > 6}>{preview.value}</b>}
       {preview.rows?.slice(0, 3).map((line, i) => (
         <small key={i}>{line}</small>
       ))}

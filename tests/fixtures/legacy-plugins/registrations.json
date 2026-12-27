@@ -1,0 +1,1279 @@
+[
+  {
+    "manifest": {
+      "apiVersion": "1.x",
+      "author": "Islune",
+      "contributes": {
+        "resources": [
+          {
+            "actions": ["read", "create"],
+            "table": "documents",
+            "type": "documents"
+          },
+          {
+            "actions": ["read", "create"],
+            "table": "tags",
+            "type": "tags"
+          }
+        ]
+      },
+      "dbNamespace": "notes",
+      "id": "official.notes",
+      "name": "笔记",
+      "permissions": ["storage.own", "resources.read", "resources.write"],
+      "version": "1.0.0"
+    },
+    "schema": {
+      "schemaVersion": 6,
+      "tables": [
+        {
+          "columns": [
+            {
+              "default": "",
+              "name": "title",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": {},
+              "name": "content",
+              "notNull": true,
+              "type": "JSON"
+            },
+            {
+              "default": "",
+              "name": "plain_text",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "name": "import_markdown",
+              "type": "TEXT"
+            },
+            {
+              "name": "folder_id",
+              "type": "TEXT"
+            },
+            {
+              "default": [],
+              "name": "tags",
+              "notNull": true,
+              "type": "JSON"
+            },
+            {
+              "default": 0,
+              "name": "favorite",
+              "notNull": true,
+              "type": "INTEGER"
+            },
+            {
+              "default": 0,
+              "name": "archived",
+              "notNull": true,
+              "type": "INTEGER"
+            },
+            {
+              "name": "last_opened_at",
+              "type": "TEXT"
+            },
+            {
+              "default": 0,
+              "name": "locked",
+              "notNull": true,
+              "type": "INTEGER"
+            },
+            {
+              "default": 0,
+              "name": "sort_order",
+              "notNull": true,
+              "type": "INTEGER"
+            },
+            {
+              "name": "purged_at",
+              "type": "TEXT"
+            },
+            {
+              "name": "trash_expires_at",
+              "type": "TEXT"
+            }
+          ],
+          "name": "documents",
+          "search": {
+            "title": "title",
+            "fields": ["content", "plain_text"]
+          },
+          "retention": {
+            "days": 30,
+            "setting": "trashRetentionDays",
+            "tombstone": true,
+            "preserve": []
+          }
+        },
+        {
+          "columns": [
+            {
+              "default": "",
+              "name": "name",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "name": "parent_id",
+              "type": "TEXT"
+            },
+            {
+              "default": 0,
+              "name": "sort_order",
+              "notNull": true,
+              "type": "INTEGER"
+            }
+          ],
+          "name": "folders",
+          "search": {
+            "title": "name",
+            "fields": []
+          }
+        },
+        {
+          "columns": [
+            {
+              "default": "",
+              "name": "document_id",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "block_id",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": 1,
+              "name": "revision",
+              "notNull": true,
+              "type": "INTEGER"
+            },
+            {
+              "default": {},
+              "name": "snapshot",
+              "notNull": true,
+              "type": "JSON"
+            },
+            {
+              "default": "",
+              "name": "operation",
+              "notNull": true,
+              "type": "TEXT"
+            }
+          ],
+          "indexes": [
+            {
+              "columns": ["document_id", "block_id", "revision"],
+              "name": "identity"
+            }
+          ],
+          "name": "block_revisions"
+        },
+        {
+          "columns": [
+            {
+              "default": "",
+              "name": "name",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "color",
+              "notNull": true,
+              "type": "TEXT"
+            }
+          ],
+          "name": "tags",
+          "search": {
+            "title": "name",
+            "fields": []
+          }
+        },
+        {
+          "columns": [
+            {
+              "default": "",
+              "name": "document_id",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "title",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": {},
+              "name": "content",
+              "notNull": true,
+              "type": "JSON"
+            },
+            {
+              "default": "",
+              "name": "plain_text",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": 1,
+              "name": "document_version",
+              "notNull": true,
+              "type": "INTEGER"
+            },
+            {
+              "name": "result_content",
+              "type": "JSON"
+            },
+            {
+              "default": "",
+              "name": "operation",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "name": "source_revision_id",
+              "type": "TEXT"
+            },
+            {
+              "default": {},
+              "name": "summary",
+              "notNull": true,
+              "type": "JSON"
+            }
+          ],
+          "name": "revisions",
+          "search": {
+            "title": "title",
+            "fields": ["content", "plain_text"]
+          }
+        },
+        {
+          "columns": [
+            {
+              "default": "",
+              "name": "document_id",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "tag_id",
+              "notNull": true,
+              "type": "TEXT"
+            }
+          ],
+          "name": "document_tags"
+        },
+        {
+          "columns": [
+            {
+              "default": "",
+              "name": "source_id",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "target_plugin_id",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "target_type",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "target_id",
+              "notNull": true,
+              "type": "TEXT"
+            }
+          ],
+          "name": "links"
+        }
+      ],
+      "syncFrom": 1
+    }
+  },
+  {
+    "manifest": {
+      "apiVersion": "1.x",
+      "author": "Islune",
+      "contributes": {
+        "resources": [
+          {
+            "actions": ["read", "create"],
+            "table": "events",
+            "type": "events"
+          },
+          {
+            "actions": ["read", "create"],
+            "table": "tasks",
+            "type": "tasks"
+          },
+          {
+            "actions": ["read", "create"],
+            "table": "categories",
+            "type": "categories"
+          }
+        ]
+      },
+      "dbNamespace": "task_list",
+      "id": "official.task-list",
+      "name": "任务清单",
+      "permissions": ["storage.own", "resources.read", "resources.write", "notifications.send"],
+      "version": "2.0.0"
+    },
+    "schema": {
+      "schemaVersion": 3,
+      "syncFrom": 1,
+      "tables": [
+        {
+          "columns": [
+            {
+              "default": "",
+              "name": "title",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "description",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "start_at",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "end_at",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": 0,
+              "name": "all_day",
+              "notNull": true,
+              "type": "INTEGER"
+            },
+            {
+              "default": "Asia/Shanghai",
+              "name": "timezone",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "location",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": {},
+              "name": "recurrence",
+              "notNull": true,
+              "type": "JSON"
+            },
+            {
+              "default": "",
+              "name": "color",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": 15,
+              "name": "reminder_minutes",
+              "notNull": true,
+              "type": "INTEGER"
+            },
+            {
+              "default": "confirmed",
+              "name": "status",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "name": "category_id",
+              "type": "TEXT"
+            }
+          ],
+          "name": "events",
+          "search": {
+            "title": "title",
+            "fields": ["description"]
+          }
+        },
+        {
+          "columns": [
+            {
+              "default": "",
+              "name": "title",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "description",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "name": "due_at",
+              "type": "TEXT"
+            },
+            {
+              "default": 0,
+              "name": "completed",
+              "notNull": true,
+              "type": "INTEGER"
+            },
+            {
+              "default": 0,
+              "name": "priority",
+              "notNull": true,
+              "type": "INTEGER"
+            },
+            {
+              "name": "event_id",
+              "type": "TEXT"
+            },
+            {
+              "name": "parent_id",
+              "type": "TEXT"
+            },
+            {
+              "name": "project_id",
+              "type": "TEXT"
+            },
+            {
+              "default": 15,
+              "name": "reminder_minutes",
+              "notNull": true,
+              "type": "INTEGER"
+            },
+            {
+              "default": [],
+              "name": "tags",
+              "notNull": true,
+              "type": "JSON"
+            },
+            {
+              "default": {},
+              "name": "recurrence",
+              "notNull": true,
+              "type": "JSON"
+            },
+            {
+              "name": "completed_at",
+              "type": "TEXT"
+            },
+            {
+              "name": "due_date",
+              "type": "TEXT"
+            },
+            {
+              "name": "due_time",
+              "type": "TEXT"
+            },
+            {
+              "default": "Asia/Shanghai",
+              "name": "timezone",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": 0,
+              "name": "pinned",
+              "notNull": true,
+              "type": "INTEGER"
+            },
+            {
+              "default": 0,
+              "name": "notify_enabled",
+              "notNull": true,
+              "type": "INTEGER"
+            },
+            {
+              "default": [],
+              "name": "reminder_offsets",
+              "notNull": true,
+              "type": "JSON"
+            },
+            {
+              "name": "series_id",
+              "type": "TEXT"
+            },
+            {
+              "name": "occurrence_at",
+              "type": "TEXT"
+            },
+            {
+              "default": 0,
+              "name": "overridden",
+              "notNull": true,
+              "type": "INTEGER"
+            },
+            {
+              "name": "purged_at",
+              "type": "TEXT"
+            },
+            {
+              "name": "trash_expires_at",
+              "type": "TEXT"
+            },
+            {
+              "name": "completed_cleanup_at",
+              "type": "TEXT"
+            },
+            {
+              "default": {},
+              "name": "legacy_event",
+              "notNull": true,
+              "type": "JSON"
+            }
+          ],
+          "name": "tasks",
+          "search": {
+            "title": "title",
+            "fields": ["description"]
+          },
+          "retention": {
+            "days": 30,
+            "setting": "trashRetentionDays",
+            "tombstone": true,
+            "preserve": ["series_id", "occurrence_at"]
+          }
+        },
+        {
+          "columns": [
+            {
+              "default": {},
+              "name": "template",
+              "notNull": true,
+              "type": "JSON"
+            },
+            {
+              "default": {},
+              "name": "recurrence",
+              "notNull": true,
+              "type": "JSON"
+            },
+            {
+              "default": "",
+              "name": "anchor",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "Asia/Shanghai",
+              "name": "timezone",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": 1,
+              "name": "enabled",
+              "notNull": true,
+              "type": "INTEGER"
+            },
+            {
+              "name": "generated_until",
+              "type": "TEXT"
+            }
+          ],
+          "name": "series"
+        },
+        {
+          "columns": [
+            {
+              "default": "",
+              "name": "task_id",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "title",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": 0,
+              "name": "completed",
+              "notNull": true,
+              "type": "INTEGER"
+            },
+            {
+              "default": 0,
+              "name": "sort_order",
+              "notNull": true,
+              "type": "INTEGER"
+            }
+          ],
+          "name": "subtasks",
+          "search": {
+            "title": "title",
+            "fields": []
+          }
+        },
+        {
+          "columns": [
+            {
+              "default": "",
+              "name": "name",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "color",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "description",
+              "notNull": true,
+              "type": "TEXT"
+            }
+          ],
+          "name": "categories",
+          "search": {
+            "title": "name",
+            "fields": ["description"]
+          }
+        },
+        {
+          "columns": [
+            {
+              "default": "",
+              "name": "resource_type",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "resource_id",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "remind_at",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": 15,
+              "name": "minutes_before",
+              "notNull": true,
+              "type": "INTEGER"
+            },
+            {
+              "default": "pending",
+              "name": "status",
+              "notNull": true,
+              "type": "TEXT"
+            }
+          ],
+          "name": "reminders"
+        },
+        {
+          "columns": [
+            {
+              "default": "",
+              "name": "resource_type",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "resource_id",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "rule",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": [],
+              "name": "exceptions",
+              "notNull": true,
+              "type": "JSON"
+            },
+            {
+              "name": "until_at",
+              "type": "TEXT"
+            }
+          ],
+          "name": "recurrence"
+        }
+      ]
+    }
+  },
+  {
+    "manifest": {
+      "apiVersion": "1.x",
+      "author": "Islune",
+      "contributes": {
+        "resources": [
+          {
+            "actions": ["read", "create"],
+            "table": "items",
+            "type": "items"
+          },
+          {
+            "actions": ["read"],
+            "table": "tags",
+            "type": "tags"
+          }
+        ]
+      },
+      "dbNamespace": "fragments",
+      "id": "official.fragments",
+      "name": "碎片笔记",
+      "permissions": ["storage.own", "resources.read", "resources.write"],
+      "version": "2.0.0"
+    },
+    "schema": {
+      "schemaVersion": 4,
+      "syncFrom": 1,
+      "tables": [
+        {
+          "columns": [
+            {
+              "default": "",
+              "name": "title",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "name": "document",
+              "type": "JSON"
+            },
+            {
+              "name": "purged_at",
+              "type": "TEXT"
+            },
+            {
+              "name": "trash_expires_at",
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "content",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "url",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "category",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "inbox",
+              "name": "status",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": 0,
+              "name": "favorite",
+              "notNull": true,
+              "type": "INTEGER"
+            },
+            {
+              "default": [],
+              "name": "tags",
+              "notNull": true,
+              "type": "JSON"
+            },
+            {
+              "default": [],
+              "name": "attachment_ids",
+              "notNull": true,
+              "type": "JSON"
+            },
+            {
+              "default": {},
+              "name": "converted_to",
+              "notNull": true,
+              "type": "JSON"
+            }
+          ],
+          "name": "items",
+          "search": {
+            "title": "title",
+            "fields": ["content", "url"]
+          },
+          "retention": {
+            "days": 30,
+            "setting": "trashRetentionDays",
+            "tombstone": false,
+            "preserve": []
+          }
+        },
+        {
+          "columns": [
+            {
+              "default": "",
+              "name": "name",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "color",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "path",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "name": "parent_id",
+              "type": "TEXT"
+            }
+          ],
+          "derived": true,
+          "name": "tags",
+          "search": {
+            "title": "name",
+            "fields": []
+          }
+        },
+        {
+          "columns": [
+            {
+              "default": "",
+              "name": "item_id",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "tag_id",
+              "notNull": true,
+              "type": "TEXT"
+            }
+          ],
+          "derived": true,
+          "name": "item_tags"
+        }
+      ]
+    }
+  },
+  {
+    "manifest": {
+      "apiVersion": "1.x",
+      "author": "Islune",
+      "contributes": {
+        "resources": [
+          {
+            "actions": ["read", "create"],
+            "table": "services",
+            "type": "services"
+          },
+          {
+            "actions": ["read", "create"],
+            "table": "payments",
+            "type": "payments"
+          },
+          {
+            "actions": ["read", "create"],
+            "table": "categories",
+            "type": "categories"
+          }
+        ]
+      },
+      "dbNamespace": "subs",
+      "id": "official.subscriptions",
+      "name": "订阅与开销",
+      "permissions": ["storage.own", "resources.read", "resources.write", "notifications.send"],
+      "version": "1.0.0"
+    },
+    "schema": {
+      "schemaVersion": 1,
+      "syncFrom": 1,
+      "tables": [
+        {
+          "columns": [
+            {
+              "default": "",
+              "name": "name",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "category",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "description",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": 0,
+              "name": "price_minor",
+              "notNull": true,
+              "type": "INTEGER"
+            },
+            {
+              "default": "CNY",
+              "name": "currency",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "month",
+              "name": "billing_cycle",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": 1,
+              "name": "billing_interval",
+              "notNull": true,
+              "type": "INTEGER"
+            },
+            {
+              "default": "",
+              "name": "start_date",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "next_billing_date",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "name": "trial_end_date",
+              "type": "TEXT"
+            },
+            {
+              "name": "cancel_before_date",
+              "type": "TEXT"
+            },
+            {
+              "default": 1,
+              "name": "auto_renew",
+              "notNull": true,
+              "type": "INTEGER"
+            },
+            {
+              "default": "",
+              "name": "payment_method",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "active",
+              "name": "status",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": {},
+              "name": "reminder_policy",
+              "notNull": true,
+              "type": "JSON"
+            },
+            {
+              "default": "",
+              "name": "url",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "notes",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": 3,
+              "name": "reminder_days",
+              "notNull": true,
+              "type": "INTEGER"
+            }
+          ],
+          "name": "services",
+          "search": {
+            "title": "name",
+            "fields": ["description", "url", "notes"]
+          }
+        },
+        {
+          "columns": [
+            {
+              "default": "",
+              "name": "service_id",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": 0,
+              "name": "amount_minor",
+              "notNull": true,
+              "type": "INTEGER"
+            },
+            {
+              "default": "CNY",
+              "name": "currency",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "paid_at",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "notes",
+              "notNull": true,
+              "type": "TEXT"
+            }
+          ],
+          "name": "payments"
+        },
+        {
+          "columns": [
+            {
+              "default": "",
+              "name": "name",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "color",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "icon",
+              "notNull": true,
+              "type": "TEXT"
+            }
+          ],
+          "name": "categories",
+          "search": {
+            "title": "name",
+            "fields": []
+          }
+        },
+        {
+          "columns": [
+            {
+              "default": "",
+              "name": "service_id",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "remind_at",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "billing",
+              "name": "kind",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "pending",
+              "name": "status",
+              "notNull": true,
+              "type": "TEXT"
+            }
+          ],
+          "name": "reminders"
+        }
+      ]
+    }
+  },
+  {
+    "manifest": {
+      "apiVersion": "1.x",
+      "author": "Islune",
+      "contributes": {
+        "resources": [
+          {
+            "actions": ["read", "create"],
+            "table": "boards",
+            "type": "boards"
+          }
+        ]
+      },
+      "dbNamespace": "whiteboard",
+      "id": "official.whiteboard",
+      "name": "白板",
+      "permissions": ["storage.own", "resources.read", "resources.write"],
+      "version": "1.0.0"
+    },
+    "schema": {
+      "schemaVersion": 1,
+      "syncFrom": 1,
+      "tables": [
+        {
+          "beforeUpdate": {
+            "fields": {
+              "app_state": "app_state",
+              "board_id": "id",
+              "board_version": "version",
+              "elements": "elements",
+              "files": "files"
+            },
+            "into": "revisions",
+            "setting": "historyEnabled"
+          },
+          "columns": [
+            {
+              "default": "",
+              "name": "title",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": [],
+              "name": "elements",
+              "notNull": true,
+              "type": "JSON"
+            },
+            {
+              "default": {},
+              "name": "app_state",
+              "notNull": true,
+              "type": "JSON"
+            },
+            {
+              "default": {},
+              "name": "files",
+              "notNull": true,
+              "type": "JSON"
+            },
+            {
+              "default": 0,
+              "name": "favorite",
+              "notNull": true,
+              "type": "INTEGER"
+            }
+          ],
+          "name": "boards",
+          "search": {
+            "title": "title",
+            "fields": []
+          }
+        },
+        {
+          "columns": [
+            {
+              "default": "",
+              "name": "board_id",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": [],
+              "name": "elements",
+              "notNull": true,
+              "type": "JSON"
+            },
+            {
+              "default": {},
+              "name": "app_state",
+              "notNull": true,
+              "type": "JSON"
+            },
+            {
+              "default": {},
+              "name": "files",
+              "notNull": true,
+              "type": "JSON"
+            },
+            {
+              "default": 1,
+              "name": "board_version",
+              "notNull": true,
+              "type": "INTEGER"
+            }
+          ],
+          "name": "revisions"
+        },
+        {
+          "columns": [
+            {
+              "default": "",
+              "name": "board_id",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "element_id",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "plugin_id",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "resource_type",
+              "notNull": true,
+              "type": "TEXT"
+            },
+            {
+              "default": "",
+              "name": "resource_id",
+              "notNull": true,
+              "type": "TEXT"
+            }
+          ],
+          "name": "resources"
+        }
+      ]
+    }
+  }
+]

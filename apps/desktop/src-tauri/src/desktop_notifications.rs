@@ -584,7 +584,7 @@ mod tests {
     fn popup_stack_only_reserves_action_space_for_visible_tasks() {
         let basic = PopupItem::from(&json!({}));
         let task = PopupItem::from(
-            &json!({"resourceRef":{"pluginId":"official.task-list","resourceId":"a"}}),
+            &json!({"resourceRef":{"pluginId":"org.example.schedule","resourceId":"a"}}),
         );
         assert_eq!(popup_height(std::iter::empty()), 0.0);
         assert_eq!(popup_height([&basic].into_iter()), 128.0);

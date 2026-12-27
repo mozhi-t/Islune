@@ -89,7 +89,7 @@ fn minio_credentials_and_offline_endpoint_preserve_queue_until_reconnected() {
         service_b.sync_now().await.unwrap();
         let last_sync_at = service_a.status().unwrap().last_sync_at;
         a.dispatch(
-            "official.notes",
+            "org.example.library",
             "update",
             json!({"table":"documents","where":{"id":"n1"},"values":{"title":"queued before credential failure"}}),
         )
@@ -137,7 +137,7 @@ fn minio_credentials_and_offline_endpoint_preserve_queue_until_reconnected() {
         assert_eq!(queued_operations(&a), original_queue);
         assert_eq!(provider.list(&prefix).await.unwrap(), remote_before);
         a.dispatch(
-            "official.notes",
+            "org.example.library",
             "update",
             json!({"table":"documents","where":{"id":"n1"},"values":{"title":"latest local edit while offline"}}),
         )
@@ -146,7 +146,7 @@ fn minio_credentials_and_offline_endpoint_preserve_queue_until_reconnected() {
         assert!(extended_queue.len() > original_queue.len());
         assert_eq!(&extended_queue[..original_queue.len()], original_queue);
         b.dispatch(
-            "official.notes",
+            "org.example.library",
             "insert",
             json!({"table":"documents","values":{"id":"device-b-online","title":"B remained online"}}),
         )

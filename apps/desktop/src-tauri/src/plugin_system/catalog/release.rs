@@ -61,12 +61,20 @@ pub(super) fn parse_manifest(
     catalog: Option<&[u8]>,
     tag: Option<&str>,
 ) -> CoreResult<Manifest> {
+    parse_for_source(value, catalog, tag, &crate::core::plugin::publisher::SOURCE)
+}
+pub(super) fn parse_for_source(
+    value: serde_json::Value,
+    catalog: Option<&[u8]>,
+    tag: Option<&str>,
+    source: &crate::core::plugin::publisher::Distribution,
+) -> CoreResult<Manifest> {
     let manifest = match value["schemaVersion"].as_u64() {
         Some(1) => serde_json::from_value(value)?,
         Some(2) => with_catalog(serde_json::from_value(value)?, catalog)?,
         _ => return Err(failure("目录发布清单版本不受支持")),
     };
-    validate_manifest(&manifest, tag.unwrap_or(&manifest.release_tag))?;
+    validate_manifest(&manifest, tag.unwrap_or(&manifest.release_tag), source)?;
     Ok(manifest)
 }
 
@@ -132,10 +140,11 @@ mod tests {
     use serde_json::{Value, json};
 
     fn batch() -> (Value, Vec<u8>) {
-        let entries: Vec<_> = crate::core::database::legacy_fixtures::IDENTITIES
+        let entries: Vec<_> = ["alpha", "beta", "gamma"]
             .iter()
             .enumerate()
-            .map(|(index, (id, _))| {
+            .map(|(index, slug)| {
+                let id = format!("{}{slug}", crate::core::plugin::publisher::SOURCE.prefix);
                 json!({
                     "id": id, "name": "插件", "nameEn": "Plugin", "description": "描述",
                     "version": "1.0.1",
@@ -175,10 +184,7 @@ mod tests {
         let (manifest, catalog) = batch();
         let validated =
             parse_manifest(manifest, Some(&catalog), Some("plugins-2026-12-13")).unwrap();
-        assert_eq!(
-            validated.plugins.len(),
-            crate::core::database::legacy_fixtures::IDENTITIES.len()
-        );
+        assert_eq!(validated.plugins.len(), 3);
         let unrestricted = &validated.plugins[0];
         assert!(unrestricted.supports_host(&Version::parse("0.0.0-beta.1").unwrap()));
         let bounded = &validated.plugins[1];

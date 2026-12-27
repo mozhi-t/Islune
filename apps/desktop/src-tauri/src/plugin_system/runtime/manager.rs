@@ -55,6 +55,15 @@ fn lock_error<T>(_: std::sync::PoisonError<T>) -> CoreError {
     CoreError::new("PLUGIN_ERROR", "插件管理器不可用，请重新启动应用")
 }
 
+pub(crate) fn is_upgrade(
+    current: &semver::Version,
+    on_system: bool,
+    next: &semver::Version,
+    has_system: bool,
+) -> bool {
+    next > current || (next == current && !on_system && has_system)
+}
+
 impl PluginManager {
     pub fn new(root: PathBuf, database: Arc<Database>) -> CoreResult<Self> {
         fs::create_dir_all(&root)?;
@@ -131,6 +140,51 @@ impl PluginManager {
         .inspection)
     }
 
+    pub(crate) fn update_sources(&self) -> CoreResult<Vec<publisher::Distribution>> {
+        let mut sources = vec![publisher::SOURCE.clone()];
+        let path = self.root.join("update-sources.json");
+        if self.database.get_setting("ui.pluginPreferences")?["allowThirdParty"] != true
+            || !path.is_file()
+        {
+            return Ok(sources);
+        }
+        if fs::metadata(&path)?.len() > 65536 {
+            return Err(invalid("插件更新源配置过大"));
+        }
+        let feeds: Vec<publisher::Feed> = serde_json::from_slice(&fs::read(path)?)?;
+        if feeds.len() > 16 {
+            return Err(invalid("插件更新源数量过多"));
+        }
+        let keys = self.trusted_keys.read().map_err(lock_error)?;
+        for feed in feeds {
+            let source = feed.resolve(&keys)?;
+            if sources.iter().any(|s| {
+                s.prefix.starts_with(&source.prefix) || source.prefix.starts_with(&s.prefix)
+            }) {
+                return Err(invalid("插件更新源命名空间重复"));
+            }
+            sources.push(source);
+        }
+        Ok(sources)
+    }
+
+    pub(crate) fn matches_source(
+        &self,
+        id: &str,
+        source: &publisher::Distribution,
+    ) -> CoreResult<bool> {
+        if !source.accepts(id) {
+            return Ok(false);
+        }
+        if publisher::owns(id) {
+            return Ok(true);
+        }
+        Ok(self.database.package_receipt(id)?.is_some_and(|receipt| {
+            receipt.signature == format!("verified:{}", source.key_id)
+                && receipt.signer_key.as_ref() == Some(&source.public_key)
+        }))
+    }
+
     pub fn market_catalog(&self) -> CoreResult<Value> {
         let preferences = self.database.get_setting("ui.pluginPreferences")?;
         let allow_third_party = preferences["allowThirdParty"] == true;
@@ -169,15 +223,34 @@ impl PluginManager {
                 let latest = third_party
                     .entry(id)
                     .or_insert_with(|| (version.clone(), package.clone()));
-                if version > latest.0 {
+                if is_upgrade(
+                    &latest.0,
+                    latest.1["manifest"]["systemVersion"].is_string(),
+                    &version,
+                    package["manifest"]["systemVersion"].is_string(),
+                ) {
                     *latest = (version, package);
                 }
             }
         }
-        let managed = self.database.distribution_catalog()?;
+        let mut listed = self.database.distribution_catalog(allow_third_party)?;
+        // Legacy registrations have data but no executable package. A catalog
+        // entry must refer to an installed package or a recoverable cache.
+        listed.retain(|entry| {
+            entry["entrypoints"]["wasm"].is_string()
+                && (entry["installed"] == true
+                    || entry["id"].as_str().is_some_and(|id| {
+                        self.root
+                            .join(".offline")
+                            .join(id)
+                            .join("manifest.json")
+                            .is_file()
+                            || self.root.join(id).join("signature.json").is_file()
+                    }))
+        });
         Ok(serde_json::json!({
             "allowThirdParty": allow_third_party,
-            "catalog": managed,
+            "catalog": listed,
             "thirdParty": third_party.into_values().map(|(_, package)| package).collect::<Vec<_>>(),
         }))
     }
@@ -188,9 +261,12 @@ impl PluginManager {
         let mut updates = serde_json::Map::new();
         for package in catalog["thirdParty"].as_array().into_iter().flatten() {
             let manifest = &package["manifest"];
-            let Some(current) = installed.as_array().into_iter().flatten().find(|plugin| {
-                plugin["id"] == manifest["id"] && plugin["dbNamespace"] == manifest["dbNamespace"]
-            }) else {
+            let Some(installed_plugin) =
+                installed.as_array().into_iter().flatten().find(|plugin| {
+                    plugin["id"] == manifest["id"]
+                        && plugin["dbNamespace"] == manifest["dbNamespace"]
+                })
+            else {
                 continue;
             };
             if let (Some(id), Some(version), Some(current)) = (
@@ -198,11 +274,15 @@ impl PluginManager {
                 manifest["version"]
                     .as_str()
                     .and_then(|value| semver::Version::parse(value).ok()),
-                current["version"]
+                installed_plugin["version"]
                     .as_str()
                     .and_then(|value| semver::Version::parse(value).ok()),
-            ) && version > current
-            {
+            ) && is_upgrade(
+                &current,
+                installed_plugin["systemVersion"].is_string(),
+                &version,
+                manifest["systemVersion"].is_string(),
+            ) {
                 updates.insert(
                     id.into(),
                     serde_json::json!({"version": version.to_string(), "path": package["path"]}),
@@ -246,13 +326,46 @@ impl PluginManager {
         expected_system: Option<&str>,
         progress: impl Fn(u8),
     ) -> CoreResult<bool> {
+        self.install_release(
+            package_path,
+            &publisher::SOURCE,
+            (
+                expected_id,
+                expected_version,
+                expected_digest,
+                expected_system,
+            ),
+            progress,
+        )
+    }
+
+    pub(crate) fn install_release(
+        &self,
+        package_path: &Path,
+        source: &publisher::Distribution,
+        (expected_id, expected_version, expected_digest, expected_system): (
+            &str,
+            &str,
+            Option<&str>,
+            Option<&str>,
+        ),
+        progress: impl Fn(u8),
+    ) -> CoreResult<bool> {
         let _guard = self.lifecycle.lock().map_err(lock_error)?;
         self.recover_installations()?;
+        if !self.matches_source(expected_id, source)?
+            || (source != &*publisher::SOURCE && !self.update_sources()?.contains(source))
+        {
+            return Err(invalid("插件更新源未获得授权"));
+        }
         progress(10);
-        let package =
-            installer::prepare(package_path, &self.root.join(".staging"), &BTreeMap::new())?;
+        let package = installer::prepare(
+            package_path,
+            &self.root.join(".staging"),
+            &*self.trusted_keys.read().map_err(lock_error)?,
+        )?;
         let manifest = &package.inspection.manifest;
-        if !package.inspection.managed
+        if package.inspection.signature != format!("verified:{}", source.key_id)
             || manifest.id != expected_id
             || manifest.version != expected_version
             || expected_system
@@ -296,6 +409,12 @@ impl PluginManager {
         if old.managed != package.managed {
             return Err(invalid("更新包来源与已安装插件不符"));
         }
+        if let Some(receipt) = self.database.package_receipt(&manifest.id)?
+            && (receipt.signature != package.signature || receipt.signer_key != package.signer_key)
+            && (receipt.signature != "unsigned" || intent != InstallIntent::Explicit)
+        {
+            return Err(invalid("更新包与原安装包的签名者不一致"));
+        }
         if !old.installed && intent == InstallIntent::Background {
             return Ok(InstallPlan::Skip);
         }
@@ -315,10 +434,17 @@ impl PluginManager {
         }
         let previous =
             semver::Version::parse(&old.version).map_err(|_| invalid("已安装版本无效"))?;
-        let adopts_system =
-            package.managed && old.system_version.is_none() && manifest.system_version.is_some();
         let missing = !self.root.join(&manifest.id).join("manifest.json").is_file();
-        if next < previous || (old.installed && next == previous && !missing && !adopts_system) {
+        if next < previous
+            || (old.installed
+                && !missing
+                && !is_upgrade(
+                    &previous,
+                    old.system_version.is_some(),
+                    &next,
+                    manifest.system_version.is_some(),
+                ))
+        {
             return if intent == InstallIntent::Background {
                 Ok(InstallPlan::Skip)
             } else {
@@ -391,7 +517,10 @@ impl PluginManager {
             granted_permissions,
             package.settings.as_ref(),
             package.inspection.managed,
-            archive.as_deref(),
+            crate::core::database::PackageMetadata {
+                archive: archive.as_deref(),
+                receipt: Some(&package.receipt),
+            },
         );
         if let Err(error) = registration {
             installer::safe_remove_directory(&self.root, &destination)?;
@@ -508,9 +637,10 @@ impl PluginManager {
         let rollback_name = format!("{}-{}", id, uuid::Uuid::new_v4());
         let rollback = self.root.join(".rollback").join(&rollback_name);
         let journal_path = self.root.join(".journal").join(format!("{id}.json"));
-        // The distribution supplies offline reinstalls. The active package is
-        // always removed first and no cached code is executable by the registry.
-        let cache = record.managed && has_files;
+        // Never cache unverified legacy unsigned files. New installs have a transactional receipt.
+        let cache = has_files
+            && (self.database.package_receipt(id)?.is_some()
+                || destination.join("signature.json").is_file());
         let journal = InstallJournal {
             id: id.into(),
             version: record.version,
@@ -562,17 +692,21 @@ impl PluginManager {
     pub fn restore_catalog(&self, id: &str) -> CoreResult<()> {
         let _guard = self.lifecycle.lock().map_err(lock_error)?;
         self.recover_installations()?;
-        if !publisher::owns(id) {
-            return Err(invalid("插件不属于此发布目录"));
-        }
         let record = self
             .database
             .plugin_install_record(id)?
-            .filter(|r| r.managed && !r.installed)
+            .filter(|r| !r.installed)
             .ok_or_else(|| CoreError::new("PLUGIN_NOT_FOUND", "未找到已卸载的目录插件"))?;
+        if !record.managed
+            && self.database.get_setting("ui.pluginPreferences")?["allowThirdParty"] != true
+        {
+            return Err(CoreError::new(
+                "THIRD_PARTY_DISABLED",
+                "本地插件包安装已关闭",
+            ));
+        }
         if !record.packaged {
-            self.database.restore_catalog_plugin(id)?;
-            return self.refresh_registry();
+            return Err(invalid("旧版记录没有可恢复的插件包，请重新导入安装包"));
         }
         let cached = self.root.join(".offline").join(id);
         // Previous versions left uninstalled packages in the active directory.
@@ -581,9 +715,14 @@ impl PluginManager {
         } else {
             self.root.join(id)
         };
-        let package =
-            installer::prepare_cached(&directory, &self.root.join(".staging"), &BTreeMap::new())?;
-        if !package.inspection.managed || package.inspection.manifest.id != id {
+        let receipt = self.database.package_receipt(id)?;
+        let package = installer::prepare_cached(
+            &directory,
+            receipt.as_ref(),
+            &self.root.join(".staging"),
+            &*self.trusted_keys.read().map_err(lock_error)?,
+        )?;
+        if package.inspection.manifest.id != id {
             return Err(invalid("恢复包与目录发布者身份不匹配"));
         }
         self.install_with_saved_permissions(&package, InstallIntent::Restore, |_| {})?;

@@ -1,128 +1,32 @@
-use super::{Database, fragments, query, schema};
+use super::{Database, query, schema};
+const TARGET: &str = "official.fragments";
 use serde_json::{Value, json};
 use tempfile::TempDir;
 fn database() -> Database {
     let db = Database::open(std::path::Path::new(":memory:")).unwrap();
-    db.seed_official_plugins().unwrap();
+    db.seed_legacy_workspace().unwrap();
     db
 }
 fn insert(db: &Database, content: &str) -> Value {
     db.dispatch(
-        fragments::PLUGIN,
+        TARGET,
         "insert",
         json!({"table":"items","values":{"content":content}}),
     )
     .unwrap()
 }
-#[test]
-fn fragment_tags_counts_filters_trash_restore_and_purge_are_consistent() {
-    let db = database();
-    let one = insert(&db, "想法 #学习 #学习/前端 #学习/前端");
-    let _two = insert(&db, "另一个 #学习/前端/React");
-    assert_eq!(one["document"]["format"], "islune.fragment");
-    assert_eq!(one["tags"].as_array().unwrap().len(), 2);
-    let tree = db
-        .dispatch(fragments::PLUGIN, "fragments.tagTree", json!({}))
-        .unwrap();
-    assert_eq!(
-        tree.as_array()
-            .unwrap()
-            .iter()
-            .find(|r| r["path"] == "学习")
-            .unwrap()["count"],
-        2
-    );
-    let list = db
-        .dispatch(
-            fragments::PLUGIN,
-            "fragments.list",
-            json!({"tagPath":"学习"}),
-        )
-        .unwrap();
-    assert_eq!(list["items"].as_array().unwrap().len(), 2);
-    db.dispatch(
-        fragments::PLUGIN,
-        "delete",
-        json!({"table":"items","where":{"id":one["id"]}}),
-    )
-    .unwrap();
-    let trash = db
-        .dispatch(
-            fragments::PLUGIN,
-            "fragments.list",
-            json!({"deletedOnly":true}),
-        )
-        .unwrap();
-    assert_eq!(trash["items"][0]["id"], one["id"]);
-    db.dispatch(
-        fragments::PLUGIN,
-        "restore",
-        json!({"table":"items","where":{"id":one["id"]}}),
-    )
-    .unwrap();
-    db.dispatch(
-        fragments::PLUGIN,
-        "delete",
-        json!({"table":"items","where":{"id":one["id"]}}),
-    )
-    .unwrap();
-    db.purge_record(fragments::PLUGIN, "items", one["id"].as_str().unwrap())
-        .unwrap();
-    assert_eq!(
-        db.dispatch(
-            fragments::PLUGIN,
-            "fragments.list",
-            json!({"deletedOnly":true})
-        )
-        .unwrap()["items"],
-        json!([])
-    );
-    let conn = db.connection.lock().unwrap();
-    assert_eq!(
-        conn.query_row(
-            "SELECT count(*) FROM fragments_items WHERE id=?1",
-            [one["id"].as_str().unwrap()],
-            |r| r.get::<_, i64>(0)
-        )
-        .unwrap(),
-        0
-    );
-}
-#[test]
-fn fragment_cursor_projection_validation_and_stale_writes_are_atomic() {
-    let db = database();
-    let first = insert(&db, "中文 #标签/子标签");
-    insert(&db, "普通 C# https://site/#anchor");
-    insert(&db, "第三条");
-    let page = db
-        .dispatch(fragments::PLUGIN, "fragments.list", json!({"limit":2}))
-        .unwrap();
-    let next = db
-        .dispatch(
-            fragments::PLUGIN,
-            "fragments.list",
-            json!({"limit":2,"cursor":page["nextCursor"]}),
-        )
-        .unwrap();
-    assert_eq!(next["items"].as_array().unwrap().len(), 1);
-    let current=db.dispatch(fragments::PLUGIN,"update",json!({"table":"items","where":{"id":first["id"]},"values":{"content":"替换 #新标签"},"expectedVersion":1})).unwrap();
-    let count = db.pending_sync_changes().unwrap().len();
-    assert_eq!(db.dispatch(fragments::PLUGIN,"update",json!({"table":"items","where":{"id":first["id"]},"values":{"content":"旧编辑"},"expectedVersion":1})).unwrap_err().code,"VERSION_CONFLICT");
-    assert!(db.dispatch(fragments::PLUGIN,"update",json!({"table":"items","where":{"id":first["id"]},"values":{"document":{"format":"bad"}},"expectedVersion":current["version"]})).is_err());
-    assert_eq!(db.pending_sync_changes().unwrap().len(), count);
-    assert_eq!(
-        fragments::tag_paths("C# https://site/#anchor #中文/子标签 #a//b"),
-        vec!["中文/子标签"]
-    );
-}
 fn legacy_database(path: &std::path::Path) -> Database {
     let db = Database::open(path).unwrap();
-    let mut raw = super::official_schemas()
+    let mut raw = super::fixture_schemas()
         .into_iter()
-        .find(|(id, _)| id == fragments::PLUGIN)
+        .find(|(id, _)| id == TARGET)
         .unwrap()
         .1;
     raw["schemaVersion"] = json!(1);
+    raw["tables"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("retention");
     for table in raw["tables"].as_array_mut().unwrap() {
         table["columns"].as_array_mut().unwrap().retain(|c| {
             !matches!(
@@ -154,17 +58,21 @@ fn legacy_database(path: &std::path::Path) -> Database {
 
 fn add_empty_placeholder(db: &Database, schema_version: i64) {
     let (manifest, mut raw) = (
-        super::legacy_official_registrations()
-            .find(|value| value["id"] == fragments::PLUGIN)
+        super::fixture_manifests()
+            .find(|value| value["id"] == TARGET)
             .unwrap(),
-        super::official_schemas()
+        super::fixture_schemas()
             .into_iter()
-            .find(|(id, _)| id == fragments::PLUGIN)
+            .find(|(id, _)| id == TARGET)
             .unwrap()
             .1,
     );
     raw["schemaVersion"] = json!(schema_version);
     if schema_version < 3 {
+        raw["tables"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("retention");
         for table in raw["tables"].as_array_mut().unwrap() {
             table["columns"]
                 .as_array_mut()
@@ -185,10 +93,10 @@ fn add_empty_placeholder(db: &Database, schema_version: i64) {
     }
     let spec = schema::normalize_schema(&raw).unwrap();
     let connection = db.connection.lock().unwrap();
-    connection.execute("INSERT INTO core_plugins(id,name,version,api_version,db_namespace,manifest,schema_json,schema_version,official,installed_at,updated_at) VALUES(?1,'碎片笔记','1.0.0','1.x','fragments',?2,?3,?4,1,'2026','2026')",rusqlite::params![fragments::PLUGIN,manifest.to_string(),serde_json::to_string(&spec).unwrap(),schema_version]).unwrap();
-    schema::install_schema(&connection, fragments::PLUGIN, "fragments", &spec, None).unwrap();
-    connection.execute("INSERT INTO core_plugin_permissions(plugin_id,permission,granted,updated_at) VALUES(?1,'storage.own',1,'2026')",[fragments::PLUGIN]).unwrap();
-    connection.execute("INSERT INTO core_plugin_migrations(plugin_id,version,checksum,applied_at) VALUES(?1,?2,'placeholder','2026')",rusqlite::params![fragments::PLUGIN,schema_version]).unwrap();
+    connection.execute("INSERT INTO core_plugins(id,name,version,api_version,db_namespace,manifest,schema_json,schema_version,official,installed_at,updated_at) VALUES(?1,'碎片笔记','1.0.0','1.x','fragments',?2,?3,?4,1,'2026','2026')",rusqlite::params![TARGET,manifest.to_string(),serde_json::to_string(&spec).unwrap(),schema_version]).unwrap();
+    schema::install_schema(&connection, TARGET, "fragments", &spec, None).unwrap();
+    connection.execute("INSERT INTO core_plugin_permissions(plugin_id,permission,granted,updated_at) VALUES(?1,'storage.own',1,'2026')",[TARGET]).unwrap();
+    connection.execute("INSERT INTO core_plugin_migrations(plugin_id,version,checksum,applied_at) VALUES(?1,?2,'placeholder','2026')",rusqlite::params![TARGET,schema_version]).unwrap();
     if schema_version == 2 {
         connection
             .execute(
@@ -200,20 +108,19 @@ fn add_empty_placeholder(db: &Database, schema_version: i64) {
 }
 
 #[test]
-fn coexistence_with_empty_placeholder_preserves_legacy_data_and_rebuilds_projection() {
+fn coexistence_with_empty_placeholder_preserves_legacy_data_and_foreign_keys() {
     for version in [1, 2] {
         let directory = TempDir::new().unwrap();
         let db = legacy_database(&directory.path().join("coexisting.db"));
         add_empty_placeholder(&db, version);
         let original = db.pending_sync_changes().unwrap();
-        db.seed_official_plugins().unwrap();
-        db.seed_official_plugins().unwrap();
+        db.seed_legacy_workspace().unwrap();
+        db.seed_legacy_workspace().unwrap();
         let rows = db
-            .dispatch(fragments::PLUGIN, "select", json!({"table":"items"}))
+            .dispatch(TARGET, "select", json!({"table":"items"}))
             .unwrap();
         assert_eq!(rows.as_array().unwrap().len(), 1);
         assert_eq!(rows[0]["id"], "legacy");
-        assert_eq!(rows[0]["document"]["format"], "islune.fragment");
         assert_eq!(rows[0]["created_at"], original[0].payload["created_at"]);
         assert_eq!(rows[0]["version"], original[0].payload["version"]);
         assert_eq!(
@@ -221,13 +128,6 @@ fn coexistence_with_empty_placeholder_preserves_legacy_data_and_rebuilds_project
             original[0].payload["attachment_ids"]
         );
         assert_eq!(db.pending_sync_changes().unwrap().len(), original.len());
-        assert!(
-            !db.dispatch(fragments::PLUGIN, "fragments.tagTree", json!({}))
-                .unwrap()
-                .as_array()
-                .unwrap()
-                .is_empty()
-        );
         let connection = db.connection.lock().unwrap();
         assert_eq!(
             connection
@@ -266,12 +166,12 @@ fn coexistence_never_discards_tombstones_history_or_private_storage() {
                     connection.execute("INSERT INTO core_record_heads(table_name,record_id,revision,tombstone) VALUES('fragments_items','purged-new','new-revision',1)",[]).unwrap();
                 }
                 _ => {
-                    connection.execute("INSERT INTO core_plugin_storage(plugin_id,kind,key,value,updated_at) VALUES(?1,'storage','user-value','{}','2026')",[fragments::PLUGIN]).unwrap();
+                    connection.execute("INSERT INTO core_plugin_storage(plugin_id,kind,key,value,updated_at) VALUES(?1,'storage','user-value','{}','2026')",[TARGET]).unwrap();
                 }
             }
         }
         assert_eq!(
-            db.seed_official_plugins().unwrap_err().code,
+            db.seed_legacy_workspace().unwrap_err().code,
             "PLUGIN_IDENTITY_CONFLICT"
         );
         let connection = db.connection.lock().unwrap();
@@ -306,9 +206,9 @@ fn failed_upgrade_restores_the_empty_placeholder_and_both_registries() {
     db.connection
         .lock()
         .unwrap()
-        .execute("UPDATE ideas_items SET tags='[\"invalid//tag\"]'", [])
+        .execute_batch("CREATE TRIGGER fail_rename BEFORE UPDATE OF id ON core_plugins WHEN OLD.id='official.ideas' BEGIN SELECT RAISE(ABORT, 'rename failed'); END;")
         .unwrap();
-    assert!(db.seed_official_plugins().is_err());
+    assert!(db.seed_legacy_workspace().is_err());
     let connection = db.connection.lock().unwrap();
     assert_eq!(connection.query_row("SELECT count(*) FROM core_plugins WHERE id IN ('official.ideas','official.fragments')",[],|row|row.get::<_,i64>(0)).unwrap(),2);
     assert_eq!(
@@ -331,15 +231,15 @@ fn legacy_identity_upgrade_preserves_ids_timestamps_history_and_replays_old_enve
     let directory = TempDir::new().unwrap();
     let db = legacy_database(&directory.path().join("old.db"));
     let original = db.pending_sync_changes().unwrap();
-    db.seed_official_plugins().unwrap();
-    db.seed_official_plugins().unwrap();
+    db.seed_legacy_workspace().unwrap();
+    db.seed_legacy_workspace().unwrap();
     assert_eq!(
         db.pending_sync_changes().unwrap()[0].plugin_id,
         "official.ideas"
     );
     let row = db
         .dispatch(
-            fragments::PLUGIN,
+            TARGET,
             "select",
             json!({"table":"items","where":{"id":"legacy"}}),
         )
@@ -358,12 +258,8 @@ fn legacy_identity_upgrade_preserves_ids_timestamps_history_and_replays_old_enve
     other.apply_remote_change(&original[0]).unwrap();
     assert_eq!(
         other
-            .dispatch(
-                fragments::PLUGIN,
-                "fragments.list",
-                json!({"tagPath":"学习"})
-            )
-            .unwrap()["items"][0]["id"],
+            .dispatch(TARGET, "select", json!({"table":"items"}))
+            .unwrap()[0]["id"],
         "legacy"
     );
     assert!(other.pending_sync_changes().unwrap().is_empty());
@@ -395,19 +291,19 @@ fn old_backup_is_upgraded_on_restore_and_failed_migration_rolls_back() {
     old.create_backup(&backup).unwrap();
     let target = database();
     target.restore_from_backup(&backup).unwrap();
-    target.seed_official_plugins().unwrap();
+    target.seed_legacy_workspace().unwrap();
     assert_eq!(
         target
-            .dispatch(fragments::PLUGIN, "fragments.list", json!({}))
-            .unwrap()["items"][0]["id"],
+            .dispatch(TARGET, "select", json!({"table":"items"}))
+            .unwrap()[0]["id"],
         "legacy"
     );
     {
         let conn = old.connection.lock().unwrap();
-        conn.execute("UPDATE ideas_items SET tags='[\"invalid//tag\"]'", [])
+        conn.execute_batch("CREATE TRIGGER fail_move BEFORE UPDATE OF id ON core_plugins WHEN OLD.id='official.ideas' BEGIN SELECT RAISE(ABORT,'migration interrupted'); END;")
             .unwrap();
     }
-    assert!(old.seed_official_plugins().is_err());
+    assert!(old.seed_legacy_workspace().is_err());
     let conn = old.connection.lock().unwrap();
     assert_eq!(
         conn.query_row(
@@ -464,13 +360,9 @@ fn trash_retention_uses_exact_30_day_boundary_and_keeps_restored_or_invalid_date
         ("invalid", "invalid"),
     ];
     for (id, deleted) in dates {
-        db.dispatch(fragments::PLUGIN,"insert",json!({"table":"items","values":{"id":id,"content":"原文 #保留/分类","attachment_ids":["image"]}})).unwrap();
-        db.dispatch(
-            fragments::PLUGIN,
-            "delete",
-            json!({"table":"items","where":{"id":id}}),
-        )
-        .unwrap();
+        db.dispatch(TARGET,"insert",json!({"table":"items","values":{"id":id,"content":"原文 #保留/分类","attachment_ids":["image"]}})).unwrap();
+        db.dispatch(TARGET, "delete", json!({"table":"items","where":{"id":id}}))
+            .unwrap();
         // Restore a freshly deleted row. Only the expiry scanner uses the simulated clock.
         if id == "restored" {
             continue;
@@ -485,7 +377,7 @@ fn trash_retention_uses_exact_30_day_boundary_and_keeps_restored_or_invalid_date
             .unwrap();
     }
     db.dispatch(
-        fragments::PLUGIN,
+        TARGET,
         "restore",
         json!({"table":"items","where":{"id":"restored"}}),
     )
@@ -509,18 +401,17 @@ fn trash_retention_uses_exact_30_day_boundary_and_keeps_restored_or_invalid_date
     );
     let trash = db
         .dispatch(
-            fragments::PLUGIN,
-            "fragments.list",
-            json!({"deletedOnly":true}),
+            TARGET,
+            "select",
+            json!({"table":"items","deletedOnly":true}),
         )
         .unwrap();
-    assert_eq!(trash["trashRetentionDays"], 30);
-    assert_eq!(trash["items"].as_array().unwrap().len(), 1);
-    assert_eq!(trash["items"][0]["id"], "invalid");
+    assert_eq!(trash.as_array().unwrap().len(), 1);
+    assert_eq!(trash[0]["id"], "invalid");
     let active = db
-        .dispatch(fragments::PLUGIN, "fragments.list", json!({}))
+        .dispatch(TARGET, "select", json!({"table":"items"}))
         .unwrap();
-    assert_eq!(active["items"][0]["id"], "restored");
+    assert_eq!(active[0]["id"], "restored");
     let changes = db.pending_sync_changes().unwrap();
     assert_eq!(changes.len(), baseline + 3);
     for change in &changes[baseline..] {
@@ -536,12 +427,12 @@ fn synced_permanent_deletion_never_reappears_in_trash_or_echoes_cleanup_operatio
     let other = database();
     let row = insert(&db, "回收站 #同步");
     db.dispatch(
-        fragments::PLUGIN,
+        TARGET,
         "delete",
         json!({"table":"items","where":{"id":row["id"]}}),
     )
     .unwrap();
-    db.purge_record(fragments::PLUGIN, "items", row["id"].as_str().unwrap())
+    db.purge_record(TARGET, "items", row["id"].as_str().unwrap())
         .unwrap();
     for change in db.pending_sync_changes().unwrap() {
         other.apply_remote_change(&change).unwrap();
@@ -549,11 +440,11 @@ fn synced_permanent_deletion_never_reappears_in_trash_or_echoes_cleanup_operatio
     assert_eq!(
         other
             .dispatch(
-                fragments::PLUGIN,
-                "fragments.list",
-                json!({"deletedOnly":true})
+                TARGET,
+                "select",
+                json!({"table":"items","deletedOnly":true})
             )
-            .unwrap()["items"],
+            .unwrap(),
         json!([])
     );
     assert_eq!(
@@ -566,7 +457,7 @@ fn synced_permanent_deletion_never_reappears_in_trash_or_echoes_cleanup_operatio
     assert!(
         other
             .dispatch(
-                fragments::PLUGIN,
+                TARGET,
                 "restore",
                 json!({"table":"items","where":{"id":row["id"]}})
             )
@@ -589,17 +480,13 @@ fn retention_failure_rolls_back_all_business_rows_and_sync_operations() {
     let db = database();
     for id in ["first", "second"] {
         db.dispatch(
-            fragments::PLUGIN,
+            TARGET,
             "insert",
             json!({"table":"items","values":{"id":id,"content":"受保护的正文"}}),
         )
         .unwrap();
-        db.dispatch(
-            fragments::PLUGIN,
-            "delete",
-            json!({"table":"items","where":{"id":id}}),
-        )
-        .unwrap();
+        db.dispatch(TARGET, "delete", json!({"table":"items","where":{"id":id}}))
+            .unwrap();
     }
     {
         let connection = db.connection.lock().unwrap();
@@ -637,7 +524,7 @@ fn upgrading_schema_two_adds_retention_marker_without_rewriting_a_note() {
         let transaction = connection.unchecked_transaction().unwrap();
         let row = query::mutate(
             &transaction,
-            fragments::PLUGIN,
+            TARGET,
             "insert",
             json!({"table":"items","values":{"id":"v2","content":"升级保留 #标签"}}),
             false,
@@ -646,9 +533,9 @@ fn upgrading_schema_two_adds_retention_marker_without_rewriting_a_note() {
         transaction.commit().unwrap();
         row
     };
-    db.seed_official_plugins().unwrap();
+    db.seed_legacy_workspace().unwrap();
     let after = db
-        .dispatch(fragments::PLUGIN, "select", json!({"table":"items"}))
+        .dispatch(TARGET, "select", json!({"table":"items"}))
         .unwrap();
     assert_eq!(after[0]["document"], before["document"]);
     assert_eq!(after[0]["version"], before["version"]);
@@ -657,21 +544,24 @@ fn upgrading_schema_two_adds_retention_marker_without_rewriting_a_note() {
 }
 
 #[test]
-fn fragment_expiry_is_stamped_at_trash_time_and_oldest_cursor_is_stable() {
+fn fragment_expiry_is_stamped_at_trash_time() {
     let db = database();
-    let call = |op, payload| db.dispatch(fragments::PLUGIN, op, payload).unwrap();
-    for id in ["a","b","c"] {
-        call("insert",json!({"table":"items","values":{"id":id,"content":id}}));
+    let call = |op, payload| db.dispatch(TARGET, op, payload).unwrap();
+    for id in ["a", "b", "c"] {
+        call(
+            "insert",
+            json!({"table":"items","values":{"id":id,"content":id}}),
+        );
     }
-    let first = call("fragments.list",json!({"sort":"oldest","limit":1}));
-    assert_eq!(first["items"][0]["id"],"a");
-    let second = call("fragments.list",json!({"sort":"oldest","limit":1,"cursor":first["nextCursor"]}));
-    assert_eq!(second["items"][0]["id"],"b");
-    let older = call("delete",json!({"table":"items","where":{"id":"a"}}));
-    call("settings.set", json!({"key":"trashRetentionDays","value":1}));
-    let later = call("delete",json!({"table":"items","where":{"id":"b"}}));
+    let older = call("delete", json!({"table":"items","where":{"id":"a"}}));
+    call(
+        "settings.set",
+        json!({"key":"trashRetentionDays","value":1}),
+    );
+    let later = call("delete", json!({"table":"items","where":{"id":"b"}}));
     let difference = |row: Value| {
-        let parse = |key: &str| chrono::DateTime::parse_from_rfc3339(row[key].as_str().unwrap()).unwrap();
+        let parse =
+            |key: &str| chrono::DateTime::parse_from_rfc3339(row[key].as_str().unwrap()).unwrap();
         (parse("trash_expires_at") - parse("deleted_at")).num_days()
     };
     assert_eq!(difference(older), 30);

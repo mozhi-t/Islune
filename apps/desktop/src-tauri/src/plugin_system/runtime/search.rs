@@ -104,7 +104,7 @@ mod tests {
         assert_eq!(result[0]["pluginId"], "com.example.focus");
         assert_eq!(result[0]["providerId"], "sessions");
         for malicious in [
-            json!({"id":"one","title":"Focus","pageId":"history","pluginId":"official.notes"}),
+            json!({"id":"one","title":"Focus","pageId":"history","pluginId":"org.example.library"}),
             json!({"id":"one","title":"Focus","pageId":"https://example.com"}),
             json!({"id":"one","title":"Focus","pageId":"undeclared"}),
         ] {

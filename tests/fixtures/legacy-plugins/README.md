@@ -1,3 +1,5 @@
-# 旧版数据测试夹具
+# 旧版工作区数据样本
 
-这里冻结的是引入独立插件包之前的内置实现，仅供 Rust 单元测试构造和读取旧版工作区，验证备份、升级、同步和旧数据兼容性。正式应用和 SDK 均不编译这些模块。现行规则和数据声明在 Islune-plugins 各自的插件目录中。使用 ISLUNE_TEST_PLUGINS 运行 external_resource_actions_run_inside_the_plugin 来验证实际 WASM 包。
+这里仅保留测试数据。registrations.json 保存旧工作区的注册信息和表声明，显式声明测试所需的检索字段与保留策略。workspace-v0.json 用于验证旧版工作区迁移，字节必须与受信任的存档摘要一致。
+
+数据库和服务测试与正式程序使用相同的读写、索引、同步和授权路径。插件规则由插件仓库测试。将 ISLUNE_TEST_PLUGINS 指向独立插件的构建目录可运行真实 WASM 集成测试。
