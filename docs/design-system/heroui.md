@@ -12,24 +12,24 @@
 
 ## 共享 API
 
-| 宿主／SDK 入口                            | 当前实现                                                                 |
-| ----------------------------------------- | ------------------------------------------------------------------------ |
-| Button、Input、Textarea、Select、Checkbox | 对应 HeroUI 控件；保留业务与插件使用的原生值回调和 option 子项           |
-| Switch、Toggle                            | HeroUI Switch；保留原生输入回调                                          |
-| Slider                                    | HeroUI Slider；即时 onChange 与结束后的 onValueCommit                    |
-| SegmentedControl                          | HeroUI Tabs；点击和键盘选择立即提交                                      |
-| Breadcrumbs、ScrollShadow                 | HeroUI 面包屑与滚动渐隐                                                   |
-| IconButton、ActionButton                  | HeroUI Button；保留圆形入口和既有业务回调                                |
-| Surface                                   | HeroUI Surface，使用实色背景                                             |
-| Dialog、DialogFooter、confirmDialog       | HeroUI Modal 与固定底部操作；保留异步确认及 portal 表单关联              |
-| FloatingMenu、FloatingMenuItem            | HeroUI Popover 与 Button；Floating UI 定位，共享封装处理关闭与编辑器焦点 |
-| Card、Badge、Progress、Toast              | HeroUI Card、Chip、ProgressBar、Toast                                    |
-| Sheet                                    | HeroUI Sheet；底部居中，标题与底部操作固定，正文独立滚动                  |
-| DatePicker、DateField、TimeField          | 对应 HeroUI 日期与时间组件                                               |
-| InputOTP                                  | HeroUI 数字码输入，保留键盘、粘贴和焦点行为                              |
-| SelectControl、ListBox                    | HeroUI Select、ListBox；支持官方多选下拉列表组合                          |
-| Dropdown、RadioGroup、CheckboxGroup、NumberField、Disclosure | 对应 HeroUI 菜单、选项组、数字输入与折叠组件                  |
-| ColorPicker、ColorArea、ColorSlider、ColorField、ColorSwatch | 对应 HeroUI 颜色组件及组合                                   |
+| 宿主／SDK 入口                                               | 当前实现                                                                 |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| Button、Input、Textarea、Select、Checkbox                    | 对应 HeroUI 控件；保留业务与插件使用的原生值回调和 option 子项           |
+| Switch、Toggle                                               | HeroUI Switch；保留原生输入回调                                          |
+| Slider                                                       | HeroUI Slider；即时 onChange 与结束后的 onValueCommit                    |
+| SegmentedControl                                             | HeroUI Tabs；点击和键盘选择立即提交                                      |
+| Breadcrumbs、ScrollShadow                                    | HeroUI 面包屑与滚动渐隐                                                  |
+| IconButton、ActionButton                                     | HeroUI Button；保留圆形入口和既有业务回调                                |
+| Surface                                                      | HeroUI Surface，使用实色背景                                             |
+| Dialog、DialogFooter、confirmDialog                          | HeroUI Modal 与固定底部操作；保留异步确认及 portal 表单关联              |
+| FloatingMenu、FloatingMenuItem                               | HeroUI Popover 与 Button；Floating UI 定位，共享封装处理关闭与编辑器焦点 |
+| Card、Badge、Progress、Toast                                 | HeroUI Card、Chip、ProgressBar、Toast                                    |
+| Sheet                                                        | HeroUI Sheet；底部居中，标题与底部操作固定，正文独立滚动                 |
+| DatePicker、DateField、TimeField                             | 对应 HeroUI 日期与时间组件                                               |
+| InputOTP                                                     | HeroUI 数字码输入，保留键盘、粘贴和焦点行为                              |
+| SelectControl、ListBox                                       | HeroUI Select、ListBox；支持官方多选下拉列表组合                         |
+| Dropdown、RadioGroup、CheckboxGroup、NumberField、Disclosure | 对应 HeroUI 菜单、选项组、数字输入与折叠组件                             |
+| ColorPicker、ColorArea、ColorSlider、ColorField、ColorSwatch | 对应 HeroUI 颜色组件及组合                                               |
 
 外观设置复用 HeroUI RadioGroup、Select 和 ColorPicker。缩略窗口图示由 CSS 绘制，桌面主题揭幕使用浏览器 View Transition 与 Web Animations API 处理整个窗口的配色切换。
 

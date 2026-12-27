@@ -67,8 +67,7 @@ pub(super) fn local_image_path(source: &str) -> CoreResult<PathBuf> {
         let length = unsafe { DragQueryFileW(drop_files, index, null_mut(), 0) };
         let mut name = vec![0; length as usize + 1];
         let written = unsafe { DragQueryFileW(drop_files, index, name.as_mut_ptr(), length + 1) };
-        if written == length && PathBuf::from(OsString::from_wide(&name[..length as usize])) == path
-        {
+        if written == length && OsString::from_wide(&name[..length as usize]) == path.as_os_str() {
             return Ok(path);
         }
     }

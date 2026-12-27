@@ -13,10 +13,18 @@ pub(crate) async fn load_recovery_envelope(
 ) -> CoreResult<String> {
     if let Some(request) = request {
         super::validate_config(&request.config)?;
-        let access = request.access_key.as_deref().ok_or_else(identity_mismatch)?;
-        let secret = request.secret_key.as_deref().ok_or_else(identity_mismatch)?;
+        let access = request
+            .access_key
+            .as_deref()
+            .ok_or_else(identity_mismatch)?;
+        let secret = request
+            .secret_key
+            .as_deref()
+            .ok_or_else(identity_mismatch)?;
         let provider = super::provider::S3Provider::new(&request.config, access, secret).await?;
-        let bytes = provider.get_optional(&envelope_object(&request.config), 8192).await?;
+        let bytes = provider
+            .get_optional(&envelope_object(&request.config), 8192)
+            .await?;
         #[cfg(not(target_os = "android"))]
         let bytes = match bytes {
             Some(bytes) => Some(bytes),
@@ -27,7 +35,9 @@ pub(crate) async fn load_recovery_envelope(
                 if old_prefix == request.config.prefix {
                     None
                 } else {
-                    provider.get_optional(&envelope_object(&request.config), 8192).await?
+                    provider
+                        .get_optional(&envelope_object(&request.config), 8192)
+                        .await?
                 }
             }
         };
@@ -39,7 +49,8 @@ pub(crate) async fn load_recovery_envelope(
     let mut value = String::new();
     fs::File::open(root.join("sync/key-envelope.json"))
         .map_err(|_| CoreError::new("RECOVERY_NOT_CONFIGURED", "本地没有恢复口令文件"))?
-        .take(8193).read_to_string(&mut value)?;
+        .take(8193)
+        .read_to_string(&mut value)?;
     if value.len() > 8192 {
         return Err(encryption::authentication_error());
     }
@@ -102,7 +113,9 @@ impl SyncService {
         let _guard = self.operation_gate.try_lock().map_err(|_| busy())?;
         let passphrase = Zeroizing::new(passphrase);
         let config = self.current_config()?;
-        if during_verification && (!config.storage_source_verified() || passphrase.chars().count() < 12) {
+        if during_verification
+            && (!config.storage_source_verified() || passphrase.chars().count() < 12)
+        {
             return Err(CoreError::new(
                 "RECOVERY_PASSPHRASE_NOT_READY",
                 "请先验证存储源，并填写至少 12 个字符的恢复口令",
@@ -138,7 +151,8 @@ impl SyncService {
         }
         let value: serde_json::Value = serde_json::from_str(&encoded)?;
         write_json_atomic(&self.data_dir.join("sync/key-envelope.json"), &value)?;
-        self.publish_recovery_inner(&config, &encoded, publish).await
+        self.publish_recovery_inner(&config, &encoded, publish)
+            .await
     }
 
     pub async fn publish_pending_recovery(&self) -> CoreResult<RecoveryAvailability> {
@@ -158,7 +172,8 @@ impl SyncService {
             });
         }
         let encoded = fs::read_to_string(path)?;
-        self.publish_recovery_inner(&config, &encoded, config.storage_source_available()).await
+        self.publish_recovery_inner(&config, &encoded, config.storage_source_available())
+            .await
     }
 
     async fn publish_recovery_inner(
@@ -292,61 +307,61 @@ impl SyncService {
         return Err(identity_mismatch());
         #[cfg(test)]
         {
-        let mut config = self.current_config()?;
-        if let Some(previous) = self.secrets.get(&format!("vault-key:{vault_id}"))? {
-            let previous = encryption::decode_key(&Zeroizing::new(previous))?;
-            if *previous != *key {
-                // Preserve an earlier local key instead of silently destroying access to old exports.
-                self.secrets.set(
-                    &format!(
-                        "vault-key-history:{vault_id}:{}",
-                        encryption::key_identity(&previous)
-                    ),
-                    &encryption::encode_key(&previous),
-                )?;
+            let mut config = self.current_config()?;
+            if let Some(previous) = self.secrets.get(&format!("vault-key:{vault_id}"))? {
+                let previous = encryption::decode_key(&Zeroizing::new(previous))?;
+                if *previous != *key {
+                    // Preserve an earlier local key instead of silently destroying access to old exports.
+                    self.secrets.set(
+                        &format!(
+                            "vault-key-history:{vault_id}:{}",
+                            encryption::key_identity(&previous)
+                        ),
+                        &encryption::encode_key(&previous),
+                    )?;
+                }
             }
-        }
-        self.secrets.set(
-            &format!("vault-key:{vault_id}"),
-            &encryption::encode_key(key),
-        )?;
-        if config.vault_id != vault_id {
-            if let Some(credentials) = self
-                .secrets
-                .get(&format!("s3-credentials:{}", config.vault_id))?
-            {
-                self.secrets.set(
-                    &format!("s3-credentials:{vault_id}"),
-                    &Zeroizing::new(credentials),
-                )?;
-            }
-            let previous_envelope = self.data_dir.join("sync/key-envelope.json");
-            if previous_envelope.exists() {
-                fs::rename(
-                    &previous_envelope,
-                    self.data_dir.join("sync").join(format!(
-                        "previous-key-envelope-{}.json",
-                        uuid::Uuid::new_v4()
-                    )),
-                )?;
-            }
-            config.vault_id = vault_id.into();
-            config.enabled = false;
-            config.local_backup_enabled = false;
-            config.cloud_backup_enabled = false;
-            self.db
-                .connection
-                .lock()
-                .map_err(|_| poisoned())?
-                .execute_batch(
-                    "DELETE FROM core_sync_cursors;
+            self.secrets.set(
+                &format!("vault-key:{vault_id}"),
+                &encryption::encode_key(key),
+            )?;
+            if config.vault_id != vault_id {
+                if let Some(credentials) = self
+                    .secrets
+                    .get(&format!("s3-credentials:{}", config.vault_id))?
+                {
+                    self.secrets.set(
+                        &format!("s3-credentials:{vault_id}"),
+                        &Zeroizing::new(credentials),
+                    )?;
+                }
+                let previous_envelope = self.data_dir.join("sync/key-envelope.json");
+                if previous_envelope.exists() {
+                    fs::rename(
+                        &previous_envelope,
+                        self.data_dir.join("sync").join(format!(
+                            "previous-key-envelope-{}.json",
+                            uuid::Uuid::new_v4()
+                        )),
+                    )?;
+                }
+                config.vault_id = vault_id.into();
+                config.enabled = false;
+                config.local_backup_enabled = false;
+                config.cloud_backup_enabled = false;
+                self.db
+                    .connection
+                    .lock()
+                    .map_err(|_| poisoned())?
+                    .execute_batch(
+                        "DELETE FROM core_sync_cursors;
                      DELETE FROM core_meta WHERE key='last_cloud_backup_at';",
-                )?;
-        }
-        self.persist_config(&config)?;
-        self.set_meta("sync_vault_id", vault_id)?;
-        *self.config.lock().map_err(|_| poisoned())? = config;
-        self.status()
+                    )?;
+            }
+            self.persist_config(&config)?;
+            self.set_meta("sync_vault_id", vault_id)?;
+            *self.config.lock().map_err(|_| poisoned())? = config;
+            self.status()
         }
     }
 }

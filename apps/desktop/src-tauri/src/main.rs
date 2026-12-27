@@ -67,7 +67,9 @@ fn launch() -> std::io::Result<()> {
     let entry = unsafe { GetProcAddress(module, c"islune_desktop_run".as_ptr().cast()) }
         .ok_or_else(io::Error::last_os_error)?;
     // The DLL exports this C entry point and stays loaded for the process lifetime.
-    let run = unsafe { std::mem::transmute::<_, unsafe extern "C" fn()>(entry) };
+    let run = unsafe {
+        std::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "C" fn()>(entry)
+    };
     unsafe { run() };
     Ok(())
 }

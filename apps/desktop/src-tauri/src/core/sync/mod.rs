@@ -310,7 +310,8 @@ impl SyncService {
         let _guard = self.operation_gate.try_lock().map_err(|_| busy())?;
         let previous = self.current_config()?;
         request.config.prefix = if !previous.bucket.is_empty()
-            && previous.bucket == request.config.bucket && previous.endpoint == request.config.endpoint
+            && previous.bucket == request.config.bucket
+            && previous.endpoint == request.config.endpoint
         {
             previous.prefix
         } else {
@@ -345,7 +346,11 @@ impl SyncService {
             ..config
         };
         if let Err(error) = self.save_configuration(
-            ConfigureSync { config: cleared, access_key: None, secret_key: None },
+            ConfigureSync {
+                config: cleared,
+                access_key: None,
+                secret_key: None,
+            },
             true,
         ) {
             if let Some(secret) = saved_secret {

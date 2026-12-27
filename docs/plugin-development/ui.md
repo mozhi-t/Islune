@@ -83,11 +83,11 @@ import { Plus } from '@islune/plugin-sdk/ui/icons';
 
 这些独立入口重导出主程序所用版本；按需导入，不会把整套编辑器或白板加载进普通插件页面。
 
-| SDK 入口                              | 内容                                                              | 额外样式                                         |
-| ------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------ |
-| `@islune/plugin-sdk/ui/icons`      | Lucide 图标及类型                                                 | 无                                               |
-| `@islune/plugin-sdk/ui/charts`     | Recharts 图表、坐标轴、图例与 Tooltip                             | 无                                               |
-| `@islune/plugin-sdk/ui/editor`     | Tiptap、StarterKit、Image、TableKit、TaskList、TaskItem、Markdown | 官方样式中已有 `.tiptap` 规则                    |
+| SDK 入口                           | 内容                                                              | 额外样式                                      |
+| ---------------------------------- | ----------------------------------------------------------------- | --------------------------------------------- |
+| `@islune/plugin-sdk/ui/icons`      | Lucide 图标及类型                                                 | 无                                            |
+| `@islune/plugin-sdk/ui/charts`     | Recharts 图表、坐标轴、图例与 Tooltip                             | 无                                            |
+| `@islune/plugin-sdk/ui/editor`     | Tiptap、StarterKit、Image、TableKit、TaskList、TaskItem、Markdown | 官方样式中已有 `.tiptap` 规则                 |
 | `@islune/plugin-sdk/ui/whiteboard` | Excalidraw、绘图/导出 API 与相关类型                              | `@islune/plugin-sdk/ui/whiteboard/styles.css` |
 | `@islune/plugin-sdk/ui/grid`       | GridLayout、布局类型及 hooks                                      | `@islune/plugin-sdk/ui/grid/styles.css`       |
 

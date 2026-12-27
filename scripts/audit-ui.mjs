@@ -4,6 +4,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'acorn';
 import { createHash } from 'node:crypto';
+import { format, resolveConfig } from 'prettier';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(join(root, 'packages/plugin-cli/package.json'));
@@ -207,9 +208,13 @@ export async function verifyUIInventory(report) {
         `UI presentation changed; review ${source.file} and update its inventory hash.`,
       );
   const expected = `// Generated from the actual desktop styles by pnpm audit:ui --write-classes.\nexport const uiClassNames = ${JSON.stringify(report.classes, null, 2)} as const;\nexport type UiClassName = (typeof uiClassNames)[number];\n`;
-  if (process.argv.includes('--write-classes'))
-    await writeFile(join(root, 'packages/ui/src/style-catalog.ts'), expected);
-  else {
+  if (process.argv.includes('--write-classes')) {
+    const filepath = join(root, 'packages/ui/src/style-catalog.ts');
+    await writeFile(
+      filepath,
+      await format(expected, { ...(await resolveConfig(filepath)), filepath }),
+    );
+  } else {
     const current = await readFile(join(root, 'packages/ui/src/style-catalog.ts'), 'utf8');
     const values = current.match(/\[[\s\S]*?\]/)?.[0];
     if (

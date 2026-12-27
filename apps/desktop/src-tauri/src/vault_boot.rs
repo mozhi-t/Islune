@@ -10,6 +10,7 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 #[cfg(not(target_os = "android"))]
+#[path = "vault_boot/adoption.rs"]
 mod adoption;
 #[cfg(not(target_os = "android"))]
 pub(crate) use adoption::{AdoptionPhase, LocalDataChoice, StorageAdoption};
