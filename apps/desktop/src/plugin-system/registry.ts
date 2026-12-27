@@ -1,34 +1,52 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { isTauri } from '@tauri-apps/api/core';
-import {
-  BookOpen,
-  ListTodo,
-  Lightbulb,
-  CreditCard,
-  Presentation,
-  Home,
-  Settings,
-  LayoutGrid,
-  type LucideIcon,
-} from 'lucide-react';
+import { Home, Settings, LayoutGrid, resolveIcon, type LucideIcon } from '@islune/ui/icons';
 import { call, type PluginInfo } from '../services/core';
-const icons = new Map<string, LucideIcon>([
-  ['book-open', BookOpen],
-  ['list-todo', ListTodo],
-  ['lightbulb', Lightbulb],
-  ['credit-card', CreditCard],
-  ['presentation', Presentation],
-]);
+
 type Page = { id: string; name?: string; icon?: string; path?: string; entrypoint?: string };
 type Contributions = {
   pages?: Page[];
   sidebar?: { pageId: string; name?: string; icon?: string }[];
 };
-export function pluginIcon(plugin?: { manifest?: unknown; contributes?: unknown }) {
+export type RegisteredIcons = {
+  pages?: { pluginId: string; id: string; icon?: string }[];
+  sidebar?: { pluginId: string; pageId: string; icon?: string }[];
+};
+
+// The active registry reflects the files loaded at startup. The installed
+// manifest may still describe a previous build of the same plugin.
+function pageIcons(
+  pluginId: string | undefined,
+  pageId: string | undefined,
+  active?: RegisteredIcons,
+) {
+  if (!pluginId || !pageId || !active) return {};
+  const page = active.pages?.find((p) => p.pluginId === pluginId && p.id === pageId);
+  const tab = active.sidebar?.find((t) => t.pluginId === pluginId && t.pageId === pageId);
+  return { page: resolveIcon(page?.icon), tab: resolveIcon(tab?.icon) };
+}
+
+export function useRegisteredIcons() {
+  return useQuery({
+    queryKey: ['plugin-contributions'],
+    queryFn: () => call<RegisteredIcons>('plugin_contributions'),
+    enabled: isTauri(),
+    refetchOnMount: false,
+    networkMode: 'always',
+  }).data;
+}
+
+export function pluginIcon(
+  plugin?: { id?: string; manifest?: unknown; contributes?: unknown },
+  active?: RegisteredIcons,
+) {
   const contributions = ((plugin?.manifest as PluginInfo['manifest'])?.contributes ??
     plugin?.contributes) as Contributions | undefined;
-  return icons.get(contributions?.pages?.[0]?.icon ?? '') ?? LayoutGrid;
+  const page = contributions?.pages?.[0];
+  const tab = contributions?.sidebar?.find((item) => !page || item.pageId === page.id);
+  const icons = pageIcons(plugin?.id, page?.id ?? tab?.pageId, active);
+  return icons.page ?? icons.tab ?? resolveIcon(page?.icon) ?? resolveIcon(tab?.icon) ?? LayoutGrid;
 }
 export function embeddedEntry(plugin?: PluginInfo) {
   const entry = plugin?.manifest?.entrypoints as { ui?: string; surface?: string } | undefined;
@@ -51,6 +69,7 @@ export type Destination = {
 export function destinations(
   plugins: PluginInfo[],
   includeContributedPages = false,
+  active?: RegisteredIcons,
 ): Destination[] {
   const reserved = new Set(['/settings', '/plugins', '/plugin']);
   const tools: Destination[] = [];
@@ -70,10 +89,12 @@ export function destinations(
           ? shortPath
           : pluginPagePath(plugin.id, page.id);
       reserved.add(path);
+      const icons = pageIcons(plugin.id, page.id, active);
       tools.push({
         path,
         title: tab?.name || page.name || plugin.name,
-        icon: icons.get(tab?.icon ?? page.icon ?? '') ?? LayoutGrid,
+        icon:
+          icons.tab ?? icons.page ?? resolveIcon(tab?.icon) ?? resolveIcon(page.icon) ?? LayoutGrid,
         plugin: plugin.id,
         pageId: page.id,
         embedded,
@@ -100,6 +121,7 @@ export function embeddedRedirect(routes: Destination[], pathname: string) {
 }
 
 export function useNavigation(includeContributedPages = false) {
+  const active = useRegisteredIcons();
   const { data } = useQuery({
     queryKey: ['plugins'],
     queryFn: () => call<PluginInfo[]>('plugin_list'),
@@ -107,8 +129,8 @@ export function useNavigation(includeContributedPages = false) {
     staleTime: 30000,
   });
   return useMemo(
-    () => destinations(data ?? [], includeContributedPages),
-    [data, includeContributedPages],
+    () => destinations(data ?? [], includeContributedPages, active),
+    [data, includeContributedPages, active],
   );
 }
 

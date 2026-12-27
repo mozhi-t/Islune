@@ -6,6 +6,8 @@ import * as pluginUI from './index';
 
 describe('plugin component library', () => {
   it('exposes every host export, preserving the actual implementations', () => {
+    expect(pluginUI.Tooltip.Content).toBeDefined();
+    expect(pluginUI.Tooltip).toBe(hostUI.Tooltip);
     for (const [name, component] of Object.entries(hostUI)) {
       expect(pluginUI[name as keyof typeof pluginUI], name).toBe(component);
     }

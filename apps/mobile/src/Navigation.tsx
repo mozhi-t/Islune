@@ -1,32 +1,11 @@
 import { Button, FloatingMenu, FloatingMenuItem } from '@islune/ui';
-import {
-  AppWindow,
-  BookOpen,
-  Box,
-  Component,
-  FileText,
-  Home,
-  LayoutGrid,
-  ListTodo,
-  Settings,
-  SlidersHorizontal,
-  Timer,
-} from 'lucide-react';
+import { AppWindow, Box, Home, Settings, resolveIcon } from '@islune/ui/icons';
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { PluginPage } from './api';
 import { motionCurve } from './motion';
 
-const icons = {
-  component: Component,
-  timer: Timer,
-  'sliders-horizontal': SlidersHorizontal,
-  'layout-grid': LayoutGrid,
-  'list-todo': ListTodo,
-  'book-open': BookOpen,
-  'file-text': FileText,
-};
 export function PluginIcon({ name, size = 21 }: { name?: string; size?: number }) {
-  const Icon = icons[name as keyof typeof icons] ?? Box;
+  const Icon = resolveIcon(name) ?? Box;
   return <Icon size={size} aria-hidden="true" />;
 }
 

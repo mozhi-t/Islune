@@ -1,5 +1,80 @@
 import { expect, it } from 'vitest';
-import { destinations, embeddedRedirect, resourceTarget } from './registry';
+import { LayoutGrid, resolveIcon } from '@islune/ui/icons';
+import { destinations, embeddedRedirect, pluginIcon, resourceTarget } from './registry';
+
+function documentPlugin(pageIcon?: string, sidebarIcon?: string) {
+  return {
+    id: 'example.documents',
+    name: '文档',
+    enabled: true,
+    version: '1',
+    manifest: {
+      contributes: {
+        pages: [{ id: 'editor', icon: pageIcon }],
+        sidebar: [{ pageId: 'editor', icon: sidebarIcon }],
+      },
+    },
+  };
+}
+
+it('resolves Lucide names and aliases without individual host registrations', () => {
+  for (const name of ['file-text', 'book-open', 'telescope', 'grid-3x3', 'alarm-check']) {
+    const plugin = documentPlugin(name);
+    const icon = pluginIcon(plugin);
+    expect(icon).not.toBe(LayoutGrid);
+    expect(pluginIcon(plugin.manifest)).toBe(icon);
+    expect(destinations([plugin])[1].icon).toBe(icon);
+  }
+  expect(resolveIcon('FileText')).toBe(resolveIcon('file-text'));
+  expect(resolveIcon('Grid3x3')).toBe(resolveIcon('grid-3x3'));
+});
+
+it('keeps page and sidebar choices separate and falls back to the other valid icon', () => {
+  const plugin = documentPlugin('binoculars', 'camera');
+  expect(pluginIcon(plugin)).toBe(resolveIcon('binoculars'));
+  expect(destinations([plugin])[1].icon).toBe(resolveIcon('camera'));
+  expect(destinations([documentPlugin('camera', 'invalid')])[1].icon).toBe(resolveIcon('camera'));
+  expect(pluginIcon(documentPlugin(undefined, 'camera'))).toBe(resolveIcon('camera'));
+});
+
+it('shows the active plugin icons when the installation snapshot is stale', () => {
+  const plugin = documentPlugin('book-open', 'book-open');
+  const active = {
+    pages: [
+      { pluginId: 'another.plugin', id: 'editor', icon: 'pencil' },
+      { pluginId: plugin.id, id: 'editor', icon: 'file-text' },
+    ],
+    sidebar: [
+      { pluginId: plugin.id, pageId: 'other', icon: 'plus' },
+      { pluginId: plugin.id, pageId: 'editor', icon: 'notebook' },
+    ],
+  };
+  expect(destinations([plugin], false, active)[1].icon).toBe(resolveIcon('notebook'));
+  expect(pluginIcon(plugin, active)).toBe(resolveIcon('file-text'));
+  expect(pluginIcon(plugin, { pages: [active.pages[0]] })).toBe(resolveIcon('book-open'));
+  expect(destinations([plugin])[1].icon).toBe(resolveIcon('book-open'));
+});
+
+it('falls back for unknown or malformed names, object properties and paths', () => {
+  for (const name of [
+    undefined,
+    '',
+    'missing-icon',
+    '__proto__',
+    'constructor',
+    'toString',
+    '../camera',
+    'https://example.com/camera.svg',
+    'createLucideIcon',
+    'x'.repeat(65),
+  ]) {
+    expect(resolveIcon(name)).toBeUndefined();
+    const plugin = documentPlugin(name, name);
+    expect(pluginIcon(plugin)).toBe(LayoutGrid);
+    expect(destinations([plugin])[1].icon).toBe(LayoutGrid);
+  }
+  expect(resolveIcon({ name: 'camera' })).toBeUndefined();
+});
 
 it('opens notifications on the contributing plugin page and passes the resource as data', () => {
   const plugin = {

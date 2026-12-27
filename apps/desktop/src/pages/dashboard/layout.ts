@@ -60,6 +60,7 @@ export type Contribution = Partial<PluginWidgetDefinition> & {
 export interface Definition extends Size {
   pluginId: string;
   id: string;
+  icon?: string;
   title: string;
   group: string;
   entrypoint?: string;
@@ -121,6 +122,7 @@ export function catalog(
     definitions.push({
       pluginId: item.pluginId,
       id: item.id,
+      icon: item.icon,
       title: typeof label === 'string' ? label : item.id,
       group: [plugin.name || plugin.id, group].filter(Boolean).join(' · '),
       w: clamp(item.defaultSize?.w ?? 4, 2, columns),

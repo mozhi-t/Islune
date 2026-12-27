@@ -27,6 +27,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { listen } from '@tauri-apps/api/event';
 import { isTauri } from '@tauri-apps/api/core';
 import { Bell, ChevronRight, Home, LayoutGrid, Lock, Search } from 'lucide-react';
+import { resolveIcon } from '@islune/ui/icons';
 import {
   Button,
   Dialog,
@@ -136,8 +137,22 @@ class PageBoundary extends Component<
   }
 }
 interface Contributions {
-  sidebar?: { id: string; pageId: string; pluginId: string; name?: string; title?: string }[];
-  pages?: { id: string; pluginId: string; name?: string; title?: string; entrypoint?: string }[];
+  sidebar?: {
+    id: string;
+    pageId: string;
+    pluginId: string;
+    name?: string;
+    title?: string;
+    icon?: string;
+  }[];
+  pages?: {
+    id: string;
+    pluginId: string;
+    name?: string;
+    title?: string;
+    entrypoint?: string;
+    icon?: string;
+  }[];
   settings?: { id: string; pluginId: string; name?: string; entrypoint: string }[];
 }
 
@@ -228,7 +243,15 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
     networkMode: 'always',
     enabled: isTauri(),
   });
-  const navigation = useMemo(() => destinations(installed.data ?? []), [installed.data]);
+  const contributions = useQuery({
+    queryKey: ['plugin-contributions'],
+    queryFn: () => call<Contributions>('plugin_contributions'),
+    networkMode: 'always',
+  });
+  const navigation = useMemo(
+    () => destinations(installed.data ?? [], false, contributions.data),
+    [installed.data, contributions.data],
+  );
   const removeHome = prefs.data?.removeHome === true;
   const visibleTools = useMemo(
     () =>
@@ -257,11 +280,6 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
   const shortcuts = useQuery({
     queryKey: shortcutsQueryKey,
     queryFn: () => settings.get<StoredShortcuts>('ui.shortcuts'),
-  });
-  const contributions = useQuery({
-    queryKey: ['plugin-contributions'],
-    queryFn: () => call<Contributions>('plugin_contributions'),
-    networkMode: 'always',
   });
   const sidebarNav = useRef<HTMLElement | null>(null);
   const sidebarPositions = useRef(new Map<string, number>());
@@ -550,22 +568,28 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
             ?.filter(
               (n) => !navigation.some((p) => p.plugin === n.pluginId && p.pageId === n.pageId),
             )
-            .map((n) => (
-              <NavigationItem
-                asChild
-                key={`${n.pluginId}:${n.id}`}
-                title={n.name || n.title || n.id}
-                aria-label={n.name || n.title || n.id}
-              >
-                <NavLink
-                  to={pluginDestination(pluginPagePath(n.pluginId, n.pageId))}
-                  data-nav-key={`${n.pluginId}:${n.id}`}
-                  {...pluginIntent(pluginPagePath(n.pluginId, n.pageId))}
+            .map((n) => {
+              const page = contributions.data?.pages?.find(
+                (p) => p.pluginId === n.pluginId && p.id === n.pageId,
+              );
+              const Icon = resolveIcon(n.icon) ?? resolveIcon(page?.icon) ?? LayoutGrid;
+              return (
+                <NavigationItem
+                  asChild
+                  key={`${n.pluginId}:${n.id}`}
+                  title={n.name || n.title || n.id}
+                  aria-label={n.name || n.title || n.id}
                 >
-                  <LayoutGrid size={20} />
-                </NavLink>
-              </NavigationItem>
-            ))}
+                  <NavLink
+                    to={pluginDestination(pluginPagePath(n.pluginId, n.pageId))}
+                    data-nav-key={`${n.pluginId}:${n.id}`}
+                    {...pluginIntent(pluginPagePath(n.pluginId, n.pageId))}
+                  >
+                    <Icon size={20} />
+                  </NavLink>
+                </NavigationItem>
+              );
+            })}
         </nav>
         <div className="sidebar-bottom">
           {privacyPassword.data?.enabled && (

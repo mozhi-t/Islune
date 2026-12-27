@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from 'react';
 import { Button, Dialog, SegmentedControl } from '@islune/ui';
-import { LayoutGrid } from 'lucide-react';
+import { LayoutGrid, resolveIcon } from '@islune/ui/icons';
 import { system, type Definition } from './layout';
 import { SystemWidget } from './SystemWidget';
 
@@ -8,10 +8,11 @@ function Example({ d }: { d: Definition }) {
   if (d.pluginId === system) return <SystemWidget id={d.id} />;
 
   const preview = d.preview ?? {};
+  const Icon = resolveIcon(d.icon) ?? LayoutGrid;
   return (
     <div className="tile-stack plugin-preview">
       <strong>
-        <LayoutGrid />
+        <Icon />
         {d.title}
       </strong>
       {preview.value && <b data-long={preview.value.length > 6}>{preview.value}</b>}

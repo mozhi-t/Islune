@@ -1,43 +1,8 @@
 import { Card as HeroCard } from '@heroui/react';
 import { Children, isValidElement, type ReactNode } from 'react';
 import { FieldVariantContext } from './field-context';
-import {
-  Activity,
-  BookOpen,
-  CalendarDays,
-  Check,
-  Circle,
-  Clock,
-  FileText,
-  Lightbulb,
-  Play,
-  Plus,
-  RotateCcw,
-  Settings2,
-  Shapes,
-  Star,
-  Timer,
-  Wallet,
-} from 'lucide-react';
-
-const icons = {
-  activity: Activity,
-  'book-open': BookOpen,
-  calendar: CalendarDays,
-  'calendar-days': CalendarDays,
-  check: Check,
-  clock: Clock,
-  'file-text': FileText,
-  lightbulb: Lightbulb,
-  play: Play,
-  plus: Plus,
-  'rotate-ccw': RotateCcw,
-  settings: Settings2,
-  shapes: Shapes,
-  star: Star,
-  timer: Timer,
-  wallet: Wallet,
-};
+import { Circle } from 'lucide-react';
+import { resolveIcon } from './resolve-icon';
 
 export function Text({
   text,
@@ -54,7 +19,9 @@ export function Text({
 }
 
 export function Icon({ name, label }: { name: string; label?: string }) {
-  const Symbol = icons[name as keyof typeof icons] ?? Circle;
+  // Keep the original declarative aliases for existing plugin views.
+  const key = name === 'calendar' ? 'calendar-days' : name === 'settings' ? 'settings-2' : name;
+  const Symbol = resolveIcon(key) ?? Circle;
   return (
     <Symbol className="plugin-ui-icon" size={20} role="img" aria-label={label || name || '图标'} />
   );

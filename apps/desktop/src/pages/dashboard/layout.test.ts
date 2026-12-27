@@ -35,10 +35,12 @@ describe('fixed home board', () => {
     const contributions = ['recent-notes', 'recent-fragments', 'task-progress'].map((id, i) => ({
       id,
       pluginId: plugins[i].id,
+      icon: 'timer',
       name: ['最近笔记', '最近碎片', '任务进度'][i],
     }));
     const list = catalog(contributions, plugins);
     expect(list.find((d) => d.id === 'recent-notes')?.title).toBe('最近笔记');
+    expect(list.find((d) => d.id === 'task-progress')?.icon).toBe('timer');
     expect(list.find((d) => d.id === 'recent-fragments')?.title).toBe('最近碎片');
     expect(list.filter((d) => d.id === 'today-progress')).toHaveLength(0);
     expect(

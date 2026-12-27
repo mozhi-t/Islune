@@ -1,6 +1,6 @@
 import { Checkbox, SearchField } from '@islune/ui';
 import { useEffect, useId, useRef } from 'react';
-import { pluginIcon } from '../../plugin-system/registry';
+import { pluginIcon, useRegisteredIcons } from '../../plugin-system/registry';
 import type { InstalledPlugin } from './plugin-management';
 
 const permissionNames: Record<string, [string, string]> = {
@@ -15,8 +15,13 @@ const permissionNames: Record<string, [string, string]> = {
   'events.subscribe': ['接收事件', '响应应用中的相关事件'],
   'scheduler.own': ['后台定时任务', '安排这个插件自己的定时操作'],
 };
-export function PluginIcon({ plugin }: { plugin: { manifest?: unknown; contributes?: unknown } }) {
-  const Icon = pluginIcon(plugin);
+export function PluginIcon({
+  plugin,
+}: {
+  plugin: { id?: string; manifest?: unknown; contributes?: unknown };
+}) {
+  const active = useRegisteredIcons();
+  const Icon = pluginIcon(plugin, plugin.manifest ? active : undefined);
   return (
     <div className="plugin-icon">
       <Icon size={22} />
