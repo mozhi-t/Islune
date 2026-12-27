@@ -1,3 +1,5 @@
+import { stripTypeScriptTypes } from 'node:module';
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { seedPluginCache } from '../fixtures/plugin-cache';
 
@@ -117,4 +119,57 @@ test('a packaged plugin page can be retried after failing to load', async ({ pag
   await page.getByRole('button', { name: '重试', exact: true }).click();
   await expect(iframe).toHaveAttribute('data-ready', 'true');
   await expect(iframe.contentFrame().getByRole('heading', { name: '笔记' })).toBeVisible();
+});
+
+test('the public embedded SDK acknowledges empty saves, waits for writes and reports failures', async ({
+  page,
+}) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'Win32' }));
+  const source = stripTypeScriptTypes(readFileSync('packages/plugin-sdk/src/embedded.ts', 'utf8'));
+  await page.route(
+    'http://islune-surface.org.example.editor.plugins.localhost/index.html?*',
+    (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        body:
+          '<script type="module">' + source + '\nwindow.editor=embedded;embedded.ready()</script>',
+      }),
+  );
+  await page.goto('/plugin/org.example.editor/editor');
+  await seedPluginCache(page, {
+    plugins: [
+      {
+        id: 'org.example.editor',
+        name: 'Editor',
+        version: '1.0.0',
+        enabled: true,
+        managed: false,
+        manifest: {
+          entrypoints: { surface: 'embedded', ui: 'ui/index.html' },
+          contributes: { pages: [{ id: 'editor' }] },
+        },
+      },
+    ],
+  });
+  const iframe = page.locator('iframe[title="Editor"]');
+  await expect(iframe).toHaveAttribute('data-ready', 'true');
+  const flush = () =>
+    page.evaluate(async () => {
+      const path = '/src/services/autosave.ts';
+      const { flushAll } = await import(path);
+      await flushAll();
+    });
+  await flush();
+  const frame = iframe.contentFrame().locator('body');
+  await frame.evaluate(
+    `window.stopSaving=editor.onFlush(async()=>{await new Promise(resolve=>setTimeout(resolve,20));document.body.textContent='saved'})`,
+  );
+  await flush();
+  expect(await frame.textContent()).toBe('saved');
+  await frame.evaluate(
+    `window.stopSaving();window.stopSaving=editor.onFlush(()=>{throw new Error('write failed')})`,
+  );
+  await expect(flush()).rejects.toThrow('插件更改尚未保存');
+  await frame.evaluate('window.stopSaving()');
+  await flush();
 });

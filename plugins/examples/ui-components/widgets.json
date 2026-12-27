@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "widgets": [
+    {
+      "id": "hello",
+      "name": "共享控件",
+      "entrypoint": "render",
+      "defaultSize": {
+        "w": 4,
+        "h": 3
+      }
+    }
+  ]
+}

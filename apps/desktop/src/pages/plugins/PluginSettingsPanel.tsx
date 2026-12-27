@@ -55,12 +55,7 @@ export function PluginSettingsPanel({
   onClose,
   onExited,
 }: PluginSettingsSheetProps) {
-  const legacy = plugin.settingsOptions ?? [];
-  const groups =
-    plugin.settings?.groups ??
-    (legacy.length
-      ? [{ id: 'legacy', title: '插件选项', description: undefined, options: legacy }]
-      : []);
+  const groups = plugin.settings?.groups ?? [];
   const options = groups.flatMap((group) =>
     group.options.filter((option) => option.type !== 'action'),
   );

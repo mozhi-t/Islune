@@ -155,6 +155,7 @@ export function PluginSurface({
   const theme = useAppStore((state) => state.theme);
   const currentTheme = useRef(theme);
   currentTheme.current = theme;
+  const supportsFlush = useRef(false);
   const [ready, setReady] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [timedOut, setTimedOut] = useState(false);
@@ -250,6 +251,7 @@ export function PluginSurface({
         }
       }
       if (input.type === 'islune-plugin-ready') {
+        supportsFlush.current = input.supportsFlush === true;
         setReady(true);
         setTimedOut(false);
         send({ type: 'islune-plugin-theme', theme: currentTheme.current });
@@ -368,7 +370,11 @@ export function PluginSurface({
       : registerSave('plugin-frame:' + id, () => {
           const requestId = crypto.randomUUID();
           return new Promise<void>((resolve, reject) => {
-            if (preview.current.preloading || !iframe.current?.contentWindow) {
+            if (
+              !supportsFlush.current ||
+              preview.current.preloading ||
+              !iframe.current?.contentWindow
+            ) {
               resolve();
               return;
             }
@@ -397,7 +403,8 @@ export function PluginSurface({
       window.clearTimeout(quietTimer);
       window.removeEventListener('message', receive);
       unregister();
-      for (const pending of flushes.values()) pending.resolve();
+      for (const pending of flushes.values())
+        pending.reject(new Error('插件页面已关闭，无法确认保存结果'));
       for (const listener of listeners) void listener.then((stop) => stop?.()).catch(() => {});
     };
   }, [id, origin, widget?.instanceId, configureWidget, attempt, pageKey, startupData]);

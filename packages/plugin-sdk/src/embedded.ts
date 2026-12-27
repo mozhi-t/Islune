@@ -5,13 +5,23 @@ type Pending = {
 };
 
 const pending = new Map<string, Pending>();
+const saveHandlers = new Set<() => void | Promise<void>>();
 let sequence = 0;
 
 export const isEmbedded = () => typeof window !== 'undefined' && window.parent !== window;
 
 if (isEmbedded()) {
   window.addEventListener('message', (event) => {
-    if (event.source !== window.parent || event.data?.type !== 'islune-plugin-response') return;
+    if (event.source !== window.parent) return;
+    const { type, id } = event.data ?? {};
+    if (type === 'islune-plugin-flush' && typeof id === 'string') {
+      void Promise.allSettled(Array.from(saveHandlers, async (save) => save())).then((results) => {
+        const failed = results.some((result) => result.status === 'rejected');
+        window.parent.postMessage({ type: 'islune-plugin-flushed', id, failed }, '*');
+      });
+      return;
+    }
+    if (type !== 'islune-plugin-response') return;
     const response = pending.get(event.data.id);
     if (!response) return;
     window.clearTimeout(response.timer);
@@ -64,7 +74,14 @@ export const embedded = {
     };
     return { ...data, configuring: params.get('configureWidget') === 'true' };
   },
-  ready: () => window.parent.postMessage({ type: 'islune-plugin-ready' }, '*'),
+  /** Register a saver before ready(). Reject to stop closing or backing up unsaved changes. */
+  onFlush(save: () => void | Promise<void>) {
+    saveHandlers.add(save);
+    return () => {
+      saveHandlers.delete(save);
+    };
+  },
+  ready: () => window.parent.postMessage({ type: 'islune-plugin-ready', supportsFlush: true }, '*'),
   updateWidget: (settings: Record<string, unknown>) =>
     window.parent.postMessage({ type: 'islune-plugin-widget-settings', settings }, '*'),
 };

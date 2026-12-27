@@ -10,6 +10,7 @@ const manifest = {
   name: 'Test',
   version: '1.0.0',
   apiVersion: '1.x',
+  systemVersion: '1.0',
   dbNamespace: 'test',
   entrypoints: { wasm: 'engine.wasm' },
   permissions: ['storage.own'],
@@ -29,6 +30,8 @@ describe('plugin manifest', () => {
     expect(accepts('1.0', 'ui/main.js')).toBe(false);
   });
   it('accepts the versioned contract and adds empty extension groups', () => {
+    expect(ManifestSchema.safeParse({ ...manifest, systemVersion: undefined }).success).toBe(false);
+    expect(ManifestSchema.safeParse({ ...manifest, settingsOptions: [] }).success).toBe(false);
     expect(ManifestSchema.parse(manifest).contributes.commands).toEqual([]);
   });
   it('requires explicit append permission and a field list together', () => {
@@ -109,10 +112,9 @@ it('only accepts settings actions exported by the package', () => {
   const option = { key: 'refresh', type: 'action', label: 'Refresh', action: 'invoke.refresh' };
   const settings = { schemaVersion: 1, groups: [{ id: 'data', title: 'Data', options: [option] }] };
   expect(() => parsePluginSettings(settings)).toThrow();
-  expect(parsePluginSettings(settings, false, ['refresh'])).toEqual(settings);
+  expect(parsePluginSettings(settings, ['refresh'])).toEqual(settings);
   option.action = 'manageSnapshots';
-  expect(() => parsePluginSettings(settings, true, ['refresh'])).toThrow();
-  expect(() => parsePluginSettings(settings, false, ['refresh'])).toThrow();
+  expect(() => parsePluginSettings(settings, ['refresh'])).toThrow();
 });
 
 it('limits reset actions to declared settings under the exact prefix', () => {

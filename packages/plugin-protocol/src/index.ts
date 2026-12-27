@@ -137,7 +137,6 @@ const settingsDocumentSchema = z.fromJSONSchema(
 
 export function parsePluginSettings(
   input: unknown,
-  _legacyAllowActions = false,
   actions: readonly string[] = [],
 ): PluginSettings {
   const settings = settingsDocumentSchema.parse(input) as PluginSettings;
@@ -193,7 +192,7 @@ export const ManifestSchema = z
     name: z.string().min(1).max(100),
     version: z.string().regex(/^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/),
     apiVersion: z.literal(API_VERSION),
-    systemVersion: z.literal(PLUGIN_SYSTEM.version).optional(),
+    systemVersion: z.literal(PLUGIN_SYSTEM.version),
     description: z.string().max(2000).optional(),
     author: z.string().max(200).optional(),
     dbNamespace: z.string().regex(/^[a-z][a-z0-9_]{1,31}$/),
@@ -208,7 +207,6 @@ export const ManifestSchema = z
       })
       .strict(),
     permissions: z.array(PermissionSchema).max(permissions.length),
-    settingsOptions: z.array(PluginSettingOptionSchema).max(32).optional(),
     contributes: z
       .object({
         pages: z
@@ -263,12 +261,11 @@ export const ManifestSchema = z
   .superRefine((manifest, ctx) => {
     if (
       manifest.entrypoints.surface &&
-      (!manifest.systemVersion ||
-        !/^ui\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.html$/.test(manifest.entrypoints.ui ?? ''))
+      !/^ui\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.html$/.test(manifest.entrypoints.ui ?? '')
     )
       ctx.addIssue({
         code: 'custom',
-        message: 'Embedded surfaces require a system version and an HTML entry under ui/.',
+        message: 'Embedded surfaces require an HTML entry under ui/.',
       });
     if (new Set(manifest.permissions).size !== manifest.permissions.length)
       ctx.addIssue({ code: 'custom', message: 'Duplicate permission' });
@@ -280,18 +277,6 @@ export const ManifestSchema = z
     for (const resource of manifest.contributes.resources) {
       if (resource.actions.includes('append') !== !!resource.appendFields)
         ctx.addIssue({ code: 'custom', message: 'Declare append and appendFields together' });
-    }
-    const options = manifest.settingsOptions ?? [];
-    if (new Set(options.map((option) => option.key)).size !== options.length)
-      ctx.addIssue({ code: 'custom', message: 'Setting keys must be unique' });
-    for (const option of options) {
-      if (option.type !== 'select') continue;
-      const values = new Set(option.choices.map((choice) => choice.value));
-      if (values.size !== option.choices.length || !values.has(option.default))
-        ctx.addIssue({
-          code: 'custom',
-          message: 'Select choices must be unique and contain the default',
-        });
     }
   });
 export type PluginManifest = z.infer<typeof ManifestSchema>;

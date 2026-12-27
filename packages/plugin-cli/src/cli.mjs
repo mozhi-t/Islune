@@ -41,14 +41,14 @@ const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 async function manifestAt(dir) {
   const source = await json(join(dir, 'manifest.json'));
+  if (source.contributes && Object.hasOwn(source.contributes, 'widgets'))
+    throw new Error('Declare widgets in widgets.json.');
   const file = await readFile(join(dir, 'widgets.json')).catch((error) => {
     if (error.code === 'ENOENT') return null;
     throw error;
   });
   if (file) {
     if (file.length > 128 * 1024) throw new Error('widgets.json exceeds 128 KiB.');
-    if (source.contributes?.widgets?.length)
-      throw new Error('Use widgets.json or manifest.contributes.widgets, not both.');
     const { widgets } = WidgetsFileSchema.parse(JSON.parse(file.toString('utf8')));
     source.contributes = { ...source.contributes, widgets };
   }
@@ -88,8 +88,7 @@ async function validate(dir, requireWasm = true) {
   });
   if (settings) {
     if (settings.length > 128 * 1024) throw new Error('Settings declaration exceeds 128 KiB.');
-    if (manifest.settingsOptions) throw new Error('Use settings.json or manifest.settingsOptions.');
-    parsePluginSettings(JSON.parse(settings.toString('utf8')), false, manifest.entrypoints.actions);
+    parsePluginSettings(JSON.parse(settings.toString('utf8')), manifest.entrypoints.actions);
   }
   if (requireWasm) {
     const wasm = await readFile(join(dir, manifest.entrypoints.wasm));
