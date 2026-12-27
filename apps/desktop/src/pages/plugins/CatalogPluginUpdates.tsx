@@ -22,7 +22,6 @@ export interface CatalogUpdate {
   name: string;
   version: string;
   currentVersion: string;
-  systemVersion?: string;
   changes: Changes;
   changesEn?: Changes;
 }
@@ -90,9 +89,7 @@ export function CheckCatalogPluginUpdatesButton() {
 }
 
 function versionLabel(update: CatalogUpdate) {
-  return update.systemVersion && update.currentVersion === update.version
-    ? `v${update.version} · 迁移至 Islune Plugin System ${update.systemVersion}`
-    : `v${update.currentVersion} → v${update.version}`;
+  return `v${update.currentVersion} → v${update.version}`;
 }
 
 function Changelog({ update }: { update: CatalogUpdate }) {

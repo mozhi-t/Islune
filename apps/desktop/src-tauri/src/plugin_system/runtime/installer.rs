@@ -149,11 +149,10 @@ fn prepare_bytes(
     inspect_staging(staging, checksums, expanded, checksum, trusted_keys)
 }
 
-// Recreate staging from the original receipt or a legacy signed file list. Never reactivate a directory in
-// place: extra files are not part of the package and may have appeared later.
+// Copy only the files covered by the original installation receipt.
 pub(super) fn prepare_cached(
     directory: &Path,
-    receipt: Option<&crate::core::database::PackageReceipt>,
+    receipt: &crate::core::database::PackageReceipt,
     staging_root: &Path,
     trusted_keys: &BTreeMap<String, String>,
 ) -> CoreResult<PreparedPackage> {
@@ -174,22 +173,7 @@ pub(super) fn prepare_cached(
         }
         Ok(bytes)
     };
-    let legacy;
-    let files = if let Some(receipt) = receipt {
-        &receipt.files
-    } else {
-        let signature = read_file("signature.json", MAX_FILE_BYTES)?;
-        let signed: PackageSignature = serde_json::from_slice(&signature)?;
-        legacy = {
-            let mut files = signed.files;
-            files.insert(
-                "signature.json".into(),
-                hex::encode(Sha256::digest(&signature)),
-            );
-            files
-        };
-        &legacy
-    };
+    let files = &receipt.files;
     if files.len() > 4096 || files.is_empty() {
         return Err(invalid("插件文件数量无效"));
     }
@@ -249,13 +233,11 @@ fn inspect_staging(
     let settings_path = staging.path().join("settings.json");
     let settings = if settings_path.exists() {
         let metadata = fs::metadata(&settings_path)?;
-        if !metadata.is_file() || metadata.len() > 128 * 1024 || manifest.settings_options.is_some()
-        {
-            return Err(invalid("插件必须只使用一种有效的设置声明"));
+        if !metadata.is_file() || metadata.len() > 128 * 1024 {
+            return Err(invalid("插件设置声明无效"));
         }
         Some(crate::core::database::settings::declaration(
             &fs::read(&settings_path)?,
-            reserved_identity,
             &manifest.entrypoints.actions,
         )?)
     } else {
@@ -446,7 +428,7 @@ mod tests {
     fn signatures_require_a_trusted_key_and_cover_every_file() {
         use ed25519_dalek::{Signer, SigningKey};
         let key = SigningKey::from_bytes(&[7u8; 32]);
-        let manifest=serde_json::to_vec(&json!({"id":"com.example.signed","name":"Signed","version":"1.0.0","apiVersion":"1.x","dbNamespace":"signed","entrypoints":{"wasm":"engine.wasm"},"permissions":[],"contributes":{}})).unwrap();
+        let manifest=serde_json::to_vec(&json!({"id":"com.example.signed","name":"Signed","version":"1.0.0","apiVersion":"1.x","systemVersion":"1.0","dbNamespace":"signed","entrypoints":{"wasm":"engine.wasm"},"permissions":[],"contributes":{}})).unwrap();
         let wasm = b"\0asm\x01\0\0\0".to_vec();
         let mut files = BTreeMap::new();
         files.insert(
@@ -503,10 +485,10 @@ mod tests {
         let original = prepare_bytes(&package(false), "hash".into(), temp.path(), &trust).unwrap();
         let cached = original.staging.path();
         fs::write(cached.join("extra.js"), "unexpected").unwrap();
-        let restored = prepare_cached(cached, None, temp.path(), &trust).unwrap();
+        let restored = prepare_cached(cached, &original.receipt, temp.path(), &trust).unwrap();
         assert_eq!(restored.inspection.signature, "verified:example");
         assert!(!restored.staging.path().join("extra.js").exists());
         fs::write(cached.join("engine.wasm"), b"\0asm\x01\0\0\0altered").unwrap();
-        assert!(prepare_cached(cached, None, temp.path(), &trust).is_err());
+        assert!(prepare_cached(cached, &original.receipt, temp.path(), &trust).is_err());
     }
 }

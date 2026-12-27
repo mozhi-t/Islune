@@ -75,7 +75,6 @@ fn resource_write(
 ) -> CoreResult<Value> {
     super::require_permission(tx, caller, "resources.write")?;
     let (provider, definition) = query::resource_access(tx, caller, &data, action)?;
-    super::require_permission(tx, &provider, "storage.own")?;
     let row = if action == "create" {
         query::mutate(
             tx,

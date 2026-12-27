@@ -3,7 +3,7 @@ use std::path::Path;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use super::{Database, fixture_manifests, fixture_schemas};
+use super::Database;
 use crate::core::sync::types::RemoteApplyOutcome;
 
 fn seeded(path: &Path) -> Database {
@@ -822,34 +822,6 @@ fn resource_api_checks_grants_and_exported_fields() {
             )
             .is_err()
     );
-}
-
-#[test]
-fn legacy_tables_are_accessible_and_reserved_ids_cannot_be_claimed() {
-    let temp = TempDir::new().unwrap();
-    let database = Database::open(&temp.path().join("db")).unwrap();
-    database.seed_legacy_workspace().unwrap();
-    assert_eq!(
-        database.plugin_list().unwrap().as_array().unwrap().len(),
-        fixture_manifests().count()
-    );
-    for (plugin, schema) in fixture_schemas() {
-        let legacy = fixture_manifests()
-            .find(|manifest| manifest["id"] == plugin)
-            .unwrap();
-        assert_eq!(
-            database.register_plugin(&legacy, &schema).unwrap_err().code,
-            "PERMISSION_DENIED",
-        );
-        assert!(legacy["contributes"]["pages"].is_null());
-        for table in schema["tables"].as_array().unwrap() {
-            assert!(
-                database
-                    .dispatch(&plugin, "select", json!({"table":table["name"]}))
-                    .is_ok()
-            );
-        }
-    }
 }
 
 #[test]

@@ -332,6 +332,9 @@ pub fn run() {
                 commands::plugins::plugin_market_open,
                 commands::plugins::plugin_market_catalog,
                 commands::plugins::plugin_catalog_restore,
+                catalog_plugin_updates::plugin_catalog_browse,
+                catalog_plugin_updates::plugin_catalog_inspect,
+                catalog_plugin_updates::plugin_catalog_install,
                 commands::plugins::plugin_open_market_directory,
                 commands::plugins::plugin_updates,
                 commands::plugins::plugin_procedure,
@@ -530,7 +533,7 @@ fn build_state(
         database.clone(),
     )?);
     let plugin_startup_error =
-        catalog_plugin_updates::install_test_catalog(app, &data_dir, &database, &plugins)
+        catalog_plugin_updates::install_test_catalog(app, &database, &plugins)
             .err()
             .map(|error| {
                 log::warn!("Could not load test catalog ({}): {error}", error.code);

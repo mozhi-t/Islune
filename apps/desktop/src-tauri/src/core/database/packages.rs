@@ -1,24 +1,29 @@
 //! Restore data with the declarations of the packages installed on this device.
 //! A backup cannot install executable code or grant additional permissions.
-use super::{CoreResult, Database, PluginRegistration};
+use super::{CoreResult, Database, PackageReceipt, Registration};
 use rusqlite::OptionalExtension;
 use serde_json::Value;
 
+#[derive(PartialEq)]
 pub(super) struct InstalledPackage {
     id: String,
     manifest: Value,
     schema: Value,
     settings: Option<Value>,
     managed: bool,
-    version: i64,
+    enabled: bool,
+    installed: bool,
+    grants: Vec<String>,
+    receipt: Option<PackageReceipt>,
 }
 
 impl Database {
-    pub(super) fn installed_packages(&self) -> CoreResult<Vec<InstalledPackage>> {
-        let connection = self.lock()?;
+    pub(super) fn local_packages(
+        connection: &rusqlite::Connection,
+    ) -> CoreResult<Vec<InstalledPackage>> {
         let mut query = connection.prepare(
-            "SELECT id,manifest,schema_json,settings_json,official,schema_version
-             FROM core_plugins WHERE installed=1 AND json_type(manifest,'$.entrypoints.wasm')='text'"
+            "SELECT id,manifest,schema_json,settings_json,official,enabled,installed,(SELECT value FROM core_meta WHERE key='plugin.receipt.'||core_plugins.id)
+             FROM core_plugins WHERE json_type(manifest,'$.entrypoints.wasm')='text' ORDER BY id"
         )?;
         let mut rows = query.query([])?;
         let mut packages = Vec::new();
@@ -32,37 +37,50 @@ impl Database {
                     .map(|raw| serde_json::from_str(&raw))
                     .transpose()?,
                 managed: row.get(4)?,
-                version: row.get(5)?,
+                enabled: row.get(5)?,
+                installed: row.get(6)?,
+                grants: super::permissions_on(connection, &row.get::<_, String>(0)?)?,
+                receipt: row
+                    .get::<_, Option<String>>(7)?
+                    .map(|raw| serde_json::from_str(&raw))
+                    .transpose()?,
             });
         }
         Ok(packages)
     }
 
-    pub(super) fn apply_package_upgrades(&self, packages: &[InstalledPackage]) -> CoreResult<()> {
+    pub(super) fn restore_local_packages(&self, packages: &[InstalledPackage]) -> CoreResult<()> {
+        // Backup-only packages keep their data but cannot supply executable code or grants.
+        self.lock()?.execute_batch("DELETE FROM core_meta WHERE key GLOB 'plugin.receipt.*';
+            UPDATE core_plugins SET enabled=0,installed=0 WHERE json_type(manifest,'$.entrypoints.wasm')='text';
+            UPDATE core_plugin_permissions SET granted=0 WHERE plugin_id IN (SELECT id FROM core_plugins WHERE installed=0);")?;
         for package in packages {
-            let previous: Option<i64> = self
-                .lock()?
-                .query_row(
-                    "SELECT schema_version FROM core_plugins WHERE id=?1 AND installed=1",
-                    [&package.id],
-                    |row| row.get(0),
-                )
-                .optional()?;
-            if previous.is_some_and(|v| v < package.version) {
-                let registration = if package.managed {
-                    PluginRegistration::SignedCatalog
-                } else {
-                    PluginRegistration::ThirdParty
-                };
-                self.register_inner(
-                    &package.manifest,
-                    &package.schema,
-                    None,
-                    package.settings.as_ref(),
-                    registration,
-                    super::PackageMetadata::default(),
-                )?;
-            }
+            // An offline package has no active engine. Defer any migration of restored data until reinstall.
+            let offline_schema: Option<String> = if package.installed {
+                None
+            } else {
+                self.lock()?
+                    .query_row(
+                        "SELECT schema_json FROM core_plugins WHERE id=?1",
+                        [&package.id],
+                        |row| row.get(0),
+                    )
+                    .optional()?
+            };
+            let schema = offline_schema
+                .map(|raw| serde_json::from_str::<Value>(&raw))
+                .transpose()?;
+            self.register_inner(
+                &package.manifest,
+                schema.as_ref().unwrap_or(&package.schema),
+                Some(&package.grants),
+                package.settings.as_ref(),
+                Registration {
+                    managed: package.managed,
+                    receipt: package.receipt.as_ref(),
+                    restored_state: Some((package.installed, package.enabled)),
+                },
+            )?;
         }
         Ok(())
     }

@@ -6,6 +6,31 @@ use serde_json::Value;
 use std::path::Path;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
+// A destroyed webview can report its close event after the replacement has opened.
+// Use one label per session and only retire windows whose binding was revoked.
+pub(crate) fn close_invalid_windows(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let Ok(mut windows) = state.plugin_windows.lock() else {
+        return;
+    };
+    let stale: Vec<_> = windows
+        .iter()
+        .filter(|(label, id)| !state.plugins.has_binding(label, id))
+        .map(|(label, _)| label.clone())
+        .collect();
+    for label in &stale {
+        windows.remove(label);
+    }
+    drop(windows);
+    for label in stale {
+        if let Some(window) = app.get_webview_window(&label)
+            && let Err(error) = window.destroy()
+        {
+            log::warn!("Could not close plugin window: {error}");
+        }
+    }
+}
+
 pub const MARKET_WINDOW: &str = "marketplace";
 
 #[tauri::command]
@@ -67,6 +92,7 @@ pub async fn plugin_catalog_restore(
     crate::privacy_password::authorize_plugin_install(&app, &state, password)?;
     let plugins = state.plugins.clone();
     super::blocking(move || plugins.restore_catalog(&id)).await?;
+    close_invalid_windows(&app);
     let _ = app.emit("plugins-changed", ());
     Ok(())
 }
@@ -154,40 +180,49 @@ pub async fn plugin_inspect(
     path: String,
 ) -> CoreResult<Value> {
     let plugins = state.plugins.clone();
-    super::blocking(move || Ok(serde_json::to_value(plugins.inspect(Path::new(&path))?)?)).await
+    let db = state.database.clone();
+    super::blocking(move || {
+        let result = plugins.inspect(Path::new(&path))?;
+        let id = &result.manifest.id;
+        let mut value = serde_json::to_value(&result)?;
+        if db.package_receipt(id)?.is_some() {
+            value["previousPermissions"] = serde_json::to_value(db.plugin_permissions(id)?)?;
+        }
+        Ok(value)
+    })
+    .await
 }
 #[tauri::command]
 pub async fn plugin_install(
     _activity: crate::storage_maintenance::Activity,
     app: AppHandle,
-    state: State<'_, AppState>,
     path: String,
     permissions: Vec<String>,
     allow_unsigned: bool,
+    sha256: Option<String>,
     password: Option<String>,
 ) -> CoreResult<Value> {
-    let plugins = state.plugins.clone();
-    let database = state.database.clone();
     let handle = app.clone();
     let result = super::blocking(move || {
+        let state = handle.state::<AppState>();
+        let database = &state.database;
+        let plugins = &state.plugins;
         if database.get_setting("ui.pluginPreferences")?["allowThirdParty"] != true {
             return Err(CoreError::new(
                 "THIRD_PARTY_DISABLED",
                 "本地插件包安装已关闭",
             ));
         }
-        crate::privacy_password::authorize_plugin_install(
-            &handle,
-            &handle.state::<AppState>(),
-            password,
-        )?;
-        Ok(serde_json::to_value(plugins.install(
+        crate::privacy_password::authorize_plugin_install(&handle, &state, password)?;
+        Ok(serde_json::to_value(plugins.install_reviewed(
             Path::new(&path),
             &permissions,
             allow_unsigned,
+            sha256.as_deref(),
         )?)?)
     })
     .await?;
+    close_invalid_windows(&app);
     let _ = app.emit("plugins-changed", ());
     Ok(result)
 }
@@ -200,6 +235,7 @@ pub fn plugin_enable(
     enabled: bool,
 ) -> CoreResult<()> {
     state.plugins.set_enabled(&id, enabled)?;
+    close_invalid_windows(&app);
     let _ = app.emit("plugins-changed", ());
     Ok(())
 }
@@ -212,6 +248,7 @@ pub fn plugin_permissions(
     permissions: Vec<String>,
 ) -> CoreResult<()> {
     state.plugins.set_permissions(&id, &permissions)?;
+    close_invalid_windows(&app);
     let _ = app.emit("plugins-changed", ());
     Ok(())
 }
@@ -225,6 +262,7 @@ pub async fn plugin_uninstall(
 ) -> CoreResult<()> {
     let plugins = state.plugins.clone();
     super::blocking(move || plugins.uninstall(&id, purge)).await?;
+    close_invalid_windows(&app);
     let _ = app.emit("plugins-changed", ());
     Ok(())
 }
@@ -253,27 +291,11 @@ pub async fn plugin_open_page(
     state: State<'_, AppState>,
     id: String,
 ) -> CoreResult<()> {
-    use sha2::{Digest, Sha256};
-    let label = format!(
-        "plugin-{}",
-        hex::encode(Sha256::digest(id.as_bytes()))
-            .get(..16)
-            .unwrap_or("invalid")
-    );
+    close_invalid_windows(&app);
+    let label = format!("plugin-{}", uuid::Uuid::new_v4().simple());
     if crate::privacy_password::is_locked(&app) {
         return Err(crate::privacy_password::locked_error());
     }
-    if let Some(window) = app.get_webview_window(&label) {
-        window.show().map_err(native)?;
-        window.set_focus().map_err(native)?;
-        return Ok(());
-    }
-    let token = state.plugins.bind_window(&label, &id)?;
-    state
-        .plugin_windows
-        .lock()
-        .map_err(|_| CoreError::new("PLUGIN_ERROR", "插件窗口状态不可用"))?
-        .insert(label.clone(), id.clone());
     let list = state.database.plugin_list()?;
     let ui = list
         .as_array()
@@ -286,22 +308,42 @@ pub async fn plugin_open_page(
         ui.trim_start_matches("ui/")
     ))
     .map_err(|_| CoreError::new("INVALID_PLUGIN", "插件地址无效"))?;
+    let token = state.plugins.bind_window(&label, &id)?;
+    let session = label.clone();
     let script = format!(
         "Object.defineProperty(window,'IsluneHost',{{value:Object.freeze({{invoke:async(entrypoint,payload={{}})=>{{const r=await fetch('/__host',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{token:{},entrypoint,payload}})}});const v=await r.json();if(!r.ok)throw new Error(v.message||'插件请求失败');return v;}}}}),writable:false}});",
         serde_json::to_string(&token)?
     );
     let plugin_host = id.clone();
     let handle = app.clone();
-    crate::window_privacy::on_main(&app, move || {
+    let result = crate::window_privacy::on_main(&app, move || {
         if crate::privacy_password::is_locked(&handle) {
             return Err(
                 std::io::Error::new(std::io::ErrorKind::PermissionDenied, "软件已锁定").into(),
             );
         }
-        if let Some(window) = handle.get_webview_window(&label) {
+        let state = handle.state::<AppState>();
+        let existing = state.plugin_windows.lock().ok().and_then(|windows| {
+            windows
+                .iter()
+                .find(|(key, owner)| **owner == id && state.plugins.has_binding(key, &id))
+                .map(|(key, _)| key.clone())
+        });
+        if let Some(key) = existing
+            && let Some(window) = handle.get_webview_window(&key)
+        {
+            state.plugins.unbind_window(&label).ok();
             window.show()?;
             return window.set_focus();
         }
+        if !state.plugins.has_binding(&label, &id) {
+            return Err(std::io::Error::other("插件会话已失效").into());
+        }
+        state
+            .plugin_windows
+            .lock()
+            .map_err(|_| std::io::Error::other("插件窗口状态不可用"))?
+            .insert(label.clone(), id.clone());
         let builder = WebviewWindowBuilder::new(&handle, &label, WebviewUrl::CustomProtocol(url))
             .title(format!("Islune · {id}"))
             .inner_size(1050., 740.)
@@ -317,9 +359,13 @@ pub async fn plugin_open_page(
         crate::window_privacy::build(&handle, builder, true).map(|_| ())
     })
     .await
-    .map_err(native)?
-    .map_err(native)?;
-    Ok(())
+    .and_then(|result| result)
+    .map_err(native);
+    if result.is_err() {
+        let _ = state.plugins.unbind_window(&session);
+    }
+    close_invalid_windows(&app);
+    result
 }
 fn native(error: tauri::Error) -> CoreError {
     log::error!("Plugin window error: {error}");

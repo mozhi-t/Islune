@@ -532,38 +532,6 @@ pub fn install_schema(
 pub fn init_core(connection: &Connection) -> CoreResult<()> {
     let transaction = connection.unchecked_transaction()?;
     transaction.execute_batch(CORE_SCHEMA)?;
-    super::settings::migrate(&transaction)?;
-    super::legacy_storage::upgrade(&transaction)?;
-    let search_version: Option<String> = transaction
-        .query_row(
-            "SELECT value FROM core_meta WHERE key='search_rowid_version'",
-            [],
-            |row| row.get(0),
-        )
-        .optional()?;
-    match search_version.as_deref() {
-        Some("1") => {}
-        None => {
-            // Upgrade existing v1 databases and restored v1 snapshots once. The FTS identity
-            // columns are UNINDEXED; an ordinary keyed table makes later lookups logarithmic.
-            // Preserve the newest legacy row for each identity and remove any old duplicates
-            // in the same transaction as the mapping and its migration marker.
-            transaction.execute_batch(
-                "DELETE FROM core_search_keys;
-                 INSERT INTO core_search_keys(search_rowid,plugin_id,table_name,record_id)
-                 SELECT max(rowid),plugin_id,table_name,record_id FROM core_search
-                 GROUP BY plugin_id,table_name,record_id;
-                 DELETE FROM core_search WHERE rowid NOT IN (SELECT search_rowid FROM core_search_keys);
-                 INSERT INTO core_meta(key,value) VALUES('search_rowid_version','1');",
-            )?;
-        }
-        Some(_) => {
-            return Err(CoreError::new(
-                "UNSUPPORTED_SEARCH_INDEX",
-                "搜索索引版本较新，请升级应用后再打开数据",
-            ));
-        }
-    }
     transaction.commit()?;
     Ok(())
 }
@@ -572,9 +540,9 @@ use rusqlite::OptionalExtension;
 
 const CORE_SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS core_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS core_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_settings(scope TEXT NOT NULL CHECK(scope IN ('app','plugin')),owner_id TEXT NOT NULL,key TEXT NOT NULL,section TEXT NOT NULL DEFAULT '',value TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),updated_at TEXT NOT NULL,PRIMARY KEY(scope,owner_id,section,key));
 CREATE TABLE IF NOT EXISTS core_plugin_storage(plugin_id TEXT NOT NULL,kind TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(plugin_id,kind,key));
-CREATE TABLE IF NOT EXISTS core_plugins(id TEXT PRIMARY KEY,name TEXT NOT NULL,version TEXT NOT NULL,api_version TEXT NOT NULL,db_namespace TEXT NOT NULL UNIQUE,manifest TEXT NOT NULL,schema_json TEXT NOT NULL,schema_version INTEGER NOT NULL,enabled INTEGER NOT NULL DEFAULT 1,installed INTEGER NOT NULL DEFAULT 1,official INTEGER NOT NULL DEFAULT 0,installed_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_plugins(id TEXT PRIMARY KEY,name TEXT NOT NULL,version TEXT NOT NULL,api_version TEXT NOT NULL,db_namespace TEXT NOT NULL UNIQUE,manifest TEXT NOT NULL,settings_json TEXT,schema_json TEXT NOT NULL,schema_version INTEGER NOT NULL,enabled INTEGER NOT NULL DEFAULT 1,installed INTEGER NOT NULL DEFAULT 1,official INTEGER NOT NULL DEFAULT 0,installed_at TEXT NOT NULL,updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS core_plugin_tables(physical_name TEXT PRIMARY KEY,plugin_id TEXT NOT NULL REFERENCES core_plugins(id),logical_name TEXT NOT NULL,schema_json TEXT NOT NULL,schema_version INTEGER NOT NULL,UNIQUE(plugin_id,logical_name));
 CREATE TABLE IF NOT EXISTS core_plugin_permissions(plugin_id TEXT NOT NULL REFERENCES core_plugins(id),permission TEXT NOT NULL,granted INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL,PRIMARY KEY(plugin_id,permission));
 CREATE TABLE IF NOT EXISTS core_plugin_migrations(plugin_id TEXT NOT NULL REFERENCES core_plugins(id),version INTEGER NOT NULL,checksum TEXT NOT NULL,applied_at TEXT NOT NULL,PRIMARY KEY(plugin_id,version));

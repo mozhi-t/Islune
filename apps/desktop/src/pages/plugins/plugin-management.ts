@@ -20,13 +20,19 @@ export interface InstalledPlugin extends PluginInfo {
   runtimeError?: { message: string };
   entrypoints?: PluginManifest['entrypoints'];
   contributes?: Partial<PluginManifest['contributes']>;
-  settingsOptions?: PluginManifest['settingsOptions'];
   settings?: PluginSettings;
 }
 
 export interface PluginPackage {
   path: string;
   manifest: PluginManifest;
+}
+
+export interface CatalogOffer {
+  id: string;
+  name: string;
+  version: string;
+  sha256: string;
 }
 
 export interface PluginCatalog {
@@ -69,6 +75,7 @@ export function usePluginChangeEvents() {
       listen('plugins-changed', () => {
         for (const key of [
           'plugins',
+          'plugin-catalog',
           'plugin-contributions',
           'plugin-updates',
           'plugin-settings-options',

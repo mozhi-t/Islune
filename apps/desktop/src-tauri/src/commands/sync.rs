@@ -306,6 +306,9 @@ pub async fn backup_restore(
         state.sync.restore_backup(request).await?
     };
     let value = serde_json::to_value(record)?;
+    state.plugins.reload_after_restore()?;
+    super::plugins::close_invalid_windows(window.app_handle());
+    let _ = window.app_handle().emit("plugins-changed", ());
     let _ = window.app_handle().emit("data-changed", ());
     Ok(value)
 }

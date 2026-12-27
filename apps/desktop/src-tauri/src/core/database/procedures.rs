@@ -31,6 +31,21 @@ pub(crate) struct Pool {
     engines: Mutex<Engines>,
 }
 impl Pool {
+    pub(crate) fn clear(&self) -> CoreResult<()> {
+        self.engines.lock().map_err(|_| lock_error())?.clear();
+        Ok(())
+    }
+    pub(super) fn for_restore(live: &Database, staged: &Database) -> CoreResult<Option<Arc<Self>>> {
+        let path = live.lock()?.path().ok_or_else(lock_error)?.to_owned();
+        let pool = POOLS
+            .lock()
+            .map_err(|_| lock_error())?
+            .get(&path)
+            .and_then(Weak::upgrade);
+        pool.map(|pool| Self::bind(staged, pool.root.clone()))
+            .transpose()
+    }
+
     pub(crate) fn invalidate(&self, id: &str) -> CoreResult<()> {
         self.engines
             .lock()

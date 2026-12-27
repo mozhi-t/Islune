@@ -12,14 +12,14 @@ use std::{
 };
 
 fn manifest(version: &str) -> Value {
-    json!({"id":"com.example.test","name":"Test","version":version,"apiVersion":"1.x","dbNamespace":"example","entrypoints":{"wasm":"engine.wasm"},"permissions":["storage.own"],"contributes":{"commands":[{"id":"run","name":"Run","entrypoint":"run"}]}})
+    json!({"id":"com.example.test","name":"Test","version":version,"apiVersion":"1.x","systemVersion":"1.0","dbNamespace":"example","entrypoints":{"wasm":"engine.wasm"},"permissions":["storage.own"],"contributes":{"commands":[{"id":"run","name":"Run","entrypoint":"run"}]}})
 }
 fn schema(version: u32) -> Value {
     json!({"schemaVersion":version,"tables":[{"name":"items","columns":[{"name":"title","type":"TEXT","default":""}]}]})
 }
 fn package(root: &Path, manifest: &Value, schema: &Value) -> PathBuf {
     let target = root.join(format!(
-        "test-{}.workspace-plugin",
+        "test-{}.islune-plugin",
         manifest["version"].as_str().unwrap()
     ));
     let mut zip = zip::ZipWriter::new(fs::File::create(&target).unwrap());
@@ -42,115 +42,6 @@ fn setup() -> (tempfile::TempDir, Arc<Database>, PluginManager) {
 }
 
 #[test]
-#[ignore = "requires the independently built signed v1.0.0 packages"]
-fn signed_official_packages_migrate_legacy_rows_and_keep_uninstalled_plugins() {
-    let (_temp, db, manager) = setup();
-    db.seed_legacy_workspace().unwrap();
-    db.dispatch(
-        "official.notes",
-        "settings.set",
-        json!({"key":"historyEnabled","value":true}),
-    )
-    .unwrap();
-    db.seed_legacy_workspace().unwrap();
-    assert_eq!(
-        db.plugin_setting_options("official.notes", None).unwrap(),
-        json!({})
-    );
-    db.set_plugin_enabled("official.notes", false).unwrap();
-    manager.uninstall("official.whiteboard", false).unwrap();
-    let root = PathBuf::from(std::env::var_os("ISLUNE_TEST_OFFICIAL_PLUGIN_PACKAGES").unwrap());
-    for fixture in db.distribution_catalog(false).unwrap() {
-        let id = fixture["id"].as_str().unwrap();
-        let path = root.join(format!("{id}-1.0.0.islune-plugin"));
-        assert!(manager.inspect(&path).unwrap().managed, "{id}");
-        let expected = id != "official.whiteboard";
-        assert_eq!(
-            manager
-                .install_catalog_package(&path, id, "1.0.0", None, None, |_| {})
-                .unwrap_or_else(|error| panic!("{id}: {error}")),
-            expected
-        );
-        assert!(
-            !manager
-                .install_catalog_package(&path, id, "1.0.0", None, None, |_| {})
-                .unwrap()
-        );
-    }
-    db.seed_legacy_workspace().unwrap();
-    let plugins = manager.list().unwrap();
-    let items = plugins.as_array().unwrap();
-    assert_eq!(items.len(), 4);
-    assert!(items.iter().all(|item| item["version"] == "1.0.0"));
-    let note_settings = db.plugin_setting_options("official.notes", None).unwrap();
-    assert_eq!(note_settings["historyEnabled"], true);
-    assert_eq!(note_settings["typography.title"], 36);
-    let contributions = manager.contributions().unwrap();
-    assert!(
-        contributions["pages"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|page| { page["pluginId"] == "official.task-list" && page["id"] == "task-list" })
-    );
-    assert_eq!(
-        items
-            .iter()
-            .find(|item| item["id"] == "official.notes")
-            .unwrap()["enabled"],
-        false
-    );
-    assert!(
-        db.plugin_install_record("official.task-list")
-            .unwrap()
-            .unwrap()
-            .packaged
-    );
-    assert!(
-        db.plugin_install_record("official.fragments")
-            .unwrap()
-            .unwrap()
-            .packaged
-    );
-    if let Some(update) = std::env::var_os("ISLUNE_TEST_CATALOG_PLUGIN_UPDATE") {
-        let id = "official.notes";
-        let update = PathBuf::from(update);
-        db.set_plugin_permissions(id, &[]).unwrap();
-        assert!(
-            manager
-                .install_catalog_package(&update, id, "1.0.1", Some("wrong digest"), None, |_| {})
-                .is_err()
-        );
-        assert_eq!(
-            db.plugin_install_record(id).unwrap().unwrap().version,
-            "1.0.0"
-        );
-        assert!(
-            manager
-                .install_catalog_package(&update, id, "1.0.1", None, None, |_| {})
-                .unwrap()
-        );
-        assert!(
-            !manager
-                .install_catalog_package(
-                    &root.join("official.notes-1.0.0.islune-plugin"),
-                    id,
-                    "1.0.0",
-                    None,
-                    None,
-                    |_| {}
-                )
-                .unwrap()
-        );
-        assert_eq!(
-            db.plugin_install_record(id).unwrap().unwrap().version,
-            "1.0.1"
-        );
-        assert!(db.plugin_permissions(id).unwrap().is_empty());
-    }
-}
-
-#[test]
 fn market_uses_valid_local_packages_and_detects_newer_versions() {
     let (temp, db, manager) = setup();
     assert_eq!(manager.market_catalog().unwrap()["allowThirdParty"], false);
@@ -159,7 +50,7 @@ fn market_uses_valid_local_packages_and_detects_newer_versions() {
     fs::create_dir(&directory).unwrap();
     package(&directory, &manifest("1.2.0"), &schema(1));
     package(&directory, &manifest("1.10.0"), &schema(1));
-    fs::write(directory.join("invalid.workspace-plugin"), b"bad archive").unwrap();
+    fs::write(directory.join("invalid.islune-plugin"), b"bad archive").unwrap();
     assert_eq!(manager.market_catalog().unwrap()["thirdParty"], json!([]));
     db.set_setting("ui.pluginPreferences", json!({"allowThirdParty": true}))
         .unwrap();
@@ -178,79 +69,6 @@ fn market_uses_valid_local_packages_and_detects_newer_versions() {
     db.set_setting("ui.pluginPreferences", json!({"allowThirdParty": false}))
         .unwrap();
     assert_eq!(manager.available_updates().unwrap(), json!({}));
-}
-
-#[test]
-fn legacy_registration_keeps_data_but_cannot_restore_without_an_executable_package() {
-    let (_temp, db, manager) = setup();
-    db.seed_legacy_workspace().unwrap();
-    let id = "official.notes";
-    let item = db
-        .dispatch(
-            id,
-            "insert",
-            json!({"table":"documents","values":{"title":"Kept"}}),
-        )
-        .unwrap();
-    manager.uninstall(id, false).unwrap();
-    db.seed_legacy_workspace().unwrap();
-    assert!(
-        !manager
-            .list()
-            .unwrap()
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|plugin| plugin["id"] == id)
-    );
-    assert_eq!(manager.market_catalog().unwrap()["catalog"], json!([]));
-    assert!(manager.restore_catalog(id).is_err());
-    assert!(!db.plugin_install_record(id).unwrap().unwrap().installed);
-    let title: String = db
-        .connection
-        .lock()
-        .unwrap()
-        .query_row(
-            "SELECT title FROM notes_documents WHERE id = ?1",
-            [item["id"].as_str().unwrap()],
-            |row| row.get(0),
-        )
-        .unwrap();
-    assert_eq!(title, "Kept");
-}
-
-#[test]
-fn manifest_settings_use_defaults_and_the_plugins_existing_storage_namespace() {
-    let (temp, db, manager) = setup();
-    let mut draft = manifest("1.0.0");
-    draft["settingsOptions"] = json!([
-        {"key":"compact","label":"Compact","type":"boolean","default":false},
-        {"key":"view","label":"View","type":"select","default":"list","choices":[{"value":"list","label":"List"}]},
-    ]);
-    let path = package(temp.path(), &draft, &schema(1));
-    manager
-        .install(&path, &["storage.own".into()], true)
-        .unwrap();
-    let id = "com.example.test";
-    assert_eq!(
-        db.plugin_setting_options(id, None).unwrap(),
-        json!({"compact":false,"view":"list"})
-    );
-    assert!(
-        db.plugin_setting_options(id, Some(("view".into(), json!("invalid"))))
-            .is_err()
-    );
-    assert!(
-        db.plugin_setting_options(id, Some(("undeclared".into(), json!(true))))
-            .is_err()
-    );
-    db.plugin_setting_options(id, Some(("compact".into(), json!(true))))
-        .unwrap();
-    assert_eq!(
-        db.dispatch(id, "settings.get", json!({"key":"compact"}))
-            .unwrap(),
-        true
-    );
 }
 
 #[test]
@@ -444,9 +262,8 @@ fn bound_window_does_not_accept_another_window_or_token() {
 #[ignore = "Build Focus Timer with pnpm plugin build plugins/examples/focus-timer first"]
 fn compiled_focus_timer_runs_without_recompiling_host() {
     let (temp, db, manager) = setup();
-    let focus_package = Path::new(env!("CARGO_MANIFEST_DIR")).join(
-        "../../../plugins/examples/focus-timer/dist/com.example.focus-1.0.0.workspace-plugin",
-    );
+    let focus_package = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../plugins/examples/focus-timer/dist/com.example.focus-1.0.0.islune-plugin");
     manager
         .install(&focus_package, &["storage.own".into()], true)
         .unwrap();
@@ -523,7 +340,7 @@ fn compiled_focus_timer_runs_without_recompiling_host() {
 fn compiled_shared_ui_plugin_saves_through_the_bound_window() {
     let (temp, db, manager) = setup();
     let package = Path::new(env!("CARGO_MANIFEST_DIR")).join(
-        "../../../plugins/examples/ui-components/dist/com.example.uicomponents-1.0.0.workspace-plugin",
+        "../../../plugins/examples/ui-components/dist/com.example.uicomponents-1.0.0.islune-plugin",
     );
     let id = "com.example.uicomponents";
     manager
@@ -565,9 +382,8 @@ fn compiled_shared_ui_plugin_saves_through_the_bound_window() {
 #[ignore = "Build and pack plugins/examples/mobile-ui first"]
 fn compiled_mobile_ui_plugin_shares_page_and_dashboard_values() {
     let (temp, db, manager) = setup();
-    let package = Path::new(env!("CARGO_MANIFEST_DIR")).join(
-        "../../../plugins/examples/mobile-ui/dist/com.example.mobileui-1.0.0.workspace-plugin",
-    );
+    let package = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../plugins/examples/mobile-ui/dist/com.example.mobileui-1.0.0.islune-plugin");
     let id = "com.example.mobileui";
     manager
         .install(&package, &["storage.own".into()], true)
@@ -605,9 +421,8 @@ fn compiled_focus_timer_scheduler_survives_restart_and_respects_revocation() {
         "scheduler.own".into(),
         "notifications.send".into(),
     ];
-    let package = Path::new(env!("CARGO_MANIFEST_DIR")).join(
-        "../../../plugins/examples/focus-timer/dist/com.example.focus-1.0.0.workspace-plugin",
-    );
+    let package = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../plugins/examples/focus-timer/dist/com.example.focus-1.0.0.islune-plugin");
     let services = Arc::new(CoreServices::new(temp.path().to_path_buf(), db.clone()).unwrap());
     let dispatcher = services.clone();
     manager
@@ -1100,9 +915,62 @@ fn discovery_exposes_only_active_granted_resource_actions() {
     db.set_plugin_permissions("com.example.test", &["resources.write".into()])
         .unwrap();
     assert!(!absent(discover(json!(["create"]))));
+    let provider = "org.example.inventory";
+    let create = |batch: bool| {
+        let data = json!({"provider":provider,"resource":"items","values":{"title":"new"}});
+        if batch {
+            let mut step = data;
+            step["operation"] = json!("createResource");
+            db.dispatch(
+                "com.example.test",
+                "transaction",
+                json!({"operations":[step]}),
+            )
+        } else {
+            db.dispatch("com.example.test", "resources.create", data)
+        }
+    };
+    let read = || {
+        db.dispatch(
+            "com.example.test",
+            "resources.query",
+            json!({"provider":provider,"resource":"items"}),
+        )
+    };
+    db.set_plugin_permissions("com.example.test", &["storage.own".into()])
+        .unwrap();
+    assert_eq!(read().unwrap_err().code, "PERMISSION_DENIED");
+    for batch in [false, true] {
+        assert_eq!(create(batch).unwrap_err().code, "PERMISSION_DENIED");
+    }
+    db.set_plugin_permissions(
+        "com.example.test",
+        &[
+            "resources.read".into(),
+            "resources.write".into(),
+            "storage.own".into(),
+        ],
+    )
+    .unwrap();
+    db.set_plugin_permissions(provider, &[]).unwrap();
+    assert_eq!(read().unwrap_err().code, "PERMISSION_DENIED");
+    assert!(absent(discover(json!(["create"]))));
+    for batch in [false, true] {
+        assert_eq!(create(batch).unwrap_err().code, "PERMISSION_DENIED");
+    }
+    db.set_plugin_permissions(provider, &["storage.own".into()])
+        .unwrap();
+    for batch in [false, true] {
+        create(batch).unwrap();
+    }
+    assert_eq!(read().unwrap().as_array().unwrap().len(), 2);
     db.set_plugin_enabled("org.example.inventory", false)
         .unwrap();
     assert!(absent(discover(json!(["create"]))));
+    assert!(read().is_err());
+    for batch in [false, true] {
+        assert!(create(batch).is_err());
+    }
 }
 
 #[test]
@@ -1168,7 +1036,8 @@ fn catalog_uninstall_removes_active_files_and_rejects_unverified_recovery() {
     manager.uninstall(&id, false).unwrap();
     assert!(!path.exists());
     assert!(
-        root.join(".offline")
+        !root
+            .join(".offline")
             .join(&id)
             .join("manifest.json")
             .exists()
@@ -1238,69 +1107,7 @@ fn upgrading_replaces_failed_instances_and_revokes_their_window_tokens() {
 }
 
 #[test]
-#[ignore = "requires pre-system plugin directories and signed replacement packages"]
-fn signed_same_version_migration_runs_each_declared_widget() {
-    let previous = PathBuf::from(std::env::var_os("ISLUNE_TEST_PRE_SYSTEM_PLUGINS").unwrap());
-    let catalog = PathBuf::from(std::env::var_os("ISLUNE_PLUGIN_CATALOG_DIR").unwrap());
-    let read_json =
-        |path: PathBuf| -> Value { serde_json::from_slice(&fs::read(path).unwrap()).unwrap() };
-    let (temp, db, manager) = setup();
-    let release = read_json(catalog.join("manifest.json"));
-    let mut count = 0;
-    for item in release["plugins"].as_array().unwrap() {
-        let id = item["id"].as_str().unwrap();
-        assert!(super::publisher::owns(id));
-        let version = item["version"].as_str().unwrap();
-        let source = previous.join(id);
-        let old = read_json(source.join("manifest.json"));
-        assert_eq!(old["id"], id);
-        assert_eq!(old["version"], version);
-        assert!(old["systemVersion"].is_null());
-        let root = temp.path().join("plugins").join(id);
-        fs::create_dir(&root).unwrap();
-        fs::copy(source.join("manifest.json"), root.join("manifest.json")).unwrap();
-        let grants = ["storage.own".into()];
-        db.register_catalog_package(
-            &old,
-            &read_json(source.join("database/schema.json")),
-            &grants,
-            None,
-        )
-        .unwrap();
-        let install = || {
-            manager.install_catalog_package(
-                &catalog.join(format!("{id}-{version}.islune-plugin")),
-                id,
-                version,
-                item["sha256"].as_str(),
-                Some("1.0"),
-                |_| {},
-            )
-        };
-        assert!(install().unwrap(), "{id}");
-        assert!(!install().unwrap(), "{id}");
-        db.require_surface(id).unwrap();
-        assert_eq!(db.plugin_permissions(id).unwrap(), grants);
-        let updated = read_json(root.join("manifest.json"));
-        for widget in updated["contributes"]["widgets"]
-            .as_array()
-            .into_iter()
-            .flatten()
-        {
-            if let Some(entry) = widget["entrypoint"].as_str() {
-                let result = manager
-                    .invoke(id, entry, json!({}))
-                    .unwrap_or_else(|e| panic!("{id}.{entry}: {e}"));
-                assert!(result["type"].is_string());
-                count += 1;
-            }
-        }
-    }
-    assert!(count > 0);
-}
-
-#[test]
-fn local_same_version_adoption_and_verified_offline_recovery() {
+fn local_upgrade_and_verified_offline_recovery() {
     let (dir, db, manager) = setup();
     let id = "com.example.test";
     let allow = |value| {
@@ -1325,11 +1132,10 @@ fn local_same_version_adoption_and_verified_offline_recovery() {
     manager.set_enabled(id, false).unwrap();
     let market = dir.path().join("plugins/market");
     fs::create_dir_all(&market).unwrap();
-    let mut next = manifest("1.0.0");
-    next["systemVersion"] = json!("1.0");
+    let mut next = manifest("1.1.0");
     next["permissions"] = json!(["storage.own", "files.select"]);
     let path = package(&market, &next, &schema(1));
-    assert_eq!(manager.available_updates().unwrap()[id]["version"], "1.0.0");
+    assert_eq!(manager.available_updates().unwrap()[id]["version"], "1.1.0");
     manager.install(&path, &grants, true).unwrap();
     assert_eq!(db.plugin_list().unwrap()[0]["enabled"], false);
     assert_eq!(manager.available_updates().unwrap(), json!({}));
@@ -1341,7 +1147,10 @@ fn local_same_version_adoption_and_verified_offline_recovery() {
         false
     );
     allow(false);
-    assert_eq!(manager.market_catalog().unwrap()["catalog"], json!([]));
+    assert_eq!(
+        manager.market_catalog().unwrap()["catalog"][0]["installed"],
+        false
+    );
     assert!(manager.restore_catalog(id).is_err());
     allow(true);
     let cached = dir.path().join("plugins/.offline").join(id);
@@ -1432,8 +1241,7 @@ fn trusted_feed_is_bound_to_the_installed_signer_and_requires_opt_in() {
     assert!(manager.matches_source(id, &source).unwrap());
     let file = signed("1.1.0");
     let hash = manager.inspect(&file).unwrap().sha256;
-    let install =
-        || manager.install_release(&file, &source, (id, "1.1.0", Some(&hash), None), |_| {});
+    let install = || manager.install_release(&file, &source, (id, "1.1.0", &hash, "1.0"), |_| {});
     configure(&super::publisher::SOURCE.prefix);
     assert!(manager.update_sources().is_err());
     assert!(install().is_err());
@@ -1450,4 +1258,198 @@ fn trusted_feed_is_bound_to_the_installed_signer_and_requires_opt_in() {
     assert!(!install().unwrap());
     manager.restore_catalog(id).unwrap();
     assert_eq!(manager.list().unwrap()[0]["version"], "1.1.0");
+}
+
+fn protected_workspace() -> (tempfile::TempDir, Arc<Database>, PluginManager) {
+    let temp = tempfile::tempdir().unwrap();
+    let key = crate::core::vault::VaultKey::new(
+        uuid::Uuid::new_v4().to_string(),
+        zeroize::Zeroizing::new([12; 32]),
+    )
+    .unwrap();
+    let db =
+        Arc::new(Database::initialize_keyed(&temp.path().join("db.db"), Arc::new(key)).unwrap());
+    let manager = PluginManager::new(temp.path().join("plugins"), db.clone()).unwrap();
+    (temp, db, manager)
+}
+#[test]
+fn restore_keeps_local_version_receipt_and_revocations() {
+    let (dir, db, manager) = protected_workspace();
+    let id = "com.example.test";
+    let backup = dir.path().join("backup.db");
+    db.set_setting("ui.pluginPreferences", json!({"allowThirdParty":true}))
+        .unwrap();
+    for version in ["1.0.0", "1.1.0"] {
+        manager
+            .install(
+                &package(dir.path(), &manifest(version), &schema(1)),
+                &["storage.own".into()],
+                true,
+            )
+            .unwrap();
+        if version == "1.0.0" {
+            db.create_backup(&backup).unwrap();
+        }
+    }
+    manager.set_permissions(id, &[]).unwrap();
+    manager.set_enabled(id, false).unwrap();
+    db.restore_from_backup(&backup).unwrap();
+    manager.reload_after_restore().unwrap();
+    assert_eq!(manager.list().unwrap()[0]["version"], "1.1.0");
+    assert_eq!(manager.list().unwrap()[0]["enabled"], false);
+    assert!(db.plugin_permissions(id).unwrap().is_empty());
+    manager.uninstall(id, false).unwrap();
+    db.restore_from_backup(&backup).unwrap();
+    assert_eq!(manager.list().unwrap(), json!([]));
+    manager.restore_catalog(id).unwrap();
+    assert!(db.plugin_permissions(id).unwrap().is_empty());
+    assert_eq!(manager.list().unwrap()[0]["version"], "1.1.0");
+}
+#[test]
+fn staged_restore_can_prepare_local_procedures() {
+    let (dir, db, _manager) = protected_workspace();
+    let root = dir.path().join("plugins/com.example.test");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        root.join("engine.wasm"),
+        r#"(module (func (export "add") (result i32) (i32.const 0)))"#,
+    )
+    .unwrap();
+    let backup = dir.path().join("backup.db");
+    for version in [1, 2] {
+        let mut spec = schema(version);
+        spec["procedures"] = json!({"commit":"add"});
+        db.register_plugin(&manifest("1.0.0"), &spec).unwrap();
+        if version == 1 {
+            db.create_backup(&backup).unwrap();
+        }
+    }
+    db.restore_from_backup(&backup).unwrap();
+    assert_eq!(db.plugin_list().unwrap()[0]["schemaVersion"], 2);
+}
+
+#[test]
+fn local_uninstall_with_purge_removes_records_and_keeps_only_verified_reinstall_files() {
+    let (dir, db, manager) = setup();
+    let id = "com.example.test";
+    db.set_setting("ui.pluginPreferences", json!({"allowThirdParty":true}))
+        .unwrap();
+    let file = package(dir.path(), &manifest("1.0.0"), &schema(1));
+    let grants = ["storage.own".into()];
+    assert!(
+        manager
+            .install_reviewed(&file, &grants, true, Some("different"))
+            .is_err()
+    );
+    manager.install(&file, &grants, true).unwrap();
+    db.dispatch(
+        id,
+        "insert",
+        json!({"table":"items","values":{"id":"a","title":"old"}}),
+    )
+    .unwrap();
+    manager.set_permissions(id, &[]).unwrap();
+    manager.set_enabled(id, false).unwrap();
+    manager.uninstall(id, true).unwrap();
+    assert_eq!(
+        manager.market_catalog().unwrap()["catalog"][0]["installed"],
+        false
+    );
+    manager.restore_catalog(id).unwrap();
+    assert!(db.plugin_permissions(id).unwrap().is_empty());
+    manager.set_permissions(id, &grants).unwrap();
+    assert_eq!(
+        db.dispatch(id, "select", json!({"table":"items"})).unwrap(),
+        json!([])
+    );
+}
+#[test]
+fn uninstall_purges_indexed_data_without_running_removed_guest_for_either_origin() {
+    for managed in [false, true] {
+        let (dir, db, manager) = setup();
+        let mut info = manifest("1.0.0");
+        if managed {
+            info["id"] = json!(format!("{}example", super::publisher::SOURCE.prefix));
+        }
+        let id = info["id"].as_str().unwrap();
+        let root = dir.path().join("plugins").join(id);
+        fs::create_dir_all(&root).unwrap();
+        fs::write(
+            root.join("manifest.json"),
+            serde_json::to_vec(&info).unwrap(),
+        )
+        .unwrap();
+        fs::write(
+            root.join("engine.wasm"),
+            r#"(module (func (export "index") (result i32) (i32.const 0)))"#,
+        )
+        .unwrap();
+        let register = |spec: &Value| {
+            if managed {
+                db.register_catalog_package(&info, spec, &["storage.own".into()], None)
+            } else {
+                db.register_plugin(&info, spec)
+            }
+        };
+        register(&schema(1)).unwrap();
+        db.dispatch(
+            id,
+            "insert",
+            json!({"table":"items","values":{"id":"a","title":"old"}}),
+        )
+        .unwrap();
+        let mut indexed = schema(2);
+        indexed["tables"][0]["onIndex"] = json!("index");
+        indexed["tables"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"name":"derived","derived":true,"columns":[]}));
+        register(&indexed).unwrap();
+        manager.set_permissions(id, &[]).unwrap();
+        manager.set_enabled(id, false).unwrap();
+        manager.uninstall(id, true).unwrap();
+        assert!(!root.exists());
+        assert!(manager.list().unwrap().as_array().unwrap().is_empty());
+        assert_eq!(
+            db.lock()
+                .unwrap()
+                .query_row("SELECT count(*) FROM example_items", [], |r| r
+                    .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+    }
+}
+
+#[test]
+fn new_workspace_restores_data_but_has_no_executable_or_grants_until_install() {
+    let (dir, db, manager) = protected_workspace();
+    let id = "com.example.test";
+    let file = package(dir.path(), &manifest("1.0.0"), &schema(1));
+    manager
+        .install(&file, &["storage.own".into()], true)
+        .unwrap();
+    db.dispatch(
+        id,
+        "insert",
+        json!({"table":"items","values":{"id":"a","title":"kept"}}),
+    )
+    .unwrap();
+    let snapshot = dir.path().join("snapshot.db");
+    db.create_backup(&snapshot).unwrap();
+    let staged =
+        Arc::new(Database::open_keyed(&snapshot, db.vault.as_ref().unwrap().clone()).unwrap());
+    staged.reset_restored_workspace().unwrap();
+    assert!(staged.package_receipt(id).unwrap().is_none());
+    assert!(staged.plugin_permissions(id).unwrap().is_empty());
+    let clean = PluginManager::new(dir.path().join("clean"), staged.clone()).unwrap();
+    assert_eq!(clean.list().unwrap(), json!([]));
+    assert_eq!(clean.market_catalog().unwrap()["catalog"], json!([]));
+    clean.install(&file, &["storage.own".into()], true).unwrap();
+    assert_eq!(
+        staged
+            .dispatch(id, "select", json!({"table":"items"}))
+            .unwrap()[0]["title"],
+        "kept"
+    );
 }

@@ -1,9 +1,4 @@
 pub(crate) mod cipher;
-#[cfg(test)]
-mod legacy_identity_tests;
-pub(crate) mod legacy_storage;
-#[cfg(test)]
-mod legacy_storage_tests;
 mod packages;
 pub(crate) mod procedures;
 pub(crate) mod query;
@@ -40,9 +35,6 @@ use crate::core::{
     vault::VaultKey,
 };
 
-#[cfg(test)]
-use package_schema_tests::{fixture_manifests, fixture_schemas};
-
 pub(crate) const DATABASE_DIRECTORY: &str = "user_data";
 pub(crate) const DATABASE_FILENAME: &str = "workspace.db";
 pub(crate) const PRIVACY_PASSWORD_KEY: &str = "local_privacy_password";
@@ -58,17 +50,17 @@ pub struct Database {
     attachment_publication: Mutex<()>,
 }
 
-#[derive(serde::Deserialize, serde::Serialize, Debug)]
+#[derive(serde::Deserialize, serde::Serialize, Debug, PartialEq)]
 pub(crate) struct PackageReceipt {
     pub signature: String,
     pub signer_key: Option<String>,
     pub files: std::collections::BTreeMap<String, String>,
 }
 
-#[derive(Default)]
-pub(crate) struct PackageMetadata<'a> {
-    pub archive: Option<&'a str>,
+pub(crate) struct Registration<'a> {
+    pub managed: bool,
     pub receipt: Option<&'a PackageReceipt>,
+    pub restored_state: Option<(bool, bool)>,
 }
 
 pub(crate) struct PluginInstallRecord {
@@ -76,15 +68,6 @@ pub(crate) struct PluginInstallRecord {
     pub version: String,
     pub installed: bool,
     pub managed: bool,
-    pub packaged: bool,
-    pub system_version: Option<String>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum PluginRegistration {
-    ThirdParty,
-    LegacyBundle,
-    SignedCatalog,
 }
 
 pub(crate) fn now() -> String {
@@ -204,42 +187,17 @@ impl Database {
     }
 
     #[cfg(test)]
-    pub fn seed_legacy_workspace(&self) -> CoreResult<()> {
-        let schemas = fixture_schemas();
-        for manifest in fixture_manifests() {
-            let id = manifest["id"].as_str().unwrap_or_default();
-            if !self
-                .plugin_install_record(id)?
-                .is_some_and(|row| row.packaged)
-                && let Some((_, schema)) = schemas.iter().find(|(key, _)| key == id)
-            {
-                self.register_legacy_fixture(&manifest, schema)?;
-            }
-        }
-        Ok(())
-    }
-
-    #[cfg(test)]
-    fn register_legacy_fixture(&self, manifest: &Value, schema: &Value) -> CoreResult<()> {
-        self.register_inner(
-            manifest,
-            schema,
-            None,
-            None,
-            PluginRegistration::LegacyBundle,
-            PackageMetadata::default(),
-        )
-    }
-
-    #[cfg(test)]
     pub fn register_plugin(&self, manifest: &Value, schema: &Value) -> CoreResult<()> {
         self.register_inner(
             manifest,
             schema,
             None,
             None,
-            PluginRegistration::ThirdParty,
-            PackageMetadata::default(),
+            Registration {
+                managed: false,
+                receipt: None,
+                restored_state: None,
+            },
         )
     }
 
@@ -256,8 +214,11 @@ impl Database {
             schema,
             Some(permissions),
             settings,
-            PluginRegistration::ThirdParty,
-            PackageMetadata::default(),
+            Registration {
+                managed: false,
+                receipt: None,
+                restored_state: None,
+            },
         )
     }
 
@@ -269,44 +230,18 @@ impl Database {
         permissions: &[String],
         settings: Option<&Value>,
     ) -> CoreResult<()> {
-        self.register_package(
-            manifest,
-            schema,
-            permissions,
-            settings,
-            true,
-            PackageMetadata::default(),
-        )
-    }
-    pub(crate) fn register_package(
-        &self,
-        manifest: &Value,
-        schema: &Value,
-        permissions: &[String],
-        settings: Option<&Value>,
-        managed: bool,
-        metadata: PackageMetadata<'_>,
-    ) -> CoreResult<()> {
-        if let Some(text) = metadata.archive {
-            if !managed {
-                return Err(schema::invalid("历史工作区声明需要已验证的目录来源"));
-            }
-            legacy_storage::prepare(text)?;
-        }
         self.register_inner(
             manifest,
             schema,
             Some(permissions),
             settings,
-            if managed {
-                PluginRegistration::SignedCatalog
-            } else {
-                PluginRegistration::ThirdParty
+            Registration {
+                managed: true,
+                receipt: None,
+                restored_state: None,
             },
-            metadata,
         )
     }
-
     pub(crate) fn package_receipt(&self, id: &str) -> CoreResult<Option<PackageReceipt>> {
         let raw: Option<String> = self
             .lock()?
@@ -324,29 +259,36 @@ impl Database {
         &self,
         id: &str,
     ) -> CoreResult<Option<PluginInstallRecord>> {
-        Ok(self.lock()?.query_row(
-            "SELECT version, installed, official, json_type(manifest, '$.entrypoints.wasm')='text', json_extract(manifest,'$.systemVersion'), db_namespace FROM core_plugins WHERE id=?1",
-            [id],
-            |row| Ok(PluginInstallRecord {
-                version: row.get(0)?,
-                installed: row.get(1)?,
-                managed: row.get(2)?,
-                packaged: row.get::<_, Option<bool>>(3)?.unwrap_or(false),
-                system_version: row.get(4)?,
-                namespace: row.get(5)?,
-            }),
-        ).optional()?)
+        Ok(self
+            .lock()?
+            .query_row(
+                "SELECT version, installed, official, db_namespace FROM core_plugins WHERE id=?1",
+                [id],
+                |row| {
+                    Ok(PluginInstallRecord {
+                        version: row.get(0)?,
+                        installed: row.get(1)?,
+                        managed: row.get(2)?,
+                        namespace: row.get(3)?,
+                    })
+                },
+            )
+            .optional()?)
     }
 
-    fn register_inner(
+    pub(crate) fn register_inner(
         &self,
         manifest: &Value,
         raw_schema: &Value,
         grants: Option<&[String]>,
         package_settings: Option<&Value>,
-        registration: PluginRegistration,
-        metadata: PackageMetadata<'_>,
+        registration: Registration<'_>,
     ) -> CoreResult<()> {
+        let Registration {
+            managed,
+            receipt,
+            restored_state,
+        } = registration;
         let id = manifest["id"]
             .as_str()
             .ok_or_else(|| schema::invalid("插件缺少 ID"))?;
@@ -365,7 +307,6 @@ impl Database {
         if ["core", "sqlite", "main", "temp"].contains(&namespace) {
             return Err(schema::invalid("数据库命名空间被保留"));
         }
-        let managed = registration != PluginRegistration::ThirdParty;
         if managed != crate::core::plugin::publisher::owns(id)
             || (!managed && crate::core::plugin::publisher::reserved(id))
         {
@@ -373,9 +314,6 @@ impl Database {
                 "PERMISSION_DENIED",
                 "插件身份与发布者签名不符",
             ));
-        }
-        if legacy_storage::reserved(namespace, id) {
-            return Err(CoreError::new("PERMISSION_DENIED", "旧版命名空间已保留"));
         }
         let name = manifest["name"]
             .as_str()
@@ -404,12 +342,7 @@ impl Database {
         let encoded = serde_json::to_string(&schema)?;
         let checksum = hex::encode(Sha256::digest(encoded.as_bytes()));
         let mut connection = self.lock()?;
-        legacy_storage::snapshot_before_rename(self, &connection, id)?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if let Some(text) = metadata.archive {
-            legacy_storage::record(&transaction, text)?;
-        }
-        legacy_storage::migrate_identity(&transaction, id)?;
         let existing: Option<(String, String, i64)> = transaction
             .query_row(
                 "SELECT db_namespace,schema_json,installed FROM core_plugins WHERE id=?1",
@@ -445,19 +378,24 @@ impl Database {
         }
         let time = now();
         // Reinstalling reactivates a plugin. Upgrades preserve its enabled state.
-        // Replaying legacy metadata never revives an uninstalled plugin.
         transaction.execute(
             "INSERT INTO core_plugins(id,name,version,api_version,db_namespace,manifest,schema_json,schema_version,official,installed_at,updated_at)
              VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?10)
              ON CONFLICT(id) DO UPDATE SET name=excluded.name,version=excluded.version,
-                 api_version=excluded.api_version,manifest=excluded.manifest,
+                 api_version=excluded.api_version,manifest=excluded.manifest,official=excluded.official,
                  schema_json=excluded.schema_json,schema_version=excluded.schema_version,
-                 enabled=CASE WHEN ?11 AND core_plugins.installed=0 THEN 1 ELSE core_plugins.enabled END,
-                 installed=CASE WHEN ?11 THEN 1 ELSE core_plugins.installed END,updated_at=excluded.updated_at",
+                 enabled=CASE WHEN core_plugins.installed=0 THEN 1 ELSE core_plugins.enabled END,
+                 installed=1,updated_at=excluded.updated_at",
              params![id,name,version,api,namespace,serde_json::to_string(manifest)?,encoded,schema.schema_version,
-                     managed,time,registration != PluginRegistration::LegacyBundle],
+                     managed,time],
         )?;
-        if let Some(receipt) = metadata.receipt {
+        if let Some((installed, enabled)) = restored_state {
+            transaction.execute(
+                "UPDATE core_plugins SET installed=?2, enabled=?3 WHERE id=?1",
+                params![id, installed, enabled],
+            )?;
+        }
+        if let Some(receipt) = receipt {
             transaction.execute(
                 "INSERT OR REPLACE INTO core_meta(key,value) VALUES(?1,?2)",
                 params![
@@ -483,21 +421,12 @@ impl Database {
             "UPDATE core_plugins SET settings_json=?2 WHERE id=?1",
             params![id, encoded_settings],
         )?;
-        let installed: bool = transaction.query_row(
-            "SELECT installed FROM core_plugins WHERE id=?1",
-            [id],
-            |row| row.get(0),
+        settings::reconcile(
+            &transaction,
+            id,
+            package_settings.unwrap_or(&settings::empty()),
+            package_settings.is_some(),
         )?;
-        // Legacy managed registrations preserve saved values until a signed package supplies its declaration.
-        if installed && registration != PluginRegistration::LegacyBundle {
-            let legacy = settings::legacy(manifest);
-            settings::reconcile(
-                &transaction,
-                id,
-                package_settings.unwrap_or(&legacy),
-                package_settings.is_some(),
-            )?;
-        }
         transaction.execute("INSERT OR IGNORE INTO core_plugin_migrations(plugin_id,version,checksum,applied_at) VALUES(?1,?2,?3,?4)",params![id,schema.schema_version,checksum,time])?;
         transaction.execute("UPDATE core_plugin_permissions SET granted=0,updated_at=?2 WHERE plugin_id=?1 AND permission NOT IN (SELECT value FROM json_each(?3))",params![id,time,serde_json::to_string(&requested)?])?;
         for permission in &requested {
@@ -508,6 +437,10 @@ impl Database {
         }
         if let Some(grants) = grants {
             set_grants(&transaction, id, grants, &time)?;
+        }
+        if restored_state.is_some_and(|(installed, _)| !installed) {
+            transaction.commit()?;
+            return Ok(());
         }
         if schema.exports().next().is_some() {
             if !requested.iter().any(|p| p == "storage.own") {
@@ -525,13 +458,12 @@ impl Database {
                 )?;
             }
         }
-        if installed
-            && (existing
+        if existing
+            .as_ref()
+            .is_none_or(|(_, _, installed)| *installed == 0)
+            || previous
                 .as_ref()
-                .is_none_or(|(_, _, installed)| *installed == 0)
-                || previous
-                    .as_ref()
-                    .is_some_and(|old| old.schema_version != schema.schema_version))
+                .is_some_and(|old| old.schema_version != schema.schema_version)
         {
             sync::wake_plugin_inbox(&transaction, Some(id))?;
         }
@@ -541,12 +473,12 @@ impl Database {
 
     // Preserve catalog metadata for packages the user can re-enable, even when
     // uninstalled. Do not advertise IDs without an installation record.
-    pub(crate) fn distribution_catalog(&self, allow_local: bool) -> CoreResult<Vec<Value>> {
+    pub(crate) fn distribution_catalog(&self) -> CoreResult<Vec<Value>> {
         let connection = self.lock()?;
         let mut statement = connection.prepare(
-            "SELECT manifest,official,installed FROM core_plugins WHERE installed=1 OR official=1 OR ?1 ORDER BY installed_at,id",
+            "SELECT manifest,official,installed FROM core_plugins ORDER BY installed_at,id",
         )?;
-        let rows = statement.query_map([allow_local], |row| {
+        let rows = statement.query_map([], |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, bool>(1)?,
@@ -597,7 +529,7 @@ impl Database {
             value["manifest"] = value.clone();
             value["settings"] = match settings_json {
                 Some(raw) => serde_json::from_str(&raw)?,
-                None => settings::legacy(&value),
+                None => settings::empty(),
             };
             value["enabled"] = json!(enabled);
             value["installed"] = json!(true);
@@ -770,10 +702,10 @@ impl Database {
         if operation == "resources.discover" {
             return query::discover_resources(&connection, plugin_id, &payload);
         }
-        if operation == "resources.query" || operation == "resource.query" {
+        if operation == "resources.query" {
             return query::resource_query(&connection, plugin_id, &payload);
         }
-        if operation == "resources.create" || operation == "resource.create" {
+        if operation == "resources.create" {
             let transaction =
                 connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let result = query::resource_create(&transaction, plugin_id, &payload)?;
@@ -852,24 +784,13 @@ pub(crate) fn require_permission(
     id: &str,
     permission: &str,
 ) -> CoreResult<()> {
-    let mut granted = connection
+    let granted = connection
         .query_row(
             "SELECT granted FROM core_plugin_permissions WHERE plugin_id=?1 AND permission=?2",
             params![id, permission],
             |row| row.get::<_, bool>(0),
         )
         .optional()?;
-    if granted.is_none()
-        && let Some(legacy) = legacy_storage::previous_permission(permission)
-    {
-        granted = connection
-            .query_row(
-                "SELECT granted FROM core_plugin_permissions WHERE plugin_id=?1 AND permission=?2",
-                params![id, legacy],
-                |row| row.get::<_, bool>(0),
-            )
-            .optional()?;
-    }
     if granted.unwrap_or(false) {
         Ok(())
     } else {

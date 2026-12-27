@@ -6,7 +6,7 @@ import { Button, Checkbox, Dialog, DialogFooter } from '@islune/ui';
 import { call } from '../../services/core';
 import { useAppStore } from '../../stores/app';
 import { PermissionChoices, PluginIcon } from './PluginControls';
-import type { InstalledPlugin, PluginPackage } from './plugin-management';
+import type { InstalledPlugin, PluginPackage, CatalogOffer } from './plugin-management';
 import { usePluginInstallProtection } from './usePluginInstallProtection';
 
 interface Inspection {
@@ -16,6 +16,7 @@ interface Inspection {
   files: number;
   expandedBytes: number;
   warnings: string[];
+  previousPermissions?: string[];
 }
 
 export function usePluginInstall(
@@ -26,36 +27,40 @@ export function usePluginInstall(
   const client = useQueryClient();
   const notify = useAppStore((state) => state.notify);
   const [busy, setBusy] = useState<'inspect' | 'install' | null>(null);
-  const [inspection, setInspection] = useState<{ path: string; result: Inspection } | null>(null);
+  const [inspection, setInspection] = useState<{ path?: string; result: Inspection } | null>(null);
   const [grants, setGrants] = useState<string[]>([]);
   const [unsignedAccepted, setUnsignedAccepted] = useState(false);
   const protection = usePluginInstallProtection();
   const existing =
     inspection && plugins.find((plugin) => plugin.id === inspection.result.manifest.id);
 
-  async function choosePackage(path?: string) {
-    if (!allowed || busy) return;
+  async function choosePackage(source?: string | CatalogOffer) {
+    const offer = typeof source === 'object' ? source : undefined;
+    if ((!offer && !allowed) || busy) return;
     setBusy('inspect');
     try {
-      const selected =
-        path ??
-        (await open({
-          title: '选择 Islune 插件安装包',
-          multiple: false,
-          filters: [{ name: 'Islune 插件', extensions: ['islune-plugin', 'workspace-plugin'] }],
-        }));
-      if (typeof selected !== 'string') return;
-      const result = await call<Inspection>('plugin_inspect', { path: selected });
+      const path = offer
+        ? undefined
+        : typeof source === 'string'
+          ? source
+          : await open({
+              title: '选择 Islune 插件安装包',
+              multiple: false,
+              filters: [{ name: 'Islune 插件', extensions: ['islune-plugin'] }],
+            });
+      if (!offer && typeof path !== 'string') return;
+      const result = offer
+        ? await call<Inspection>('plugin_catalog_inspect', { id: offer.id, sha256: offer.sha256 })
+        : await call<Inspection>('plugin_inspect', { path });
       const installed = plugins.find((plugin) => plugin.id === result.manifest.id);
+      const previous = result.previousPermissions ?? installed?.grantedPermissions;
       setGrants(
-        installed
-          ? (installed.grantedPermissions ?? []).filter((permission) =>
-              result.manifest.permissions.some((requested) => requested === permission),
-            )
-          : result.manifest.permissions.filter((permission) => permission === 'storage.own'),
+        result.manifest.permissions.filter((permission) =>
+          previous ? previous.includes(permission) : permission === 'storage.own',
+        ),
       );
       setUnsignedAccepted(false);
-      setInspection({ path: selected, result });
+      setInspection({ path: path ?? undefined, result });
     } catch (error) {
       notify((error as Error).message, 'error');
     } finally {
@@ -64,17 +69,19 @@ export function usePluginInstall(
   }
 
   async function installPackage() {
-    if (!inspection || !allowed || busy) return;
+    if (!inspection || (inspection.path && !allowed) || busy) return;
     setBusy('install');
     try {
-      const installed = await protection.run((password) =>
-        call('plugin_install', {
-          path: inspection.path,
-          permissions: grants,
-          allowUnsigned: unsignedAccepted,
-          password,
-        }),
-      );
+      const installed = await protection.run((password) => {
+        const args = { permissions: grants, password, sha256: inspection.result.sha256 };
+        return inspection.path
+          ? call('plugin_install', {
+              ...args,
+              path: inspection.path,
+              allowUnsigned: unsignedAccepted,
+            })
+          : call('plugin_catalog_install', args);
+      });
       if (!installed) return;
       setInspection(null);
       await client.invalidateQueries({ queryKey: ['plugins'] });
@@ -159,7 +166,7 @@ export function usePluginInstall(
               outlineTone={buttonVariant ? 'accent' : undefined}
               busy={busy === 'install'}
               disabled={
-                !allowed ||
+                (!!inspection.path && !allowed) ||
                 busy !== null ||
                 (inspection.result.signature === 'unsigned' && !unsignedAccepted)
               }

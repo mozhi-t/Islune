@@ -445,10 +445,7 @@ impl SyncService {
         for entry in data.entries()? {
             let name = PathBuf::from(entry?.file_name());
             let text = name.to_string_lossy().to_ascii_lowercase();
-            if (text.starts_with("pre-restore-")
-                || crate::core::database::legacy_storage::is_snapshot(&text))
-                && text.ends_with(".db")
-            {
+            if text.starts_with("pre-restore-") && text.ends_with(".db") {
                 if snapshots.len() >= MAX_SNAPSHOTS {
                     return Err(unsafe_store());
                 }

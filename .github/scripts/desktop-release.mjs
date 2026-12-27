@@ -330,6 +330,9 @@ async function validatePlugins(directory, tag) {
     'Plugin manifest signature is invalid.',
   );
   const manifest = JSON.parse(contents);
+  const schema = await json(
+    new URL('../../packages/plugin-protocol/schemas/manifest.schema.json', import.meta.url),
+  );
   const catalogName = source.catalog;
   requireCondition(
     Array.isArray(manifest.plugins) && manifest.plugins.length > 0,
@@ -389,6 +392,10 @@ async function validatePlugins(directory, tag) {
         `Plugin metadata differs from the catalog for ${id}.`,
       );
     }
+    requireCondition(
+      item.systemVersion === schema.properties.systemVersion.const,
+      'Unsupported plugin system version for ' + id + '.',
+    );
     const path = join(directory, item.asset);
     requireCondition(
       (await stat(path)).size === item.size && (await hash(path)).toString('hex') === item.sha256,

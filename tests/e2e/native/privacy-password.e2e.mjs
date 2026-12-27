@@ -8,6 +8,7 @@ import {
   navigate,
   switchToOtherWindow,
 } from './helpers.mjs';
+import { focusId, installFocusFixture } from './plugin-fixture.mjs';
 
 const password = '042731';
 const input = () => $('input[data-input-otp]');
@@ -99,12 +100,13 @@ describe('desktop privacy password', () => {
   });
 
   it('requires the correct password when installing a plugin from the marketplace', async () => {
+    await installFocusFixture();
     const toggle = $('#setting-privacy-plugin-install label');
     await toggle.click();
     await browser.waitUntil(
       async () => (await invoke('privacy_password_status')).verifyPluginInstall,
     );
-    await invoke('plugin_uninstall', { id: 'official.whiteboard', purge: false });
+    await invoke('plugin_uninstall', { id: focusId, purge: false });
     const main = await browser.getWindowHandle();
     await invoke('plugin_market_open');
     await switchToOtherWindow(
@@ -112,11 +114,11 @@ describe('desktop privacy password', () => {
       () => window.__TAURI_INTERNALS__?.metadata?.currentWindow?.label === 'marketplace',
     );
     assertDenied(
-      await invokeResult('plugin_install_official', { id: 'official.whiteboard' }),
+      await invokeResult('plugin_catalog_restore', { id: focusId }),
       'PRIVACY_PASSWORD_REQUIRED',
     );
     const install = await $(
-      '//li[.//*[normalize-space(.)="白板"]]//button[normalize-space(.)="安装"]',
+      '//li[.//*[normalize-space(.)="专注计时器"]]//button[normalize-space(.)="离线重装"]',
     );
     await install.waitForClickable();
     await install.click();
@@ -128,7 +130,7 @@ describe('desktop privacy password', () => {
     await browser.waitUntil(async () => (await input().getValue()) === '');
     await browser.keys([...password]);
     await browser.waitUntil(async () =>
-      (await invoke('plugin_list')).some((plugin) => plugin.id === 'official.whiteboard'),
+      (await invoke('plugin_list')).some((plugin) => plugin.id === focusId),
     );
     await input().waitForExist({ reverse: true });
     await browser.closeWindow();

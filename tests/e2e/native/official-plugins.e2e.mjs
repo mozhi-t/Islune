@@ -107,7 +107,7 @@ describe('independent signed plugins', function () {
     }
   });
 
-  it('opens old fully qualified bookmarks inside the app after migration', async function () {
+  it('resolves SDK resource links to declared pages and preserves query and anchor', async function () {
     const page = pages.find(({ path }) => !path.startsWith('/plugin/'));
     if (!page) this.skip();
     await navigate('/');

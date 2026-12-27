@@ -982,7 +982,7 @@ pub(super) fn discover_resources(
     let mut statement = connection.prepare_cached(
         "SELECT p.id,p.name,json_extract(p.manifest,'$.contributes.pages[0].id'),r.value
          FROM core_plugins p, json_each(p.manifest,'$.contributes.resources') r
-         WHERE p.installed=1 AND p.enabled=1 AND (?1 IS NULL OR json_extract(r.value,'$.type')=?1)
+         WHERE p.installed=1 AND p.enabled=1 AND EXISTS (SELECT 1 FROM core_plugin_permissions g WHERE g.plugin_id=p.id AND g.permission='storage.own' AND g.granted=1) AND (?1 IS NULL OR json_extract(r.value,'$.type')=?1)
          ORDER BY p.id,r.key",
     )?;
     let mut rows = statement.query([filter.kind])?;
@@ -1020,24 +1020,18 @@ pub(super) fn resource_access(
     let provider = payload["provider"]
         .as_str()
         .ok_or_else(|| CoreError::new("INVALID_ARGUMENT", "缺少资源提供者"))?;
-    let provider = super::legacy_storage::resource_provider(provider);
     let resource = payload["resource"]
         .as_str()
         .ok_or_else(|| CoreError::new("INVALID_ARGUMENT", "缺少资源类型"))?;
     ensure_active(connection, provider)?;
+    require_permission(connection, provider, "storage.own")?;
     if consumer != provider {
         let broad = if action == "read" {
             "resources.read"
         } else {
             "resources.write"
         };
-        if require_permission(connection, consumer, broad).is_err() {
-            require_permission(
-                connection,
-                consumer,
-                &format!("resources.{provider}.{resource}.{action}"),
-            )?;
-        }
+        require_permission(connection, consumer, broad)?;
     }
     let encoded: String = connection.query_row(
         "SELECT manifest FROM core_plugins WHERE id=?1",
@@ -1099,7 +1093,7 @@ pub(crate) fn resource_create(
 
 #[cfg(test)]
 mod search_index_tests {
-    use crate::core::database::{Database, schema};
+    use crate::core::database::Database;
     use serde_json::{Value, json};
     use std::path::Path;
 
@@ -1110,10 +1104,13 @@ mod search_index_tests {
     }
 
     fn insert_note(database: &Database, id: &str, title: &str) -> Value {
-        database.dispatch(
-            "org.example.library", "insert",
-            json!({"table":"documents","values":{"id":id,"title":title,"plain_text":"迁移前正文"}}),
-        ).unwrap()
+        database
+            .dispatch(
+                "org.example.library",
+                "insert",
+                json!({"table":"documents","values":{"id":id,"title":title,"plain_text":"正文"}}),
+            )
+            .unwrap()
     }
 
     fn document_index_rows(database: &Database, id: &str) -> Vec<(i64, String)> {
@@ -1137,80 +1134,6 @@ mod search_index_tests {
             .iter()
             .filter(|row| row["resourceType"] == "documents" && row["id"] == id)
             .count()
-    }
-
-    fn legacy_fixture(path: &Path) -> Database {
-        let database = seeded(path);
-        insert_note(&database, "legacy-note", "迁移前旧标题");
-        {
-            let connection = database.connection.lock().unwrap();
-            // Reproduce the original on-disk schema: FTS exists, but there is no rowid map.
-            // Also include a duplicate legacy FTS row to exercise deterministic migration.
-            connection.execute_batch(
-                "DROP TABLE core_search_keys;
-                 DELETE FROM core_meta WHERE key='search_rowid_version';
-                 INSERT INTO core_search(plugin_id,table_name,record_id,title,body)
-                 SELECT plugin_id,table_name,record_id,title,body FROM core_search WHERE record_id='legacy-note';"
-            ).unwrap();
-        }
-        database
-    }
-
-    #[test]
-    fn legacy_fts_rowid_migration_deduplicates_and_preserves_update_delete_restore() {
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("legacy.db");
-        let legacy = legacy_fixture(&path);
-        assert_eq!(document_index_rows(&legacy, "legacy-note").len(), 2);
-        drop(legacy);
-        let database = Database::open(&path).unwrap();
-        let initial = document_index_rows(&database, "legacy-note");
-        assert_eq!(initial.len(), 1);
-        assert_eq!(
-            document_search_matches(&database, "旧标题", "legacy-note"),
-            1
-        );
-        database.dispatch(
-            "org.example.library", "update",
-            json!({"table":"documents","where":{"id":"legacy-note"},"values":{"title":"迁移后新标题"}}),
-        ).unwrap();
-        let updated = document_index_rows(&database, "legacy-note");
-        assert_eq!(updated, vec![(initial[0].0, "迁移后新标题".into())]);
-        assert_eq!(
-            document_search_matches(&database, "旧标题", "legacy-note"),
-            0
-        );
-        assert_eq!(
-            document_search_matches(&database, "新标题", "legacy-note"),
-            1
-        );
-        database
-            .dispatch(
-                "org.example.library",
-                "delete",
-                json!({"table":"documents","where":{"id":"legacy-note"}}),
-            )
-            .unwrap();
-        assert!(document_index_rows(&database, "legacy-note").is_empty());
-        assert_eq!(
-            document_search_matches(&database, "新标题", "legacy-note"),
-            0
-        );
-        database
-            .dispatch(
-                "org.example.library",
-                "restore",
-                json!({"table":"documents","where":{"id":"legacy-note"}}),
-            )
-            .unwrap();
-        assert_eq!(document_index_rows(&database, "legacy-note"), updated);
-        drop(database);
-        let reopened = Database::open(&path).unwrap();
-        assert_eq!(document_index_rows(&reopened, "legacy-note"), updated);
-        assert_eq!(
-            document_search_matches(&reopened, "新标题", "legacy-note"),
-            1
-        );
     }
 
     #[test]
@@ -1284,74 +1207,6 @@ mod search_index_tests {
                 row.get(0)
             })
             .unwrap();
-        assert_eq!(key_count, 1);
-    }
-
-    #[test]
-    fn legacy_backup_restore_rebuilds_fts_rowid_mapping() {
-        let directory = tempfile::tempdir().unwrap();
-        let source = legacy_fixture(&directory.path().join("legacy-source.db"));
-        let snapshot = directory.path().join("legacy-snapshot.db");
-        source.create_backup(&snapshot).unwrap();
-        let database = seeded(&directory.path().join("current.db"));
-        insert_note(&database, "before-restore", "恢复前数据");
-        database.restore_from_backup(&snapshot).unwrap();
-        assert!(document_index_rows(&database, "before-restore").is_empty());
-        assert_eq!(document_index_rows(&database, "legacy-note").len(), 1);
-        database.dispatch(
-            "org.example.library", "update",
-            json!({"table":"documents","where":{"id":"legacy-note"},"values":{"title":"旧备份恢复后更新"}}),
-        ).unwrap();
-        assert_eq!(document_index_rows(&database, "legacy-note").len(), 1);
-        assert_eq!(
-            document_search_matches(&database, "恢复后", "legacy-note"),
-            1
-        );
-        database
-            .dispatch(
-                "org.example.library",
-                "delete",
-                json!({"table":"documents","where":{"id":"legacy-note"}}),
-            )
-            .unwrap();
-        assert!(document_index_rows(&database, "legacy-note").is_empty());
-        assert_eq!(
-            document_search_matches(&database, "恢复后", "legacy-note"),
-            0
-        );
-    }
-
-    #[test]
-    fn fts_mapping_migration_failure_leaves_legacy_index_intact_for_retry() {
-        let directory = tempfile::tempdir().unwrap();
-        let database = legacy_fixture(&directory.path().join("migration-failure.db"));
-        let connection = database.connection.lock().unwrap();
-        connection.commit_hook(Some(|| true)).unwrap();
-        let failure = schema::init_core(&connection);
-        connection.commit_hook(None::<fn() -> bool>).unwrap();
-        assert!(failure.is_err());
-        let fts_rows: i64 = connection
-            .query_row("SELECT count(*) FROM core_search", [], |row| row.get(0))
-            .unwrap();
-        let marker_count: i64 = connection
-            .query_row(
-                "SELECT count(*) FROM core_meta WHERE key='search_rowid_version'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(fts_rows, 2);
-        assert_eq!(marker_count, 0);
-        schema::init_core(&connection).unwrap();
-        let migrated_rows: i64 = connection
-            .query_row("SELECT count(*) FROM core_search", [], |row| row.get(0))
-            .unwrap();
-        let key_count: i64 = connection
-            .query_row("SELECT count(*) FROM core_search_keys", [], |row| {
-                row.get(0)
-            })
-            .unwrap();
-        assert_eq!(migrated_rows, 1);
         assert_eq!(key_count, 1);
     }
 }

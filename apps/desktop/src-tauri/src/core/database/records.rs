@@ -109,7 +109,17 @@ pub(super) fn purge_plugin_data(connection: &rusqlite::Connection, id: &str) -> 
     };
     let time = now();
     for logical in tables {
-        let table = query::access(connection, id, &logical)?;
+        let mut table = query::access(connection, id, &logical)?;
+        // Uninstall must work even if the guest is disabled, revoked or already staged for removal.
+        // All derived tables are discarded below, so no guest index callback is needed.
+        table.spec.on_index = None;
+        if table.spec.derived == Some(true) {
+            query::guarded(connection, &table.physical, || {
+                connection.execute(&format!("DELETE FROM {}", quote(&table.physical)), [])?;
+                Ok(())
+            })?;
+            continue;
+        }
         let mut after = String::new();
         loop {
             let ids = {
@@ -142,6 +152,8 @@ pub(super) fn purge_plugin_data(connection: &rusqlite::Connection, id: &str) -> 
         }
     }
     for table in [
+        "core_search",
+        "core_search_keys",
         "core_plugin_storage",
         "core_notifications",
         "core_notification_jobs",
@@ -406,7 +418,6 @@ impl Database {
         })? {
             let (id, plugin, physical, record, encoded, created, adoption_local) = item?;
             let change: crate::core::sync::types::SyncChange = serde_json::from_str(&encoded)?;
-            let change = super::legacy_storage::canonical_change(&change);
             let table = if physical == "core_dashboards" && plugin == "core.dashboard" {
                 Some(dashboard_access()?)
             } else {
@@ -448,7 +459,6 @@ impl Database {
         let encoded =
             encoded.ok_or_else(|| CoreError::new("CONFLICT_NOT_FOUND", "冲突不存在或已经解决"))?;
         let remote: crate::core::sync::types::SyncChange = serde_json::from_str(&encoded)?;
-        let remote = super::legacy_storage::canonical_change(&remote);
         let table = if remote.plugin_id == "core.dashboard"
             && remote.table_name == "core_dashboards"
         {

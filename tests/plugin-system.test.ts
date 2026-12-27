@@ -1,6 +1,14 @@
 import { spawnSync } from 'node:child_process';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { it, expect } from 'vitest';
@@ -59,9 +67,7 @@ it('builds the desktop app without knowing any plugin packages or catalog files'
   const validator = readFileSync('.github/scripts/desktop-release.mjs', 'utf8');
   expect(validator).not.toMatch(/official\.[a-z][a-z0-9-]*/);
   expect(validator).toContain('plugin-distribution.json');
-  expect(
-    readFileSync('apps/desktop/src-tauri/src/core/database/legacy_storage.rs', 'utf8'),
-  ).not.toContain('packages/plugin-protocol/compat/');
+  expect(existsSync('apps/desktop/src-tauri/src/core/database/legacy_storage.rs')).toBe(false);
 });
 
 it('verifies a signed catalog from a configurable publisher and rejects modified packages', () => {
@@ -118,6 +124,13 @@ it('verifies a signed catalog from a configurable publisher and rejects modified
     write('manifest.json', mismatch);
     write('manifest.json.sig', sign(null, Buffer.from(mismatch), privateKey).toString('base64'));
     expect(validate().stderr).toContain('Plugin metadata differs');
+    const incompatible = catalog.replace('"systemVersion":"1.0"', '"systemVersion":"2.0"');
+    const unsupported = mismatch.replace(hash(catalog), hash(incompatible));
+    write('catalog.json', incompatible);
+    write('manifest.json', unsupported);
+    write('manifest.json.sig', sign(null, Buffer.from(unsupported), privateKey).toString('base64'));
+    expect(validate().stderr).toContain('Unsupported plugin system version');
+    write('catalog.json', catalog);
     write('manifest.json', manifest);
     write('manifest.json.sig', sign(null, Buffer.from(manifest), privateKey).toString('base64'));
     write(asset, 'xyz');
@@ -148,11 +161,6 @@ it('keeps widget and page styling independent of package identifiers', () => {
 });
 
 it('runs the host tests without compiling legacy business handlers', () => {
-  const fixtures = readdirSync('tests/fixtures/legacy-plugins', {
-    recursive: true,
-    encoding: 'utf8',
-  });
-  expect(fixtures.filter((file) => file.endsWith('.rs'))).toEqual([]);
   for (const name of [
     'database/mod.rs',
     'database/query.rs',
@@ -162,7 +170,7 @@ it('runs the host tests without compiling legacy business handlers', () => {
   ]) {
     const source = readFileSync(join('apps/desktop/src-tauri/src/core', name), 'utf8');
     expect(source).not.toMatch(
-      /legacy_(?:request|dispatch|insert|update|archive|merge)|fixture_notifications/,
+      /workspace-v0|legacy_(?:storage|request|dispatch|insert|update|archive|merge)|fixture_notifications/,
     );
   }
 });

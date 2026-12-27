@@ -55,15 +55,6 @@ fn lock_error<T>(_: std::sync::PoisonError<T>) -> CoreError {
     CoreError::new("PLUGIN_ERROR", "插件管理器不可用，请重新启动应用")
 }
 
-pub(crate) fn is_upgrade(
-    current: &semver::Version,
-    on_system: bool,
-    next: &semver::Version,
-    has_system: bool,
-) -> bool {
-    next > current || (next == current && !on_system && has_system)
-}
-
 impl PluginManager {
     pub fn new(root: PathBuf, database: Arc<Database>) -> CoreResult<Self> {
         fs::create_dir_all(&root)?;
@@ -201,7 +192,7 @@ impl PluginManager {
                 if !entry.file_type()?.is_file()
                     || !matches!(
                         path.extension().and_then(|value| value.to_str()),
-                        Some("islune-plugin" | "workspace-plugin")
+                        Some("islune-plugin")
                     )
                 {
                     continue;
@@ -223,30 +214,21 @@ impl PluginManager {
                 let latest = third_party
                     .entry(id)
                     .or_insert_with(|| (version.clone(), package.clone()));
-                if is_upgrade(
-                    &latest.0,
-                    latest.1["manifest"]["systemVersion"].is_string(),
-                    &version,
-                    package["manifest"]["systemVersion"].is_string(),
-                ) {
+                if version > latest.0 {
                     *latest = (version, package);
                 }
             }
         }
-        let mut listed = self.database.distribution_catalog(allow_third_party)?;
-        // Legacy registrations have data but no executable package. A catalog
-        // entry must refer to an installed package or a recoverable cache.
+        let mut listed = self.database.distribution_catalog()?;
         listed.retain(|entry| {
-            entry["entrypoints"]["wasm"].is_string()
-                && (entry["installed"] == true
-                    || entry["id"].as_str().is_some_and(|id| {
-                        self.root
-                            .join(".offline")
-                            .join(id)
-                            .join("manifest.json")
-                            .is_file()
-                            || self.root.join(id).join("signature.json").is_file()
-                    }))
+            entry["installed"] == true
+                || entry["id"].as_str().is_some_and(|id| {
+                    self.root
+                        .join(".offline")
+                        .join(id)
+                        .join("manifest.json")
+                        .is_file()
+                })
         });
         Ok(serde_json::json!({
             "allowThirdParty": allow_third_party,
@@ -277,12 +259,8 @@ impl PluginManager {
                 installed_plugin["version"]
                     .as_str()
                     .and_then(|value| semver::Version::parse(value).ok()),
-            ) && is_upgrade(
-                &current,
-                installed_plugin["systemVersion"].is_string(),
-                &version,
-                manifest["systemVersion"].is_string(),
-            ) {
+            ) && version > current
+            {
                 updates.insert(
                     id.into(),
                     serde_json::json!({"version": version.to_string(), "path": package["path"]}),
@@ -292,11 +270,22 @@ impl PluginManager {
         Ok(Value::Object(updates))
     }
 
+    #[cfg(any(test, target_os = "android"))]
     pub fn install(
         &self,
         package_path: &Path,
         granted_permissions: &[String],
         allow_unsigned: bool,
+    ) -> CoreResult<PluginManifest> {
+        self.install_reviewed(package_path, granted_permissions, allow_unsigned, None)
+    }
+
+    pub(crate) fn install_reviewed(
+        &self,
+        package_path: &Path,
+        granted_permissions: &[String],
+        allow_unsigned: bool,
+        expected_digest: Option<&str>,
     ) -> CoreResult<PluginManifest> {
         let _guard = self.lifecycle.lock().map_err(lock_error)?;
         self.recover_installations()?;
@@ -306,6 +295,9 @@ impl PluginManager {
             &*self.trusted_keys.read().map_err(lock_error)?,
         )?;
         let manifest = &package.inspection.manifest;
+        if expected_digest.is_some_and(|digest| digest != package.inspection.sha256) {
+            return Err(invalid("插件包已变化，请重新检查后安装"));
+        }
         if package.inspection.signature == "unsigned" && !allow_unsigned {
             return Err(CoreError::new(
                 "UNSIGNED_PLUGIN",
@@ -322,8 +314,8 @@ impl PluginManager {
         package_path: &Path,
         expected_id: &str,
         expected_version: &str,
-        expected_digest: Option<&str>,
-        expected_system: Option<&str>,
+        expected_digest: &str,
+        expected_system: &str,
         progress: impl Fn(u8),
     ) -> CoreResult<bool> {
         self.install_release(
@@ -343,12 +335,7 @@ impl PluginManager {
         &self,
         package_path: &Path,
         source: &publisher::Distribution,
-        (expected_id, expected_version, expected_digest, expected_system): (
-            &str,
-            &str,
-            Option<&str>,
-            Option<&str>,
-        ),
+        (expected_id, expected_version, expected_digest, expected_system): (&str, &str, &str, &str),
         progress: impl Fn(u8),
     ) -> CoreResult<bool> {
         let _guard = self.lifecycle.lock().map_err(lock_error)?;
@@ -368,9 +355,8 @@ impl PluginManager {
         if package.inspection.signature != format!("verified:{}", source.key_id)
             || manifest.id != expected_id
             || manifest.version != expected_version
-            || expected_system
-                .is_some_and(|system| manifest.system_version.as_deref() != Some(system))
-            || expected_digest.is_some_and(|digest| digest != package.inspection.sha256)
+            || manifest.system_version != expected_system
+            || package.inspection.sha256 != expected_digest
         {
             return Err(invalid("插件安装包与目录发布清单不符"));
         }
@@ -423,28 +409,12 @@ impl PluginManager {
         }
         let next =
             semver::Version::parse(&manifest.version).map_err(|_| invalid("插件版本无效"))?;
-        if !old.packaged {
-            if next < semver::Version::new(1, 0, 0) {
-                return Err(invalid("旧工作区迁移需要 v1.0.0 或更高版本的插件"));
-            }
-            return Ok(InstallPlan::Existing);
-        }
         if old.namespace != manifest.db_namespace {
             return Err(invalid("升级不可更改数据库命名空间"));
         }
         let previous =
             semver::Version::parse(&old.version).map_err(|_| invalid("已安装版本无效"))?;
-        let missing = !self.root.join(&manifest.id).join("manifest.json").is_file();
-        if next < previous
-            || (old.installed
-                && !missing
-                && !is_upgrade(
-                    &previous,
-                    old.system_version.is_some(),
-                    &next,
-                    manifest.system_version.is_some(),
-                ))
-        {
+        if next < previous || (old.installed && next == previous) {
             return if intent == InstallIntent::Background {
                 Ok(InstallPlan::Skip)
             } else {
@@ -463,15 +433,6 @@ impl PluginManager {
         let manifest = &package.inspection.manifest;
         let manifest_json: Value =
             serde_json::from_slice(&fs::read(package.staging.path().join("manifest.json"))?)?;
-        let archive_path = package.staging.path().join("database/workspace-v0.json");
-        let archive = if archive_path.exists() {
-            if !package.inspection.managed || fs::metadata(&archive_path)?.len() > 16384 {
-                return Err(invalid("不支持的历史工作区声明"));
-            }
-            Some(fs::read_to_string(archive_path)?)
-        } else {
-            None
-        };
         progress(45);
         let instance = ExtismHost::load(
             fs::read(package.staging.path().join(&manifest.entrypoints.wasm))?,
@@ -491,12 +452,7 @@ impl PluginManager {
             version: manifest.version.clone(),
             old_exists: destination.exists(),
             rollback_name,
-            operation: if manifest.system_version.is_some() {
-                "system-install"
-            } else {
-                "package-install"
-            }
-            .into(),
+            operation: "install".into(),
         };
         self.deactivate(&manifest.id)?;
         installer::write_journal(&journal_path, &journal)?;
@@ -511,15 +467,15 @@ impl PluginManager {
             return Err(error.into());
         }
         self._procedures.invalidate(&manifest.id)?;
-        let registration = self.database.register_package(
+        let registration = self.database.register_inner(
             &manifest_json,
             &package.schema,
-            granted_permissions,
+            Some(granted_permissions),
             package.settings.as_ref(),
-            package.inspection.managed,
-            crate::core::database::PackageMetadata {
-                archive: archive.as_deref(),
+            crate::core::database::Registration {
+                managed: package.inspection.managed,
                 receipt: Some(&package.receipt),
+                restored_state: None,
             },
         );
         if let Err(error) = registration {
@@ -633,14 +589,11 @@ impl PluginManager {
             .ok_or_else(|| CoreError::new("PLUGIN_NOT_FOUND", "插件尚未安装"))?;
         self.deactivate(id)?;
         let destination = self.root.join(id);
-        let has_files = record.packaged && destination.exists();
+        let has_files = destination.exists();
         let rollback_name = format!("{}-{}", id, uuid::Uuid::new_v4());
         let rollback = self.root.join(".rollback").join(&rollback_name);
         let journal_path = self.root.join(".journal").join(format!("{id}.json"));
-        // Never cache unverified legacy unsigned files. New installs have a transactional receipt.
-        let cache = has_files
-            && (self.database.package_receipt(id)?.is_some()
-                || destination.join("signature.json").is_file());
+        let cache = has_files && self.database.package_receipt(id)?.is_some();
         let journal = InstallJournal {
             id: id.into(),
             version: record.version,
@@ -705,20 +658,13 @@ impl PluginManager {
                 "本地插件包安装已关闭",
             ));
         }
-        if !record.packaged {
-            return Err(invalid("旧版记录没有可恢复的插件包，请重新导入安装包"));
-        }
-        let cached = self.root.join(".offline").join(id);
-        // Previous versions left uninstalled packages in the active directory.
-        let directory = if cached.is_dir() {
-            cached
-        } else {
-            self.root.join(id)
-        };
-        let receipt = self.database.package_receipt(id)?;
+        let receipt = self
+            .database
+            .package_receipt(id)?
+            .ok_or_else(|| invalid("离线插件缺少安装凭据"))?;
         let package = installer::prepare_cached(
-            &directory,
-            receipt.as_ref(),
+            &self.root.join(".offline").join(id),
+            &receipt,
             &self.root.join(".staging"),
             &*self.trusted_keys.read().map_err(lock_error)?,
         )?;
@@ -792,7 +738,14 @@ impl PluginManager {
             .contributions())
     }
 
+    pub(crate) fn has_binding(&self, label: &str, id: &str) -> bool {
+        self.bindings
+            .lock()
+            .is_ok_and(|bindings| bindings.get(label).is_some_and(|b| b.plugin_id == id))
+    }
+
     pub fn bind_window(&self, label: &str, id: &str) -> CoreResult<String> {
+        let _guard = self.lifecycle.lock().map_err(lock_error)?;
         permissions::check_enabled(&self.database, id)?;
         self.read_manifest(id)?;
         if !label.starts_with("plugin-") || label.len() > 128 {
@@ -907,9 +860,9 @@ impl PluginManager {
         PluginManifest::parse(&fs::read(self.root.join(id).join("manifest.json"))?)
     }
 
-    #[cfg(target_os = "android")]
     pub(crate) fn reload_after_restore(&self) -> CoreResult<()> {
         let _guard = self.lifecycle.lock().map_err(lock_error)?;
+        self._procedures.clear()?;
         self.bindings.lock().map_err(lock_error)?.clear();
         self.instances.lock().map_err(lock_error)?.clear();
         self.errors.lock().map_err(lock_error)?.clear();
@@ -921,21 +874,13 @@ impl PluginManager {
         *registry = ContributionRegistry::default();
         if let Some(plugins) = self.database.plugin_list()?.as_array() {
             for plugin in plugins {
-                if plugin["enabled"].as_bool() == Some(true)
-                    && plugin["installed"].as_bool().unwrap_or(true)
+                if plugin["enabled"] == true
                     && let Some(id) = plugin["id"].as_str()
+                    && self.root.join(id).join("manifest.json").is_file()
                 {
-                    if plugin["entrypoints"]["wasm"].is_null() {
-                        let mut trusted = plugin.clone();
-                        trusted["entrypoints"] = serde_json::json!({"wasm":""});
-                        if let Ok(manifest) = serde_json::from_value::<PluginManifest>(trusted) {
-                            registry.register(manifest);
-                        }
-                    } else if self.root.join(id).join("manifest.json").is_file() {
-                        match self.read_manifest(id) {
-                            Ok(manifest) => registry.register(manifest),
-                            Err(error) => log::warn!("Skipped plugin {id}: {error}"),
-                        }
+                    match self.read_manifest(id) {
+                        Ok(manifest) => registry.register(manifest),
+                        Err(error) => log::warn!("Skipped plugin {id}: {error}"),
                     }
                 }
             }
@@ -975,16 +920,7 @@ impl PluginManager {
             {
                 !installed
             } else {
-                installed
-                    && database_plugin.is_some_and(|p| {
-                        p["version"] == journal.version
-                            && (journal.operation != "system-install"
-                                || p["systemVersion"].is_string())
-                            && (!matches!(
-                                journal.operation.as_str(),
-                                "official-install" | "package-install"
-                            ) || p["entrypoints"]["wasm"].is_string())
-                    })
+                installed && database_plugin.is_some_and(|p| p["version"] == journal.version)
             };
             if committed {
                 self.finish_files(&journal, &old)?;

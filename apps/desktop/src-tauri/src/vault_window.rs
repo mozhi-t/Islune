@@ -112,6 +112,9 @@ pub(crate) fn allows(invoke: &Invoke<tauri::Wry>) -> bool {
                 "plugin_list"
                     | "plugin_market_catalog"
                     | "plugin_catalog_restore"
+                    | "plugin_catalog_browse"
+                    | "plugin_catalog_inspect"
+                    | "plugin_catalog_install"
                     | "plugin_open_market_directory"
                     | "plugin_inspect"
                     | "plugin_install"
@@ -185,7 +188,7 @@ enum Action {
     Recover {
         key: VaultKey,
         backup: Option<PathBuf>,
-        remote: Option<ConfigureSync>,
+        remote: Option<Box<ConfigureSync>>,
     },
 }
 
@@ -253,7 +256,7 @@ async fn attempt_locked(app: &AppHandle, action: Action) -> CoreResult<()> {
                 .expect("keyed workspace")
                 .id
                 .clone();
-            state.sync.configure(remote)?;
+            state.sync.configure(*remote)?;
         }
         Ok(Some(state))
     })
@@ -473,7 +476,7 @@ pub(crate) async fn vault_recover(
         Action::Recover {
             key,
             backup,
-            remote,
+            remote: remote.map(Box::new),
         },
     )
     .await

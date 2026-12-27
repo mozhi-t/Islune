@@ -1,4 +1,6 @@
+mod market;
 mod release;
+pub use market::*;
 
 use crate::{
     core::{
@@ -37,8 +39,7 @@ pub struct Package {
     id: String,
     name: String,
     version: Version,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    system_version: Option<String>,
+    system_version: String,
     host_version_range: VersionReq,
     #[serde(skip)]
     minimum_host_version: Option<Version>,
@@ -51,19 +52,12 @@ pub struct Package {
 }
 
 impl Package {
-    fn updates(&self, current: &Version, on_system: bool) -> bool {
-        crate::core::plugin::manager::is_upgrade(
-            current,
-            on_system,
-            &self.version,
-            self.system_version.is_some(),
-        )
+    fn updates(&self, current: &Version) -> bool {
+        self.version > *current
     }
 
     fn supports_host(&self, host: &Version) -> bool {
-        if let Some(version) = &self.system_version
-            && !crate::core::plugin::manifest::supports_system(version)
-        {
+        if !crate::core::plugin::manifest::supports_system(&self.system_version) {
             return false;
         }
         if let Some(minimum) = &self.minimum_host_version {
@@ -163,6 +157,7 @@ struct Scan {
 
 #[derive(Default)]
 pub struct CatalogUpdates {
+    market: market::Market,
     scan: tokio::sync::Mutex<Scan>,
     batch: Mutex<Option<Batch>>,
 }
@@ -174,7 +169,6 @@ fn failure(message: &str) -> CoreError {
 /// Load a signed test catalog explicitly requested by a debug process.
 pub fn install_test_catalog(
     app: &AppHandle,
-    data: &Path,
     db: &crate::core::database::Database,
     plugins: &PluginManager,
 ) -> CoreResult<()> {
@@ -201,7 +195,6 @@ pub fn install_test_catalog(
     };
     let manifest = release::parse_manifest(value, catalog.as_deref(), None)?;
     let mut pending = Vec::new();
-    let mut legacy = false;
     for package in manifest.plugins {
         if !package.supports_host(&app.package_info().version) {
             continue;
@@ -213,29 +206,11 @@ pub fn install_test_catalog(
             }
             let version =
                 Version::parse(&record.version).map_err(|_| failure("已安装的插件版本格式无效"))?;
-            if record.packaged
-                && (version > package.version
-                    || (version == package.version
-                        && record.system_version.is_some()
-                        && data
-                            .join("plugins")
-                            .join(&package.id)
-                            .join("manifest.json")
-                            .is_file()))
-            {
+            if !package.updates(&version) {
                 continue;
             }
-            legacy |= record.system_version.is_none();
         }
         pending.push(package);
-    }
-    if legacy {
-        let backup = data.join("backups").join("before-plugin-packages.db");
-        if !backup.is_file() {
-            let staged = backup.with_extension("in-progress");
-            db.create_backup(&staged)?;
-            std::fs::rename(staged, backup)?;
-        }
     }
     for package in pending {
         let path = directory.join(&package.asset);
@@ -243,8 +218,8 @@ pub fn install_test_catalog(
             &path,
             &package.id,
             &package.version.to_string(),
-            Some(&package.sha256),
-            package.system_version.as_deref(),
+            &package.sha256,
+            &package.system_version,
             |_| {},
         );
         if let Err(error) = result {
@@ -465,10 +440,7 @@ pub async fn catalog_plugin_updates_check(
             if state.plugins.matches_source(id, source)? {
                 let version = Version::parse(plugin["version"].as_str().unwrap_or_default())
                     .map_err(|_| failure("插件版本无效"))?;
-                local_versions.insert(
-                    id.to_string(),
-                    (version, plugin["systemVersion"].is_string(), source),
-                );
+                local_versions.insert(id.to_string(), (version, source));
                 break;
             }
         }
@@ -481,10 +453,10 @@ pub async fn catalog_plugin_updates_check(
     let current = |update: &Candidate| {
         local_versions
             .get(&update.package.id)
-            .is_some_and(|(version, on_system, source)| {
+            .is_some_and(|(version, source)| {
                 *source == &update.source
                     && version == &update.current_version
-                    && update.package.updates(version, *on_system)
+                    && update.package.updates(version)
             })
     };
     if !manual
@@ -505,7 +477,7 @@ pub async fn catalog_plugin_updates_check(
     // Query independent sources concurrently. A failed feed cannot discard another publisher's updates.
     let mut scans = tokio::task::JoinSet::new();
     for source in &sources {
-        if !local_versions.values().any(|(_, _, s)| *s == source) {
+        if !local_versions.values().any(|(_, s)| *s == source) {
             continue;
         }
         let source = source.clone();
@@ -533,13 +505,10 @@ pub async fn catalog_plugin_updates_check(
             }
         };
         for package in manifest.plugins {
-            let Some((old, on_system, origin)) = local_versions.get(&package.id) else {
+            let Some((old, origin)) = local_versions.get(&package.id) else {
                 continue;
             };
-            if *origin != &source
-                || !package.updates(old, *on_system)
-                || !package.supports_host(host)
-            {
+            if *origin != &source || !package.updates(old) || !package.supports_host(host) {
                 continue;
             }
             let Some(asset) = release_asset(&release, &package.asset, &source)
@@ -599,17 +568,14 @@ fn update_item(app: &AppHandle, index: usize, stage: Stage, progress: u8, error:
     }
 }
 
-async fn install_one(
-    app: &AppHandle,
-    plugins: Arc<PluginManager>,
-    root: &Path,
+async fn download(
     http: &Client,
-    index: usize,
-    update: Candidate,
-) -> CoreResult<bool> {
-    let package = update.package;
-    update_item(app, index, Stage::Downloading, 0, None);
-    let mut response = request(http, update.url).await?;
+    url: Url,
+    root: &Path,
+    package: &Package,
+    progress: impl Fn(u8),
+) -> CoreResult<tempfile::NamedTempFile> {
+    let mut response = request(http, url).await?;
     if response
         .content_length()
         .is_some_and(|length| length != package.size)
@@ -628,13 +594,30 @@ async fn install_one(
         let next = ((100 * received) / package.size) as u8;
         if next != percent {
             percent = next;
-            update_item(app, index, Stage::Downloading, percent, None);
+            progress(percent);
         }
     }
     if received != package.size {
         return Err(failure("插件下载中断，文件不完整"));
     }
     file.flush()?;
+    Ok(file)
+}
+
+async fn install_one(
+    app: &AppHandle,
+    plugins: Arc<PluginManager>,
+    root: &Path,
+    http: &Client,
+    index: usize,
+    update: Candidate,
+) -> CoreResult<bool> {
+    let package = update.package;
+    update_item(app, index, Stage::Downloading, 0, None);
+    let file = download(http, update.url, root, &package, |percent| {
+        update_item(app, index, Stage::Downloading, percent, None)
+    })
+    .await?;
     update_item(app, index, Stage::Installing, 0, None);
     let app = app.clone();
     crate::commands::blocking(move || {
@@ -644,8 +627,8 @@ async fn install_one(
             (
                 &package.id,
                 &package.version.to_string(),
-                Some(&package.sha256),
-                package.system_version.as_deref(),
+                &package.sha256,
+                &package.system_version,
             ),
             |progress| update_item(&app, index, Stage::Installing, progress, None),
         )
@@ -667,7 +650,10 @@ async fn work(
             Err(error) => Err(error.clone()),
         };
         match result {
-            Ok(true) => update_item(&app, index, Stage::Succeeded, 100, None),
+            Ok(true) => {
+                crate::commands::plugins::close_invalid_windows(&app);
+                update_item(&app, index, Stage::Succeeded, 100, None)
+            }
             Ok(false) => update_item(&app, index, Stage::Skipped, 100, None),
             Err(error) => update_item(&app, index, Stage::Failed, 0, Some(error.message)),
         }

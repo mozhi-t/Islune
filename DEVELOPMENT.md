@@ -108,11 +108,11 @@ WebView2 150及以上的管理员宿主会忽略环境变量中的调试参数�
 
 React 外壳位于 `apps/desktop/src`，Rust Core 位于 `apps/desktop/src-tauri/src/core`。主程序按安装清单加载插件页面和小组件。插件页面在独立的浏览器源中运行，通过受控消息桥请求宿主能力，WASM 走绑定身份的 HostBridge。
 
-`pnpm build:desktop` 和 `pnpm dev` 均不需要插件仓库、签名清单或插件包。`pnpm dev:web` 预览宿主界面。插件界面测试在插件仓库中运行。要验证签名安装流程，仅在调试测试进程中将 `ISLUNE_PLUGIN_CATALOG_DIR` 指向含签名清单和兼容当前协议的插件包目录，运行 `pnpm test:desktop:windows -Spec tests/e2e/native/official-plugins.e2e.mjs`。该用例使用隔离数据目录。
+`pnpm build:desktop` 和 `pnpm dev` 均不需要插件仓库、签名清单或插件包。`pnpm dev:web` 预览宿主界面。插件界面测试在插件仓库中运行。正式使用时可从插件市场按需获取签名目录，确认权限后安装。验证本地签名目录时，仅在调试测试进程中将 `ISLUNE_PLUGIN_CATALOG_DIR` 指向含签名清单和兼容当前协议的插件包目录，运行 `pnpm test:desktop:windows -Spec tests/e2e/native/official-plugins.e2e.mjs`。该用例使用隔离数据目录。
 
 业务修改、版本历史和同步日志在同一事务内提交。跨插件使用授权 Resource API，附件使用 Core API。插件不得获得 SQLite 连接、任意本机路径或主窗口 IPC。收集窗口通过 `capture_targets` 读取目标 ID 和名称，通过受限的 `capture_create` 将文本交给目标插件。
 
-运行数据包含 `user_data/workspace.db`、`attachments/`、`plugins/`、`sync/`、`backups/`、`cache/`。凭据和随机密钥进入操作系统安全存储。完整备份不含第三方可执行包，恢复后按需重装。
+运行数据包含 `user_data/workspace.db`、`attachments/`、`plugins/`、`sync/`、`backups/`、`cache/`。凭据和随机密钥进入操作系统安全存储。完整备份不含插件可执行包。恢复保留本机的版本、安装凭据、启停状态和授权。新设备上需重新安装插件后再访问数据。
 
 ## 提交改动
 

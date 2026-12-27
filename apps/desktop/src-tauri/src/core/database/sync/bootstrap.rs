@@ -129,9 +129,8 @@ fn restore_records(connection: &Connection) -> CoreResult<()> {
          ORDER BY c.plugin_id,c.table_name,c.record_id",
     )?;
     for row in statement.query_map([], change_from_row)? {
-        let original = row?;
-        validate_change(&original)?;
-        let change = super::super::legacy_storage::canonical_change(&original);
+        let change = row?;
+        validate_change(&change)?;
         let table = if change.plugin_id == "core.dashboard"
             && change.table_name == "core_dashboards"
         {

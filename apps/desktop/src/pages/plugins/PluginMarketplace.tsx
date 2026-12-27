@@ -12,6 +12,7 @@ import {
   matchesPlugin,
   usePluginChangeEvents,
   type InstalledPlugin,
+  type CatalogOffer,
   type PluginCatalog,
 } from './plugin-management';
 import './plugins.css';
@@ -41,7 +42,18 @@ export default function PluginMarketplace() {
     dialog,
     busy: installing,
   } = usePluginInstall(installed, allowed && plugins.isSuccess);
-  const listed = (catalog.data?.catalog ?? []).filter((plugin) => matchesPlugin(plugin, search));
+  const offers = useQuery({
+    queryKey: ['plugin-catalog-offers'],
+    queryFn: () => call<CatalogOffer[]>('plugin_catalog_browse'),
+    enabled: false,
+    retry: false,
+  });
+  const local = catalog.data?.catalog ?? [];
+  const listed = local.filter((plugin) => matchesPlugin(plugin, search));
+  const available = (offers.data ?? []).filter(
+    (offer) => !local.some((entry) => entry.id === offer.id) && matchesPlugin(offer, search),
+  );
+  const working = busy || installing !== null || !plugins.isSuccess;
   const thirdParty = (catalog.data?.thirdParty ?? []).filter((item) =>
     matchesPlugin(item.manifest, search),
   );
@@ -82,6 +94,14 @@ export default function PluginMarketplace() {
         <Tabs.Panel id="catalog">
           <div className="plugin-market-toolbar">
             <Button
+              busy={offers.isFetching}
+              disabled={!native || busy || installing !== null || offers.isFetching}
+              onClick={() => void offers.refetch()}
+            >
+              <Download size={16} />
+              {offers.isSuccess ? '重新获取官方目录' : '获取官方目录'}
+            </Button>
+            <Button
               isIconOnly
               aria-label="刷新目录插件"
               title="刷新目录插件"
@@ -91,13 +111,17 @@ export default function PluginMarketplace() {
               <RefreshCw size={16} />
             </Button>
           </div>
+          <QueryError error={offers.error} retry={offers.refetch} />
           <QueryError error={catalog.error} retry={catalog.refetch} />
           {native && catalog.isPending ? (
             <PageLoading className="plugin-market-state" size={64} label="正在加载目录插件" />
-          ) : listed.length ? (
+          ) : listed.length || available.length ? (
             <ul className="plugin-market-list">
               {listed.map((plugin) => {
                 const current = installed.find((entry) => entry.id === plugin.id);
+                const blocked = !current && !plugin.managed && !allowed;
+                const offer =
+                  !current && plugin.managed && offers.data?.find((item) => item.id === plugin.id);
                 return (
                   <li key={plugin.id}>
                     <PluginIdentity
@@ -106,11 +130,21 @@ export default function PluginMarketplace() {
                         version: current?.version ?? plugin.version,
                       }}
                     />
+                    {offer && (
+                      <Button
+                        variant="ghost"
+                        disabled={working}
+                        onClick={() => void choosePackage(offer)}
+                      >
+                        重新下载
+                      </Button>
+                    )}
                     {current?.enabled ? (
                       <Badge color="gray">已启用</Badge>
                     ) : native ? (
                       <Button
-                        disabled={busy || !plugins.isSuccess}
+                        disabled={working || blocked}
+                        title={blocked ? '请在插件管理中开启本地插件包安装' : undefined}
                         onClick={() =>
                           void run(async () => {
                             if (current)
@@ -125,7 +159,7 @@ export default function PluginMarketplace() {
                           })
                         }
                       >
-                        {current ? '启用' : '安装'}
+                        {current ? '启用' : blocked ? '本地安装已关闭' : '离线重装'}
                       </Button>
                     ) : (
                       <Badge color="gray">已登记</Badge>
@@ -133,9 +167,34 @@ export default function PluginMarketplace() {
                   </li>
                 );
               })}
+              {available.map((offer) => (
+                <li key={offer.id}>
+                  <PluginIdentity plugin={{ ...offer, managed: true }} />
+                  <Button disabled={working} onClick={() => void choosePackage(offer)}>
+                    查看并安装
+                  </Button>
+                </li>
+              ))}
             </ul>
           ) : (
-            <p className="plugin-market-state">没有匹配的目录插件</p>
+            <div className="plugin-market-state">
+              {search.trim() ? (
+                '没有匹配的目录插件'
+              ) : (
+                <div>
+                  <p>
+                    {offers.isFetching
+                      ? '正在验证官方目录…'
+                      : offers.isSuccess
+                        ? '当前没有适用的官方插件'
+                        : '获取官方目录，选择插件并确认权限后安装。'}
+                  </p>
+                  <p className="muted">
+                    已有 .islune-plugin 文件？在插件管理中开启本地安装，再前往“本地插件包”导入。
+                  </p>
+                </div>
+              )}
+            </div>
           )}
         </Tabs.Panel>
         <Tabs.Panel id="third">
@@ -173,9 +232,7 @@ export default function PluginMarketplace() {
                   <ul className="plugin-market-list">
                     {thirdParty.map(({ manifest, path }) => {
                       const current = installed.find((entry) => entry.id === manifest.id);
-                      const sameVersion =
-                        current?.version === manifest.version &&
-                        !(!current.manifest?.systemVersion && manifest.systemVersion);
+                      const sameVersion = current?.version === manifest.version;
                       return (
                         <li key={manifest.id}>
                           <PluginIdentity plugin={manifest} />

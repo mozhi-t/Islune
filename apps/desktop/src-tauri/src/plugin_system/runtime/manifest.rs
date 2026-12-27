@@ -21,13 +21,10 @@ pub struct PluginManifest {
     pub name: String,
     pub version: String,
     pub api_version: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub system_version: Option<String>,
+    pub system_version: String,
     pub db_namespace: String,
     pub entrypoints: Entrypoints,
     pub permissions: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub settings_options: Option<Vec<Value>>,
     #[serde(default)]
     pub contributes: Value,
     pub description: Option<String>,
@@ -101,31 +98,10 @@ impl PluginManifest {
         if manifest.permissions.iter().collect::<HashSet<_>>().len() != manifest.permissions.len() {
             return Err(invalid("插件权限不可重复声明"));
         }
-        let mut keys = HashSet::new();
-        for option in manifest.settings_options.iter().flatten() {
-            if !keys.insert(option["key"].as_str()) {
-                return Err(invalid("插件设置键必须唯一"));
-            }
-            if let Some(choices) = option["choices"].as_array() {
-                let values: HashSet<_> = choices
-                    .iter()
-                    .filter_map(|choice| choice["value"].as_str())
-                    .collect();
-                if values.len() != choices.len()
-                    || !option["default"]
-                        .as_str()
-                        .is_some_and(|value| values.contains(value))
-                {
-                    return Err(invalid("选项值必须唯一，并包含默认值"));
-                }
-            }
-        }
         semver::Version::parse(&manifest.version)
             .map_err(|_| invalid("插件版本不符合语义化版本格式"))?;
         safe_relative_path(&manifest.entrypoints.wasm)?;
-        if manifest.entrypoints.surface.is_some()
-            && (manifest.entrypoints.ui.is_none() || manifest.system_version.is_none())
-        {
+        if manifest.entrypoints.surface.is_some() && manifest.entrypoints.ui.is_none() {
             return Err(invalid("嵌入界面需要声明系统版本和 UI 入口"));
         }
         if let Some(path) = &manifest.entrypoints.ui {
@@ -231,7 +207,7 @@ mod tests {
     #[test]
     fn append_requires_an_explicit_field_list() {
         let mut manifest = serde_json::json!({
-            "id":"org.example.journal","name":"Journal","version":"1.0.0","apiVersion":"1.x",
+            "id":"org.example.journal","name":"Journal","version":"1.0.0","apiVersion":"1.x","systemVersion":"1.0",
             "dbNamespace":"journal","entrypoints":{"wasm":"engine.wasm"},"permissions":["storage.own"],
             "contributes":{"resources":[{"id":"journal","name":"Journal","type":"logs","table":"logs","actions":["append"]}]}
         });
@@ -245,7 +221,7 @@ mod tests {
 
     #[test]
     fn rejects_undeclared_fields_and_permissions() {
-        let mut value = serde_json::json!({"id":"com.example.focus","name":"Focus","version":"1.0.0","apiVersion":"1.x","dbNamespace":"focus","entrypoints":{"wasm":"engine.wasm"},"permissions":["storage.own"],"contributes":{}});
+        let mut value = serde_json::json!({"id":"com.example.focus","name":"Focus","version":"1.0.0","apiVersion":"1.x","systemVersion":"1.0","dbNamespace":"focus","entrypoints":{"wasm":"engine.wasm"},"permissions":["storage.own"],"contributes":{}});
         assert!(PluginManifest::parse(&serde_json::to_vec(&value).unwrap()).is_ok());
         value["permissions"] = serde_json::json!(["filesystem.all"]);
         assert!(PluginManifest::parse(&serde_json::to_vec(&value).unwrap()).is_err());

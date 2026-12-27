@@ -1911,7 +1911,7 @@ task_list_recurrence
 
 卡片显示创建时间、正文和图片，更多菜单提供编辑、复制、删除。删除进入回收站，支持还原及永久删除。移除收藏、归档、整理状态、独立搜索和跨插件转换入口，保留已有资源引用的读取兼容。
 
-数据表为 `fragments_items`、`fragments_tags`、`fragments_item_tags`。正文、标签索引、草稿、分页接口和旧身份迁移见 [碎片笔记架构](architecture/fragments.md)。首页组件包括快速记录、最近笔记、笔记总数、随机回顾。
+数据表为 `fragments_items`、`fragments_tags`、`fragments_item_tags`。正文、标签索引、草稿、分页接口和安装同步见 [碎片笔记架构](architecture/fragments.md)。首页组件包括快速记录、最近笔记、笔记总数、随机回顾。
 
 ---
 

@@ -19,8 +19,7 @@ struct CatalogEntry {
     name: String,
     name_en: String,
     version: Version,
-    #[serde(default)]
-    system_version: Option<String>,
+    system_version: String,
     description: String,
     minimum_host_version: Version,
 }
@@ -147,7 +146,7 @@ mod tests {
                 let id = format!("{}{slug}", crate::core::plugin::publisher::SOURCE.prefix);
                 json!({
                     "id": id, "name": "插件", "nameEn": "Plugin", "description": "描述",
-                    "version": "1.0.1",
+                    "version": "1.0.1", "systemVersion": "1.0",
                     "minimumHostVersion": if index == 0 { "0.0.0" } else { "0.1.1" },
                 })
             })
@@ -195,28 +194,49 @@ mod tests {
     }
 
     #[test]
-    fn same_version_migration_is_only_offered_for_a_declared_system_transition() {
-        let (mut manifest, catalog) = batch();
-        let mut catalog: Value = serde_json::from_slice(&catalog).unwrap();
-        manifest["plugins"][0]["systemVersion"] = json!("1.0");
-        let original = serde_json::to_vec(&catalog).unwrap();
-        assert!(parse_manifest(manifest.clone(), Some(&original), None).is_err());
-        catalog["plugins"][0]["systemVersion"] = json!("1.0");
-        let bytes = serde_json::to_vec(&catalog).unwrap();
-        manifest["officialCatalogSha256"] = json!(hex::encode(Sha256::digest(&bytes)));
-        let release = parse_manifest(manifest, Some(&bytes), None).unwrap();
-        let package = &release.plugins[0];
-        assert!(package.updates(&package.version, false));
-        assert!(!package.updates(&package.version, true));
-        assert!(!release.plugins[1].updates(&package.version, false));
-        assert!(!package.updates(&Version::new(1, 0, 2), false));
-        assert!(package.updates(&Version::new(1, 0, 0), true));
-        assert!(package.supports_host(&Version::new(1, 0, 0)));
-        let mut future = package.clone();
-        future.system_version = Some("99.0".into());
-        assert!(!future.supports_host(&Version::new(1, 0, 0)));
+    fn only_newer_compatible_versions_are_updates() {
+        let (manifest, catalog) = batch();
+        let release = parse_manifest(manifest, Some(&catalog), None).unwrap();
+        let mut package = release.plugins[0].clone();
+        assert!(!package.updates(&package.version));
+        assert!(!package.updates(&Version::new(1, 0, 2)));
+        assert!(package.updates(&Version::new(1, 0, 0)));
+        package.system_version = "99.0".into();
+        assert!(!package.supports_host(&Version::new(1, 0, 0)));
     }
 
+    #[test]
+    fn market_can_list_uninstalled_packages_and_rejects_wrong_assets_and_incompatible_hosts() {
+        use super::super::{Asset, Release, market::listings};
+        let (manifest, catalog) = batch();
+        let parsed = parse_manifest(manifest, Some(&catalog), None).unwrap();
+        let tag = parsed.release_tag.clone();
+        let repo = &crate::core::plugin::publisher::SOURCE.repo;
+        let assets = parsed
+            .plugins
+            .iter()
+            .map(|p| Asset {
+                name: p.asset.clone(),
+                size: p.size,
+                browser_download_url: format!(
+                    "https://github.com/{repo}/releases/download/{tag}/{}",
+                    p.asset
+                )
+                .parse()
+                .unwrap(),
+            })
+            .collect();
+        let mut release = Release {
+            tag_name: tag,
+            draft: false,
+            prerelease: false,
+            assets,
+        };
+        release.assets[2].size += 1;
+        let entries = listings(parsed, &release, &Version::new(0, 1, 0));
+        assert_eq!(entries.len(), 1);
+        assert!(entries[0].0.id.ends_with("alpha"));
+    }
     #[test]
     fn mismatched_catalog_or_archive_metadata_is_rejected() {
         let (mut manifest, mut catalog) = batch();
