@@ -25,7 +25,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: http://asset.localhost data: blob:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master/ https://v1.hitokoto.cn; worker-src 'self' blob:; object-src 'none'; frame-src http://*.plugins.localhost islune-surface:; base-uri 'none'",
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: http://asset.localhost data: blob:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master/ https://v1.hitokoto.cn https://api.frankfurter.dev/v2/rates; worker-src 'self' blob:; object-src 'none'; frame-src http://*.plugins.localhost islune-surface:; base-uri 'none'",
       "capabilities": [
         "main",
         "capture",
