@@ -30,28 +30,45 @@ it('binds every embedded request to the frame and rejects revoked access', async
   bridge.dispose();
 });
 
-it('binds the fixed currency feed to the enabled subscription frame, including after permission changes', async () => {
-  const id = 'official.subscriptions';
-  const owner = vi.fn(() => ({ id, name: '订阅管理', version: '1.0.1', enabled: true }));
-  const granted = vi.fn(() => true);
-  const bridge = createSurfaceBridge(id, owner, granted, () => {});
-  const other = createSurfaceBridge('org.example.other', owner, granted, () => {});
-  const input = { operation: 'exchangeRates.latest', payload: {}, pluginId: id };
-  const request = vi.fn(async () =>
-    Response.json([
-      { base: 'USD', quote: 'CNY', rate: 7, date: new Date().toISOString().slice(0, 10) },
-    ]),
-  );
+it('shares the fixed currency feed across publishers and checks current access before every read', async () => {
+  const date = new Date().toISOString().slice(0, 10);
+  const rows = ['CNY', 'EUR', 'GBP', 'HKD', 'JPY', 'KWD'].map((quote) => ({
+    base: 'USD',
+    quote,
+    rate: 7,
+    date,
+  }));
+  const request = vi.fn(async () => Response.json(rows));
   vi.stubGlobal('fetch', request);
-  await expect(other.invoke('service_request', input)).rejects.toThrow('无权');
-  expect(request).not.toHaveBeenCalled();
-  await expect(bridge.invoke('service_request', input)).resolves.toMatchObject({
-    CNY: { rate: 7 },
-  });
-  granted.mockReturnValue(false);
-  await expect(bridge.invoke('service_request', input)).rejects.toThrow('无权');
+  for (const id of ['org.example.budget', 'official.subscriptions', 'dev.local.currency']) {
+    const plugin = { id, name: id, version: '1.0.0', enabled: true };
+    const grants = new Set<string>();
+    const bridge = createSurfaceBridge(
+      id,
+      () => (plugin.enabled ? plugin : undefined),
+      (permission) => grants.has(permission),
+      () => {},
+    );
+    const read = () =>
+      bridge.invoke('service_request', {
+        operation: 'exchangeRates.latest',
+        pluginId: 'official.unrelated',
+        payload: { url: 'https://example.org/', base: 'EUR' },
+      });
+    await expect(read()).rejects.toThrow('无权');
+    grants.add('storage.own');
+    await expect(read()).resolves.toMatchObject({ CNY: { date, rate: 7 } });
+    grants.clear();
+    await expect(read()).rejects.toThrow('无权');
+    grants.add('storage.own');
+    plugin.enabled = false;
+    await expect(read()).rejects.toThrow('停用');
+    bridge.dispose();
+  }
   expect(request).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledWith(
+    'https://api.frankfurter.dev/v2/rates?base=USD&quotes=CNY,EUR,GBP,HKD,JPY,KWD',
+    expect.anything(),
+  );
   expect(call).not.toHaveBeenCalled();
-  bridge.dispose();
-  other.dispose();
 });

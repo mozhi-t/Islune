@@ -59,5 +59,5 @@ it('discards failed, malformed, stale and incomplete responses instead of cachin
   vi.stubGlobal('fetch', request);
   for (let i = 0; i < 4; i++) await expect(latestExchangeRates()).rejects.toThrow();
   expect((await latestExchangeRates()).CNY).toBeUndefined();
-  expect((await latestExchangeRates()).CNY.rate).toBe(0.5);
+  expect((await latestExchangeRates()).CNY?.rate).toBe(0.5);
 });

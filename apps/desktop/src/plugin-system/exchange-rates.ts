@@ -1,8 +1,9 @@
-// The surface never supplies a URL, currencies or any subscription data.
+import type { ExchangeRateTable } from '@islune/plugin-protocol';
+
+// Every caller reads the same public feed. No plugin input goes to the provider.
 const quotes = ['CNY', 'EUR', 'GBP', 'HKD', 'JPY', 'KWD'];
 const endpoint = 'https://api.frankfurter.dev/v2/rates?base=USD&quotes=' + quotes.join(',');
 const lifetime = 6 * 60 * 60 * 1000;
-type Rates = Record<string, { date: string; rate: number }>;
 
 export function isExchangeRateRequest(command: string, args: Record<string, unknown>) {
   return command === 'service_request' && args.operation === 'exchangeRates.latest';
@@ -19,7 +20,7 @@ async function requestRates() {
   if (!response.ok) throw new Error('暂时无法获取参考汇率');
   const rows: unknown = await response.json();
   if (!Array.isArray(rows) || rows.length > quotes.length) throw new Error('汇率表无效');
-  const rates: Rates = {};
+  const rates: ExchangeRateTable = {};
   for (const row of rows) {
     if (row?.base !== 'USD' || !quotes.includes(row.quote) || rates[row.quote])
       throw new Error('汇率表无效');
@@ -43,8 +44,8 @@ async function requestRates() {
 
 // Pages and dashboard widgets run in separate frames. Share their in-flight read
 // and cache only complete responses so a missing quote can be retried at once.
-let cached: { fetched: number; rates: Rates } | undefined;
-let pending: Promise<Rates> | undefined;
+let cached: { fetched: number; rates: ExchangeRateTable } | undefined;
+let pending: Promise<ExchangeRateTable> | undefined;
 export function latestExchangeRates() {
   const now = Date.now();
   if (cached && now >= cached.fetched && now - cached.fetched < lifetime)

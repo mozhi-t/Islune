@@ -96,3 +96,15 @@ it('passes only operation and payload across the embedded service boundary', asy
     payload: request.payload,
   });
 });
+
+it('requests the public rate table through the existing service operation', async () => {
+  const rates = { EUR: { rate: 0.9, date: '2026-09-02' } };
+  const send = vi.fn().mockResolvedValue(rates);
+  const table = await createSurfaceClient(send).exchangeRates.latest();
+  expect(table.EUR).toEqual(rates.EUR);
+  expect(table.JPY).toBeUndefined();
+  expect(send).toHaveBeenCalledWith('service_request', {
+    operation: 'exchangeRates.latest',
+    payload: {},
+  });
+});

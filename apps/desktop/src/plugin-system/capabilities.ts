@@ -127,10 +127,7 @@ export function createSurfaceBridge(
     if (command === 'dialog_save')
       return allowPath(await save(args as SaveDialogOptions), chosenOutputs);
     if (isExchangeRateRequest(command, args)) {
-      // The installer reserves the official namespace for verified packages.
-      const allowed =
-        id.startsWith('official.') || (import.meta.env.DEV && id.startsWith('dev.local.'));
-      if (!allowed || !granted('storage.own')) throw new Error('插件无权读取参考汇率');
+      if (!granted('storage.own')) throw new Error('插件无权读取参考汇率');
       return latestExchangeRates();
     }
     if (commandsWithPlugin.has(command)) return call(command, { ...args, pluginId: id });
