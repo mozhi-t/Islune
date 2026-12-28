@@ -26,3 +26,22 @@ CRUD 使用逻辑表名、结构化 where 和 values。select 支持 orderBy 字
 浏览器组件入口 `@islune/plugin-sdk/ui` 完整导出宿主 `@islune/ui`，包括 HeroUI v3 控件、Sheet、日期与时间选择、多选下拉列表、菜单、颜色选择及相关类型；样式入口为 `@islune/plugin-sdk/ui/styles.css`。独立页面根节点使用 `PluginUIProvider` 初始化通知和确认弹窗。`@islune/plugin-sdk` 的 `invokePlugin` 负责调用已声明的 WASM 入口。主程序与官方插件的通用组件统一采用 HeroUI；新增或修改组件前须通过 HeroUI React MCP 查阅官方文档和示例。第三方独立插件的自定义界面能力保留，详见 [UI 开发指南](ui.md)。这些浏览器入口不要导入 WASM 逻辑文件。
 
 完整核对覆盖全部宿主 UI 源文件：呈现组件、原生控件、页面样式以及 icons/charts/editor/whiteboard/grid 五类按需入口均已开放。逐项来源见 [UI 开放清单](ui-inventory.md)。运行 `pnpm audit:ui` 会发现新界面、视觉结构变化和未迁入公共库的桌面 CSS。
+
+## 查询参考汇率
+
+桌面端所有已启用且获得 [`storage.own` 授权](permissions.md)的插件都可以在嵌入式页面和小组件中调用 `surface.exchangeRates.latest()`。宿主按当前页面或小组件检查权限，插件的发布者和 ID 前缀不影响访问。
+
+```ts
+import { surface } from '@islune/plugin-sdk';
+
+async function quoteInCny(usd: number) {
+  const rates = await surface.exchangeRates.latest();
+  const quote = rates.CNY;
+  if (!quote) return;
+  return { amount: usd * quote.rate, date: quote.date };
+}
+```
+
+返回的 `ExchangeRateTable` 以币种代码为键。`rate` 表示 1 美元可兑换的目标货币数量，`date` 是该报价的参考日期（`YYYY-MM-DD`）。目前查询 CNY、EUR、GBP、HKD、JPY 和 KWD，USD 自身的换算系数为 1。个别币种可能缺失。网络失败、没有有效报价或权限被撤销时，请求会被拒绝。调用方应处理这些情况，保留原币金额并提示用户。
+
+宿主向 Frankfurter 请求固定的公开汇率表，不转发插件参数。不同插件共用进行中的请求，完整结果在内存中缓存 6 小时。预加载页面会等到实际打开后再发起请求。使用旧版 SDK 时，可通过 `surface.service({ operation: 'exchangeRates.latest', payload: {} })` 读取同一份数据。

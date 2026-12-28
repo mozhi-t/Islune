@@ -57,7 +57,7 @@ async function mockDesktopPreferences(page: Page, packaged: string[] = [], exter
                 return packaged.length || external
                   ? packaged
                       .map((id) => ({
-                        id: 'official.' + id,
+                        id: id.includes('.') ? id : 'official.' + id,
                         name:
                           (
                             {
@@ -65,15 +65,16 @@ async function mockDesktopPreferences(page: Page, packaged: string[] = [], exter
                               'task-list': '任务清单',
                               fragments: '碎片笔记',
                               subscriptions: '订阅管理',
+                              'org.example.budget': '旅行预算',
                               whiteboard: '白板',
                             } as Record<string, string>
                           )[id] ?? id,
                         version: '1.0.0',
                         enabled: true,
-                        ...(id === 'subscriptions' && { grantedPermissions: ['storage.own'] }),
+                        grantedPermissions: ['storage.own'],
                         manifest: {
                           entrypoints: { surface: 'embedded', ui: 'ui/index.html' },
-                          contributes: { pages: [{ id: id }] },
+                          contributes: { pages: [{ id: id.split('.').at(-1) }] },
                         },
                       }))
                       .concat(
@@ -606,7 +607,15 @@ test('official widgets keep the tile gradient while the frame is still on the pr
 test('preparing the subscriptions page defers exchange rates until the page opens', async ({
   page,
 }) => {
-  await mockDesktopPreferences(page, ['subscriptions']);
+  await checkRatePreload(page, 'subscriptions', '订阅管理');
+});
+
+test('third-party pages can read exchange rates when opened after preloading', async ({ page }) => {
+  await checkRatePreload(page, 'org.example.budget', '旅行预算');
+});
+
+async function checkRatePreload(page: Page, plugin: string, title: string) {
+  await mockDesktopPreferences(page, [plugin]);
   let requests = 0;
   await page.route('https://api.frankfurter.dev/v2/rates?*', (route) => {
     requests++;
@@ -637,8 +646,8 @@ test('preparing the subscriptions page defers exchange rates until the page open
   const preload = page.getByRole('switch', { name: '预加载插件数据' });
   await preload.press('Space');
   await expect(preload).toBeChecked();
-  const link = page.getByRole('link', { name: '订阅管理', exact: true });
-  const frame = page.locator('iframe[title="订阅管理"]');
+  const link = page.getByRole('link', { name: title, exact: true });
+  const frame = page.locator(`iframe[title="${title}"]`);
   await link.focus();
   await expect(frame.contentFrame().locator('h1')).toHaveText('首屏数据');
   await expect(frame).toBeHidden();
@@ -646,7 +655,7 @@ test('preparing the subscriptions page defers exchange rates until the page open
   await link.press('Enter');
   await expect(frame.contentFrame().locator('output')).toHaveText('7');
   expect(requests).toBe(1);
-});
+}
 
 test('navigation intent reuses its prepared page and defers writes until it opens', async ({
   page,

@@ -16,6 +16,7 @@ export type {
   DatabaseQuery,
   DatabaseReceipt,
   DatabaseStep,
+  ExchangeRateTable,
   Json,
   PluginManifest,
   PluginSettingOption,

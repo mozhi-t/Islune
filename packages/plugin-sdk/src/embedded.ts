@@ -1,3 +1,5 @@
+import type { ExchangeRateTable } from '@islune/plugin-protocol';
+
 type Pending = {
   resolve: (value: unknown) => void;
   reject: (reason: unknown) => void;
@@ -111,6 +113,14 @@ export function createSurfaceClient(
       send<T>('database_request', { operation, payload }),
     service: <T = unknown>({ operation, payload }: Request) =>
       send<T>('service_request', { operation, payload }),
+    exchangeRates: {
+      /** Read the desktop host's shared USD reference rates. Requires storage.own. */
+      latest: () =>
+        send<ExchangeRateTable>('service_request', {
+          operation: 'exchangeRates.latest',
+          payload: {},
+        }),
+    },
     preferences: {
       get: <T = unknown>(args: { key: string }) => send<T>('setting_get', args),
       set: (args: { key: string; value: unknown }) => send<void>('setting_set', args),

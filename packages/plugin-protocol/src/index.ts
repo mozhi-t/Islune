@@ -348,6 +348,9 @@ export interface PluginResponse<T = Json> {
   data?: T;
   error?: { code: string; message: string };
 }
+/** Units per USD, keyed by currency code. Unavailable quotes are omitted. */
+export type ExchangeRateTable = Partial<Record<string, { date: string; rate: number }>>;
+
 export interface ResourceRef {
   pluginId: string;
   resourceType: string;
