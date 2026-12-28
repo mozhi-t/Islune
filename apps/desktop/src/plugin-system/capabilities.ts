@@ -6,6 +6,7 @@ import {
 } from '@tauri-apps/plugin-dialog';
 import { call, type PluginInfo } from '../services/core';
 import { useAppStore } from '../stores/app';
+import { isExchangeRateRequest, latestExchangeRates } from './exchange-rates';
 
 const commandsWithPlugin = new Set(['database_request', 'service_request', 'attachment_read']);
 const inputCommands = new Set(['attachment_import', 'markdown_import', 'file_import']);
@@ -125,6 +126,13 @@ export function createSurfaceBridge(
       return allowPath(await open(args as OpenDialogOptions), chosenInputs);
     if (command === 'dialog_save')
       return allowPath(await save(args as SaveDialogOptions), chosenOutputs);
+    if (isExchangeRateRequest(command, args)) {
+      // The installer reserves the official namespace for verified packages.
+      const allowed =
+        id.startsWith('official.') || (import.meta.env.DEV && id.startsWith('dev.local.'));
+      if (!allowed || !granted('storage.own')) throw new Error('插件无权读取参考汇率');
+      return latestExchangeRates();
+    }
     if (commandsWithPlugin.has(command)) return call(command, { ...args, pluginId: id });
     if (command === 'resource_request') return call(command, { ...args, caller: id });
     if (command === 'plugin_settings_get' || command === 'plugin_settings_save') {

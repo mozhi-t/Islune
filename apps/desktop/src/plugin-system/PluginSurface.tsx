@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { listen } from '@tauri-apps/api/event';
 import { isTauri } from '@tauri-apps/api/core';
 import { createSurfaceBridge } from './capabilities';
+import { isExchangeRateRequest } from './exchange-rates';
 import { Button, Empty, PageLoading } from '@islune/ui';
 import type { PluginInfo } from '../services/core';
 import { flushSave, registerSave } from '../services/autosave';
@@ -291,14 +292,17 @@ export function PluginSurface({
             ...value,
           });
         const readable = isPreloadRead(command, args);
-        if (inactiveWidget.current && !isWidgetRead(command, args)) {
+        // A reference-rate read must not hold up widget startup or go online
+        // for a page being speculatively preloaded.
+        const rates = isExchangeRateRequest(command, args);
+        if (inactiveWidget.current && !rates && !isWidgetRead(command, args)) {
           message({ ok: false, error: { message: '后台小组件只能读取数据' } });
           return;
         }
         const { preloading, intent } = preview.current;
         if (preloading && (!readable || preloadReads >= 24 || preloadReadsInFlight >= 6)) {
           // An intent preview can continue its normal startup once the user opens it.
-          if (intent && deferred.length < 6) deferred.push(() => runRequest(false));
+          if ((intent || rates) && deferred.length < 6) deferred.push(() => runRequest(false));
           else {
             message({ ok: false, error: { message: '预加载期间暂不执行此请求' } });
             if (intent) finishPreload.current?.();

@@ -368,95 +368,117 @@ describe('official application UI backed by real SQLite', () => {
     await screenshot('task-list-real-task-restored');
   });
 
-  it('creates and edits a subscription, records exact minor-unit payment and soft deletes it', async () => {
+  it('manages subscriptions in a bottom sheet and preserves legacy payments', async () => {
+    const pluginId = 'official.subscriptions';
+    const name = `Netflix ${marker}`;
+    const frame = async (action) => {
+      const surface = $(
+        'main .plugin-surface:not([hidden]) iframe[title="订阅管理"][data-ready="true"]',
+      );
+      await surface.waitForExist({ timeout: 15000 });
+      await browser.switchFrame(await surface);
+      try {
+        await action();
+      } finally {
+        await browser.switchFrame(null);
+      }
+    };
+    const waitForSheet = async () => {
+      await browser.waitUntil(() =>
+        browser.execute(() => {
+          const sheet = document.querySelector('[data-slot="sheet-dialog"]');
+          return !!sheet && Math.abs(sheet.getBoundingClientRect().bottom - window.innerHeight) < 1;
+        }),
+      );
+      await settleModal();
+    };
+    const replaceValue = async (input, value) => {
+      await input.waitForDisplayed();
+      await input.click();
+      await browser.keys(['Control', 'a']);
+      await browser.keys(['NULL']);
+      await browser.keys(value);
+      await browser.keys('Tab');
+      assert.equal(await input.getValue(), value);
+    };
+    const changeAmount = async (amount) => {
+      const field = $('//*[@data-slot="number-field"][.//label[normalize-space(.)="费用"]]//input');
+      await replaceValue(field, amount);
+      await dialogButton('保存订阅').click();
+      await $('[data-slot="sheet-dialog"]').waitForExist({ reverse: true });
+    };
     await navigate('/subscriptions');
-    const name = `${marker}-subscription`;
-    await button('添加订阅').click();
-    await settleModal();
-    await field('服务名称').setValue(name);
-    await field('费用').setValue('12.34');
-    await field('分类').setValue('native acceptance');
-    await settleModal();
-    await screenshot('subscriptions-form');
-    await dialogButton('保存订阅').click();
-    await closeDialog();
-    let service = await persisted('official.subscriptions', 'services', { name });
+    await frame(async () => {
+      await button('添加订阅').waitForClickable();
+      await button('添加订阅').click();
+      await waitForSheet();
+      await dialogButton('Netflix').click();
+      await settleModal();
+      await replaceValue(field('服务名称'), name);
+      await settleModal();
+      await screenshot('subscriptions-form');
+      await changeAmount('12.34');
+    });
+    const service = await persisted(pluginId, 'services', { name });
     assert.equal(service.price_minor, 1234);
     assert.equal(service.currency, 'CNY');
-    await $(`[aria-label="编辑${name}"]`).click();
-    await settleModal();
-    await field('费用').setValue('19.99');
-    await dialogButton('保存订阅').click();
-    await closeDialog();
-    service = await persisted(
-      'official.subscriptions',
-      'services',
-      { id: service.id },
-      (row) => row.price_minor === 1999,
-    );
-    await $(`[aria-label="记录${name}付款"]`).click();
-    await settleModal();
-    await field('金额（CNY）').setValue('4.56');
-    await dialogButton('确认付款').click();
-    await closeDialog();
-    const payment = await persisted('official.subscriptions', 'payments', {
-      service_id: service.id,
+    assert.equal(service.auto_renew, 0);
+    assert.equal(service.category, '视频娱乐');
+    // A legacy record can still exist after upgrading. The new UI leaves it alone.
+    await invoke('database_request', {
+      pluginId,
+      operation: 'insert',
+      payload: {
+        table: 'payments',
+        values: {
+          service_id: service.id,
+          amount_minor: 456,
+          currency: 'CNY',
+          paid_at: '2026-01-01',
+        },
+      },
     });
-    assert.equal(payment.amount_minor, 456);
-    assert.equal(payment.currency, 'CNY');
-    await screenshot('subscriptions-real-payment');
+    const payment = await persisted(pluginId, 'payments', { service_id: service.id });
+    await frame(async () => {
+      await $(`[aria-label="编辑${name}"]`).click();
+      await waitForSheet();
+      await changeAmount('19.99');
+    });
+    await persisted(pluginId, 'services', { id: service.id }, (row) => row.price_minor === 1999);
     await browser.reloadSession();
     await completeOnboarding();
     await navigate('/subscriptions');
-    const row = $(`//tr[.//strong[normalize-space(.)="${name}"]]`);
-    await row.waitForDisplayed();
-    await row.$('[aria-label="付款历史"]').click();
-    await settleModal();
-    assert.match(await $('[role="dialog"]').getText(), /4\.56/);
-    await $('[role="dialog"] [aria-label="关闭"]').click();
-    await closeDialog();
-    await row.$('[aria-label="删除订阅"]').click();
-    const confirmation = $('//*[@role="dialog"][.//h2[normalize-space(.)="删除订阅？"]]');
-    await confirmation.waitForDisplayed();
-    assert.equal(
-      await browser.isAlertOpen(),
-      false,
-      'Deletion uses the in-app confirmation dialog',
-    );
-    await settleModal();
-    await screenshot('subscriptions-delete-confirmation');
-    await confirmation.$('//button[normalize-space(.)="取消"]').click();
-    await confirmation.waitForDisplayed({ reverse: true });
-    assert.equal(
-      (await records('official.subscriptions', 'services', { id: service.id })).length,
-      1,
-      'Cancelling the confirmation must retain the subscription',
-    );
-    assert.equal(
-      (await records('official.subscriptions', 'payments', { id: payment.id }))[0].amount_minor,
-      456,
-      'Cancelling must not change existing payments',
-    );
-    await row.$('[aria-label="删除订阅"]').click();
-    await confirmation.waitForDisplayed();
-    await settleModal();
-    await confirmation.$('//button[normalize-space(.)="移入回收站"]').click();
-    await confirmation.waitForDisplayed({ reverse: true });
+    const remove = async (cancel) => {
+      await frame(async () => {
+        const card = $(`article[aria-label="${name}"]`);
+        await card.waitForDisplayed();
+        assert.match(await card.getText(), /19\.99/);
+        assert.equal(await $('[aria-label="付款历史"]').isExisting(), false);
+        await card.$(`[aria-label="${name}更多操作"]`).click();
+        await $('//*[@role="menuitem"][normalize-space(.)="删除订阅"]').click();
+        const confirmation = $('//*[@role="dialog"][.//h2[normalize-space(.)="删除订阅？"]]');
+        await confirmation.waitForDisplayed();
+        assert.equal(await browser.isAlertOpen(), false);
+        await settleModal();
+        if (cancel) await screenshot('subscriptions-delete-confirmation');
+        await dialogButton(cancel ? '取消' : '移入回收站').click();
+        await confirmation.waitForExist({ reverse: true });
+      });
+    };
+    await remove(true);
+    assert.equal((await records(pluginId, 'services', { id: service.id })).length, 1);
+    await remove(false);
     await browser.waitUntil(
-      async () =>
-        (await records('official.subscriptions', 'services', { id: service.id })).length === 0,
+      async () => (await records(pluginId, 'services', { id: service.id })).length === 0,
     );
     const deleted = await records(
-      'official.subscriptions',
+      pluginId,
       'services',
       { id: service.id },
       { includeDeleted: true },
     );
     assert.ok(deleted[0].deleted_at);
-    assert.equal(
-      (await records('official.subscriptions', 'payments', { id: payment.id }))[0].amount_minor,
-      456,
-    );
+    assert.equal((await records(pluginId, 'payments', { id: payment.id }))[0].amount_minor, 456);
   });
 
   it('draws an Excalidraw rectangle and reloads the saved scene from SQLite after restart', async () => {

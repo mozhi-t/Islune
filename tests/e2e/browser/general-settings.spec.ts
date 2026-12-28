@@ -64,12 +64,13 @@ async function mockDesktopPreferences(page: Page, packaged: string[] = [], exter
                               notes: '笔记',
                               'task-list': '任务清单',
                               fragments: '碎片笔记',
-                              subscriptions: '订阅与开销',
+                              subscriptions: '订阅管理',
                               whiteboard: '白板',
                             } as Record<string, string>
                           )[id] ?? id,
                         version: '1.0.0',
                         enabled: true,
+                        ...(id === 'subscriptions' && { grantedPermissions: ['storage.own'] }),
                         manifest: {
                           entrypoints: { surface: 'embedded', ui: 'ui/index.html' },
                           contributes: { pages: [{ id: id }] },
@@ -417,7 +418,7 @@ test('startup reads every packaged plugin once and keeps only recently visited p
     '["select","select"]',
   );
 
-  for (const title of ['订阅与开销', '白板']) {
+  for (const title of ['订阅管理', '白板']) {
     await page.getByRole('link', { name: title, exact: true }).click();
     await expect(page.locator(`iframe[title="${title}"]`)).toBeVisible();
   }
@@ -600,6 +601,51 @@ test('official widgets keep the tile gradient while the frame is still on the pr
     await expect(frame.contentFrame().locator('body')).toHaveCSS('color-scheme', new RegExp(theme));
     expect((await page.screenshot({ clip })).equals(gradient)).toBe(true);
   }
+});
+
+test('preparing the subscriptions page defers exchange rates until the page opens', async ({
+  page,
+}) => {
+  await mockDesktopPreferences(page, ['subscriptions']);
+  let requests = 0;
+  await page.route('https://api.frankfurter.dev/v2/rates?*', (route) => {
+    requests++;
+    return route.fulfill({
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      json: [{ base: 'USD', quote: 'CNY', rate: 7, date: new Date().toISOString().slice(0, 10) }],
+    });
+  });
+  await page.route('http://islune-surface.*.plugins.localhost/index.html?*', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<h1></h1><output></output><script>
+        const send = (message) => parent.postMessage(message, '*');
+        window.addEventListener('message', ({ data }) => {
+          if (data.type !== 'islune-plugin-response' || !data.ok) return;
+          if (data.id === 'local') document.querySelector('h1').textContent = data.value[0].title;
+          if (data.id === 'rates') document.querySelector('output').textContent = data.value.CNY.rate;
+        });
+        send({ type: 'islune-plugin-ready' });
+        send({ type: 'islune-plugin-request', id: 'rates', command: 'service_request',
+          args: { operation: 'exchangeRates.latest', payload: {} } });
+        send({ type: 'islune-plugin-request', id: 'local', command: 'database_request',
+          args: { operation: 'select', payload: { table: 'services' } } });
+      </script>`,
+    }),
+  );
+  await page.goto('/settings?section=general');
+  const preload = page.getByRole('switch', { name: '预加载插件数据' });
+  await preload.press('Space');
+  await expect(preload).toBeChecked();
+  const link = page.getByRole('link', { name: '订阅管理', exact: true });
+  const frame = page.locator('iframe[title="订阅管理"]');
+  await link.focus();
+  await expect(frame.contentFrame().locator('h1')).toHaveText('首屏数据');
+  await expect(frame).toBeHidden();
+  expect(requests).toBe(0);
+  await link.press('Enter');
+  await expect(frame.contentFrame().locator('output')).toHaveText('7');
+  expect(requests).toBe(1);
 });
 
 test('navigation intent reuses its prepared page and defers writes until it opens', async ({
