@@ -1,12 +1,19 @@
 import { useId, useState, type FormEvent } from 'react';
 import { Button, Field, Input, Select, SettingGroup, SettingRow, Sheet, Toggle } from '@islune/ui';
+import {
+  defaultConnection,
+  r2AccountId,
+  r2Endpoint,
+  storageLocation,
+  storageProviderFor,
+  storageProviders,
+  type StorageConnection,
+  type StorageProvider,
+} from './storage-providers';
 
-export interface StorageSourceConfig {
+export interface StorageSourceConfig extends StorageConnection {
   storageSourceName: string;
-  endpoint: string;
-  region: string;
   bucket: string;
-  pathStyle: boolean;
 }
 
 export type StorageSourceHealth =
@@ -21,7 +28,8 @@ const healthLabels = {
 
 interface StorageSourceDraft extends StorageSourceConfig {
   editing: boolean;
-  driver: string;
+  provider: StorageProvider | null;
+  accountId: string;
   accessKey: string;
   secretKey: string;
 }
@@ -63,6 +71,24 @@ export function StorageSourceSettings({
   const [error, setError] = useState('');
   const saving = busy === 'save-source' || busy === 'verify-source';
   const sourceName = config.storageSourceName || config.bucket;
+  const savedProvider = storageProviderFor(config);
+  const provider = draft?.provider;
+  const needsCredentials =
+    !draft?.editing ||
+    provider?.id !== savedProvider.id ||
+    (provider?.id === 'r2' && draft.endpoint !== config.endpoint);
+  const credentialPlaceholder = needsCredentials ? undefined : '留空沿用原值';
+  const sourceType = savedProvider.id === 'custom' ? '对象存储（S3）' : savedProvider.name;
+  const sourceRegion = storageLocation(savedProvider, config)?.code ?? config.region;
+  const description = [
+    sourceName !== sourceType && sourceType,
+    config.bucket,
+    sourceRegion,
+    !enabled && '已停用',
+    !verified && '首次同步完成后自动启用',
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const needsVerification =
     !verified ||
     (!!draft &&
@@ -81,7 +107,8 @@ export function StorageSourceSettings({
       region: config.region,
       bucket: config.bucket,
       pathStyle: config.pathStyle,
-      driver: configured ? 's3' : '',
+      provider: configured ? savedProvider : null,
+      accountId: configured ? r2AccountId(config.endpoint) : '',
       accessKey: '',
       secretKey: '',
     });
@@ -95,18 +122,37 @@ export function StorageSourceSettings({
     setDraft((current) => current && { ...current, ...change });
     setError('');
   }
+  function selectProvider(id: string) {
+    const next = storageProviders.find((item) => item.id === id);
+    if (!draft || !next || next.id === provider?.id) return;
+    const autoName = !draft.storageSourceName.trim() || draft.storageSourceName === provider?.name;
+    patch({
+      ...defaultConnection(next),
+      provider: next,
+      storageSourceName: autoName ? next.name : draft.storageSourceName,
+      accountId: '',
+      bucket: '',
+      accessKey: '',
+      secretKey: '',
+    });
+  }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!draft || draft.driver !== 's3' || busy) return;
-    const { driver: _, editing, accessKey, secretKey, ...source } = draft;
-    const name = source.storageSourceName.trim();
-    const bucket = source.bucket.trim();
-    const region = source.region.trim();
-    if (!name || !bucket || !region) {
-      setError('请填写配置名称、Region 和 Bucket。');
+    if (!draft || !provider || busy) return;
+    const { accessKey, secretKey, pathStyle } = draft;
+    const name = draft.storageSourceName.trim();
+    const bucket = draft.bucket.trim();
+    const region = draft.region.trim();
+    const endpoint = draft.endpoint.trim();
+    if (provider.id === 'r2' && !endpoint) {
+      setError('请填写 Cloudflare 控制台中的 32 位十六进制账户 ID。');
       return;
     }
-    if ((!editing || accessKey || secretKey) && (!accessKey.trim() || !secretKey.trim())) {
+    if (!name || !bucket || !region) {
+      setError(!name ? '请填写配置名称。' : !bucket ? '请填写存储桶名称。' : '请填写 Region。');
+      return;
+    }
+    if ((needsCredentials || accessKey || secretKey) && (!accessKey.trim() || !secretKey.trim())) {
       setError('请同时填写 Access Key 和 Secret Key。');
       return;
     }
@@ -114,7 +160,7 @@ export function StorageSourceSettings({
     if (verify && verifyDisabled) return;
     try {
       await onSave(
-        { ...source, storageSourceName: name, bucket, region, endpoint: source.endpoint.trim() },
+        { storageSourceName: name, bucket, region, endpoint, pathStyle },
         accessKey,
         secretKey,
         verify,
@@ -131,10 +177,7 @@ export function StorageSourceSettings({
       <SettingGroup id="setting-storage-source" title="存储源设置" padded={!configured}>
         {configured ? (
           <>
-            <SettingRow
-              title={sourceName}
-              description={`对象存储（S3） · ${config.bucket} · ${config.region}${enabled ? '' : ' · 已停用'}${verified ? '' : ' · 首次同步完成后自动启用'}`}
-            >
+            <SettingRow title={sourceName} description={description}>
               <div className="storage-source-actions">
                 <span className="storage-source-health" data-state={health.state} role="status">
                   <span className="storage-source-dot" aria-hidden="true" />
@@ -215,7 +258,7 @@ export function StorageSourceSettings({
               form={formId}
               type="submit"
               busy={busy === 'save-source'}
-              disabled={!!busy || draft?.driver !== 's3'}
+              disabled={!!busy || !provider}
             >
               保存配置
             </Button>
@@ -227,7 +270,7 @@ export function StorageSourceSettings({
                 variant="outline"
                 outlineTone="accent"
                 busy={busy === 'verify-source'}
-                disabled={!!busy || verifyDisabled || draft?.driver !== 's3'}
+                disabled={!!busy || verifyDisabled || !provider}
               >
                 保存并验证配置
               </Button>
@@ -237,82 +280,126 @@ export function StorageSourceSettings({
       >
         {draft && (
           <form id={formId} className="storage-source-form" onSubmit={(event) => void save(event)}>
-            <Field label="驱动">
+            <Field label="存储源">
               <Select
                 disabled={saving}
-                value={draft.driver}
-                onChange={(e) => patch({ driver: e.target.value })}
+                placeholder="请选择存储源"
+                value={provider?.id ?? ''}
+                onChange={(e) => selectProvider(e.target.value)}
               >
-                <option value="" disabled>
-                  请选择存储驱动
-                </option>
-                <option value="s3">对象存储（S3）</option>
+                {storageProviders.map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
               </Select>
             </Field>
-            {draft.driver === 's3' && (
+            {provider && (
               <div className="storage-source-details" data-expand={!draft.editing || undefined}>
                 <div>
-                  <p className="muted storage-source-intro">
-                    首次配置同步时，请先在对象存储服务商的控制台新建一个空存储桶。如果已有设备在同步，请使用该设备的存储桶。
-                  </p>
-                  <Field label="配置名称">
-                    <Input
-                      required
-                      disabled={saving}
-                      maxLength={80}
-                      value={draft.storageSourceName}
-                      onChange={(e) => patch({ storageSourceName: e.target.value })}
-                    />
-                  </Field>
-                  <Field
-                    label="Endpoint"
-                    hint="使用 AWS S3 默认端点时可留空，其他服务请填写对应的 S3 端点。"
-                  >
-                    <Input
-                      disabled={saving}
-                      placeholder="https://s3.example.com"
-                      value={draft.endpoint}
-                      onChange={(e) => patch({ endpoint: e.target.value })}
-                    />
-                  </Field>
-                  <div className="storage-source-fields">
-                    <Field label="Region" hint="存储桶所在的区域。">
+                  {provider.locations && provider.locations.length > 1 && (
+                    <Field label="存储区域">
+                      <Select
+                        disabled={saving}
+                        value={storageLocation(provider, draft)?.code}
+                        onChange={(e) => {
+                          const location = provider.locations?.find(
+                            ({ code }) => code === e.target.value,
+                          );
+                          if (location) patch(location.connection);
+                        }}
+                      >
+                        {provider.locations.map(({ code, label }) => (
+                          <option key={code} value={code}>
+                            {label}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                  )}
+                  {provider.id === 'r2' && (
+                    <Field label="账户 ID">
                       <Input
                         required
                         disabled={saving}
-                        value={draft.region}
-                        onChange={(e) => patch({ region: e.target.value })}
+                        placeholder="Cloudflare 控制台中的 32 位账户 ID"
+                        autoComplete="off"
+                        value={draft.accountId}
+                        onChange={(e) =>
+                          patch({ accountId: e.target.value, endpoint: r2Endpoint(e.target.value) })
+                        }
                       />
                     </Field>
-                    <Field label="Bucket" hint="存放数据的存储桶名称。">
+                  )}
+                  <div className="storage-source-fields">
+                    <Field label="配置名称">
                       <Input
                         required
                         disabled={saving}
+                        maxLength={80}
+                        value={draft.storageSourceName}
+                        onChange={(e) => patch({ storageSourceName: e.target.value })}
+                      />
+                    </Field>
+                    <Field label="存储桶（Bucket）">
+                      <Input
+                        required
+                        disabled={saving}
+                        placeholder={provider.bucketPlaceholder}
                         value={draft.bucket}
                         onChange={(e) => patch({ bucket: e.target.value })}
                       />
                     </Field>
                   </div>
-                  <SettingRow
-                    title="Path-style 地址"
-                    description="将 Bucket 放在 URL 路径中，适用于 MinIO 等兼容服务。"
-                  >
-                    <Toggle
-                      disabled={saving}
-                      checked={draft.pathStyle}
-                      onChange={(pathStyle) => patch({ pathStyle })}
-                    />
-                  </SettingRow>
+                  {!draft.editing && (
+                    <p className="muted storage-source-intro">
+                      首次配置同步时，请先新建一个空存储桶。已有设备在同步时，请使用同一个桶。
+                    </p>
+                  )}
+                  {provider.id === 'custom' && (
+                    <>
+                      <div className="storage-source-fields">
+                        <Field label="Endpoint" hint="仅 AWS 默认端点可留空。">
+                          <Input
+                            disabled={saving}
+                            placeholder="https://s3.example.com"
+                            value={draft.endpoint}
+                            onChange={(e) => patch({ endpoint: e.target.value })}
+                          />
+                        </Field>
+                        <Field label="Region">
+                          <Input
+                            required
+                            disabled={saving}
+                            value={draft.region}
+                            onChange={(e) => patch({ region: e.target.value })}
+                          />
+                        </Field>
+                      </div>
+                      <SettingRow
+                        title="Path-style 地址"
+                        description="将 Bucket 放在 URL 路径中，适用于 MinIO 等兼容服务。"
+                      >
+                        <Toggle
+                          disabled={saving}
+                          checked={draft.pathStyle}
+                          onChange={(pathStyle) => patch({ pathStyle })}
+                        />
+                      </SettingRow>
+                    </>
+                  )}
                   <section
                     className="storage-source-credentials"
                     aria-labelledby={credentialsHeadingId}
+                    aria-description={provider.credentialsHint}
                   >
-                    <h3 id={credentialsHeadingId}>对象存储服务商凭据</h3>
+                    <h3 id={credentialsHeadingId}>访问凭据</h3>
                     <div className="storage-source-fields">
                       <Field label="Access Key">
                         <Input
-                          required={!draft.editing}
+                          required={needsCredentials}
                           disabled={saving}
+                          placeholder={credentialPlaceholder}
                           autoComplete="off"
                           value={draft.accessKey}
                           onChange={(e) => patch({ accessKey: e.target.value })}
@@ -320,8 +407,9 @@ export function StorageSourceSettings({
                       </Field>
                       <Field label="Secret Key">
                         <Input
-                          required={!draft.editing}
+                          required={needsCredentials}
                           disabled={saving}
+                          placeholder={credentialPlaceholder}
                           type="password"
                           autoComplete="new-password"
                           value={draft.secretKey}
@@ -329,9 +417,6 @@ export function StorageSourceSettings({
                         />
                       </Field>
                     </div>
-                    <p className="storage-source-credentials-hint">
-                      凭据仅保存在此设备上。{draft.editing && '两项留空会沿用已保存的值。'}
-                    </p>
                   </section>
                 </div>
               </div>

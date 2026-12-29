@@ -1,5 +1,6 @@
 import { settingsSections, type SettingsSection } from '../../services/settings-sections';
 import { shortcutDefinitions, shortcutIds } from '../../services/shortcuts';
+import { storageProviders } from './storage-providers';
 
 type SearchEntry = [
   id: string,
@@ -72,7 +73,7 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
     [
       'storage-source',
       '存储源设置',
-      '对象存储 S3 AWS MinIO 驱动 Endpoint 服务器地址 Region 区域 Bucket 存储桶 空间 Path-style 路径式 Access Key Secret Key 访问凭据 账号 密钥 恢复口令 保存配置 测试连接 验证配置',
+      `对象存储 存储厂商 S3 AWS 驱动 Endpoint 服务器地址 Region 区域 Bucket 存储桶 空间 Path-style 路径式 Access Key Secret Key 访问凭据 账号 密钥 恢复口令 保存配置 测试连接 验证配置 ${storageProviders.map(({ id, name }) => `${id} ${name}`).join(' ')}`,
     ],
     ['sync-enabled', '自动同步', '自动任务 同步设置 多设备 云端'],
     ['sync-interval', '同步间隔（分钟）', '自动任务 同步设置 频率 周期'],

@@ -1246,6 +1246,224 @@ test('disabled sync interval cannot focus the input or outline the settings pane
   await expect(localInput).toHaveValue('12');
 });
 
+test('storage source and region use full rows and compact options without subtitles', async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1120, height: 960 });
+  await syncFixture(page, false);
+  await page.goto('/settings?section=sync');
+  await page.getByRole('button', { name: '点击此处立即配置存储源' }).click();
+  await waitForStorageSheet(page);
+  const add = page.getByRole('dialog', { name: '添加存储源' });
+  const source = add.getByRole('group', { name: '存储源', exact: true });
+  const region = add.getByRole('group', { name: '存储区域', exact: true });
+  const credentials = add.getByRole('region', { name: '访问凭据' });
+  const sourceButton = source.getByRole('button');
+  const regionButton = region.getByRole('button');
+  await expect(sourceButton).toHaveText('请选择存储源');
+  await sourceButton.click();
+  const aliyun = page.getByRole('option', { name: '阿里云 OSS' });
+  await expect(aliyun).toHaveCSS('font-size', '14px');
+  await page.screenshot({ path: testInfo.outputPath('sources.png'), animations: 'disabled' });
+  await aliyun.click();
+  await expect(regionButton).toHaveText('杭州 · cn-hangzhou');
+  await expect(add.getByRole('listbox')).toHaveCount(0);
+  await expect(region.locator('small, p')).toHaveCount(0);
+  await expect(credentials.locator('small, p')).toHaveCount(0);
+  await expect(add.getByText(/https:\/\//)).toHaveCount(0);
+  const form = (await add.locator('form').boundingBox())!;
+  const sourceBox = (await sourceButton.boundingBox())!;
+  const regionBox = (await regionButton.boundingBox())!;
+  expect(sourceBox.width).toBeCloseTo(form.width, 0);
+  expect(regionBox.width).toBeCloseTo(form.width, 0);
+  expect(regionBox.y).toBeGreaterThan(sourceBox.y + sourceBox.height);
+  for (const item of [
+    source.getByText('存储源', { exact: true }),
+    sourceButton,
+    sourceButton.getByText('阿里云 OSS'),
+    regionButton.getByText('杭州 · cn-hangzhou'),
+    add.getByRole('textbox', { name: '配置名称' }),
+    credentials.getByRole('heading'),
+    credentials.getByRole('textbox', { name: 'Access Key' }),
+    credentials.getByLabel('Secret Key').locator('input'),
+    add.getByRole('button', { name: '保存配置', exact: true }),
+  ]) {
+    await expect(item).toHaveCSS('font-size', '14px');
+  }
+  await add.screenshot({ path: testInfo.outputPath('aliyun.png'), animations: 'disabled' });
+  await regionButton.click();
+  const shanghai = page.getByRole('option', { name: /上海/ });
+  await expect(shanghai).toHaveCSS('font-size', '14px');
+  await shanghai.click();
+  await expect(regionButton).toHaveText('上海 · cn-shanghai');
+});
+
+test('Bitiful S4 is first and only needs the bucket and subaccount keys', async ({ page }) => {
+  await page.setViewportSize({ width: 780, height: 600 });
+  await syncFixture(page, false);
+  await page.goto('/settings');
+  await page.getByRole('combobox', { name: '搜索设置' }).fill('缤纷云 S4');
+  await page.getByRole('option', { name: /存储源设置/ }).click();
+  const group = page.getByRole('region', { name: '存储源设置' });
+  await group.getByRole('button', { name: '点击此处立即配置存储源' }).click();
+  await waitForStorageSheet(page);
+  const add = page.getByRole('dialog', { name: '添加存储源' });
+  const provider = add.getByRole('button', { name: '存储源' });
+  await provider.click();
+  const first = page.getByRole('option').first();
+  await expect(first).toHaveText('缤纷云 S4');
+  await expect(first).toBeInViewport({ ratio: 1 });
+  await first.click();
+  await expect(add.getByRole('textbox', { name: '配置名称' })).toHaveValue('缤纷云 S4');
+  await expect(add.getByText(/s3\.bitiful\.net|凭据仅保存在此设备上/)).toHaveCount(0);
+  await expect(add.getByRole('button', { name: '存储区域' })).toHaveCount(0);
+  await expect(add.getByRole('textbox', { name: 'Endpoint' })).toHaveCount(0);
+  await expect(add.getByRole('switch')).toHaveCount(0);
+  await add.getByRole('textbox', { name: '存储桶（Bucket）' }).fill('demo-vault');
+  await add.getByRole('textbox', { name: 'Access Key' }).fill('demo-access');
+  await add.getByLabel('Secret Key').locator('input').fill('demo-secret');
+  const save = add.getByRole('button', { name: '保存配置', exact: true });
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await save.click();
+  await expect(group.getByText('缤纷云 S4', { exact: true })).toBeVisible();
+  const config = await page.evaluate(() => JSON.parse(sessionStorage.getItem('sync.config')!));
+  expect(config).toMatchObject({
+    endpoint: 'https://s3.bitiful.net',
+    bucket: 'demo-vault',
+    region: 'cn-east-1',
+    pathStyle: false,
+  });
+  for (const field of ['provider', 'accountId', 'accessKey', 'secretKey']) {
+    expect(config).not.toHaveProperty(field);
+  }
+  await page.reload();
+  await group.getByRole('button', { name: '编辑配置' }).click();
+  await waitForStorageSheet(page);
+  const edit = page.getByRole('dialog', { name: '编辑存储源' });
+  const editProvider = edit.getByRole('button', { name: '存储源' });
+  const accessKey = edit.getByRole('textbox', { name: 'Access Key' });
+  const secretKey = edit.getByLabel('Secret Key').locator('input');
+  await expect(editProvider).toHaveText('缤纷云 S4');
+  await expect(accessKey).toHaveValue('');
+  await expect(secretKey).toHaveValue('');
+  await expect(accessKey).toHaveAttribute('placeholder', '留空沿用原值');
+  await expect(secretKey).toHaveAttribute('placeholder', '留空沿用原值');
+  await editProvider.click();
+  await page.getByRole('option', { name: '腾讯云 COS' }).click();
+  await expect(edit.getByPlaceholder('带 APPID 的完整桶名')).toBeVisible();
+  await expect(accessKey).not.toHaveAttribute('placeholder', '留空沿用原值');
+  await expect(accessKey).toHaveJSProperty('required', true);
+  await expect(secretKey).toHaveJSProperty('required', true);
+  // Escape belongs to the listbox until the selection animation returns focus to the trigger.
+  await expect(edit.getByRole('listbox', { includeHidden: true })).toHaveCount(0);
+  await expect(editProvider).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(edit).toHaveCount(0);
+  await expect(group.getByText('缤纷云 S4', { exact: true })).toBeVisible();
+});
+
+test('changing storage regions updates endpoints and switching providers clears credentials', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 780, height: 600 });
+  await syncFixture(page, false);
+  await page.goto('/settings?section=sync');
+  await page.getByRole('button', { name: '点击此处立即配置存储源' }).click();
+  await waitForStorageSheet(page);
+  const add = page.getByRole('dialog', { name: '添加存储源' });
+  const provider = add.getByRole('button', { name: '存储源' });
+  const region = add.getByRole('button', { name: '存储区域' });
+  const name = add.getByRole('textbox', { name: '配置名称' });
+  const bucket = add.getByRole('textbox', { name: '存储桶（Bucket）' });
+  const accessKey = add.getByRole('textbox', { name: 'Access Key' });
+  const secretKey = add.getByLabel('Secret Key').locator('input');
+  await provider.press('Enter');
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(provider).toHaveText('七牛云 Kodo');
+  await expect(provider).toBeFocused();
+  await expect(name).toHaveValue('七牛云 Kodo');
+  await expect(bucket).toHaveAttribute('placeholder', /S3 空间名/);
+  const body = add.locator('.islune-sheet-body');
+  await expect(body).toHaveJSProperty('scrollHeight', await body.evaluate((el) => el.clientHeight));
+  await region.click();
+  await page.getByRole('option', { name: /广东/ }).click();
+  await expect(region).toHaveText('华南 · 广东 · cn-south-1');
+  await name.fill('我的备份');
+  await bucket.fill('qiniu-vault');
+  await accessKey.fill('demo-access');
+  await secretKey.fill('demo-secret');
+  await provider.click();
+  await page.getByRole('option', { name: '阿里云 OSS' }).click();
+  await expect(name).toHaveValue('我的备份');
+  await expect(bucket).toHaveValue('');
+  await expect(accessKey).toHaveValue('');
+  await expect(secretKey).toHaveValue('');
+  await expect(region).toHaveText('杭州 · cn-hangzhou');
+  await region.click();
+  await page.getByRole('option', { name: /上海/ }).click();
+  await expect(region).toHaveText('上海 · cn-shanghai');
+  await bucket.fill('aliyun-vault');
+  await accessKey.fill('test-access');
+  await secretKey.fill('test-secret');
+  await add.getByRole('button', { name: '保存配置', exact: true }).click();
+  await expect(add).toHaveCount(0);
+  expect(
+    await page.evaluate(() => JSON.parse(sessionStorage.getItem('sync.config')!)),
+  ).toMatchObject({
+    endpoint: 'https://s3.oss-cn-shanghai.aliyuncs.com',
+    region: 'cn-shanghai',
+    pathStyle: false,
+    storageSourceName: '我的备份',
+    bucket: 'aliyun-vault',
+  });
+});
+
+test('R2 needs a valid account ID and reopens the matching account', async ({ page }) => {
+  await syncFixture(page, false);
+  await page.goto('/settings?section=sync');
+  await page.getByRole('button', { name: '点击此处立即配置存储源' }).click();
+  await waitForStorageSheet(page);
+  const add = page.getByRole('dialog', { name: '添加存储源' });
+  await add.getByRole('button', { name: '存储源' }).click();
+  await page.getByRole('option', { name: 'Cloudflare R2' }).click();
+  const account = add.getByRole('textbox', { name: '账户 ID' });
+  const save = add.getByRole('button', { name: '保存配置', exact: true });
+  await account.fill('invalid');
+  await add.getByRole('textbox', { name: '存储桶（Bucket）' }).fill('demo-vault');
+  await add.getByRole('textbox', { name: 'Access Key' }).fill('test-access');
+  await add.getByLabel('Secret Key').locator('input').fill('test-secret');
+  await save.click();
+  await expect(add.getByRole('alert')).toContainText('32 位');
+  expect(await page.evaluate(() => sessionStorage.getItem('sync.config'))).toBeNull();
+  const id = '0123456789abcdef0123456789abcdef';
+  await account.fill(id);
+  await expect(add.getByRole('alert')).toHaveCount(0);
+  await save.click();
+  await expect(add).toHaveCount(0);
+  expect(
+    await page.evaluate(() => JSON.parse(sessionStorage.getItem('sync.config')!)),
+  ).toMatchObject({
+    region: 'auto',
+    endpoint: `https://${id}.r2.cloudflarestorage.com`,
+    pathStyle: true,
+  });
+  await page.getByRole('button', { name: '编辑配置' }).click();
+  await waitForStorageSheet(page);
+  const edit = page.getByRole('dialog', { name: '编辑存储源' });
+  const currentAccount = edit.getByRole('textbox', { name: '账户 ID' });
+  const accessKey = edit.getByRole('textbox', { name: 'Access Key' });
+  await expect(currentAccount).toHaveValue(id);
+  await expect(accessKey).toHaveJSProperty('required', false);
+  await currentAccount.fill('a'.repeat(32));
+  await expect(accessKey).toHaveJSProperty('required', true);
+  await expect(edit.getByLabel('Secret Key').locator('input')).toHaveJSProperty('required', true);
+  await expect(accessKey).not.toHaveAttribute('placeholder', '留空沿用原值');
+});
+
 test('storage source can be added, verified, disabled, enabled and deleted', async ({
   page,
 }, testInfo) => {
@@ -1287,36 +1505,37 @@ test('storage source can be added, verified, disabled, enabled and deleted', asy
   await expect(add.getByRole('button', { name: '保存配置', exact: true })).toBeDisabled();
   await expect(add.getByRole('textbox', { name: '配置名称' })).toHaveCount(0);
   await expect(bucketNotice).toHaveCount(0);
-  const driverOnlyHeight = (await add.boundingBox())!.height;
+  const providerOnlyHeight = (await add.boundingBox())!.height;
   await expect(add.locator('.islune-sheet-body')).toHaveJSProperty(
     'scrollHeight',
     await add.locator('.islune-sheet-body').evaluate((body) => body.clientHeight),
   );
-  const driver = add.getByRole('button', { name: '驱动' });
-  await expect(driver).toBeInViewport({ ratio: 1 });
-  await driver.click();
-  const objectStorage = page.getByRole('option', { name: '对象存储（S3）' });
+  const provider = add.getByRole('button', { name: '存储源' });
+  await expect(provider).toBeInViewport({ ratio: 1 });
+  await expect(provider).toHaveText('请选择存储源');
+  await provider.click();
+  const objectStorage = page.getByRole('option', { name: '自定义 S3（含 MinIO）' });
   await expect(objectStorage).toBeInViewport({ ratio: 1 });
   await objectStorage.click();
   const sourceName = add.getByRole('textbox', { name: '配置名称' });
-  const bucket = add.getByRole('textbox', { name: 'Bucket', exact: true });
+  const bucket = add.getByRole('textbox', { name: '存储桶（Bucket）' });
   await expect(bucketNotice).toBeVisible();
-  await expect(bucketNotice).toHaveCSS('font-size', '13px');
-  await expect(
-    add.getByRole('group', { name: 'Bucket', exact: true }).getByText('存放数据的存储桶名称。'),
-  ).toBeVisible();
-  expect((await bucketNotice.boundingBox())!.y).toBeLessThan((await sourceName.boundingBox())!.y);
+  await expect(bucketNotice).toHaveCSS('font-size', '14px');
+  await expect(add.getByRole('textbox', { name: 'Region' })).toHaveValue('us-east-1');
+  await expect(add.getByRole('switch', { name: 'Path-style 地址' })).toBeChecked();
+  await add.getByRole('textbox', { name: 'Endpoint' }).fill('http://127.0.0.1:9000');
+  expect((await bucketNotice.boundingBox())!.y).toBeGreaterThan((await bucket.boundingBox())!.y);
   await sourceName.fill('我的云备份');
   await bucket.fill('personal-backups');
   await expect(add.getByLabel('存储路径前缀')).toHaveCount(0);
-  const credentials = add.getByRole('region', { name: '对象存储服务商凭据' });
+  const credentials = add.getByRole('region', { name: '访问凭据' });
   const accessKey = credentials.getByRole('textbox', { name: 'Access Key', exact: true });
-  await expect(accessKey).toHaveCSS('font-size', '16px');
+  await expect(accessKey).toHaveCSS('font-size', '14px');
   await accessKey.fill('test-access');
   await credentials.getByLabel('Secret Key').locator('input').fill('test-secret');
   await page.setViewportSize({ width: 780, height: 600 });
   await waitForStorageSheet(page);
-  expect((await add.boundingBox())!.height).toBeGreaterThan(driverOnlyHeight);
+  expect((await add.boundingBox())!.height).toBeGreaterThan(providerOnlyHeight);
   await page.screenshot({ path: testInfo.outputPath('sheet-compact.png'), animations: 'disabled' });
   await add.getByRole('button', { name: '保存配置', exact: true }).click();
   await expect(add).toHaveCount(0);
@@ -1695,11 +1914,11 @@ test('developer mode previews verification without saving or calling storage', a
   await page.getByRole('button', { name: '点击此处立即配置存储源' }).click();
   await waitForStorageSheet(page);
   const add = page.getByRole('dialog', { name: '添加存储源' });
-  await add.getByRole('button', { name: '驱动' }).click();
-  await page.getByRole('option', { name: '对象存储（S3）' }).click();
+  await add.getByRole('button', { name: '存储源' }).click();
+  await page.getByRole('option', { name: '缤纷云 S4' }).click();
   await add.getByRole('textbox', { name: '配置名称' }).fill('预演配置');
-  await add.getByRole('textbox', { name: 'Bucket', exact: true }).fill('demo');
-  const credentials = add.getByRole('region', { name: '对象存储服务商凭据' });
+  await add.getByRole('textbox', { name: '存储桶（Bucket）' }).fill('demo');
+  const credentials = add.getByRole('region', { name: '访问凭据' });
   await credentials.getByRole('textbox', { name: 'Access Key', exact: true }).fill('demo-access');
   await credentials.getByLabel('Secret Key').locator('input').fill('demo-secret');
   await add.getByRole('button', { name: '保存并验证配置' }).click();
