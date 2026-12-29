@@ -775,7 +775,7 @@ export default function SettingsPage() {
                     <SettingRow
                       id="setting-export-backup"
                       title="导出完整加密备份"
-                      description="包含数据库、附件、主页布局与插件 Schema"
+                      description="包含数据库、附件、主页布局和插件结构。插件专属文件夹需单独备份"
                     >
                       <Button
                         variant="outline"

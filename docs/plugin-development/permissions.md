@@ -4,16 +4,16 @@
 
 权限逐次检查。禁用、卸载或撤销权限后，现存 WASM 上下文不能继续调用对应 API。
 
-| 权限                              | 用途                      |
-| --------------------------------- | ------------------------- |
-| storage.own                       | 自身声明表 CRUD、KV、设置 |
-| notifications.send                | 发送通知                  |
-| resources.read / resources.write  | 授权后的跨插件资源        |
-| events.publish / events.subscribe | Core 事件总线             |
-| scheduler.own                     | 创建和取消自身定时任务    |
-| files.select                      | 选择导入文件和导出位置    |
-| clipboard.image                   | 导入剪贴板图片            |
-| links.open                        | 打开外部链接              |
+| 权限                              | 用途                                                                                          |
+| --------------------------------- | --------------------------------------------------------------------------------------------- |
+| storage.own                       | 自身声明表 CRUD、KV、设置和[专属数据文件夹](data.md#专属数据文件夹)。上传文件需要用户另行同意 |
+| notifications.send                | 发送通知                                                                                      |
+| resources.read / resources.write  | 授权后的跨插件资源                                                                            |
+| events.publish / events.subscribe | Core 事件总线                                                                                 |
+| scheduler.own                     | 创建和取消自身定时任务                                                                        |
+| files.select                      | 选择导入文件和导出位置                                                                        |
+| clipboard.image                   | 导入剪贴板图片                                                                                |
+| links.open                        | 打开外部链接                                                                                  |
 
 桌面端嵌入式页面和小组件读取[参考汇率](sdk.md#查询参考汇率)时也会检查 `storage.own`。所有发布者使用相同的授权规则，插件只能读取宿主提供的固定汇率表。
 

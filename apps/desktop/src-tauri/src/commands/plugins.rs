@@ -34,6 +34,32 @@ pub(crate) fn close_invalid_windows(app: &AppHandle) {
 pub const MARKET_WINDOW: &str = "marketplace";
 
 #[tauri::command]
+pub async fn plugin_data_folders(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+) -> CoreResult<Value> {
+    let db = state.database.clone();
+    super::blocking(move || db.plugin_data_folders()).await
+}
+
+#[tauri::command]
+pub async fn plugin_data_decide(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+    id: String,
+    token: String,
+    decision: crate::core::plugin_data::Decision,
+) -> CoreResult<()> {
+    let db = state.database.clone();
+    let folder = id.clone();
+    super::blocking(move || db.decide_plugin_data(&folder, &token, decision)).await?;
+    if matches!(decision, crate::core::plugin_data::Decision::DownloadAll) {
+        state.sync.download_plugin_folder(&id).await?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 pub fn plugin_list(
     _activity: crate::storage_maintenance::Activity,
     state: State<AppState>,

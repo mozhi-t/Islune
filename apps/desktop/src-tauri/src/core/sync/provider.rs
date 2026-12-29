@@ -105,6 +105,40 @@ impl S3Provider {
         Ok(Some(bytes))
     }
 
+    // A plugin folder has multiple writers. Never replace a catalog that has
+    // changed since it was read. An unconditional fallback would lose files.
+    pub(super) async fn publish_plugin_catalog(
+        &self,
+        key: &str,
+        expected: Option<&str>,
+        bytes: Vec<u8>,
+    ) -> CoreResult<String> {
+        let put = self
+            .client
+            .put_object()
+            .bucket(&self.bucket)
+            .key(key)
+            .body(ByteStream::from(bytes));
+        let put = match expected {
+            Some(etag) => put.if_match(etag),
+            None => put.if_none_match("*"),
+        };
+        match put.send().await {
+            Ok(output) => output.e_tag().map(str::to_owned).ok_or_else(remote_error),
+            Err(error)
+                if error
+                    .raw_response()
+                    .is_some_and(|r| matches!(r.status().as_u16(), 409 | 412)) =>
+            {
+                Err(CoreError::new(
+                    "PLUGIN_DATA_CHANGED",
+                    "其他设备刚刚更新了插件文件，下次同步将重新比对",
+                ))
+            }
+            Err(_) => Err(remote_error()),
+        }
+    }
+
     pub async fn put_if_absent(&self, key: &str, bytes: Vec<u8>) -> CoreResult<bool> {
         match self
             .client

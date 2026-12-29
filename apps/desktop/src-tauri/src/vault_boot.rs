@@ -336,6 +336,7 @@ impl Workspace {
         for name in [
             DATABASE_DIRECTORY,
             "attachments",
+            "plugin-data",
             "plugins",
             "sync",
             "backups",

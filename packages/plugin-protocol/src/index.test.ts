@@ -19,6 +19,17 @@ const manifest = {
   },
 };
 describe('plugin manifest', () => {
+  it('distinguishes folder-only, full download and an absent preset', () => {
+    expect(ManifestSchema.parse(manifest).pluginData).toBeUndefined();
+    for (const downloadAll of [true, false]) {
+      expect(ManifestSchema.parse({ ...manifest, pluginData: { downloadAll } }).pluginData).toEqual(
+        { downloadAll },
+      );
+    }
+    for (const pluginData of [{ downloadAll: 'false' }, { approved: true }, { path: '../other' }]) {
+      expect(ManifestSchema.safeParse({ ...manifest, pluginData }).success).toBe(false);
+    }
+  });
   it('requires a supported system version and HTML entry for an embedded surface', () => {
     const entrypoints = { ...manifest.entrypoints, surface: 'embedded', ui: 'ui/index.html' };
     const accepts = (systemVersion?: string, ui = entrypoints.ui) =>

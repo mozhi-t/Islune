@@ -207,6 +207,7 @@ export const ManifestSchema = z
       })
       .strict(),
     permissions: z.array(PermissionSchema).max(permissions.length),
+    pluginData: z.object({ downloadAll: z.boolean().optional() }).strict().optional(),
     contributes: z
       .object({
         pages: z

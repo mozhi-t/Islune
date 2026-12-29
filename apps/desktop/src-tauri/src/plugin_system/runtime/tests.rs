@@ -207,10 +207,23 @@ fn bridge_ignores_spoofed_identity_and_checks_revocation_each_call() {
     assert_eq!(answer["error"]["code"], "PLUGIN_DISABLED");
 }
 
+fn connect_services(root: &Path, db: &Arc<Database>, manager: &PluginManager) {
+    let services =
+        crate::core::services::CoreServices::new(root.to_path_buf(), db.clone()).unwrap();
+    manager
+        .set_service_dispatcher(Arc::new(move |caller, operation, payload| {
+            services.request(caller, operation, payload)
+        }))
+        .unwrap();
+}
+
 #[test]
 fn bound_window_does_not_accept_another_window_or_token() {
-    let (temp, _db, manager) = setup();
-    let path = package(temp.path(), &manifest("1.0.0"), &schema(1));
+    let (temp, db, manager) = setup();
+    connect_services(temp.path(), &db, &manager);
+    let mut metadata = manifest("1.0.0");
+    metadata["pluginData"] = json!({"downloadAll":false});
+    let path = package(temp.path(), &metadata, &schema(1));
     manager
         .install(&path, &["storage.own".into()], true)
         .unwrap();
@@ -231,6 +244,33 @@ fn bound_window_does_not_accept_another_window_or_token() {
         manager.invoke_bound("plugin-example", &token, "host.request",
             json!({"apiVersion":"1.x","requestId":"test","pluginId":"official.notes","operation":op,"payload":data}))
     };
+    assert_eq!(
+        request("pluginData.ensure", json!({})).unwrap()["data"]["created"],
+        true
+    );
+    assert!(temp.path().join("plugin-data/com.example.test").is_dir());
+    assert!(!temp.path().join("plugin-data/official.notes").exists());
+    assert_eq!(
+        request("pluginData.requestSync", json!({})).unwrap()["data"]["sync"],
+        "pending"
+    );
+    assert_eq!(
+        request("pluginData.approve", json!({})).unwrap()["ok"],
+        false
+    );
+    let stored: String = db
+        .lock()
+        .unwrap()
+        .query_row(
+            "SELECT manifest FROM core_plugins WHERE id='com.example.test'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&stored).unwrap()["pluginData"]["downloadAll"],
+        false
+    );
     let result = request(
         "database.transaction",
         json!({"operations":[
@@ -249,6 +289,7 @@ fn bound_window_does_not_accept_another_window_or_token() {
         false
     );
     manager.set_permissions("com.example.test", &[]).unwrap();
+    assert_eq!(request("pluginData.list", json!({})).unwrap()["ok"], false);
     assert!(request("database.count", json!({"table":"items"})).is_ok_and(|r| r["ok"] == false));
     manager.set_enabled("com.example.test", false).unwrap();
     assert!(
@@ -976,7 +1017,8 @@ fn discovery_exposes_only_active_granted_resource_actions() {
 #[test]
 #[ignore = "requires ISLUNE_TEST_SDK_PACKAGE built using the standalone SDK UI scaffold"]
 fn standalone_sdk_package_installs_without_an_existing_catalog() {
-    let (_temp, database, manager) = setup();
+    let (temp, database, manager) = setup();
+    connect_services(temp.path(), &database, &manager);
     assert_eq!(database.plugin_list().unwrap(), json!([]));
     let package = PathBuf::from(std::env::var_os("ISLUNE_TEST_SDK_PACKAGE").unwrap());
     let manifest = manager

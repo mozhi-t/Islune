@@ -329,6 +329,8 @@ pub fn run() {
                 commands::data::sync_conflicts,
                 commands::data::sync_resolve_conflict,
                 commands::plugins::plugin_list,
+                commands::plugins::plugin_data_folders,
+                commands::plugins::plugin_data_decide,
                 commands::plugins::plugin_market_open,
                 commands::plugins::plugin_market_catalog,
                 commands::plugins::plugin_catalog_restore,
@@ -390,6 +392,7 @@ pub fn run() {
                     return true;
                 }
                 if (command.starts_with("storage_")
+                    || command.starts_with("plugin_data_")
                     || command.starts_with("desktop_update_")
                     || (command.starts_with("privacy_") && command != "privacy_password_activity")
                     || command.starts_with("database_encryption_"))
@@ -527,6 +530,10 @@ fn build_state(
     database: Database,
 ) -> core::error::CoreResult<AppState> {
     let database = Arc::new(database);
+    let main = app.clone();
+    database.plugin_data.on_change(move || {
+        let _ = main.emit_to("main", "plugin-data-changed", ());
+    });
     let services = Arc::new(CoreServices::new(data_dir.clone(), database.clone())?);
     let plugins = Arc::new(PluginManager::new(
         data_dir.join("plugins"),

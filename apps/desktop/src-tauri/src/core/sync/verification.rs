@@ -570,6 +570,8 @@ fn known_storage_path(path: &str) -> bool {
                 "attachments/manifests/",
                 "attachments/objects/",
                 "attachments/chunks/",
+                "plugin-data/catalogs/",
+                "plugin-data/chunks/",
             ]
             .iter()
             .any(|start| path.starts_with(start)))

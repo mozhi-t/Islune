@@ -4,7 +4,7 @@
 
 ## 选择调用入口
 
-WASM 入口通过 `createPluginContext()` 同步调用。独立插件窗口通过 `@islune/plugin-sdk` 的 `web` 异步调用。窗口可以使用 database、storage、settings、resources、events 和 scheduler，或用 `invokePlugin` 调用自身的 WASM 导出。宿主根据已绑定的实例或窗口确定调用者，逐次检查插件启用状态和权限。
+WASM 入口通过 `createPluginContext()` 同步调用。独立插件窗口通过 `@islune/plugin-sdk` 的 `web` 异步调用。窗口可以使用 database、storage、pluginData、settings、resources、events 和 scheduler，或用 `invokePlugin` 调用自身的 WASM 导出。宿主根据已绑定的实例或窗口确定调用者，逐次检查插件启用状态和权限。
 
 在 manifest.json 申请 `storage.own`，在 database/schema.json 声明逻辑表。下面的示例为图书借阅插件保存书名、借还状态和到期日。通知还需要 `notifications.send`。
 
@@ -46,6 +46,54 @@ WASM 入口通过 `createPluginContext()` 同步调用。独立插件窗口通�
   ]
 }
 ```
+
+## 专属数据文件夹
+
+图像、文档和其他二进制内容可放在专属文件夹。插件在 `manifest.json` 中声明 `storage.own`，由用户授予访问权限。`createPluginContext().pluginData` 是同步接口，`web.pluginData` 是异步接口。两者使用相同的方法和参数。宿主根据插件身份定位文件夹，插件只能看到自己的相对路径，拿不到设备路径或对象存储凭据。
+
+```typescript
+import { web } from '@islune/plugin-sdk';
+
+const files = web.pluginData;
+await files.ensure();
+await files.write('images/cover.bin', 'AAH/');
+const page = await files.list('images');
+const chunk = await files.read('images/cover.bin', { offset: 0, length: 3 });
+```
+
+- `ensure()` 首次创建时返回 `created: true`，宿主提示用户。重复调用保留已有内容。`status()` 只查询状态。
+- `mkdir(path)` 可创建多级目录。`list(path, { offset, limit })` 只列直接子项，根目录用空字符串。每项包含 `path`、`directory`、`size`，目录大小记为 0。默认每页 100 项，最多 200 项，`nextOffset` 为 `null` 表示结束。
+- `read(path, { offset, length })` 按字节偏移读取，返回 `{ base64, size, eof }`。`size` 是文件总字节数。每次最多读写 64 KiB 原始字节，分块分别编码为标准 Base64。空文件使用空字符串。
+- `write(path, base64, { more, writeId })` 自动创建父目录。分块写入时，除最后一块外都传 `more: true`，从第二块起传入上一块返回的 `writeId` 和相同的路径。最后一块成功后原子替换目标文件。中途放弃时调用 `cancelWrite(writeId)`。最多同时保留 4 个写入会话，5 分钟无操作会过期。长任务需分批执行，遵守[调用频率和执行时间限制](permissions.md)。
+- `remove(path)` 仅删除文件或空目录。路径用 `/` 分隔，UTF-8 长度上限 240 字节。绝对路径、父级跳转、系统保留名称、链接和特殊文件均不可用。单文件最大 64 GiB，每个同步目录清单最多 10 万项，包含目录和删除标记。请避免只靠大小写区分文件名。
+
+### 申请同步和按需下载
+
+只有用户在宿主中同意同步，本机文件才会上传。插件可在用户需要同步时按下例申请。不要循环请求或自行展示授权成功提示。
+
+```typescript
+const status = await web.pluginData.requestSync();
+if (status.sync === 'pending') {
+  // 主程序正在征询用户，稍后用 status() 刷新界面。
+}
+```
+
+`sync` 表示本机的发布授权，依次可为 `local`（尚未申请）、`pending`（等待确认）、`enabled`（已允许）、`denied`（已拒绝）和 `paused`（已暂停）。用户同意后，文件随下一轮同步上传。`disableSync()` 暂停同步并保留已有文件。拒绝或暂停后，重复申请不会再次弹窗，用户可在插件权限页重新开启。
+
+在新设备上，`remote` 表示本机已收到云端清单。`downloadAll` 为 `true` 时自动下载文件，为 `false` 时先创建空目录，为 `null` 时尚未发现清单或仍在等待用户决定。详见 [Manifest 预设](manifest.md#专属数据文件夹)。接收数据不会自动授予上传权限。
+
+```typescript
+const state = await web.pluginData.status();
+if (state.remote && state.downloadAll === false) {
+  const { entries } = await web.pluginData.listRemote('images');
+  const file = entries.find((entry) => !entry.directory);
+  if (file) await web.pluginData.requestDownload(file.path);
+}
+```
+
+`listRemote` 按照 `list` 的分页规则读取已同步的云端清单。`requestDownload` 将单个文件加入下一轮同步，成功排队后返回 `null`。文件落地后用 `list` 和 `read` 访问。未下载的文件不会被当作已删除。
+
+按需下载模式下，调用 `evict(path)` 可以释放已同步且没有本机修改的文件副本，保留云端文件。需要时再次调用 `requestDownload(path)`。已获上传授权时，调用 `remove` 删除已同步的文件会向其他设备传播删除。文件独立于数据库事务，请自行处理两者的写入顺序和失败恢复。
 
 ## 设置页操作
 

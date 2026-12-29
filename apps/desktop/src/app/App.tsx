@@ -47,6 +47,7 @@ import {
   useNotificationDelivery,
 } from '../components/NotificationCenter';
 import { useAppStore } from '../stores/app';
+import { PluginDataPrompts } from '../plugin-system/PluginData';
 import { CommandPalette, QuickCapture } from '../shell/CommandPalette';
 import { flushAll } from '../services/autosave';
 import { useGeneralPreferences } from '../services/general-preferences';
@@ -775,6 +776,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
       <QuickCapture />
       <Onboarding ready={ready && !onStartupReady} />
       <CatalogPluginUpdateController />
+      {ready && !onStartupReady && <PluginDataPrompts notify={store.notify} />}
       <div className="toasts" aria-live="polite">
         {store.toasts.map((t) => (
           <Toast

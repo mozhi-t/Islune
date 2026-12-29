@@ -11,7 +11,7 @@ export function render() {
 }
 ```
 
-SDK 是 Extism 的同步 Host Function 协议封装，不运行后台 JS 事件循环。提供 database、resources、widgets、commands、notifications、events、scheduler、storage、settings。请求包含 apiVersion、requestId、operation、payload；宿主从绑定的 WASM 上下文确定插件身份，忽略任何调用方声明的 pluginId。响应 requestId 必须匹配。
+SDK 是 Extism 的同步 Host Function 协议封装，不运行后台 JS 事件循环。提供 database、resources、widgets、commands、notifications、events、scheduler、storage、pluginData、settings。请求包含 apiVersion、requestId、operation、payload；宿主从绑定的 WASM 上下文确定插件身份，忽略任何调用方声明的 pluginId。响应 requestId 必须匹配。
 
 CRUD 使用逻辑表名、结构化 where 和 values。select 支持 orderBy 字段、descending、limit（1–1000）；update/delete 必须提供条件。跨插件资源只能通过授权的 Resource API，不可通过表名绕过。
 
@@ -26,6 +26,8 @@ CRUD 使用逻辑表名、结构化 where 和 values。select 支持 orderBy 字
 浏览器组件入口 `@islune/plugin-sdk/ui` 完整导出宿主 `@islune/ui`，包括 HeroUI v3 控件、Sheet、日期与时间选择、多选下拉列表、菜单、颜色选择及相关类型；样式入口为 `@islune/plugin-sdk/ui/styles.css`。独立页面根节点使用 `PluginUIProvider` 初始化通知和确认弹窗。`@islune/plugin-sdk` 的 `invokePlugin` 负责调用已声明的 WASM 入口。主程序与官方插件的通用组件统一采用 HeroUI；新增或修改组件前须通过 HeroUI React MCP 查阅官方文档和示例。第三方独立插件的自定义界面能力保留，详见 [UI 开发指南](ui.md)。这些浏览器入口不要导入 WASM 逻辑文件。
 
 完整核对覆盖全部宿主 UI 源文件：呈现组件、原生控件、页面样式以及 icons/charts/editor/whiteboard/grid 五类按需入口均已开放。逐项来源见 [UI 开放清单](ui-inventory.md)。运行 `pnpm audit:ui` 会发现新界面、视觉结构变化和未迁入公共库的桌面 CSS。
+
+使用 `createPluginContext().pluginData` 或 `web.pluginData` 读写[专属数据文件夹](data.md#专属数据文件夹)。可申请同步，查询用户的决定和本机下载方式，或按需下载单个文件。
 
 ## 查询参考汇率
 

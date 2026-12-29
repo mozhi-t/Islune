@@ -43,6 +43,15 @@ impl SecretStore for AndroidSecrets {
             .map(|_| ())
             .map_err(|_| credential_error())
     }
+
+    fn remove(&self, name: &str) -> CoreResult<()> {
+        self.0
+            .state::<AndroidHost>()
+            .0
+            .run_mobile_plugin::<Value>("removeSecret", json!({ "name": name }))
+            .map(|_| ())
+            .map_err(|_| credential_error())
+    }
 }
 
 fn credential_error() -> CoreError {
@@ -117,6 +126,11 @@ async fn pick_import(host: &AndroidHost, file: &NamedTempFile, limit: u64) -> Co
 
 fn build_state(root: PathBuf, db: Database, secrets: Arc<AndroidSecrets>) -> CoreResult<AppState> {
     let db = Arc::new(db);
+    let main = secrets.0.clone();
+    db.plugin_data.on_change(move || {
+        use tauri::Emitter;
+        let _ = main.emit_to("main", "plugin-data-changed", ());
+    });
     let services = Arc::new(CoreServices::new(root.clone(), db.clone())?);
     let plugins = Arc::new(PluginManager::new(root.join("plugins"), db.clone())?);
     let dispatcher = services.clone();
@@ -248,6 +262,8 @@ pub(super) fn run() {
                 data::backup_cancel,
                 data::recovery_export,
                 plugins::plugin_list,
+                plugins::plugin_data_folders,
+                plugins::plugin_data_decide,
                 plugins::plugin_contributions,
                 plugins::plugin_invoke,
                 plugins::plugin_inspect,

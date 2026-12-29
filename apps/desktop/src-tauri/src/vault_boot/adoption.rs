@@ -129,10 +129,12 @@ impl Workspace {
             }
         }
         if job.local_data == LocalDataChoice::Discard {
-            let attachments = self.root.join("attachments");
-            let archived = self.retained_dir().join(format!("{}.attachments", job.id));
-            if metadata(&archived)?.is_none() && metadata(&attachments)?.is_some() {
-                fs::rename(attachments, archived)?;
+            for name in ["attachments", "plugin-data"] {
+                let source = self.root.join(name);
+                let archived = self.retained_dir().join(format!("{}.{name}", job.id));
+                if metadata(&archived)?.is_none() && metadata(&source)?.is_some() {
+                    fs::rename(source, archived)?;
+                }
             }
         }
         self.save_binding(&target.id, None)?;
@@ -290,9 +292,11 @@ impl Workspace {
             }
             let database = root.join(format!("{id}.db"));
             if record.expires_at <= Utc::now() {
-                let attachments = root.join(format!("{id}.attachments"));
-                if metadata(&attachments)?.is_some_and(|item| item.is_dir()) {
-                    fs::remove_dir_all(attachments)?;
+                for name in ["attachments", "plugin-data"] {
+                    let directory = root.join(format!("{id}.{name}"));
+                    if metadata(&directory)?.is_some_and(|item| item.is_dir()) {
+                        fs::remove_dir_all(directory)?;
+                    }
                 }
                 for target in [database, root.join(format!("{id}.envelope")), path] {
                     if metadata(&target)?.is_some_and(|item| item.is_file()) {
@@ -433,6 +437,9 @@ mod tests {
         let attachments = workspace.root.join("attachments");
         fs::create_dir_all(&attachments).unwrap();
         fs::write(attachments.join("local.txt"), b"local attachment").unwrap();
+        let folder = workspace.root.join("plugin-data/org.example.library");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("private.dat"), b"private").unwrap();
         let old_key = source.vault.as_ref().unwrap().clone();
         drop(source);
         let target = VaultKey::new(Uuid::new_v4().to_string(), encryption::random_key()).unwrap();
@@ -463,6 +470,12 @@ mod tests {
         assert!(adopted.pending_sync_changes().unwrap().is_empty());
         assert!(!attachments.join("local.txt").exists());
         let archived = workspace.retained_dir();
+        assert!(!folder.exists());
+        assert!(
+            archived
+                .join(format!("{id}.plugin-data/org.example.library/private.dat"))
+                .is_file()
+        );
         assert!(
             archived
                 .join(format!("{id}.attachments/local.txt"))

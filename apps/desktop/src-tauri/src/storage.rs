@@ -21,6 +21,7 @@ fn project_root() -> &'static Path {
         .expect("desktop crate must be below the project root")
 }
 
+#[cfg(not(target_os = "android"))]
 pub(super) fn configure<R: Runtime>(context: &mut Context<R>) -> io::Result<()> {
     if let Some(data_dir) = debug_root() {
         override_root(context, data_dir);

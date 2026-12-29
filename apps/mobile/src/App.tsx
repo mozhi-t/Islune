@@ -34,6 +34,7 @@ import { Navigation } from './Navigation';
 import { PageStage } from './PageStage';
 import { PluginPage, PluginPageLoading } from './PluginPage';
 import { Settings, type SettingsSection } from './Settings';
+import { PluginDataPrompts } from '../../desktop/src/plugin-system/PluginData';
 
 export function App() {
   const [ready, setReady] = useState(false);
@@ -171,6 +172,7 @@ function Shell() {
   const [picked, setPicked] = useState<string>();
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState<{ text: string; kind: string }>();
+  const [pluginPrompt, setPluginPrompt] = useState(false);
   const notify: Notify = useCallback((text, kind = 'success') => setNotice({ text, kind }), []);
   const preferences = useQuery({
     queryKey: [preferenceKey],
@@ -392,7 +394,7 @@ function Shell() {
                   dock={dock}
                   active={active}
                   moving={moving}
-                  suspended={menu}
+                  suspended={menu || pluginPrompt}
                   blocked={active && !!outgoing?.page?.isolated}
                   direction={direction}
                   vertical={vertical}
@@ -433,6 +435,7 @@ function Shell() {
           else setSection('apps');
         }}
       />
+      <PluginDataPrompts notify={notify} onVisibilityChange={setPluginPrompt} />
       <ToastViewport aria-live="polite">
         {notice && (
           <Toast kind={notice.kind} onClose={() => setNotice(undefined)}>

@@ -48,6 +48,7 @@ pub struct Database {
     pub(crate) vault: Option<Arc<VaultKey>>,
     pub(crate) encrypted: bool,
     attachment_publication: Mutex<()>,
+    pub(crate) plugin_data: super::plugin_data::PluginData,
 }
 
 #[derive(serde::Deserialize, serde::Serialize, Debug, PartialEq)]
@@ -102,6 +103,7 @@ impl Database {
             vault: None,
             encrypted: false,
             attachment_publication: Mutex::new(()),
+            plugin_data: Default::default(),
         })
     }
 
@@ -123,6 +125,7 @@ impl Database {
             vault: Some(vault),
             encrypted,
             attachment_publication: Mutex::new(()),
+            plugin_data: Default::default(),
         })
     }
 
@@ -389,6 +392,12 @@ impl Database {
              params![id,name,version,api,namespace,serde_json::to_string(manifest)?,encoded,schema.schema_version,
                      managed,time],
         )?;
+        // Registering a local package (including an offline installation)
+        // supersedes the placeholder restored from a different device.
+        transaction.execute(
+            "DELETE FROM core_meta WHERE key='plugin.restore-only.'||?1",
+            [id],
+        )?;
         if let Some((installed, enabled)) = restored_state {
             transaction.execute(
                 "UPDATE core_plugins SET installed=?2, enabled=?3 WHERE id=?1",
@@ -437,6 +446,11 @@ impl Database {
         }
         if let Some(grants) = grants {
             set_grants(&transaction, id, grants, &time)?;
+        }
+        if !requested.iter().any(|p| p == "storage.own")
+            || grants.is_some_and(|permissions| !permissions.iter().any(|p| p == "storage.own"))
+        {
+            self.plugin_data.revoke(&transaction, id)?;
         }
         if restored_state.is_some_and(|(installed, _)| !installed) {
             transaction.commit()?;
@@ -555,6 +569,12 @@ impl Database {
         if enabled {
             procedures::migrate(&connection, id, None)?;
             sync::wake_plugin_inbox(&connection, Some(id))?;
+        } else {
+            self.plugin_data.cancel_writes(id);
+            connection.execute(
+                "UPDATE core_plugin_data SET token=hex(randomblob(16)) WHERE plugin_id=?1",
+                [id],
+            )?;
         }
         connection.commit()?;
         Ok(())
@@ -583,6 +603,9 @@ impl Database {
             return Err(CoreError::new("PERMISSION_DENIED", "不能授予未声明的权限"));
         }
         set_grants(&transaction, id, permissions, &now())?;
+        if !permissions.iter().any(|p| p == "storage.own") {
+            self.plugin_data.revoke(&transaction, id)?;
+        }
         procedures::migrate(&transaction, id, None)?;
         sync::wake_plugin_inbox(&transaction, Some(id))?;
         transaction.commit()?;
@@ -595,13 +618,32 @@ impl Database {
         settings::definition(&transaction, id)?;
         if purge {
             records::purge_plugin_data(&transaction, id)?;
+            // A local directory may have survived a database restore that
+            // deliberately discarded device-specific permissions and caches.
+            if super::plugin_data::files::validate_id(id).is_ok() {
+                transaction.execute(
+                    "INSERT OR IGNORE INTO core_plugin_data(plugin_id,name)
+                     SELECT id,name FROM core_plugins WHERE id=?1",
+                    [id],
+                )?;
+            }
+            transaction.execute(
+                "DELETE FROM core_plugin_data_files WHERE plugin_id=?1",
+                [id],
+            )?;
         }
+        transaction.execute(
+            "UPDATE core_plugin_data SET purge_pending=?2,notice=0,token=hex(randomblob(16)),
+             sync=CASE WHEN sync IN ('enabled','pending') OR ?2 THEN 'paused' ELSE sync END WHERE plugin_id=?1",
+            params![id,purge],
+        )?;
         settings::remove(&transaction, id, purge)?;
         transaction.execute(
             "UPDATE core_plugins SET installed=0,enabled=0,updated_at=?2 WHERE id=?1",
             params![id, now()],
         )?;
         transaction.commit()?;
+        self.plugin_data.cancel_writes(id);
         Ok(())
     }
 

@@ -25,10 +25,19 @@ pub struct PluginManifest {
     pub db_namespace: String,
     pub entrypoints: Entrypoints,
     pub permissions: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin_data: Option<PluginDataPreset>,
     #[serde(default)]
     pub contributes: Value,
     pub description: Option<String>,
     pub author: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PluginDataPreset {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download_all: Option<bool>,
 }
 
 pub fn invalid(message: impl Into<String>) -> CoreError {
@@ -77,6 +86,14 @@ static SCHEMA: std::sync::LazyLock<jsonschema::Validator> = std::sync::LazyLock:
 
 pub(crate) fn supports_system(version: &str) -> bool {
     MANIFEST_SCHEMA["properties"]["systemVersion"]["const"] == version
+}
+
+pub(crate) fn valid_id(id: &str) -> bool {
+    static VALIDATOR: std::sync::LazyLock<jsonschema::Validator> = std::sync::LazyLock::new(|| {
+        jsonschema::validator_for(&MANIFEST_SCHEMA["properties"]["id"])
+            .expect("valid plugin id schema")
+    });
+    VALIDATOR.is_valid(&Value::String(id.into()))
 }
 
 impl PluginManifest {

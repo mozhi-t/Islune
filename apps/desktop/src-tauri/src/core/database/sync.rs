@@ -729,6 +729,8 @@ impl Database {
         // Keep the snapshot's unuploaded operations with their original identity.
         // Later writes use the fresh identity, while these fill missing ancestors.
         Self::reset_sync_remote_state(&transaction)?;
+        // Backup contents never grant a different device permission to publish files.
+        transaction.execute("DELETE FROM core_plugin_data", [])?;
         if let Some(created_at) = safety_created_at {
             transaction.execute("INSERT INTO core_meta(key,value) VALUES('last_backup_at',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [created_at])?;
         }
@@ -747,7 +749,20 @@ impl Database {
         Ok(())
     }
 
+    fn reset_plugin_data_remote(connection: &Connection) -> CoreResult<()> {
+        // Catalog ETags, pending reads and object cleanup belong to a single
+        // storage namespace, even when both buckets share the same vault key.
+        connection.execute_batch(
+            "DELETE FROM core_plugin_data_files;
+             DELETE FROM core_plugin_data_gc;
+             UPDATE core_plugin_data SET remote=0,etag=NULL,preset=NULL,preset_version=NULL,download_all=NULL,
+                 remote_count=0,remote_bytes=0,token=hex(randomblob(16)) WHERE remote=1;",
+        )?;
+        Ok(())
+    }
+
     pub(crate) fn reset_sync_remote_state(connection: &Connection) -> CoreResult<()> {
+        Self::reset_plugin_data_remote(connection)?;
         connection.execute_batch(
             "DELETE FROM core_sync_cursors;
              DELETE FROM core_sync_received;

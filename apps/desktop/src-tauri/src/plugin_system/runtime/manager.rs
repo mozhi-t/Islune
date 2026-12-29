@@ -629,6 +629,10 @@ impl PluginManager {
     }
 
     fn finish_files(&self, journal: &InstallJournal, rollback: &Path) -> CoreResult<()> {
+        if matches!(journal.operation.as_str(), "uninstall" | "uninstall-cache") {
+            let data = self.root.parent().ok_or_else(|| invalid("插件目录无效"))?;
+            self.database.finish_plugin_data_purge(data, &journal.id)?;
+        }
         let cached = self.root.join(".offline").join(&journal.id);
         if journal.operation == "uninstall-cache" {
             if rollback.exists() {
@@ -795,7 +799,13 @@ impl PluginManager {
             if !matches!(
                 operation.split_once('.'),
                 Some((
-                    "database" | "storage" | "settings" | "resources" | "events" | "scheduler",
+                    "database"
+                        | "storage"
+                        | "settings"
+                        | "resources"
+                        | "events"
+                        | "scheduler"
+                        | "pluginData",
                     _
                 ))
             ) {

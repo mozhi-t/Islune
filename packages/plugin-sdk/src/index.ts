@@ -32,6 +32,14 @@ export type {
 } from '@islune/plugin-protocol';
 
 import { PluginApiError } from './error';
+import { pluginDataApi } from './plugin-data';
+export type {
+  PluginDataStatus,
+  PluginDataEntry,
+  PluginDataPage,
+  PluginDataChunk,
+  PluginDataWrite,
+} from './plugin-data';
 
 export { PluginApiError };
 export { invokePlugin, web, resourcePage, type PluginWebHost } from './web';
@@ -59,6 +67,7 @@ export function createPluginContext(transport: HostTransport = wasmTransport) {
     return response.data as T;
   };
   return {
+    pluginData: pluginDataApi<false>(request),
     database: {
       procedure: <T extends Json = Json>(name: string, payload: Json = {}) =>
         request<T>('database.procedure', { name, payload }),

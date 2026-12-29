@@ -25,6 +25,8 @@
     "allow-setting-get",
     "allow-setting-set",
     "allow-plugin-list",
+    "allow-plugin-data-folders",
+    "allow-plugin-data-decide",
     "allow-plugin-market-open",
     "allow-plugin-open-market-directory",
     "allow-plugin-updates",

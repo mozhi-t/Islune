@@ -24,6 +24,7 @@ import {
 } from '@islune/ui';
 import { call, settings } from '../../services/core';
 import { useAppStore } from '../../stores/app';
+import { PluginDataControls } from '../../plugin-system/PluginData';
 import { PermissionChoices, PluginIdentity, PluginSearch } from './PluginControls';
 import { usePluginInstall } from './PluginInstall';
 import { PluginSettingsPanel } from './PluginSettingsPanel';
@@ -358,6 +359,11 @@ export default function Plugins() {
             }
             disabled={busy || !native}
           />
+          <PluginDataControls
+            id={permissionPanel.id}
+            notify={notify}
+            disabled={busy || !native || !permissionPanel.grants.includes('storage.own')}
+          />
         </Sheet>
       )}
       <Dialog
@@ -369,7 +375,7 @@ export default function Plugins() {
         title={`卸载${current?.name ?? '插件'}`}
         description={
           purge
-            ? '卸载将清除该插件的设置和当前业务数据。已有备份可能仍包含副本。'
+            ? '卸载将清除插件设置、业务数据和本机专属文件夹。云端文件和已有备份会保留。'
             : '保留数据和设置，重新安装后可继续使用。'
         }
       >

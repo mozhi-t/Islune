@@ -60,6 +60,23 @@ pub(super) async fn plugin_list(state: State<'_, AppState>) -> CoreResult<Value>
 }
 
 #[tauri::command]
+pub(super) async fn plugin_data_folders(state: State<'_, AppState>) -> CoreResult<Value> {
+    let db = state.db.clone();
+    blocking(move || db.plugin_data_folders()).await
+}
+
+#[tauri::command]
+pub(super) async fn plugin_data_decide(
+    state: State<'_, AppState>,
+    id: String,
+    token: String,
+    decision: crate::core::plugin_data::Decision,
+) -> CoreResult<()> {
+    let db = state.db.clone();
+    blocking(move || db.decide_plugin_data(&id, &token, decision)).await
+}
+
+#[tauri::command]
 pub(super) async fn plugin_contributions(state: State<'_, AppState>) -> CoreResult<Value> {
     let plugins = state.plugins.clone();
     blocking(move || plugins.contributions()).await

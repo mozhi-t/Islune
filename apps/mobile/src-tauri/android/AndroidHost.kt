@@ -174,6 +174,13 @@ class AndroidHost(private val activity: Activity) : Plugin(activity) {
     }
 
     @Command
+    fun removeSecret(invoke: Invoke) = background(invoke) {
+        val name = invoke.getArgs().getString("name")
+        check(preferences.edit().remove(preferenceKey(name)).commit())
+        invoke.resolve()
+    }
+
+    @Command
     fun importFile(invoke: Invoke) = ui(invoke) {
         startActivityForResult(invoke, Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
