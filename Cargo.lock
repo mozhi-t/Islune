@@ -1779,6 +1779,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "data-encoding"
+version = "2.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "759826d540d3707afbe81a6bf65c19d99a57c83859d0b79679db04f0513c2a92"
+
+[[package]]
 name = "dbus"
 version = "0.9.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3529,6 +3535,7 @@ dependencies = [
  "chacha20poly1305",
  "chrono",
  "chrono-tz",
+ "data-encoding",
  "dunce",
  "ed25519-dalek",
  "extism",
@@ -3587,6 +3594,7 @@ dependencies = [
  "chacha20poly1305",
  "chrono",
  "chrono-tz",
+ "data-encoding",
  "ed25519-dalek",
  "extism",
  "flate2",

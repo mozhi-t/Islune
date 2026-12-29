@@ -211,9 +211,17 @@
       "note": "维护过程由桌面宿主执行，Canvas 负责一次性粒子过渡。"
     },
     "apps/desktop/src/app/VaultLocked.tsx#VaultLocked": {
-      "presentation": ["Button", "Checkbox", "Field", "Input", "Select", "ShieldCheck"],
+      "presentation": [
+        "Button",
+        "Checkbox",
+        "Field",
+        "Input",
+        "RootKeyText",
+        "Select",
+        "ShieldCheck"
+      ],
       "styles": "./ui/recipes.css",
-      "note": "数据库解锁和恢复通过宿主 IPC 执行，表单控件与样式使用共享组件。"
+      "note": "通过根秘钥、文件或保护口令解锁数据库，恢复操作由桌面宿主执行。"
     },
     "apps/desktop/src/components/DeclarativePlugin.tsx#DeclarativeNode": {
       "presentation": [
@@ -560,6 +568,11 @@
       "styles": "./ui/recipes.css",
       "note": "业务组合的全部 CSS 已迁入共享库；基础组件、第三方视图和原生控件入口已开放，业务数据及操作由调用方提供。"
     },
+    "apps/desktop/src/components/RootKeyText.tsx#RootKeyText": {
+      "presentation": ["Textarea"],
+      "styles": "./ui/recipes.css",
+      "note": "根秘钥使用共享多行输入框，显示时只读，粘贴时交给同步核心解析。"
+    },
     "apps/desktop/src/components/ShortcutSettings.tsx#ShortcutSettings": {
       "presentation": ["Button", "Dialog", "DialogFooter", "SettingGroup"],
       "styles": "./ui/recipes.css",
@@ -867,7 +880,7 @@
     "apps/desktop/src/pages/settings/BackupRestore.tsx#BackupRestoreDialog": {
       "presentation": ["Button", "Field", "Input", "MaintenanceProgress", "Modal"],
       "styles": "./ui/recipes.css",
-      "note": "备份恢复使用全窗模态、共享进度条与密钥输入。"
+      "note": "备份恢复使用全窗模态、共享进度条与根秘钥输入。"
     },
     "apps/desktop/src/pages/settings/DeveloperSettings.tsx#DeveloperSettings": {
       "presentation": [
@@ -911,6 +924,44 @@
       "note": "Windows 防截屏与数据库格式切换由桌面宿主配置并确认。",
       "styles": "./ui/recipes.css"
     },
+    "apps/desktop/src/pages/settings/ProtectionPassphraseDialog.tsx#ProtectionPassphraseDialog": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "Field",
+        "Input",
+        "ProtectionPassphraseFields"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "用共享对话框验证原保护口令，验证后可修改口令或确认删除。"
+    },
+    "apps/desktop/src/pages/settings/ProtectionPassphraseFields.tsx#ProtectionPassphraseFields": {
+      "presentation": ["Field", "Input"],
+      "styles": "./ui/recipes.css",
+      "note": "用共享密码输入框设置和确认保护口令。"
+    },
+    "apps/desktop/src/pages/settings/RootKeySettings.tsx#RootKeySettings": {
+      "presentation": [
+        "Button",
+        "Copy",
+        "Dialog",
+        "DialogFooter",
+        "Download",
+        "Field",
+        "Import",
+        "Input",
+        "KeyRound",
+        "LockKeyhole",
+        "ProtectionPassphraseDialog",
+        "QueryError",
+        "RootKeyText",
+        "SettingGroup",
+        "SettingRow"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "在隐私与数据安全下通过独立设置行查看根秘钥、管理保护口令、导入根秘钥。"
+    },
     "apps/desktop/src/pages/settings/Settings.tsx#SettingsPage": {
       "presentation": [
         "AccentChoice",
@@ -918,6 +969,7 @@
         "AnimatedHeadingText",
         "BackupRestoreDialog",
         "PrivacySettings",
+        "RootKeySettings",
         "Button",
         "DeveloperSettings",
         "GeneralSettings",
@@ -1018,11 +1070,12 @@
         "Field",
         "Input",
         "ProgressBar",
-        "StorageDigits",
-        "Textarea"
+        "ProtectionPassphraseFields",
+        "RootKeyText",
+        "StorageDigits"
       ],
       "styles": "./ui/recipes.css",
-      "note": "在同一对话框显示验证进度、迁移选择、同步结果和退出受阻提示。"
+      "note": "在同一对话框显示验证进度、根秘钥和保护口令输入、迁移选择、同步结果和退出受阻提示。"
     },
     "apps/desktop/src/pages/settings/RetainedDatabases.tsx#RetainedDatabases": {
       "presentation": ["QueryError", "SettingGroup", "SettingRow"],
@@ -1032,9 +1085,9 @@
     "apps/desktop/src/pages/settings/SyncSettings.tsx#SyncSettings": {
       "presentation": [
         "Button",
-        "Dialog",
-        "DialogFooter",
-        "Input",
+        "IntervalSetting",
+        "Link",
+        "QueryError",
         "SettingGroup",
         "SettingRow",
         "StorageSourceSettings",
@@ -1042,7 +1095,7 @@
         "Toggle"
       ],
       "styles": "./ui/recipes.css",
-      "note": "组合存储源、同步频率和备份设置，恢复口令、密钥和备份历史通过桌面 IPC 操作。"
+      "note": "组合存储源、同步、备份设置和历史记录。未设置保护口令时，通过链接跳转到隐私与数据安全。"
     },
     "apps/desktop/src/shell/CommandPalette.tsx#CommandGroup": {
       "presentation": [],
@@ -1161,17 +1214,18 @@
     "apps/desktop/src/pages/plugins/PluginSettingsActions.tsx": "7f27f6bb9442991f4f538dfcd16f59bb82e2d4886ce1a0bfa3e5590b6873332a",
     "apps/desktop/src/shell/WindowCloseFlow.tsx": "a85756a330cf9d48bdcb901e353c61c7d8068509d751f89a643fa168df2ca8bb",
     "apps/desktop/src/pages/settings/GeneralSettings.tsx": "134502fb7b896bded1de600a543ce53139fd9ea5f889b7fbf24a44befeafedfe",
-    "apps/desktop/src/app/App.tsx": "3d5758f0226d8b3730d75357890352cd70d50b755225197c82441f84d6f46e5a",
+    "apps/desktop/src/app/App.tsx": "f79d932280281ae468bc2505b827f119534eb0ab5737d45ef0d760778384a108",
     "apps/desktop/src/app/DatabaseMaintenanceSteps.tsx": "2a2be3896d39bdd98c925ac5ff52df3118ae33054868f76f28fc92f88eb7d155",
-    "apps/desktop/src/pages/settings/PrivacySettings.tsx": "3edd5f3699b732452016f87cc8e9a142e258780987b300fcdcf626700a81716c",
+    "apps/desktop/src/pages/settings/PrivacySettings.tsx": "0fb51653490f563ac6c4917b3a9448dc57f8ee3bd8923972d313154a73ad6197",
     "apps/desktop/src/app/MaintenanceProgress.tsx": "ed472f5975a2c1ed30c985113789729e3dad76dce28fa8c60064969c70df704c",
     "apps/desktop/src/app/StorageExitWarning.tsx": "a9c146bf81bfad5ce18080d46cc2af1927f82e0c108c5b5884b25764ed4cfc81",
     "apps/desktop/src/app/StorageMaintenance.tsx": "554e9aef0314cfec8e9244cdd0f23e95bb871b281d4ecb12d0fadcbd6faf12f3",
-    "apps/desktop/src/app/VaultLocked.tsx": "0119c766a8311b61eafdbb67f3d29f36e58c25483378f85ca4bf7e00507aa5bd",
+    "apps/desktop/src/app/VaultLocked.tsx": "dd283efa1906ac48e3ebe9b256f30ab00586605604c8d5233670ae14b945ff0e",
     "apps/desktop/src/components/DeclarativePlugin.tsx": "398ca860a14ffd2ab1ffa441e377723c2ee0d6c30754b059f1f7130eeea5c9c7",
     "apps/desktop/src/components/PageActions.tsx": "0e319ea5563101291a2a9db14b631b40bbfa1d232362f5a8c175d3a23c3bc525",
     "apps/desktop/src/components/PageHeader.tsx": "092473a14fadaa129145e36353a6c3ac8a19782465a684dbbb135d3542548519",
     "apps/desktop/src/components/PluginContributions.tsx": "e3a425074b26e7d199a9f3eec9c81ca229e88aa5bc0fa0f665c630150d485507",
+    "apps/desktop/src/components/RootKeyText.tsx": "ac4b66015409b70ac39ffdbeca85ac40083ad4f9f534e57bbc2cb7a95b7664ce",
     "apps/desktop/src/components/ShortcutSettings.tsx": "9bef2088668e2f51b477f830a9f714275c2b3245592b960aae0767687fde59af",
     "apps/desktop/src/components/StorageDigits.tsx": "3487bbb2964aa6aa777a2354318d9df58ac226738aa93f2b68c54e6324025e1b",
     "apps/desktop/src/pages/dashboard/Dashboard.tsx": "8db037dd27a0c8b738e0d1dad30bf78e7919139c250e189bc7e5f1bda0a0da04",
@@ -1190,18 +1244,21 @@
     "apps/desktop/src/pages/settings/AboutSettings.tsx": "cd4eaa9ab8589c55f28234ba5170f7f18e6e1156f880237093d42861aee39202",
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "9f63367c567cb6f4af5d90eb5adaa705de4e81d3521487bffbc5cef4e61f86be",
     "apps/desktop/src/pages/settings/AutomaticDisturbSettings.tsx": "62fc08beaee453090f2012243e956b6a09f1f91dea23854dcf32ef78e8a45c1f",
-    "apps/desktop/src/pages/settings/BackupRestore.tsx": "ae4e578d5451d0fc65cf64d6a2955fdb9002cab556ed9dbf115ef971411c96f0",
-    "apps/desktop/src/pages/settings/DeveloperSettings.tsx": "47b114d994baddcfb7cc1ab57381fb360e0ddcef7b03b7a9aa9fa20eed2404c2",
+    "apps/desktop/src/pages/settings/BackupRestore.tsx": "ab9d3ded5053b68cbb40510bbcc668be6898cab0a312a90326458a8632926b2f",
+    "apps/desktop/src/pages/settings/DeveloperSettings.tsx": "05aec990a0c2a6e35f8740024736c99ef6fe264d9b32c48e49a0777a657622a0",
     "apps/desktop/src/pages/settings/NotificationSettings.tsx": "909d39bb4e5d3a4909938ca75d15e731ef278c178e0148977e8d0dfd921ee486",
-    "apps/desktop/src/pages/settings/Settings.tsx": "2cdc121ec6aff1748d291ea8526a18725b8667004d657f844afe95ffde22a85c",
+    "apps/desktop/src/pages/settings/ProtectionPassphraseDialog.tsx": "93a4f106a551e50cea3e3629820900bd1f89efa253bc1eff3d73ccd523106d98",
+    "apps/desktop/src/pages/settings/ProtectionPassphraseFields.tsx": "90c05930a79046a0f722dedcb0e762cebf69aa85ad43f90bd65059461a11037d",
+    "apps/desktop/src/pages/settings/RootKeySettings.tsx": "c0121e474e4381504000bd10f97f9527b4a823ac8e1d04dc097f49113694917d",
+    "apps/desktop/src/pages/settings/Settings.tsx": "84bbf137612fd917ef0d15728ec7e77629f43cfba7b164d5bba70b4de026167f",
     "apps/desktop/src/pages/settings/SettingsContent.tsx": "9bd8b82ebfab025276ccacb8efef94157bff9f43992c6e7812c8cb6d2eade916",
     "apps/desktop/src/pages/settings/SettingsSearch.tsx": "1d7ebe219223845c0254366d7e76cd755826517737880576e1236d1b25adea98",
     "apps/desktop/src/pages/settings/StorageActions.tsx": "2183a62d09584ebe33acbd649f376908deaa6c41bc471ed104818930a1a1ab46",
     "apps/desktop/src/pages/settings/StorageAnalysis.tsx": "db8a701d3bb63178acd2864dc5fe7991cd8d1503afa1c805c45193673d8e8030",
     "apps/desktop/src/pages/settings/StorageSourceSettings.tsx": "c04c94454e332758dd61949a0b8bfc70a0d137d8bcf0e41a2f4deb35b1c2c77f",
-    "apps/desktop/src/pages/settings/StorageVerification.tsx": "6e864d3667fe1e74598c4fc54c9851292c893791c3ef7b48c84c4f4ce492683a",
+    "apps/desktop/src/pages/settings/StorageVerification.tsx": "34011b755c7d7761235da37c478161103c345fd3ae7994df76098104379c4911",
     "apps/desktop/src/pages/settings/RetainedDatabases.tsx": "5686d8300a257f5a5eba8ba7026f804f2590894f5428fc30a57923f94d2cd9fc",
-    "apps/desktop/src/pages/settings/SyncSettings.tsx": "21e879ac800708b82f39450c3f47af2634501db759a6a6de6b839b0ceb4185cd",
+    "apps/desktop/src/pages/settings/SyncSettings.tsx": "3187435dcac051a4ec04e0794d41880e62e589a2c6b2eae342ed32fc3500f3c8",
     "apps/desktop/src/shell/CommandPalette.tsx": "69d23ba46dbdf7513b04c0ef592f85a108ac9914647113767bb7835d8b3ab156",
     "apps/desktop/src/shell/WindowChrome.tsx": "fa208b925f2fe60886bba9a1f8a8a0ba2b6e594a74d44ecf1b3890b22ea26af6",
     "apps/desktop/src/app/PrivacyGate.tsx": "03d09bc8a72960aaf7c9c43ed006840a626d95a2607a199ae1e6763056ae0cee",

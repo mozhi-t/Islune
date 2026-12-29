@@ -154,7 +154,7 @@ export function DeveloperSettings() {
           title="存储源验证"
           description={
             preview
-              ? '用演示数据查看连接检查、恢复密钥、换钥与首次同步流程。'
+              ? '用演示数据查看连接检查、根秘钥验证与更换、首次同步流程。'
               : '开启「仅预演设置动效」后可体验模拟验证。'
           }
         >

@@ -45,6 +45,8 @@ pub struct SyncConfig {
     pub sync_interval_minutes: u32,
     pub local_backup_enabled: bool,
     pub local_backup_interval_hours: u32,
+    #[serde(default = "default_cloud_key_backup")]
+    pub cloud_key_backup_enabled: bool,
     pub cloud_backup_enabled: bool,
     pub cloud_backup_interval_hours: u32,
 }
@@ -63,6 +65,11 @@ pub enum StorageSourceHealth {
     },
 }
 
+// Existing installations already publish a protected envelope when configured.
+fn default_cloud_key_backup() -> bool {
+    true
+}
+
 impl Default for SyncConfig {
     fn default() -> Self {
         Self {
@@ -73,6 +80,7 @@ impl Default for SyncConfig {
             sync_interval_minutes: 5,
             local_backup_enabled: false,
             local_backup_interval_hours: 24,
+            cloud_key_backup_enabled: default_cloud_key_backup(),
             cloud_backup_enabled: false,
             cloud_backup_interval_hours: 24,
         }
@@ -106,8 +114,16 @@ pub(crate) enum BackupScheduleChange {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct KeyProtectionStatus {
+    pub passphrase_set: bool,
+    pub backed_up: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SyncStatus {
     pub config: SyncConfig,
+    pub key_protection: KeyProtectionStatus,
     pub configured: bool,
     pub storage_source_health: StorageSourceHealth,
     pub device_id: String,

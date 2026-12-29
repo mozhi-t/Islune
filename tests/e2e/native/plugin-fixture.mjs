@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL('../../../', import.meta.url));
 export const focusId = 'com.islune.e2efocus';
 export const grants = ['storage.own', 'notifications.send', 'scheduler.own'];
 
-export async function focusFixture(version = '1.0.0') {
+export async function focusFixture(version = '1.0.0', { id = focusId, extraTables = [] } = {}) {
   const base = join(root, '.test-runtime');
   await mkdir(base, { recursive: true });
   const directory = await mkdtemp(join(base, 'native-plugin-'));
@@ -16,13 +16,15 @@ export async function focusFixture(version = '1.0.0') {
   await mkdir(join(directory, 'ui'));
   const original = join(root, 'plugins/examples/focus-timer');
   const manifest = JSON.parse(await readFile(join(original, 'manifest.json'), 'utf8'));
-  manifest.id = focusId;
+  manifest.id = id;
   manifest.version = version;
-  manifest.dbNamespace = 'e2efocus';
+  manifest.dbNamespace = id.split('.').at(-1);
   manifest.entrypoints.ui = 'ui/index.html';
   await writeFile(join(directory, 'manifest.json'), JSON.stringify(manifest));
   await copyFile(join(original, 'widgets.json'), join(directory, 'widgets.json'));
-  await copyFile(join(original, 'database/schema.json'), join(directory, 'database/schema.json'));
+  const schema = JSON.parse(await readFile(join(original, 'database/schema.json'), 'utf8'));
+  schema.tables.push(...extraTables);
+  await writeFile(join(directory, 'database/schema.json'), JSON.stringify(schema));
   // Reuse the actual SDK-compiled Focus Timer. Missing WASM is a test failure, never a skipped mock.
   await copyFile(join(original, 'engine.wasm'), join(directory, 'engine.wasm'));
   await writeFile(
@@ -34,13 +36,13 @@ export async function focusFixture(version = '1.0.0') {
     [join(root, 'packages/plugin-cli/src/cli.mjs'), 'pack', directory],
     { cwd: root, stdio: 'pipe', timeout: 30000 },
   );
-  return join(directory, 'dist', `${focusId}-${version}.islune-plugin`);
+  return join(directory, 'dist', `${id}-${version}.islune-plugin`);
 }
 
-export async function installFocusFixture() {
+export async function installFocusFixture(options) {
   await invoke('setting_set', { key: 'ui.pluginPreferences', value: { allowThirdParty: true } });
   await invoke('plugin_install', {
-    path: await focusFixture(),
+    path: await focusFixture('1.0.0', options),
     permissions: grants,
     allowUnsigned: true,
   });

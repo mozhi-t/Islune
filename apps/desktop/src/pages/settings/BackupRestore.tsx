@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { Button, Field, Input, Modal, useReducedUiMotion } from '@islune/ui';
 import { KeyRound, LoaderCircle } from 'lucide-react';
+import { rootKeyPlaceholder } from '../../components/RootKeyText';
 import { MaintenanceProgress } from '../../app/MaintenanceProgress';
 import { call } from '../../services/core';
 
@@ -49,7 +50,7 @@ export function useBackupRestore() {
         setTask({
           path,
           phase: 'key',
-          step: '等待备份恢复密钥',
+          step: '等待输入根秘钥',
           percent: 5,
           invalid: failure.code === 'BACKUP_KEY_INVALID',
         });
@@ -131,25 +132,26 @@ export function BackupRestoreDialog({
                   aria-hidden="true"
                 />
               )}
-              {needsKey ? '请输入备份恢复密钥' : '正在恢复备份'}
+              {needsKey ? '请输入根秘钥' : '正在恢复备份'}
             </Modal.Heading>
             {needsKey && (
               <form className="backup-restore-dialog__key" onSubmit={submit}>
-                <Field label="备份恢复密钥">
+                <Field label="根秘钥">
                   <p
                     id={fieldHint}
                     data-invalid={invalid || undefined}
                     role={invalid ? 'alert' : undefined}
                   >
                     {invalid
-                      ? '备份密钥不正确，请重新输入。'
-                      : '当前数据库的密钥无法打开此备份。请输入该备份的恢复密钥以继续。'}
+                      ? '根秘钥与此备份不匹配，请重新输入。'
+                      : '当前数据库的根秘钥无法打开此备份。请粘贴加密此备份时使用的根秘钥。'}
                   </p>
                   <div className="backup-restore-dialog__key-row">
                     <Input
                       autoFocus
                       autoComplete="off"
                       spellCheck={false}
+                      placeholder={rootKeyPlaceholder}
                       type="password"
                       value={key}
                       aria-invalid={invalid || undefined}

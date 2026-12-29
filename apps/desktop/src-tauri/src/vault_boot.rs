@@ -228,7 +228,7 @@ impl Workspace {
         let key = match action {
             Unlock::Retry => {
                 let binding = binding.ok_or_else(|| {
-                    CoreError::new("VAULT_KEY_REQUIRED", "请使用数据库恢复密钥解锁")
+                    CoreError::new("VAULT_KEY_REQUIRED", "请使用根秘钥或保护口令解锁数据库")
                 })?;
                 VaultKey::load(store, &binding.vault_id)?
             }

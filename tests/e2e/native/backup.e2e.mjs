@@ -9,13 +9,15 @@ import {
   readlink,
   realpath,
   stat,
-  unlink,
   writeFile,
 } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { assertDenied, completeOnboarding, invoke, invokeResult } from './helpers.mjs';
+import { installFocusFixture } from './plugin-fixture.mjs';
+
+const pluginId = 'com.islune.e2ebackup';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const executable = resolve(
@@ -73,6 +75,7 @@ async function recoveryFingerprint() {
       const value = await window.__TAURI_INTERNALS__.invoke('recovery_export', {
         passphrase: null,
       });
+      if (!/^ISLUNE-RK1-[A-Z2-7]{5}(-[A-Z2-7]{5}){17}$/.test(value)) return { ok: false };
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
       return {
         ok: true,
@@ -111,13 +114,13 @@ describe('real encrypted backup, restore and operating-system key persistence', 
 
   const select = (id) =>
     invoke('database_request', {
-      pluginId: 'official.fragments',
+      pluginId,
       operation: 'select',
       payload: { table: 'items', where: { id } },
     });
   const attachmentRead = (id) =>
     invoke('service_request', {
-      pluginId: 'official.fragments',
+      pluginId,
       operation: 'attachments.read',
       payload: { id },
     });
@@ -181,6 +184,19 @@ describe('real encrypted backup, restore and operating-system key persistence', 
     assert.equal(cleanup.deletedFiles, 0);
     assert.equal(cleanup.deletedBytes, 0);
     assert.deepEqual(cleanup.warnings, []);
+    // Exercise real attachment and database APIs without requiring a separately signed catalog.
+    await installFocusFixture({
+      id: pluginId,
+      extraTables: [
+        {
+          name: 'items',
+          columns: [
+            { name: 'content', type: 'TEXT', notNull: true, default: '' },
+            { name: 'attachment_ids', type: 'JSON', notNull: true, default: [] },
+          ],
+        },
+      ],
+    });
   });
   after(() => {
     passphrase = undefined;
@@ -192,6 +208,7 @@ describe('real encrypted backup, restore and operating-system key persistence', 
     const configured = await invoke('recovery_set_passphrase', { passphrase });
     assert.equal(configured.availableLocally, true);
     assert.equal(configured.availableRemotely, false);
+    await invoke('recovery_set_cloud_backup', { vaultId: configured.vaultId, enabled: false });
     assertDenied(
       await invokeResult('recovery_unlock', {
         passphrase: `wrong-${randomBytes(16).toString('hex')}`,
@@ -215,7 +232,7 @@ describe('real encrypted backup, restore and operating-system key persistence', 
       'The recovery envelope must not contain the passphrase',
     );
     originalAttachment = await invoke('service_request', {
-      pluginId: 'official.fragments',
+      pluginId,
       operation: 'attachments.create',
       payload: {
         name: '备份原始附件.txt',
@@ -223,7 +240,7 @@ describe('real encrypted backup, restore and operating-system key persistence', 
       },
     });
     original = await invoke('database_request', {
-      pluginId: 'official.fragments',
+      pluginId,
       operation: 'insert',
       payload: {
         table: 'items',
@@ -252,7 +269,7 @@ describe('real encrypted backup, restore and operating-system key persistence', 
     );
     assert.equal(bytes.includes(attachmentBytes), false);
     newAttachment = await invoke('service_request', {
-      pluginId: 'official.fragments',
+      pluginId,
       operation: 'attachments.create',
       payload: {
         name: '恢复前的附件.txt',
@@ -260,7 +277,7 @@ describe('real encrypted backup, restore and operating-system key persistence', 
       },
     });
     await invoke('database_request', {
-      pluginId: 'official.fragments',
+      pluginId,
       operation: 'update',
       payload: {
         table: 'items',
@@ -270,17 +287,11 @@ describe('real encrypted backup, restore and operating-system key persistence', 
       },
     });
     later = await invoke('database_request', {
-      pluginId: 'official.fragments',
+      pluginId,
       operation: 'insert',
       payload: { table: 'items', values: { content: '快照后创建的记录' } },
     });
-    await invoke('service_request', {
-      pluginId: 'official.fragments',
-      operation: 'attachments.delete',
-      payload: { id: originalAttachment.id },
-    });
-    // Fault injection is limited to this suite's own, now soft-deleted attachment. A successful
-    // restore must reconstruct the bytes from the encrypted archive rather than reuse the disk copy.
+    // Resolve the file while it still exists. Deleting the last reference removes the bytes.
     const attachmentPath = await realpath(
       join(
         dataDirectory,
@@ -290,7 +301,12 @@ describe('real encrypted backup, restore and operating-system key persistence', 
       ),
     );
     assert.ok(contained(dataDirectory, attachmentPath));
-    await unlink(attachmentPath);
+    await invoke('service_request', {
+      pluginId,
+      operation: 'attachments.delete',
+      payload: { id: originalAttachment.id },
+    });
+    await assert.rejects(stat(attachmentPath), { code: 'ENOENT' });
     const corruptPath = join(fixtureDirectory, 'corrupt.islune-backup');
     bytes[bytes.length - 1] ^= 0x80;
     await writeFile(corruptPath, bytes);
@@ -394,6 +410,9 @@ describe('real encrypted backup, restore and operating-system key persistence', 
     await assertOriginalData();
     await invoke('recovery_unlock', { passphrase });
     assert.equal(await recoveryFingerprint(), originalFingerprint);
-    assert.equal((await invoke('sync_status')).config.bucket, '');
+    const status = await invoke('sync_status');
+    assert.equal(status.config.bucket, '');
+    assert.equal(status.config.cloudKeyBackupEnabled, false);
+    assert.deepEqual(status.keyProtection, { passphraseSet: true, backedUp: false });
   });
 });

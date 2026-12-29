@@ -271,7 +271,7 @@ pub(super) fn prepare_restore_with_key(
     report: &impl Fn(&'static str, u8),
 ) -> CoreResult<PreparedRestore> {
     report("正在读取备份", 5);
-    let key_required = || CoreError::new("BACKUP_KEY_REQUIRED", "请输入此备份的恢复密钥");
+    let key_required = || CoreError::new("BACKUP_KEY_REQUIRED", "请输入用于加密此备份的根秘钥");
     let mut file = File::open(source)?;
     let archive_size = file.metadata()?.len();
     let mut magic = [0u8; 8];

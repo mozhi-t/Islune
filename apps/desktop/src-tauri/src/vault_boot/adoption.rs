@@ -27,6 +27,9 @@ pub(crate) struct StorageAdoption {
     pub message: Option<String>,
     source_vault: String,
     config: SyncConfig,
+    // Carry only the receipt across restart, never a passphrase or root key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) verified_key_backup_signature: Option<String>,
     #[serde(default)]
     local_data: LocalDataChoice,
 }
@@ -43,6 +46,7 @@ impl StorageAdoption {
             source_vault,
             config,
             local_data,
+            verified_key_backup_signature: None,
             phase: AdoptionPhase::Queued,
             message: None,
         }

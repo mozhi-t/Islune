@@ -691,6 +691,12 @@ impl SyncCore {
         {
             self.publish_storage_seed(provider, &config, device).await?;
         }
+        if failures.0.is_none()
+            && let Err(error) = self.finish_first_key_backup(&config, provider).await
+        {
+            // Key backup is optional. A failed upload can be retried by the scheduler.
+            log::warn!("First sync key backup: {}", error.code);
+        }
         report.issues = failures.0;
         self.record_sync_completion(report.issues.as_ref())?;
         Ok(report)

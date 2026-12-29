@@ -34,6 +34,7 @@ impl SyncCore {
         let _guard = self.operation_gate.try_lock().map_err(|_| busy())?;
         let previous = self.current_config()?;
         // The single-source settings form only edits the current primary.
+        request.config.cloud_key_backup_enabled = previous.cloud_key_backup_enabled;
         request.config.primary.id = previous.primary.id;
         request.config.secondary_sources = previous.secondary_sources;
         request.config.primary.prefix = if previous.primary.configured()

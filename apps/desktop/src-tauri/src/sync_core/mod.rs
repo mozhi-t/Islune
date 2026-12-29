@@ -38,6 +38,8 @@ pub use provider::StorageProvider;
 pub use provider::{ProviderConfig, S3Config};
 #[cfg(not(target_os = "android"))]
 pub(crate) use recovery::load_recovery_envelope;
+#[cfg(not(target_os = "android"))]
+pub(crate) use recovery::passphrase::{PassphraseChange, PassphraseVerification};
 use rusqlite::{OptionalExtension, params};
 #[cfg(not(target_os = "android"))]
 pub(crate) use sources::RemoteRecovery;
@@ -57,6 +59,10 @@ struct RuntimeState {
     phase: String,
     #[cfg(not(target_os = "android"))]
     snapshot_check_after: Option<std::time::Instant>,
+    #[cfg(not(target_os = "android"))]
+    verified_key_backup_signature: Option<String>,
+    #[cfg(not(target_os = "android"))]
+    passphrase_authorization: Option<recovery::passphrase::Authorization>,
     sync: OperationState,
     local_backup: OperationState,
     cloud_backup: OperationState,
@@ -227,6 +233,7 @@ impl SyncCore {
 
     pub fn status(&self) -> CoreResult<SyncStatus> {
         let config = self.current_config()?;
+        let key_protection = self.key_protection_status(&config);
         let runtime = self.runtime.lock().map_err(|_| poisoned())?;
         let connection = self.db.connection.lock().map_err(|_| poisoned())?;
         let device_id: String = connection.query_row(
@@ -277,6 +284,7 @@ impl SyncCore {
             )
             .optional()?;
         Ok(SyncStatus {
+            key_protection,
             configured: config.primary.configured(),
             storage_source_health: [&runtime.sync, &runtime.cloud_backup]
                 .into_iter()

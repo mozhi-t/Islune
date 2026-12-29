@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Button, Dialog, DialogFooter, Field, Input, ProgressBar, Textarea } from '@islune/ui';
+import { Button, Dialog, DialogFooter, Field, Input, ProgressBar } from '@islune/ui';
+import { RootKeyText, needsProtectionPassphrase } from '../../components/RootKeyText';
+import { canSavePassphrase, ProtectionPassphraseFields } from './ProtectionPassphraseFields';
 import { StorageDigits } from '../../components/StorageDigits';
 import { call } from '../../services/core';
 import { flushAll } from '../../services/autosave';
@@ -11,10 +13,10 @@ const steps = {
   bucket: ['检查存储桶内容', '请使用空存储桶，或核对其他 Islune 设备使用的存储桶。'],
   initialize: ['创建 Islune 存储目录', '请检查凭据是否有权限创建、读取和删除存储对象。'],
   seed: ['准备补传本机数据', '请检查记录大小，或先处理原存储源中尚未应用的记录。'],
-  key: ['验证恢复密钥', '请从使用此存储桶的 Islune 设备重新复制完整密钥，或检查恢复口令。'],
+  key: ['验证根秘钥', '请从使用此存储桶的 Islune 设备重新复制完整根秘钥，或检查保护口令。'],
   syncCheck: ['检查同步目录', '请检查凭据的列举和读取权限。'],
-  checkRoot: ['检查客户端根密钥', '请确认系统凭据存储可用，并核对恢复密钥来自此存储桶。'],
-  changeRoot: ['迁移本地数据库并更换根密钥', '请检查本地磁盘空间和数据目录的访问权限。'],
+  checkRoot: ['检查客户端根秘钥', '请确认系统凭据存储可用，并核对根秘钥来自此存储桶。'],
+  changeRoot: ['迁移本地数据库并更换根秘钥', '请检查本地磁盘空间和数据目录的访问权限。'],
   syncPlan: ['准备首次同步', '请检查对象存储连接和访问权限。'],
   trySnapshot: ['正在尝试从快照同步', '请检查快照目录的读取权限。'],
   downloadSnapshot: ['下载云端快照', '请检查网络、读取权限和本地磁盘空间。'],
@@ -30,7 +32,7 @@ const steps = {
   mergeLocal: ['比较本地和云端记录', '请确认相关插件已升级，本地记录会保留以便重试。'],
   uploadAttachments: ['上传本地附件', '请检查网络、存储对象写入权限和附件状态。'],
   uploadLocal: ['上传合并后的记录', '请检查网络和存储对象写入权限。重试将继续上传。'],
-  passphrase: ['设置云端恢复口令', '请检查存储桶的写入权限，并确认是否已在其他设备设置恢复口令。'],
+  passphrase: ['设置保护口令', '请检查存储桶的写入权限，并确认是否已在其他设备设置保护口令。'],
 } as const;
 
 type Step = keyof typeof steps;
@@ -94,7 +96,7 @@ interface Adoption {
   message: string | null;
 }
 
-const previewKey = 'Islune-Demo-Recovery-Key';
+const previewKey = 'ISLUNE-RK1-' + Array(18).fill('XXXXX').join('-');
 const previewPassphrase = 'Islune-Demo-Passphrase';
 
 async function runPreview(
@@ -118,7 +120,7 @@ async function runPreview(
           ? request.passphrase !== previewPassphrase
           : request.recoveryKey !== previewKey
       ) {
-        throw new Error('演示密钥不匹配。请填入演示值后重试。');
+        throw new Error('演示根秘钥不匹配。请填入演示值后重试。');
       }
       await stage('syncCheck');
       await stage('checkRoot');
@@ -156,11 +158,15 @@ async function runPreview(
 export function StorageVerification({
   resume = false,
   preview = false,
+  cloudKeyBackupEnabled = true,
+  passphraseSet = false,
   onClose,
   onRefresh,
 }: {
   resume?: boolean;
   preview?: boolean;
+  cloudKeyBackupEnabled?: boolean;
+  passphraseSet?: boolean;
   onClose: () => void;
   onRefresh?: () => void;
 }) {
@@ -175,8 +181,9 @@ export function StorageVerification({
   });
   const [recoveryKey, setRecoveryKey] = useState('');
   const [passphrase, setPassphrase] = useState('');
+  const [confirmation, setConfirmation] = useState('');
   const [useCloudPassphrase, setUseCloudPassphrase] = useState(false);
-  const protectedKey = !useCloudPassphrase && /"protected"\s*:\s*true/.test(recoveryKey);
+  const protectedKey = !useCloudPassphrase && needsProtectionPassphrase(recoveryKey);
   const reduced =
     useReducedMotion() || document.documentElement.classList.contains('reduce-motion');
 
@@ -190,6 +197,7 @@ export function StorageVerification({
     setView({ kind: 'progress' });
     setRecoveryKey('');
     setPassphrase('');
+    setConfirmation('');
     const initialStep =
       request.action === 'begin'
         ? 'connection'
@@ -425,32 +433,21 @@ export function StorageVerification({
             )}
             {view.kind === 'key' && (
               <>
-                <h3>验证恢复密钥</h3>
+                <h3>{useCloudPassphrase ? '使用保护口令' : '验证根秘钥'}</h3>
                 <p>
                   {preview
                     ? '此场景模拟存储桶已有 Islune 数据。填入演示值可继续，输入其他值可查看失败提示。'
-                    : '此存储桶已有 Islune 数据。在使用同一存储桶的设备上，打开「同步与备份 → 恢复密钥 → 查看密钥」，复制完整密钥到这里。'}
+                    : useCloudPassphrase
+                      ? '输入备份时设置的保护口令，从当前存储源获取根秘钥。'
+                      : '此存储源已有 Islune 数据。请在原设备打开「隐私与数据安全 → 秘钥管理 → 查看秘钥」，将完整的根秘钥粘贴到这里。'}
                 </p>
-                {useCloudPassphrase ? (
-                  <Field label="云端恢复口令">
-                    <Input
-                      type="password"
-                      autoComplete="off"
-                      value={passphrase}
-                      onChange={(event) => setPassphrase(event.target.value)}
-                    />
-                  </Field>
-                ) : (
-                  <Field label="恢复密钥">
-                    <Textarea
-                      value={recoveryKey}
-                      autoComplete="off"
-                      onChange={(event) => setRecoveryKey(event.target.value)}
-                    />
+                {!useCloudPassphrase && (
+                  <Field label="根秘钥">
+                    <RootKeyText value={recoveryKey} onChange={setRecoveryKey} />
                   </Field>
                 )}
-                {protectedKey && (
-                  <Field label="密钥保护口令">
+                {(useCloudPassphrase || protectedKey) && (
+                  <Field label="保护口令">
                     <Input
                       type="password"
                       autoComplete="off"
@@ -463,10 +460,11 @@ export function StorageVerification({
                   variant="outline"
                   onClick={() => {
                     setPassphrase('');
+                    setRecoveryKey('');
                     setUseCloudPassphrase((current) => !current);
                   }}
                 >
-                  {useCloudPassphrase ? '改用恢复密钥' : '使用云端恢复口令'}
+                  {useCloudPassphrase ? '改用根秘钥' : '使用保护口令'}
                 </Button>
               </>
             )}
@@ -475,7 +473,7 @@ export function StorageVerification({
                 <h3>
                   {view.outcome.hasLocalData
                     ? '如何处理本地数据？'
-                    : '恢复密钥已验证。现在同步数据？'}
+                    : '根秘钥已验证。现在同步数据？'}
                 </h3>
                 <p>
                   {view.outcome.hasLocalData
@@ -485,8 +483,8 @@ export function StorageVerification({
                 {view.outcome.changesRoot && (
                   <p>
                     {preview
-                      ? '预演会模拟换钥、重启和首次同步。'
-                      : 'Islune 将重启以更换数据库密钥。旧数据库会保留 7 天，可在「数据管理」查看。'}
+                      ? '预演会模拟更换根秘钥、重启和首次同步。'
+                      : 'Islune 将重启以更换数据库的根秘钥。旧数据库会保留 7 天，可在「数据管理」查看。'}
                   </p>
                 )}
               </>
@@ -495,7 +493,7 @@ export function StorageVerification({
               <>
                 <h3>
                   {view.passphraseSaved
-                    ? '云端恢复口令已设置'
+                    ? '保护口令已设置'
                     : view.alreadyVerified
                       ? '存储源已验证'
                       : view.synchronized
@@ -508,7 +506,9 @@ export function StorageVerification({
                   ) : (
                     <>
                       {view.passphraseSaved
-                        ? '其他设备可使用此口令验证同一存储桶。'
+                        ? cloudKeyBackupEnabled
+                          ? '根秘钥已加密备份至当前存储源，可在其他设备使用保护口令获取。'
+                          : '已在本机设置保护口令。云端秘钥备份已关闭。'
                         : view.alreadyVerified
                           ? '可以继续使用此存储源。'
                           : view.synchronized
@@ -527,20 +527,20 @@ export function StorageVerification({
             )}
             {view.kind === 'passphrase' && (
               <>
-                <h3>设置云端恢复口令</h3>
+                <h3>设置保护口令</h3>
                 <p>
                   {preview
-                    ? '输入至少 12 个字符的演示口令，以查看保存结果。'
-                    : '其他设备可使用此口令验证同一存储桶。请使用至少 12 个字符，并妥善保存。'}
+                    ? '输入演示用的保护口令，查看保存结果。'
+                    : cloudKeyBackupEnabled
+                      ? '根秘钥会用保护口令加密后备份至当前存储源。已有云端备份时，请填写原保护口令。'
+                      : '云端秘钥备份已关闭，保护口令仅用于加密本机的根秘钥副本。'}
                 </p>
-                <Field label="恢复口令">
-                  <Input
-                    type="password"
-                    autoComplete="new-password"
-                    value={passphrase}
-                    onChange={(event) => setPassphrase(event.target.value)}
-                  />
-                </Field>
+                <ProtectionPassphraseFields
+                  value={passphrase}
+                  confirmation={confirmation}
+                  onChange={setPassphrase}
+                  onConfirm={setConfirmation}
+                />
               </>
             )}
           </motion.div>
@@ -577,7 +577,7 @@ export function StorageVerification({
               })
             }
           >
-            验证密钥
+            {useCloudPassphrase ? '验证保护口令' : '验证根秘钥'}
           </Button>
         )}
         {view.kind === 'confirm' &&
@@ -607,28 +607,31 @@ export function StorageVerification({
               立即同步
             </Button>
           ))}
-        {view.kind === 'complete' && !view.passphraseSaved && !view.alreadyVerified && (
-          <Button
-            variant="outline"
-            onClick={() =>
-              setView({
-                kind: 'passphrase',
-                synchronized: view.synchronized,
-                conflicts: view.conflicts,
-              })
-            }
-          >
-            设置恢复口令
-          </Button>
-        )}
+        {view.kind === 'complete' &&
+          !view.passphraseSaved &&
+          !view.alreadyVerified &&
+          (preview || !passphraseSet) && (
+            <Button
+              variant="outline"
+              onClick={() =>
+                setView({
+                  kind: 'passphrase',
+                  synchronized: view.synchronized,
+                  conflicts: view.conflicts,
+                })
+              }
+            >
+              设置保护口令
+            </Button>
+          )}
         {view.kind === 'passphrase' && (
           <Button
             variant="outline"
             outlineTone="accent"
-            disabled={[...passphrase].length < 12}
+            disabled={!canSavePassphrase(passphrase, confirmation)}
             onClick={() => void execute({ action: 'setPassphrase', passphrase })}
           >
-            保存恢复口令
+            保存保护口令
           </Button>
         )}
         {canClose && (

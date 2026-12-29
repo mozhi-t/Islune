@@ -251,24 +251,11 @@ impl SyncCore {
             } else {
                 PathBuf::from(&request.path)
             };
-            let key_invalid = || CoreError::new("BACKUP_KEY_INVALID", "备份密钥不正确，请重新输入");
+            let key_invalid =
+                || CoreError::new("BACKUP_KEY_INVALID", "根秘钥与此备份不匹配，请重新输入");
             let material = recovery_key
                 .as_ref()
-                .map(|input| {
-                    let input = input.trim();
-                    if input.len() > 8192 {
-                        return Err(key_invalid());
-                    }
-                    if input.starts_with('{') {
-                        encryption::import_key(input, None)
-                            .map(|(id, key)| (Some(id), key))
-                            .map_err(|_| key_invalid())
-                    } else {
-                        encryption::decode_key(input)
-                            .map(|key| (None, key))
-                            .map_err(|_| key_invalid())
-                    }
-                })
+                .map(|input| encryption::import_backup_key(input).map_err(|_| key_invalid()))
                 .transpose()?;
             let (expected_vault, key) = match &material {
                 Some((id, key)) => (id.as_deref(), key),

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { completeOnboarding, invoke, invokeResult } from './helpers.mjs';
+import { completeOnboarding, invoke, invokeResult, navigate } from './helpers.mjs';
 
 describe('Islune Sync Core desktop commands', () => {
   before(async () => {
@@ -14,10 +14,90 @@ describe('Islune Sync Core desktop commands', () => {
     assert.match(data.slice(runtime.length + 1), /^native-[^\\/]+$/);
   });
 
+  it('exports a grouped root key and accepts it through the native importer', async () => {
+    // Keep actual key material inside this disposable WebView, including on failure.
+    const result = await browser.execute(async () => {
+      const host = window.__TAURI_INTERNALS__;
+      const original = await host.invoke('sync_status');
+      const text = await host.invoke('recovery_export', { passphrase: null });
+      const json = JSON.parse(
+        await host.invoke('recovery_export', { passphrase: null, asJson: true }),
+      );
+      const status = await host.invoke('recovery_import', {
+        recoveryKey: text.toLowerCase(),
+        passphrase: null,
+      });
+      return {
+        grouped: /^ISLUNE-RK1-[A-Z2-7]{5}(-[A-Z2-7]{5}){17}$/.test(text),
+        matches: status.config.vaultId === original.config.vaultId,
+        legacy: json.format === 'islune-recovery-v1' && json.vault_id === original.config.vaultId,
+        enabled: status.config.cloudKeyBackupEnabled,
+        protected: status.keyProtection.passphraseSet,
+        backedUp: status.keyProtection.backedUp,
+      };
+    });
+    assert.deepEqual(result, {
+      grouped: true,
+      matches: true,
+      legacy: true,
+      enabled: true,
+      protected: false,
+      backedUp: false,
+    });
+  });
+
+  it('manages a local passphrase through the backup link and privacy controls', async () => {
+    await navigate('/settings');
+    await $('button=同步与备份').click();
+    const backupSwitch = () => $('#setting-cloud-key-backup input');
+    const shortcut = () => $('#setting-cloud-key-backup a');
+    await shortcut().waitForDisplayed();
+    assert.equal(await backupSwitch().isEnabled(), false);
+    await shortcut().click();
+    const press = async (label) => {
+      const button = $('button=' + label);
+      await button.waitForClickable();
+      await button.click();
+    };
+    const fill = async (...values) => {
+      const selector = '[role="dialog"] input[type="password"]';
+      await browser.waitUntil(async () => (await $$(selector)).length === values.length);
+      for (const [index, value] of values.entries()) {
+        const fields = await $$(selector);
+        await fields[index].waitForEnabled();
+        await fields[index].setValue(value);
+      }
+    };
+    const initial = randomUUID();
+    const replacement = randomUUID();
+    await press('设置口令');
+    await fill(initial, initial);
+    await press('保存保护口令');
+    await press('修改口令');
+    assert.equal(await $('button=删除口令').isExisting(), false);
+    await fill(initial);
+    await press('验证口令');
+    await fill(replacement, replacement);
+    await press('保存新口令');
+    await $('[role="dialog"]').waitForExist({ reverse: true });
+    assert.equal((await invokeResult('recovery_unlock', { passphrase: initial })).ok, false);
+    await press('修改口令');
+    await fill(replacement);
+    await press('验证口令');
+    await press('删除口令');
+    await press('确认删除口令');
+    await $('button=设置口令').waitForDisplayed();
+    assert.equal((await invoke('sync_status')).keyProtection.passphraseSet, false);
+    await press('同步与备份');
+    await shortcut().waitForDisplayed();
+    assert.equal(await backupSwitch().isEnabled(), false);
+  });
+
   it('dispatches legacy settings to S3 and keeps unverified sources offline', async () => {
     const original = await invoke('sync_status');
     assert.equal(original.configured, false);
-    const { provider, ...legacy } = original.config;
+    const { provider, cloudKeyBackupEnabled, ...legacy } = original.config;
+    assert.equal(cloudKeyBackupEnabled, true);
     assert.equal(provider, 's3');
     const config = { ...legacy, endpoint: 'http://127.0.0.1:9000', bucket: 'sync-core-e2e' };
     const unknown = await invokeResult('sync_configure', {
@@ -29,6 +109,7 @@ describe('Islune Sync Core desktop commands', () => {
     const saved = await invoke('sync_configure', { request: { config } });
     try {
       assert.equal(saved.config.provider, 's3');
+      assert.equal(saved.config.cloudKeyBackupEnabled, true);
       assert.equal(saved.config.bucket, config.bucket);
       assert.equal(saved.config.storageSourceEnabled, false);
       assert.equal(saved.storageSourceHealth.state, 'unverified');
@@ -76,6 +157,22 @@ describe('Islune Sync Core desktop commands', () => {
         assert.equal(ready.storageSourceHealth.state, 'healthy');
         assert.equal(ready.config.storageSourceEnabled, true);
         const passphrase = randomUUID();
+        const vaultId = ready.config.vaultId;
+        const paused = await invoke('recovery_set_cloud_backup', { vaultId, enabled: false });
+        assert.equal(paused.config.cloudKeyBackupEnabled, false);
+        const local = await invoke('recovery_set_passphrase', { passphrase });
+        assert.equal(local.availableLocally, true);
+        assert.equal(local.availableRemotely, false);
+        assert.equal((await invoke('sync_status')).keyProtection.backedUp, false);
+        assert.equal(
+          (await invokeResult('recovery_unlock', { passphrase })).failure.code,
+          'RECOVERY_NOT_CONFIGURED',
+        );
+        const resumed = await invoke('recovery_set_cloud_backup', { vaultId, enabled: true });
+        assert.equal(resumed.config.cloudKeyBackupEnabled, true);
+        assert.equal(resumed.keyProtection.passphraseSet, true);
+        assert.equal(resumed.keyProtection.backedUp, true);
+        assert.equal(resumed.config.cloudBackupEnabled, ready.config.cloudBackupEnabled);
         const published = await invoke('storage_verify', {
           jobId: randomUUID(),
           request: { action: 'setPassphrase', passphrase },
@@ -89,6 +186,38 @@ describe('Islune Sync Core desktop commands', () => {
         assert.equal(remote.length, 1);
         assert.equal(remote[0].id, backup.id);
         assert.equal(remote[0].path, 's3:' + backup.remoteKey);
+        const verify = (phrase) =>
+          invoke('recovery_verify_passphrase', { vaultId, passphrase: phrase });
+        const update = (verificationId, change) =>
+          invoke('recovery_update_passphrase', { verificationId, change });
+        const incorrect = await invokeResult('recovery_verify_passphrase', {
+          vaultId,
+          passphrase: randomUUID(),
+        });
+        assert.equal(incorrect.failure.code, 'INVALID_PROTECTION_PASSPHRASE');
+        const verified = await verify(passphrase);
+        assert.equal(verified.scope, 'cloud');
+        const replacement = randomUUID();
+        await update(verified.verificationId, { action: 'change', passphrase: replacement });
+        const replay = await invokeResult('recovery_update_passphrase', {
+          verificationId: verified.verificationId,
+          change: { action: 'delete' },
+        });
+        assert.equal(replay.failure.code, 'PASSPHRASE_VERIFICATION_REQUIRED');
+        assert.equal((await invokeResult('recovery_unlock', { passphrase })).ok, false);
+        assert.equal(
+          (await invoke('recovery_unlock', { passphrase: replacement })).config.vaultId,
+          vaultId,
+        );
+        const confirmation = await verify(replacement);
+        await update(confirmation.verificationId, { action: 'delete' });
+        const deleted = await invoke('sync_status');
+        assert.deepEqual(deleted.keyProtection, { passphraseSet: false, backedUp: false });
+        assert.equal(
+          (await invokeResult('recovery_unlock', { passphrase: replacement })).failure.code,
+          'RECOVERY_NOT_CONFIGURED',
+        );
+        // Data backups created before the change must remain usable without either passphrase.
         await invoke('backup_restore', { path: remote[0].path });
         assert.equal((await invoke('data_integrity')).ok, true);
       } finally {

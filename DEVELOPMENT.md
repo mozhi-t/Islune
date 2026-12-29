@@ -90,7 +90,9 @@ pnpm test:desktop:windows
 
 脚本固定 tauri-driver 2.1.0，读取本机 WebView2 版本，下载匹配的 Microsoft Edge Driver 并验证 Microsoft Authenticode 签名。工具只保存在 `.tools/`，不改系统浏览器或全局 PATH。也可通过 `TAURI_DRIVER`、`TAURI_NATIVE_DRIVER`、`ISLUNE_E2E_BINARY` 使用自己的工具。
 
-每轮创建 `.test-runtime/native-*` 私有数据目录。测试运行普通 debug 应用，不增加测试 IPC/权限，不替换真实存储；截图及不含密钥的诊断保存在 `test-results/native/`。恢复密钥只在 WebView 内存中处理，自动化只取得 SHA-256 指纹。
+每轮创建 `.test-runtime/native-*` 私有数据目录。测试运行普通 debug 应用，不增加测试 IPC 或权限，使用真实存储。截图及不含根秘钥的诊断保存在 `test-results/native/`。根秘钥只在应用内处理，自动化只取得校验结果或 SHA-256 指纹。
+
+单独验证保护口令、备份恢复和重启后的根秘钥时，先按上文构建 `focus-timer` 示例插件，再运行 `pnpm test:desktop:windows -Spec tests/e2e/native/backup.e2e.mjs`。该测试使用独立的示例插件数据表和附件，无需安装官方插件。
 
 WebView2 150及以上的管理员宿主会忽略环境变量中的调试参数。Windows 测试入口在普通权限下直接运行；管理员终端则下载并校验固定 gsudo2.6.1，仅用 `--integrity Medium` 降低测试子进程的权限。工具保存在 `.tools/`，不全局安装，不修改注册表或系统 WebView2 策略，也不向发行程序加入调试端口。普通用户终端仍可直接运行 `pnpm test:desktop`。[微软说明](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/security#for-an-elevated-host-app-use-appropriate-override-flags)
 

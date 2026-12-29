@@ -1604,6 +1604,51 @@
   display: none;
 }
 
+.islune-textarea.root-key-text {
+  width: 100%;
+  min-height: 6.25em;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 16px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.key-protection-form {
+  display: grid;
+  gap: 16px;
+}
+
+.key-protection-control {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.key-passphrase-link {
+  color: var(--accent);
+  font-size: 13px;
+  text-underline-offset: 3px;
+  text-decoration: underline;
+}
+
+.key-passphrase-link:hover,
+.key-passphrase-link:focus-visible {
+  text-decoration-thickness: 2px;
+}
+
+.key-remove-action {
+  margin-inline-end: auto;
+}
+
+.root-key-warning {
+  color: var(--danger);
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.6;
+  margin: 0;
+}
+
 .storage-verification-content {
   display: grid;
   gap: 12px;

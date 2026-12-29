@@ -119,7 +119,7 @@ pub(crate) struct StorageAdoptionStatus {
 }
 
 impl SyncCore {
-    fn workspace(&self) -> Workspace {
+    pub(super) fn workspace(&self) -> Workspace {
         Workspace {
             root: self.data_dir.clone(),
         }
@@ -224,6 +224,10 @@ impl SyncCore {
     ) -> CoreResult<VerificationOutcome> {
         let _guard = self.operation_gate.try_lock().map_err(|_| busy())?;
         let mut config = self.current_config()?;
+        self.runtime
+            .lock()
+            .map_err(|_| super::poisoned())?
+            .verified_key_backup_signature = None;
         if config.primary.verified() {
             return Ok(VerificationOutcome::AlreadyVerified);
         }
@@ -425,7 +429,7 @@ impl SyncCore {
             let bytes = provider.get_optional(&path, 8192).await?.ok_or_else(|| {
                 CoreError::new(
                     "RECOVERY_NOT_CONFIGURED",
-                    "该存储桶没有云端恢复口令，请使用恢复密钥",
+                    "当前存储源没有根秘钥备份，请输入根秘钥",
                 )
             })?;
             Zeroizing::new(
@@ -434,8 +438,8 @@ impl SyncCore {
         } else {
             input
         };
-        if encoded.len() > 8192 {
-            return Err(encryption::authentication_error());
+        if use_cloud_passphrase {
+            encryption::recovery_identity(&encoded)?;
         }
         let (id, root) = encryption::import_key(
             encoded.trim(),
@@ -473,8 +477,20 @@ impl SyncCore {
             return Err(encryption::authentication_error());
         }
         key.save(self.secrets.as_ref())?;
+        // Never install another vault's envelope in the current workspace. Only
+        // an authenticated cloud copy may be recovered after the user confirms.
+        let receipt = (changes_root && use_cloud_passphrase)
+            .then(|| super::recovery::recovery_signature(&remote, &encoded))
+            .transpose()?;
+        self.runtime
+            .lock()
+            .map_err(|_| super::poisoned())?
+            .verified_key_backup_signature = receipt;
         if !changes_root {
             self.record_storage_verification(&mut config, StorageSourceHealth::Healthy)?;
+            if use_cloud_passphrase {
+                self.remember_cloud_key_backup(&encoded)?;
+            }
         }
         Ok(VerificationOutcome::ConfirmSync {
             vault_id: key.id,
@@ -497,7 +513,7 @@ impl SyncCore {
         if config.vault_id == vault_id {
             return Err(CoreError::new(
                 "VAULT_ALREADY_ACTIVE",
-                "当前数据库已使用此密钥",
+                "当前数据库已使用此根秘钥",
             ));
         }
         let active = self
@@ -536,14 +552,20 @@ impl SyncCore {
         }
         let slot = remote.primary.credential_key(&key.id);
         report("changeRoot", None);
+        let mut adoption = StorageAdoption::new(
+            job_id,
+            active.id.clone(),
+            remote,
+            local_data.unwrap_or_default(),
+        );
+        adoption.verified_key_backup_signature = self
+            .runtime
+            .lock()
+            .map_err(|_| super::poisoned())?
+            .verified_key_backup_signature
+            .clone();
         self.commit_credentials(&slot, Some(&credentials), || {
-            self.workspace()
-                .queue_storage_adoption(StorageAdoption::new(
-                    job_id,
-                    active.id.clone(),
-                    remote,
-                    local_data.unwrap_or_default(),
-                ))
+            self.workspace().queue_storage_adoption(adoption)
         })?;
         Ok(VerificationOutcome::Restarting)
     }

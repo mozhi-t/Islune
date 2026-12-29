@@ -21,24 +21,24 @@ flowchart TD
 
 ## 宿主接口
 
-| 操作                           | SyncCore 入口                                                                                                    |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| 查看状态、编辑主源、验证、移除 | `status`、`configure_storage_source`、`verify_storage`、`delete_storage_source`                                  |
-| 手动同步、定时调度             | `sync_now`、`run_scheduled`                                                                                      |
-| 冲突处理                       | `conflicts`、`resolve_conflict`                                                                                  |
-| 文件处理                       | `download_plugin_folder`、`cleanup_orphan_attachments`                                                           |
-| 备份与恢复                     | `update_backup_schedule`、`backup_now`、`list_backups`、`list_remote_backups`、`export_backup`、`restore_backup` |
-| 密钥与口令                     | `export_recovery_key`、`import_recovery_key`、`set_recovery_passphrase`、`unlock_with_passphrase`                |
+| 操作                           | SyncCore 入口                                                                                                                                                                          |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 查看状态、编辑主源、验证、移除 | `status`、`configure_storage_source`、`verify_storage`、`delete_storage_source`                                                                                                        |
+| 手动同步、定时调度             | `sync_now`、`run_scheduled`                                                                                                                                                            |
+| 冲突处理                       | `conflicts`、`resolve_conflict`                                                                                                                                                        |
+| 文件处理                       | `download_plugin_folder`、`cleanup_orphan_attachments`                                                                                                                                 |
+| 备份与恢复                     | `update_backup_schedule`、`backup_now`、`list_backups`、`list_remote_backups`、`export_backup`、`restore_backup`                                                                       |
+| 根秘钥与保护口令               | `export_root_key`、`export_recovery_key`、`import_recovery_key`、`set_recovery_passphrase`、`verify_passphrase`、`update_passphrase`、`set_cloud_key_backup`、`unlock_with_passphrase` |
 
 数据库在业务写入的同一事务内记录变更，并负责原子应用远端变更和[解决冲突](conflicts.md)。每轮同步按设备交换加密日志，连续接收的旧操作可归档。服务级互斥防止同步、配置、备份和恢复重叠。同步、本地备份和云端备份分别退避。主源不可用时，待上传记录保留，本地备份、导出和恢复仍可用。
 
 ## 存储源和兼容性
 
-`SyncConfig.primary` 是唯一的同步依据。[StorageSource](../../apps/desktop/src-tauri/src/sync_core/sources.rs) 持有标识、名称、前缀、启用和验证状态以及 `ProviderConfig`。只有验证通过且启用的主源可供常规同步使用。首次验证、首次同步和设置恢复口令有单独的受控入口。解锁前读取恢复信息时使用临时凭据，仍通过相同的协议分派创建客户端。解锁成功后，`bind_recovered_source` 将实际发现的前缀和连接信息绑定到当前工作区，保留主源标识、辅助源及备份计划。
+`SyncConfig.primary` 是唯一的同步依据。[StorageSource](../../apps/desktop/src-tauri/src/sync_core/sources.rs) 持有标识、名称、前缀、启用和验证状态以及 `ProviderConfig`。只有验证通过且启用的主源可供常规同步使用。首次验证、首次同步和设置保护口令有单独的受控入口。解锁前读取恢复信息时使用临时凭据，仍通过相同的协议分派创建客户端。解锁成功后，`bind_recovered_source` 将实际发现的前缀和连接信息绑定到当前工作区，保留主源标识、辅助源及备份计划。
 
 现有客户端仍使用 `sync.preferences` 中的平铺字段。`provider` 为 `s3` 时，`endpoint`、`region`、`bucket` 和 `pathStyle` 交给 S3 适配器。缺少 `provider` 的旧配置按 S3 解析。显式指定未知协议时停用云同步，打开工作区不会覆盖原配置。厂商预设只负责填写 S3 连接参数。运行时的 `sync/` 目录、远端对象路径和加密格式不变，已有自定义前缀继续使用。
 
-现有单源使用保留的空 UUID 和 `s3-credentials:<vault>` 凭据槽。新源由 `StorageSource::new` 生成 UUID，凭据按协议、Vault 和源 ID 隔离。密钥和凭据由设备安全存储提供。配置事务或迁移任务写入失败时恢复之前的凭据。第三方插件无法取得密钥、原始数据库或存储客户端。
+现有单源使用保留的空 UUID 和 `s3-credentials:<vault>` 凭据槽。新源由 `StorageSource::new` 生成 UUID，凭据按协议、Vault 和源 ID 隔离。根秘钥和凭据由设备安全存储提供。配置事务或迁移任务写入失败时恢复之前的凭据。第三方插件无法取得根秘钥、原始数据库或存储客户端。
 
 ### 多源扩展点
 

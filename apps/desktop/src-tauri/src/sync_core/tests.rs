@@ -17,6 +17,7 @@ impl SyncConfig {
     }
 }
 
+mod key_protection;
 mod network;
 mod plugin_data;
 mod sources;
@@ -509,6 +510,11 @@ fn minio_verification_merges_local_data_into_existing_vault_with_fresh_sequences
         owner_db.seed_test_packages().unwrap();
         let owner =
             SyncCore::with_secrets(owner_workspace.root, owner_db.clone(), owner_secrets).unwrap();
+        let offline = owner
+            .set_recovery_passphrase("verification test passphrase".into())
+            .await
+            .unwrap();
+        assert!(offline.available_locally && !offline.available_remotely);
         let mut config = minio_config(&owner);
         config.s3_mut().bucket = format!("verify-{}", uuid::Uuid::new_v4().simple());
         let request = minio_request(config.clone());
@@ -539,6 +545,7 @@ fn minio_verification_merges_local_data_into_existing_vault_with_fresh_sequences
                 .iter()
                 .any(|(step, _)| *step == "initialize")
         );
+        assert!(owner.status().unwrap().key_protection.backed_up);
         assert!(
             owner
                 .set_verified_recovery_passphrase("verification test passphrase".into())
@@ -625,6 +632,17 @@ fn minio_verification_merges_local_data_into_existing_vault_with_fresh_sequences
                 .await
                 .is_err()
         );
+        let root_text = owner.export_root_key().unwrap();
+        assert!(matches!(
+            joining
+                .verify_storage_recovery_key(remote_id.clone(), root_text, None, false, &report)
+                .await
+                .unwrap(),
+            VerificationOutcome::ConfirmSync {
+                changes_root: true,
+                ..
+            }
+        ));
         assert!(matches!(
             joining
                 .verify_storage_recovery_key(
@@ -683,6 +701,8 @@ fn minio_verification_merges_local_data_into_existing_vault_with_fresh_sequences
         )
         .unwrap();
         let result = joined.first_storage_sync(true, &report).await.unwrap();
+        let protection = joined.status().unwrap().key_protection;
+        assert!(protection.passphrase_set && protection.backed_up);
         assert!(joined.current_config().unwrap().primary.enabled);
         assert!(joined.current_config().unwrap().enabled);
         assert!(result.downloaded > 0);
@@ -1084,7 +1104,7 @@ fn foreign_backup_requires_its_key_and_restores_data_under_the_current_vault() {
         b"foreign attachment",
     )
     .unwrap();
-    let recovery = source.export_recovery_key(None).unwrap();
+    let recovery = source.export_root_key().unwrap();
     let current_recovery = target.export_recovery_key(None).unwrap();
     let backup = source
         .export_backup(

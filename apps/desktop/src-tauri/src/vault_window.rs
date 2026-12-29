@@ -186,7 +186,7 @@ enum Action {
     Recover {
         key: VaultKey,
         backup: Option<PathBuf>,
-        remote: Option<Box<ConfigureSync>>,
+        remote: Option<Box<(ConfigureSync, Zeroizing<String>)>>,
     },
 }
 
@@ -247,7 +247,9 @@ async fn attempt_locked(app: &AppHandle, action: Action) -> CoreResult<()> {
         let db = controller.workspace.unlock(&SystemSecretStore, unlock)?;
         let state = crate::build_state(&worker, controller.workspace.root.clone(), db)?;
         if let Some(remote) = remote {
-            state.sync.bind_recovered_source(*remote)?;
+            let (request, envelope) = *remote;
+            state.sync.bind_recovered_source(request)?;
+            state.sync.remember_cloud_key_backup(&envelope)?;
         }
         Ok(Some(state))
     })
@@ -405,6 +407,7 @@ fn read_key_file(path: &Path) -> CoreResult<Zeroizing<String>> {
 pub(crate) async fn vault_recover(
     app: AppHandle,
     from_file: bool,
+    root_key: Option<String>,
     with_backup: bool,
     passphrase: Option<String>,
     remote: Option<RemoteRecovery>,
@@ -414,19 +417,30 @@ pub(crate) async fn vault_recover(
         .busy
         .try_lock()
         .map_err(|_| CoreError::new("VAULT_BUSY", "数据库操作正在进行"))?;
-    if ready(&app) || (from_file && remote.is_some()) {
+    if ready(&app)
+        || (from_file && remote.is_some())
+        || (root_key.is_some() && (from_file || remote.is_some()))
+    {
         return Err(locked_error());
     }
     let passphrase = passphrase.map(Zeroizing::new);
     let mut remote = remote.map(ConfigureSync::from);
-    let envelope = if from_file {
-        let path = pick(&app, "Islune 恢复密钥", &["json", "txt", "islune-recovery"]).await?;
+    let envelope = if let Some(value) = root_key {
+        Zeroizing::new(value)
+    } else if from_file {
+        let path = pick(&app, "Islune 根秘钥", &["json", "txt", "islune-recovery"]).await?;
         crate::commands::blocking(move || read_key_file(&path)).await?
     } else {
-        Zeroizing::new(load_recovery_envelope(&controller.workspace.root, remote.as_mut()).await?)
+        let encoded = Zeroizing::new(
+            load_recovery_envelope(&controller.workspace.root, remote.as_mut()).await?,
+        );
+        encryption::recovery_identity(&encoded)?;
+        encoded
     };
-    let (id, root) = crate::commands::blocking(move || {
-        encryption::import_key(&envelope, passphrase.as_deref().map(String::as_str))
+    let (id, root, envelope) = crate::commands::blocking(move || {
+        let (id, root) =
+            encryption::import_key(&envelope, passphrase.as_deref().map(String::as_str))?;
+        Ok((id, root, envelope))
     })
     .await?;
     let key = VaultKey::new(id, root)?;
@@ -440,7 +454,7 @@ pub(crate) async fn vault_recover(
         Action::Recover {
             key,
             backup,
-            remote: remote.map(Box::new),
+            remote: remote.map(|request| Box::new((request, envelope))),
         },
     )
     .await

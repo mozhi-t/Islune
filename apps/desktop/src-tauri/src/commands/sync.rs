@@ -2,8 +2,8 @@ use crate::{
     core::{
         error::CoreResult,
         sync_core::{
-            BackupScheduleUpdate, ConfigureSync, RestoreRequest, StorageVerificationRequest,
-            VerificationOutcome,
+            BackupScheduleUpdate, ConfigureSync, PassphraseChange, PassphraseVerification,
+            RestoreRequest, StorageVerificationRequest, VerificationOutcome,
         },
     },
     state::AppState,
@@ -235,9 +235,17 @@ pub async fn recovery_export(
     _activity: crate::storage_maintenance::Activity,
     state: State<'_, AppState>,
     passphrase: Option<String>,
+    as_json: Option<bool>,
 ) -> CoreResult<String> {
     let sync = state.sync.clone();
-    super::blocking(move || sync.export_recovery_key(passphrase)).await
+    super::blocking(move || {
+        if as_json.unwrap_or_default() || passphrase.is_some() {
+            sync.export_recovery_key(passphrase)
+        } else {
+            sync.export_root_key()
+        }
+    })
+    .await
 }
 #[tauri::command]
 pub async fn recovery_import(
@@ -259,9 +267,41 @@ pub async fn recovery_set_passphrase(
     _activity: crate::storage_maintenance::Activity,
     state: State<'_, AppState>,
     passphrase: String,
+    vault_id: Option<String>,
+) -> CoreResult<Value> {
+    let result = match vault_id {
+        Some(id) => state.sync.set_vault_passphrase(&id, passphrase).await?,
+        None => state.sync.set_recovery_passphrase(passphrase).await?,
+    };
+    Ok(serde_json::to_value(result)?)
+}
+#[tauri::command]
+pub async fn recovery_verify_passphrase(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+    vault_id: String,
+    passphrase: String,
+) -> CoreResult<PassphraseVerification> {
+    state.sync.verify_passphrase(&vault_id, passphrase).await
+}
+#[tauri::command]
+pub async fn recovery_update_passphrase(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+    verification_id: Uuid,
+    change: PassphraseChange,
+) -> CoreResult<()> {
+    state.sync.update_passphrase(verification_id, change).await
+}
+#[tauri::command]
+pub async fn recovery_set_cloud_backup(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+    vault_id: String,
+    enabled: bool,
 ) -> CoreResult<Value> {
     Ok(serde_json::to_value(
-        state.sync.set_recovery_passphrase(passphrase).await?,
+        state.sync.set_cloud_key_backup(&vault_id, enabled).await?,
     )?)
 }
 #[tauri::command]
