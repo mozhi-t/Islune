@@ -30,6 +30,25 @@ it('binds every embedded request to the frame and rejects revoked access', async
   bridge.dispose();
 });
 
+it('keeps host developer options out of plugin settings with overlapping namespaces', async () => {
+  for (const dbNamespace of ['developer', 'developer_mode']) {
+    const id = 'org.example.tools';
+    const bridge = createSurfaceBridge(
+      id,
+      () => ({ id, name: 'Tools', version: '1.0.0', enabled: true, manifest: { dbNamespace } }),
+      () => true,
+      () => {},
+    );
+    for (const key of ['ui.developerMode', 'ui.developer.previewTransitions']) {
+      await expect(bridge.invoke('setting_set', { key, value: true })).rejects.toThrow();
+      await expect(bridge.invoke('setting_get', { key })).rejects.toThrow();
+    }
+    await bridge.invoke('setting_set', { key: `ui.${dbNamespace}.color`, value: 'blue' });
+    bridge.dispose();
+  }
+  expect(call).toHaveBeenCalledTimes(2);
+});
+
 it('shares the fixed currency feed across publishers and checks current access before every read', async () => {
   const date = new Date().toISOString().slice(0, 10);
   const rows = ['CNY', 'EUR', 'GBP', 'HKD', 'JPY', 'KWD'].map((quote) => ({

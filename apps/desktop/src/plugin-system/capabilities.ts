@@ -17,6 +17,7 @@ function isOwnSetting(space: unknown, key: unknown) {
     typeof space === 'string' &&
     /^[a-z][a-z0-9_]{1,31}$/.test(space) &&
     typeof key === 'string' &&
+    key !== 'ui.developer.previewTransitions' &&
     ['draft.' + space, 'ui.' + space].some((prefix) => key.startsWith(prefix + '.'))
   );
 }

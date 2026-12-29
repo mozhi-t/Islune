@@ -85,6 +85,16 @@ pub async fn setting_set(
     if serde_json::to_vec(&value)?.len() > 2 * 1024 * 1024 {
         return Err(CoreError::new("LIMIT_EXCEEDED", "设置内容过大"));
     }
+    if key == crate::core::database::settings::DEVELOPER_MODE {
+        let enabled = value
+            .as_bool()
+            .ok_or_else(|| CoreError::new("INVALID_ARGUMENT", "开发者模式必须为开关值"))?;
+        let plugins = state.plugins.clone();
+        super::blocking(move || plugins.set_developer_mode(enabled)).await?;
+        super::plugins::close_invalid_windows(&app);
+        let _ = app.emit("plugins-changed", ());
+        return Ok(());
+    }
     let db = state.database.clone();
     let plugin_preferences = key == "ui.pluginPreferences";
     let notification_preferences = key == "notifications.preferences";

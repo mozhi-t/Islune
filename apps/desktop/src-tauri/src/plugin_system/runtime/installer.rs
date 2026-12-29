@@ -55,6 +55,7 @@ pub fn prepare(
     path: &Path,
     staging_root: &Path,
     trusted_keys: &BTreeMap<String, String>,
+    developer_mode: bool,
 ) -> CoreResult<PreparedPackage> {
     let metadata = fs::metadata(path)?;
     if metadata.len() > MAX_ARCHIVE_BYTES {
@@ -62,7 +63,7 @@ pub fn prepare(
     }
     let bytes = fs::read(path)?;
     let checksum = hex::encode(Sha256::digest(&bytes));
-    prepare_bytes(&bytes, checksum, staging_root, trusted_keys)
+    prepare_bytes(&bytes, checksum, staging_root, trusted_keys, developer_mode)
 }
 
 pub(super) fn catalog_manifest(path: &Path) -> CoreResult<PluginManifest> {
@@ -88,6 +89,7 @@ fn prepare_bytes(
     checksum: String,
     staging_root: &Path,
     trusted_keys: &BTreeMap<String, String>,
+    developer_mode: bool,
 ) -> CoreResult<PreparedPackage> {
     fs::create_dir_all(staging_root)?;
     let staging = tempfile::Builder::new()
@@ -146,7 +148,14 @@ fn prepare_bytes(
         output.write_all(&data)?;
         output.sync_all()?;
     }
-    inspect_staging(staging, checksums, expanded, checksum, trusted_keys)
+    inspect_staging(
+        staging,
+        checksums,
+        expanded,
+        checksum,
+        trusted_keys,
+        developer_mode,
+    )
 }
 
 // Copy only the files covered by the original installation receipt.
@@ -155,6 +164,7 @@ pub(super) fn prepare_cached(
     receipt: &crate::core::database::PackageReceipt,
     staging_root: &Path,
     trusted_keys: &BTreeMap<String, String>,
+    developer_mode: bool,
 ) -> CoreResult<PreparedPackage> {
     let root = directory.canonicalize()?;
     if fs::symlink_metadata(directory)?.file_type().is_symlink() {
@@ -200,7 +210,14 @@ pub(super) fn prepare_cached(
     }
     // An unsigned package can only be recovered against a receipt recorded at explicit install.
     let digest = hex::encode(Sha256::digest(serde_json::to_vec(&checksums)?));
-    inspect_staging(staging, checksums, total, digest, trusted_keys)
+    inspect_staging(
+        staging,
+        checksums,
+        total,
+        digest,
+        trusted_keys,
+        developer_mode,
+    )
 }
 
 fn inspect_staging(
@@ -209,6 +226,7 @@ fn inspect_staging(
     expanded: u64,
     checksum: String,
     trusted_keys: &BTreeMap<String, String>,
+    developer_mode: bool,
 ) -> CoreResult<PreparedPackage> {
     let manifest = PluginManifest::parse(&fs::read(staging.path().join("manifest.json"))?)?;
     let wasm = fs::read(staging.path().join(&manifest.entrypoints.wasm))?;
@@ -263,7 +281,7 @@ fn inspect_staging(
             }
         };
         let signed: PackageSignature = serde_json::from_slice(&fs::read(signature_path)?)?;
-        if reserved_identity && signed.key_id != publisher::SOURCE.key_id {
+        if reserved_identity && !publisher::pinned_id(&signed.key_id) {
             return Err(publisher::signature_error(
                 "目录插件必须使用目录发布密钥签名",
             ));
@@ -282,6 +300,14 @@ fn inspect_staging(
         }
         let encoded = if signed.key_id == publisher::SOURCE.key_id {
             publisher::SOURCE.public_key.trim()
+        } else if signed.key_id == publisher::DEVELOPMENT_KEY_ID {
+            if !reserved_identity {
+                return Err(invalid("开发签名仅适用于官方插件"));
+            }
+            if !developer_mode {
+                return Err(signature_error("此插件使用开发签名，请先开启开发者模式"));
+            }
+            publisher::DEVELOPMENT_PUBLIC_KEY
         } else {
             trusted_keys
                 .get(&signed.key_id)
@@ -310,8 +336,7 @@ fn inspect_staging(
         warnings.push("此插件未签名；仅安装您信任来源的插件".into());
         ("unsigned".into(), None)
     };
-    let managed =
-        reserved_identity && signature == format!("verified:{}", publisher::SOURCE.key_id);
+    let managed = reserved_identity && signer_key.is_some();
     if publisher::reserved(&manifest.id) && !managed {
         return Err(publisher::signature_error(
             "目录插件必须使用目录发布密钥签名",
@@ -400,7 +425,8 @@ mod tests {
                     &archive(name, symlink),
                     "hash".into(),
                     temp.path(),
-                    &BTreeMap::new()
+                    &BTreeMap::new(),
+                    false,
                 )
                 .is_err(),
                 "{name}"
@@ -421,7 +447,9 @@ mod tests {
         writer.write_all(b"{}").unwrap();
         let bytes = writer.finish().unwrap().into_inner();
         let temp = tempfile::tempdir().unwrap();
-        assert!(prepare_bytes(&bytes, "hash".into(), temp.path(), &BTreeMap::new()).is_err());
+        assert!(
+            prepare_bytes(&bytes, "hash".into(), temp.path(), &BTreeMap::new(), false).is_err()
+        );
     }
 
     #[test]
@@ -464,7 +492,8 @@ mod tests {
                 &package(false),
                 "hash".into(),
                 temp.path(),
-                &BTreeMap::new()
+                &BTreeMap::new(),
+                false,
             )
             .unwrap_err()
             .code,
@@ -475,20 +504,22 @@ mod tests {
             STANDARD.encode(key.verifying_key().to_bytes()),
         )]);
         assert_eq!(
-            prepare_bytes(&package(false), "hash".into(), temp.path(), &trust)
+            prepare_bytes(&package(false), "hash".into(), temp.path(), &trust, false)
                 .unwrap()
                 .inspection
                 .signature,
             "verified:example"
         );
-        assert!(prepare_bytes(&package(true), "hash".into(), temp.path(), &trust).is_err());
-        let original = prepare_bytes(&package(false), "hash".into(), temp.path(), &trust).unwrap();
+        assert!(prepare_bytes(&package(true), "hash".into(), temp.path(), &trust, false).is_err());
+        let original =
+            prepare_bytes(&package(false), "hash".into(), temp.path(), &trust, false).unwrap();
         let cached = original.staging.path();
         fs::write(cached.join("extra.js"), "unexpected").unwrap();
-        let restored = prepare_cached(cached, &original.receipt, temp.path(), &trust).unwrap();
+        let restored =
+            prepare_cached(cached, &original.receipt, temp.path(), &trust, false).unwrap();
         assert_eq!(restored.inspection.signature, "verified:example");
         assert!(!restored.staging.path().join("extra.js").exists());
         fs::write(cached.join("engine.wasm"), b"\0asm\x01\0\0\0altered").unwrap();
-        assert!(prepare_cached(cached, &original.receipt, temp.path(), &trust).is_err());
+        assert!(prepare_cached(cached, &original.receipt, temp.path(), &trust, false).is_err());
     }
 }

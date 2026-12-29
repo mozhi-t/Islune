@@ -2,7 +2,7 @@ import { toast } from '../../services/feedback';
 import { useCallback, useState } from 'react';
 import { getVersion } from '@tauri-apps/api/app';
 import { isTauri } from '@tauri-apps/api/core';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Button,
   Dialog,
@@ -15,18 +15,32 @@ import {
   Toggle,
 } from '@islune/ui';
 import { Copy } from 'lucide-react';
+import { QueryError } from '../../components/QueryState';
 import { settings } from '../../services/core';
 import { displayDesktopVersion } from '../../services/desktop-version';
 import { StartupPreview } from '../../app/StartupGate';
 import { StorageVerification } from './StorageVerification';
 import { CatalogPluginUpdatePreview, type PreviewOutcome } from '../plugins/CatalogPluginUpdates';
 
-const previewKey = 'ui.developer.previewTransitions';
+const keys = {
+  enabled: 'ui.developerMode',
+  preview: 'ui.developer.previewTransitions',
+};
+const developerOptions = queryOptions({
+  queryKey: ['developer-options'],
+  queryFn: async () => {
+    const [enabled, preview] = await Promise.all([
+      settings.get<boolean>(keys.enabled),
+      settings.get<boolean>(keys.preview),
+    ]);
+    return { enabled: enabled === true, preview: preview === true };
+  },
+});
 
 export function useDeveloperPreview() {
   return useQuery({
-    queryKey: [previewKey],
-    queryFn: () => settings.get<boolean>(previewKey),
+    ...developerOptions,
+    select: ({ enabled, preview }) => enabled && preview,
     enabled: isTauri(),
   });
 }
@@ -34,16 +48,25 @@ export function useDeveloperPreview() {
 export function DeveloperSettings() {
   const desktop = isTauri();
   const client = useQueryClient();
-  const preference = useDeveloperPreview();
+  const preference = useQuery({ ...developerOptions, enabled: desktop });
   const [startupPreview, setStartupPreview] = useState(false);
   const closeStartupPreview = useCallback(() => setStartupPreview(false), []);
   const [verificationOpen, setVerificationOpen] = useState(false);
   const [pluginPreview, setPluginPreview] = useState<PreviewOutcome>();
-  const savePreview = useMutation({
-    mutationFn: (enabled: boolean) => settings.set(previewKey, enabled),
-    onSuccess: (_, enabled) => client.setQueryData([previewKey], enabled),
+  const save = useMutation({
+    mutationFn: ({ key, value }: { key: keyof typeof keys; value: boolean }) =>
+      settings.set(keys[key], value),
+    onMutate: () => client.cancelQueries(developerOptions),
+    onSuccess: (_, { key, value }) =>
+      client.setQueryData(developerOptions.queryKey, (current) =>
+        current ? { ...current, [key]: value } : current,
+      ),
     onError: (error) => void toast.danger(error.message),
   });
+  const enabled = preference.isSuccess && preference.data.enabled;
+  const disabled = !enabled || save.isPending;
+  const preview = enabled && preference.data.preview;
+  const previewDisabled = disabled || !preview;
 
   async function copyEnvironment() {
     try {
@@ -59,19 +82,31 @@ export function DeveloperSettings() {
 
   return (
     <>
+      <QueryError retryVariant="outline" error={preference.error} retry={preference.refetch} />
+      <SettingGroup title="常规">
+        <SettingRow
+          id="setting-developer-mode"
+          title="开发者模式"
+          description="开启后可使用下方选项，官方插件可使用正式签名或开发签名。关闭时会停用开发签名插件，保留其数据。"
+        >
+          <Toggle
+            checked={enabled}
+            disabled={!desktop || !preference.isSuccess || save.isPending}
+            onChange={(value) => save.mutate({ key: 'enabled', value })}
+          />
+        </SettingRow>
+      </SettingGroup>
       <SettingGroup title="界面测试">
-        <NotificationTest />
+        <NotificationTest disabled={disabled} />
         <SettingRow
           id="setting-preview-transitions"
           title="仅预演设置动效"
           description="模拟设置操作的页面过渡、进度和完成反馈。开启后，隐私密码罚时缩短为 5 秒。"
         >
           <Toggle
-            checked={preference.data === true}
-            disabled={
-              !desktop || preference.isPending || preference.isError || savePreview.isPending
-            }
-            onChange={(enabled) => savePreview.mutate(enabled)}
+            checked={preview}
+            disabled={disabled}
+            onChange={(value) => save.mutate({ key: 'preview', value })}
           />
         </SettingRow>
         <SettingRow
@@ -81,7 +116,7 @@ export function DeveloperSettings() {
         >
           <Button
             variant="outline"
-            disabled={preference.data !== true || savePreview.isPending}
+            disabled={previewDisabled}
             onClick={() => setStartupPreview(true)}
           >
             预演开屏
@@ -94,21 +129,21 @@ export function DeveloperSettings() {
         >
           <Button
             variant="outline"
-            disabled={preference.data !== true}
+            disabled={previewDisabled}
             onClick={() => setPluginPreview('success')}
           >
             成功
           </Button>
           <Button
             variant="outline"
-            disabled={preference.data !== true}
+            disabled={previewDisabled}
             onClick={() => setPluginPreview('partial')}
           >
             部分失败
           </Button>
           <Button
             variant="outline"
-            disabled={preference.data !== true}
+            disabled={previewDisabled}
             onClick={() => setPluginPreview('failure')}
           >
             全部失败
@@ -118,14 +153,14 @@ export function DeveloperSettings() {
           id="setting-preview-storage-verification"
           title="存储源验证"
           description={
-            preference.data === true
+            preview
               ? '用演示数据查看连接检查、恢复密钥、换钥与首次同步流程。'
               : '开启「仅预演设置动效」后可体验模拟验证。'
           }
         >
           <Button
             variant="outline"
-            disabled={preference.data !== true || savePreview.isPending}
+            disabled={previewDisabled}
             onClick={() => setVerificationOpen(true)}
           >
             预演验证
@@ -148,7 +183,7 @@ export function DeveloperSettings() {
           title="运行环境"
           description="复制应用版本和 WebView 环境，便于记录测试结果。"
         >
-          <Button variant="outline" onClick={() => void copyEnvironment()}>
+          <Button variant="outline" disabled={disabled} onClick={() => void copyEnvironment()}>
             <Copy size={14} aria-hidden="true" /> 复制信息
           </Button>
         </SettingRow>
@@ -157,7 +192,7 @@ export function DeveloperSettings() {
   );
 }
 
-function NotificationTest() {
+function NotificationTest({ disabled }: { disabled: boolean }) {
   const [open, setOpen] = useState(false);
   const [temporary, setTemporary] = useState(true);
   const [title, setTitle] = useState('通知测试');
@@ -182,7 +217,7 @@ function NotificationTest() {
             : '可延迟发送，测试前台、后台、托盘和勿扰模式。'
         }
       >
-        <Button variant="outline" disabled={!isTauri()} onClick={() => setOpen(true)}>
+        <Button variant="outline" disabled={disabled} onClick={() => setOpen(true)}>
           测试通知
         </Button>
       </SettingRow>

@@ -814,7 +814,7 @@ export default function SettingsPage() {
                     <SettingRow
                       id="setting-developer-options"
                       title="开发者选项"
-                      description="预演设置动效，查看运行环境"
+                      description="管理开发者模式、预演设置动效和查看运行环境"
                     >
                       <Button
                         variant="outline"

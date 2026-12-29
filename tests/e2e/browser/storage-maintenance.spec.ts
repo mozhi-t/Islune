@@ -37,7 +37,10 @@ async function mockNative(
         ...initialStatus,
       };
       const calls: string[] = [];
+      const modeKey = 'ui.developerMode';
       const previewKey = 'ui.developer.previewTransitions';
+      const previewEnabled = () =>
+        localStorage.getItem(modeKey) === 'true' && localStorage.getItem(previewKey) === 'true';
       const emit = (event: string, payload: unknown) => {
         for (const [id, registered] of events) {
           if (registered === event) callbacks.get(id)?.({ event, id, payload });
@@ -84,12 +87,14 @@ async function mockNative(
               case 'plugin_list':
                 return [];
               case 'setting_get':
-                if (args.key === previewKey) return localStorage.getItem(previewKey) === 'true';
+                if (args.key === modeKey || args.key === previewKey)
+                  return localStorage.getItem(args.key) === 'true';
                 if (args.key === 'ui.preferences')
                   return JSON.parse(localStorage.getItem(args.key) ?? 'null');
                 return args.key === 'onboarding.completed' ? true : null;
               case 'setting_set':
-                if (args.key === previewKey) localStorage.setItem(previewKey, String(args.value));
+                if (args.key === modeKey || args.key === previewKey)
+                  localStorage.setItem(args.key, String(args.value));
                 if (args.key === 'ui.preferences')
                   localStorage.setItem(args.key, JSON.stringify(args.value));
                 return;
@@ -110,19 +115,19 @@ async function mockNative(
                   requireOnStartup: false,
                 };
               case 'privacy_set_capture_protection':
-                if (localStorage.getItem(previewKey) === 'true') return true;
+                if (previewEnabled()) return true;
                 localStorage.setItem('privacy.capture', String(args.enabled));
                 return false;
               case 'database_encryption_prepare':
                 return {
                   token: 'first-token',
-                  preview: localStorage.getItem(previewKey) === 'true',
+                  preview: previewEnabled(),
                 };
               case 'database_encryption_acknowledge':
                 calls.push('acknowledged:' + args.token);
                 return {
                   token: 'final-token',
-                  preview: localStorage.getItem(previewKey) === 'true',
+                  preview: previewEnabled(),
                 };
               case 'database_encryption_cancel':
                 calls.push('cancelled:' + args.token);
@@ -130,7 +135,7 @@ async function mockNative(
               case 'storage_prepare':
                 return {
                   token: 'test-token',
-                  preview: localStorage.getItem(previewKey) === 'true',
+                  preview: previewEnabled(),
                 };
               case 'storage_choose_destination':
                 return 'D:\\Islune';
@@ -165,6 +170,46 @@ async function mockNative(
   );
 }
 
+async function enableDeveloperMode(page: Page) {
+  const mode = page.getByRole('switch', { name: '开发者模式' });
+  await expect(mode).toBeEnabled();
+  await mode.press('Space');
+  await expect(mode).toBeChecked();
+}
+
+test('developer mode gates all controls and suspends saved previews when off', async ({ page }) => {
+  await mockNative(page, 'main');
+  await page.goto('/settings?section=about');
+  await page.evaluate(() => localStorage.setItem('ui.developer.previewTransitions', 'true'));
+  await page.getByRole('combobox', { name: '搜索设置' }).fill('开发者模式');
+  await page.getByRole('option', { name: '开发者模式' }).click();
+  const mode = page.getByRole('switch', { name: '开发者模式' });
+  const preview = page.getByRole('switch', { name: '仅预演设置动效' });
+  const buttons = ['测试通知', '预演开屏', '成功', '部分失败', '全部失败', '预演验证', '复制信息'];
+  const checkDisabled = async () => {
+    await expect(mode).toBeEnabled();
+    await expect(mode).not.toBeChecked();
+    await expect(preview).toBeDisabled();
+    await expect(preview).not.toBeChecked();
+    for (const name of buttons)
+      await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
+  };
+  await checkDisabled();
+  await enableDeveloperMode(page);
+  await expect(preview).toBeChecked();
+  for (const name of buttons)
+    await expect(page.getByRole('button', { name, exact: true })).toBeEnabled();
+  await page.reload();
+  await expect(mode).toBeChecked();
+  await mode.press('Space');
+  await checkDisabled();
+  await page.reload();
+  await checkDisabled();
+  await page.getByRole('button', { name: '隐私与数据安全', exact: true }).click();
+  await expect(page.getByRole('switch', { name: '防截屏模式' })).toBeEnabled();
+  await expect(page.getByText('当前处于预演模式，开关仅演示效果')).toHaveCount(0);
+});
+
 test('developer mode previews the startup animation in place and can replay it', async ({
   page,
 }) => {
@@ -173,6 +218,7 @@ test('developer mode previews the startup animation in place and can replay it',
   const toggle = page.getByRole('switch', { name: '仅预演设置动效' });
   const launch = page.getByRole('button', { name: '预演开屏' });
   const splash = page.locator('.startup-splash');
+  await enableDeveloperMode(page);
   await expect(launch).toBeDisabled();
   await expect(toggle).toBeEnabled();
   await toggle.press('Space');
@@ -224,6 +270,7 @@ test('developer settings keep storage previews in the main window', async ({ pag
   await page.goto('/settings?section=about');
   await page.getByRole('button', { name: '进入开发者选项' }).click();
   await expect(page.getByRole('heading', { name: /关于.*开发者选项/ })).toBeVisible();
+  await enableDeveloperMode(page);
   const toggle = page.getByRole('switch', { name: '仅预演设置动效' });
   await expect(toggle).not.toBeChecked();
   await expect(toggle).toBeEnabled();
@@ -455,6 +502,7 @@ test('developer mode previews capture protection and both database conversions',
   await page.goto('/settings?section=about');
   await page.getByRole('button', { name: '进入开发者选项' }).click();
   const developerPreview = page.getByRole('switch', { name: '仅预演设置动效' });
+  await enableDeveloperMode(page);
   await expect(developerPreview).toBeEnabled();
   await developerPreview.press('Space');
   await expect(developerPreview).toBeChecked();

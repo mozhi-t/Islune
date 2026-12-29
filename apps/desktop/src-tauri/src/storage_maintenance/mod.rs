@@ -39,10 +39,10 @@ const RESTART_PRESENTATION_TIMEOUT: Duration = Duration::from_secs(5);
 const CONFIRM_DELAY: Duration = Duration::from_secs(5);
 const HANDOFF_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_FRAME_BYTES: usize = 24 * 1024 * 1024;
-const PREVIEW_SETTING: &str = "ui.developer.previewTransitions";
 
 pub(super) fn preview_enabled(database: &Database) -> CoreResult<bool> {
-    Ok(database.get_setting(PREVIEW_SETTING)?.as_bool() == Some(true))
+    Ok(database.developer_mode()?
+        && database.get_setting(crate::core::database::settings::DEVELOPER_PREVIEW)? == true)
 }
 
 #[derive(Clone)]

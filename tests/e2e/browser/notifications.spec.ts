@@ -52,6 +52,7 @@ test.beforeEach(async ({ page }) => {
           command: string,
           args: {
             key?: string;
+            value?: unknown;
             id?: string;
             ids?: string[];
             message?: unknown;
@@ -77,7 +78,13 @@ test.beforeEach(async ({ page }) => {
             case 'privacy_password_status':
               return { enabled: false, locked: false };
             case 'setting_get':
+              if (args.key === 'ui.developerMode')
+                return sessionStorage.getItem(args.key) === 'true';
               return args.key === 'onboarding.completed' ? true : null;
+            case 'setting_set':
+              if (args.key === 'ui.developerMode')
+                sessionStorage.setItem(args.key, String(args.value));
+              return;
             case 'plugin_list':
               return [
                 {
@@ -288,6 +295,9 @@ test('developer test passes the requested lifetime, title, content and delay to 
   page,
 }) => {
   await page.goto('/settings?section=about&page=developer');
+  const mode = page.getByRole('switch', { name: '开发者模式' });
+  await expect(mode).toBeEnabled();
+  await mode.press('Space');
   await page.getByRole('button', { name: '测试通知' }).click();
   const panel = page.getByRole('dialog', { name: '通知测试' });
   await panel.getByRole('textbox', { name: '标题' }).fill('托盘测试');

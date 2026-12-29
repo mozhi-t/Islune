@@ -7,6 +7,10 @@ use serde_json::{Map, Value, json};
 use super::{now, validate_key};
 use crate::core::error::{CoreError, CoreResult};
 
+// A two-part key cannot be claimed by the ui.<plugin namespace>.* settings API.
+pub(crate) const DEVELOPER_MODE: &str = "ui.developerMode";
+pub(crate) const DEVELOPER_PREVIEW: &str = "ui.developer.previewTransitions";
+
 const GROUPS: &[&str] = &[
     "ui.preferences",
     "ui.shortcuts",
@@ -131,6 +135,9 @@ pub fn read_app(connection: &Connection, key: &str) -> CoreResult<Value> {
 }
 
 pub fn write_app(connection: &Connection, key: &str, value: &Value, at: &str) -> CoreResult<()> {
+    if matches!(key, DEVELOPER_MODE | DEVELOPER_PREVIEW) && !value.is_boolean() {
+        return Err(invalid("开发者选项必须为开关值"));
+    }
     if GROUPS.contains(&key) {
         connection.execute(
             "DELETE FROM core_settings WHERE scope='app' AND owner_id='' AND
