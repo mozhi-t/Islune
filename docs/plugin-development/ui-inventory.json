@@ -16,6 +16,73 @@
       "styles": "./ui/recipes.css",
       "note": "显示版本说明。"
     },
+    "apps/desktop/src/components/sync-clone/JoinDialog.tsx#JoinDialog": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "Field",
+        "ProgressBar",
+        "QrScanner",
+        "Remaining",
+        "Textarea",
+        "VerificationCode"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "粘贴或扫描邀请链接，核对授权码，显示验证进度并选择如何处理本地数据。"
+    },
+    "apps/desktop/src/components/sync-clone/PairingStatus.tsx#Remaining": {
+      "presentation": ["Clock3"],
+      "styles": "./ui/recipes.css",
+      "note": "显示本次邀请的剩余时间。"
+    },
+    "apps/desktop/src/components/sync-clone/PairingStatus.tsx#VerificationCode": {
+      "presentation": ["ShieldCheck"],
+      "styles": "./ui/recipes.css",
+      "note": "显示两台设备应当核对的配对码。"
+    },
+    "apps/desktop/src/components/sync-clone/QrScanner.tsx#QrScanner": {
+      "presentation": ["Button", "Camera", "ImagePlus", "Input"],
+      "styles": "./ui/recipes.css",
+      "note": "通过摄像头预览或本地图片识别二维码，图像仅在本机处理。"
+    },
+    "apps/desktop/src/components/sync-clone/ShareDialog.tsx#ShareDialog": {
+      "presentation": [
+        "Button",
+        "Check",
+        "CheckCircle2",
+        "Copy",
+        "Dialog",
+        "DialogFooter",
+        "Input",
+        "LoaderCircle",
+        "QRCodeSVG",
+        "RefreshCw",
+        "Remaining",
+        "ShieldCheck",
+        "VerificationCode"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "用共享对话框与二维码展示临时邀请，允许用户核对配对码后授权或取消。"
+    },
+    "apps/desktop/src/components/sync-clone/SyncClone.tsx#IncomingClone": {
+      "presentation": ["JoinDialog"],
+      "styles": "./ui/recipes.css",
+      "note": "在主窗口接收系统打开的邀请链接，待用户确认后连接。"
+    },
+    "apps/desktop/src/components/sync-clone/SyncClone.tsx#SyncClone": {
+      "presentation": [
+        "Button",
+        "Dialog",
+        "JoinDialog",
+        "MonitorUp",
+        "ScanLine",
+        "ShareDialog",
+        "Suspense"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "选择源设备或新设备，进入对应的配对流程。"
+    },
     "apps/desktop/src/pages/settings/UpdateSettings.tsx#UpdateSettings": {
       "presentation": [
         "ReleaseNotes",
@@ -100,10 +167,11 @@
         "Dialog",
         "DialogFooter",
         "Empty",
-        "Switch",
+        "IncomingClone",
         "NavigationItem",
         "PageHeader",
         "PageLoading",
+        "Switch",
         "Toast",
         "ToastViewport"
       ],
@@ -216,6 +284,7 @@
         "Checkbox",
         "Field",
         "Input",
+        "JoinDialog",
         "RootKeyText",
         "Select",
         "ShieldCheck"
@@ -1085,6 +1154,7 @@
     "apps/desktop/src/pages/settings/SyncSettings.tsx#SyncSettings": {
       "presentation": [
         "Button",
+        "CopyPlus",
         "IntervalSetting",
         "Link",
         "QueryError",
@@ -1092,6 +1162,7 @@
         "SettingRow",
         "StorageSourceSettings",
         "StorageVerification",
+        "SyncClone",
         "Toggle"
       ],
       "styles": "./ui/recipes.css",
@@ -1207,6 +1278,11 @@
   },
   "presentations": {
     "apps/desktop/src/shell/SoftwareUpdate.tsx": "24f64893e1db27e06fca91f6a88d9cb5d42b9416ad7e7830b386461b89ef0951",
+    "apps/desktop/src/components/sync-clone/JoinDialog.tsx": "4990fb565003c9f02c244e9b81ecf7681f5bb83e98fde4b0b75377388825b47a",
+    "apps/desktop/src/components/sync-clone/PairingStatus.tsx": "eaba207ee74a53813f6c6795268a3ec4d92be874db531eacdc055c7158b78f24",
+    "apps/desktop/src/components/sync-clone/QrScanner.tsx": "ddf41c6daf4fd1cd9a47066557dc8649e053a583ac41424ae2111ffd08cf359d",
+    "apps/desktop/src/components/sync-clone/ShareDialog.tsx": "6627c99d01e958c5572befa3fce23e52827ff23b1581522028ebe9065e438fe4",
+    "apps/desktop/src/components/sync-clone/SyncClone.tsx": "427e6aad68c21493508cb27e2a6fe8b1d80560e6bdd6dfb5dc92bc1a66316e87",
     "apps/desktop/src/pages/settings/UpdateSettings.tsx": "e6f435662719c68bd0c61d97b7b5682463e17d10ff4f4867853d28c13f9d5acf",
     "apps/desktop/src/pages/plugins/CatalogPluginUpdates.tsx": "4b02daadc9028a5f06580e59431116e1f03ef6843a494811602b50583fba957d",
     "apps/desktop/src/components/NotificationPopup.tsx": "4ec878f8e443fa454cee05968745316f1e4f3593c179903fdaf22b82fec0e153",
@@ -1214,13 +1290,13 @@
     "apps/desktop/src/pages/plugins/PluginSettingsActions.tsx": "7f27f6bb9442991f4f538dfcd16f59bb82e2d4886ce1a0bfa3e5590b6873332a",
     "apps/desktop/src/shell/WindowCloseFlow.tsx": "a85756a330cf9d48bdcb901e353c61c7d8068509d751f89a643fa168df2ca8bb",
     "apps/desktop/src/pages/settings/GeneralSettings.tsx": "134502fb7b896bded1de600a543ce53139fd9ea5f889b7fbf24a44befeafedfe",
-    "apps/desktop/src/app/App.tsx": "f79d932280281ae468bc2505b827f119534eb0ab5737d45ef0d760778384a108",
+    "apps/desktop/src/app/App.tsx": "714ee3b1b0d192cf04ba33605dc40bc34bc75376ca53c173ee57d5f62a6d30a0",
     "apps/desktop/src/app/DatabaseMaintenanceSteps.tsx": "2a2be3896d39bdd98c925ac5ff52df3118ae33054868f76f28fc92f88eb7d155",
     "apps/desktop/src/pages/settings/PrivacySettings.tsx": "0fb51653490f563ac6c4917b3a9448dc57f8ee3bd8923972d313154a73ad6197",
     "apps/desktop/src/app/MaintenanceProgress.tsx": "ed472f5975a2c1ed30c985113789729e3dad76dce28fa8c60064969c70df704c",
     "apps/desktop/src/app/StorageExitWarning.tsx": "a9c146bf81bfad5ce18080d46cc2af1927f82e0c108c5b5884b25764ed4cfc81",
     "apps/desktop/src/app/StorageMaintenance.tsx": "554e9aef0314cfec8e9244cdd0f23e95bb871b281d4ecb12d0fadcbd6faf12f3",
-    "apps/desktop/src/app/VaultLocked.tsx": "dd283efa1906ac48e3ebe9b256f30ab00586605604c8d5233670ae14b945ff0e",
+    "apps/desktop/src/app/VaultLocked.tsx": "8638669ecdee0a91785fab9333a8ea4b0b9aef0ee8065210c8707545a0c97f66",
     "apps/desktop/src/components/DeclarativePlugin.tsx": "398ca860a14ffd2ab1ffa441e377723c2ee0d6c30754b059f1f7130eeea5c9c7",
     "apps/desktop/src/components/PageActions.tsx": "0e319ea5563101291a2a9db14b631b40bbfa1d232362f5a8c175d3a23c3bc525",
     "apps/desktop/src/components/PageHeader.tsx": "092473a14fadaa129145e36353a6c3ac8a19782465a684dbbb135d3542548519",
@@ -1256,9 +1332,9 @@
     "apps/desktop/src/pages/settings/StorageActions.tsx": "2183a62d09584ebe33acbd649f376908deaa6c41bc471ed104818930a1a1ab46",
     "apps/desktop/src/pages/settings/StorageAnalysis.tsx": "db8a701d3bb63178acd2864dc5fe7991cd8d1503afa1c805c45193673d8e8030",
     "apps/desktop/src/pages/settings/StorageSourceSettings.tsx": "c04c94454e332758dd61949a0b8bfc70a0d137d8bcf0e41a2f4deb35b1c2c77f",
-    "apps/desktop/src/pages/settings/StorageVerification.tsx": "34011b755c7d7761235da37c478161103c345fd3ae7994df76098104379c4911",
+    "apps/desktop/src/pages/settings/StorageVerification.tsx": "8f8ec965a30f23786e49dc9eca73ceaf1766c8b07e373fcda2078911cba4cc78",
     "apps/desktop/src/pages/settings/RetainedDatabases.tsx": "5686d8300a257f5a5eba8ba7026f804f2590894f5428fc30a57923f94d2cd9fc",
-    "apps/desktop/src/pages/settings/SyncSettings.tsx": "3187435dcac051a4ec04e0794d41880e62e589a2c6b2eae342ed32fc3500f3c8",
+    "apps/desktop/src/pages/settings/SyncSettings.tsx": "e554cb48686f55f961cf521afc3dea5a5bed74af4fc218172534922fb9c3b430",
     "apps/desktop/src/shell/CommandPalette.tsx": "69d23ba46dbdf7513b04c0ef592f85a108ac9914647113767bb7835d8b3ab156",
     "apps/desktop/src/shell/WindowChrome.tsx": "fa208b925f2fe60886bba9a1f8a8a0ba2b6e594a74d44ecf1b3890b22ea26af6",
     "apps/desktop/src/app/PrivacyGate.tsx": "03d09bc8a72960aaf7c9c43ed006840a626d95a2607a199ae1e6763056ae0cee",
@@ -1321,7 +1397,13 @@
       "kind": "ui",
       "entry": "./ui",
       "note": "HeroUI v3 primitives are exposed through the compatible host wrappers."
-    }
+    },
+    "qrcode.react": {
+      "entry": "./ui",
+      "kind": "ui",
+      "note": "共享 QRCodeSVG 仅根据传入的文本绘图，不开放配对或存储权限。"
+    },
+    "jsqr": { "kind": "runtime", "note": "仅在用户扫码时在本机识别二维码。" }
   },
   "nativeElements": [
     "a",
@@ -1370,7 +1452,8 @@
     "th",
     "thead",
     "tr",
-    "ul"
+    "ul",
+    "video"
   ],
   "nativeStyles": {
     "apps/desktop/src/styles/window-material.css": {

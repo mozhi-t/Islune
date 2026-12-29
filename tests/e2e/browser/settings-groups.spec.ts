@@ -158,6 +158,9 @@ async function syncFixture(page: Page, configured = true) {
           ) {
             storageCalls.push(command);
           }
+          if (command.startsWith('sync_clone_')) {
+            return Reflect.get(window, 'mockPairing')?.(command, args) ?? null;
+          }
           switch (command) {
             case 'plugin:event|listen':
               if (args.event !== 'record-global-shortcut' || args.target?.label === 'main') {
@@ -2381,4 +2384,288 @@ test('settings rows and groups use compact vertical spacing', async ({ page }) =
   expect((await groups.first().locator('.setting-row').boundingBox())!.height).toBeLessThan(65);
   await mkdir('test-results/settings-groups', { recursive: true });
   await page.screenshot({ path: 'test-results/settings-groups/general.png' });
+});
+
+const sampleInvite = 'islune://sync/clone/v1/' + 'EXAMPLE_ONLY_1234567890'.repeat(27);
+async function cloneFixture(page: Page, configured = true, incoming = false) {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await syncFixture(page, configured);
+  await page.addInitScript(
+    ({ sample, incoming }) => {
+      const mock = {
+        id: 0,
+        used: false,
+        offline: false,
+        incoming,
+        copied: '',
+        phase: 'waiting',
+        count: 0,
+        calls: [] as string[],
+        data: '',
+        fail: false,
+        ttl: 600,
+      };
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: async (text: string) => {
+            mock.copied = text;
+          },
+        },
+      });
+      Object.assign(window, {
+        pairingMock: mock,
+        mockPairing: async (
+          cmd: string,
+          args: {
+            jobId: string;
+            request: { action: string; link?: string; code?: string; localData?: string };
+            progress?: { onmessage: (stage: string) => void };
+          },
+        ) => {
+          if (cmd === 'sync_clone_link') {
+            const link = mock.incoming ? sample : null;
+            mock.incoming = false;
+            return link;
+          }
+          const { action } = args.request;
+          mock.calls.push(cmd + '.' + action);
+          const expiresAt = Math.floor(Date.now() / 1000) + mock.ttl;
+          if (cmd === 'sync_clone_share') {
+            if (action === 'cancel' && mock.offline)
+              throw {
+                code: 'PAIRING_REVOKE_PENDING',
+                message: '本机已停止分享，暂时无法确认远端清理。',
+              };
+            if (action === 'start')
+              return { id: String(++mock.id), link: sample + mock.id, expiresAt };
+            if (action === 'approve') {
+              if (args.request.code !== '16014855') throw { message: '核对码错误' };
+              mock.phase = 'bound';
+              return { state: 'delivering' };
+            }
+            return { state: mock.phase, code: '16014855' };
+          }
+          if (action === 'connect') {
+            if (!args.request.link?.startsWith(sample))
+              throw { code: 'PAIRING_INVALID', message: '无效链接' };
+            if (mock.used)
+              throw {
+                code: 'PAIRING_USED',
+                message: '此同步链接已授权给一台设备，请在源设备重新生成。',
+              };
+            return { state: 'waiting', code: '16014855', expiresAt };
+          }
+          if (action === 'poll') return { state: mock.phase };
+          if (action === 'apply') {
+            mock.count++;
+            args.progress?.onmessage('key');
+            if (mock.fail) {
+              mock.fail = false;
+              throw { code: 'PAIRING_NETWORK', message: '网络异常，请重试' };
+            }
+            if (!args.request.localData) return { state: 'choose' };
+            mock.data = args.request.localData;
+            return { state: 'restarting' };
+          }
+          return null;
+        },
+      });
+    },
+    { sample: sampleInvite, incoming },
+  );
+  await page.goto('/settings?section=sync');
+  await expect(page.getByRole('button', { name: '开始克隆' })).toBeVisible();
+}
+
+test('sync clone settings and roles, encrypted link, QR and one approval', async ({
+  page,
+}, testInfo) => {
+  await cloneFixture(page);
+  const group = page.getByRole('region', { name: '同步设置', exact: true });
+  await group.screenshot({
+    path: testInfo.outputPath('clone-settings.png'),
+    animations: 'disabled',
+  });
+  await group.getByRole('button', { name: '开始克隆' }).click();
+  const dialog = page.getByRole('dialog');
+  const source = dialog.getByRole('button', { name: /我是源设备/ });
+  const target = dialog.getByRole('button', { name: /我是新设备/ });
+  await expect(source).toBeEnabled();
+  expect((await target.boundingBox())!.x).toBeGreaterThan((await source.boundingBox())!.x);
+  await dialog.screenshot({ path: testInfo.outputPath('roles.png'), animations: 'disabled' });
+  await source.click();
+  await expect(dialog.getByRole('timer')).toContainText(/剩余 (10:00|09:5[0-9])/);
+  const invite = dialog.getByRole('textbox', { name: '同步链接' });
+  await expect(invite).toHaveValue(sampleInvite + '1');
+  const qr = dialog.getByRole('img', { name: '同步配置二维码' });
+  await expect(qr).toBeVisible();
+  await dialog.screenshot({ path: testInfo.outputPath('source.png'), animations: 'disabled' });
+  await dialog.getByRole('button', { name: '复制链接' }).click();
+  await expect
+    .poll(() => page.evaluate(() => Reflect.get(window, 'pairingMock').copied))
+    .toBe(sampleInvite + '1');
+  await dialog.getByRole('button', { name: '重新生成' }).click();
+  await expect(invite).toHaveValue(sampleInvite + '2');
+  await page.evaluate(() => {
+    Reflect.get(window, 'pairingMock').phase = 'approval';
+  });
+  await expect(dialog).toContainText('1601 4855');
+  await dialog.screenshot({ path: testInfo.outputPath('approve.png'), animations: 'disabled' });
+  await dialog.getByRole('button', { name: '允许连接' }).click();
+  await expect(dialog).toContainText('设备已绑定');
+  await expect(invite).toHaveCount(0);
+  await dialog.getByRole('button', { name: '完成' }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
+test('sync clone reads its own QR image, retries and protects existing data', async ({
+  page,
+}, testInfo) => {
+  await cloneFixture(page);
+  const start = page.getByRole('button', { name: '开始克隆' });
+  const dialog = page.getByRole('dialog');
+  await start.click();
+  await dialog.getByRole('button', { name: /我是源设备/ }).click();
+  const qr = await dialog.getByRole('img', { name: '同步配置二维码' }).screenshot();
+  await dialog.getByRole('button', { name: '取消分享' }).click();
+  await expect(dialog).toHaveCount(0);
+  await start.click();
+  await dialog.getByRole('button', { name: /我是新设备/ }).click();
+  await dialog.screenshot({ path: testInfo.outputPath('join.png'), animations: 'disabled' });
+  await dialog
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'mock.png', mimeType: 'image/png', buffer: qr });
+  await expect(dialog.getByRole('textbox', { name: '同步链接' })).toHaveValue(sampleInvite + '1');
+  await dialog.getByRole('button', { name: '连接源设备' }).click();
+  await expect(dialog).toContainText('等待源设备授权');
+  await dialog.screenshot({ path: testInfo.outputPath('waiting.png'), animations: 'disabled' });
+  await page.evaluate(() => {
+    Object.assign(Reflect.get(window, 'pairingMock'), { phase: 'authorized', fail: true });
+  });
+  await expect(dialog.getByRole('alert')).toContainText('网络异常');
+  await dialog.getByRole('button', { name: '重试' }).click();
+  await expect(dialog).toContainText('原数据库会保留 7 天');
+  await dialog.screenshot({ path: testInfo.outputPath('choose.png'), animations: 'disabled' });
+  await dialog.getByRole('button', { name: '舍弃本地数据' }).click();
+  await expect(dialog.getByRole('button', { name: '确认舍弃' })).toBeVisible();
+  await dialog.getByRole('button', { name: '返回' }).click();
+  await dialog.getByRole('button', { name: '合并并同步' }).click();
+  await expect(dialog).toContainText('正在重启');
+  const result = await page.evaluate(() => Reflect.get(window, 'pairingMock'));
+  expect(result.data).toBe('merge');
+  expect(result.calls.filter((value: string) => value.endsWith('.connect'))).toHaveLength(1);
+  expect(result.calls).toContain('sync_clone_share.cancel');
+});
+
+test('sync clone opens a deep link without sending until confirmed and blocks an unverified source', async ({
+  page,
+}) => {
+  await cloneFixture(page, false, true);
+  const dialog = page.getByRole('dialog', { name: '快速配置同步' });
+  await expect(dialog.getByRole('textbox')).toHaveValue(sampleInvite);
+  expect(await page.evaluate(() => Reflect.get(window, 'pairingMock').calls)).toEqual([]);
+  await page.evaluate(() => {
+    Reflect.get(window, 'pairingMock').used = true;
+  });
+  await dialog.getByRole('button', { name: '连接源设备' }).click();
+  await expect(dialog).toContainText('已授权给一台设备');
+  await dialog.getByRole('button', { name: '使用新链接' }).click();
+  await expect(dialog.getByRole('textbox')).toHaveValue('');
+  await dialog.getByRole('button', { name: '取消' }).click();
+  await page.getByRole('button', { name: '开始克隆' }).click();
+  await expect(page.getByRole('button', { name: /我是源设备/ })).toBeDisabled();
+  await page.getByRole('button', { name: /我是新设备/ }).click();
+  await dialog.getByRole('textbox').fill('https://example.org');
+  await dialog.getByRole('button', { name: '连接源设备' }).click();
+  await expect(dialog).toContainText('请粘贴完整');
+});
+
+test('sync clone expiration hides the QR and supports a fresh invitation', async ({ page }) => {
+  await cloneFixture(page);
+  await page.evaluate(() => {
+    Reflect.get(window, 'pairingMock').ttl = 2;
+  });
+  await page.getByRole('button', { name: '开始克隆' }).click();
+  await page.getByRole('button', { name: /我是源设备/ }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('img', { name: '同步配置二维码' })).toBeVisible();
+  await expect(dialog).toContainText('同步链接已过期');
+  await expect(dialog.getByRole('textbox')).toHaveCount(0);
+  await page.evaluate(() => {
+    Reflect.get(window, 'pairingMock').ttl = 600;
+  });
+  await dialog.getByRole('button', { name: '重新生成' }).click();
+  await expect(dialog.getByRole('textbox')).toHaveValue(sampleInvite + '2');
+});
+
+test('sync clone stops sharing offline without trapping the user', async ({ page }) => {
+  await cloneFixture(page);
+  await page.getByRole('button', { name: '开始克隆' }).click();
+  await page.getByRole('button', { name: /我是源设备/ }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('img', { name: '同步配置二维码' })).toBeVisible();
+  await page.evaluate(() => {
+    Reflect.get(window, 'pairingMock').offline = true;
+  });
+  await dialog.getByRole('button', { name: '取消分享' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('本机已停止分享');
+  await expect(dialog.getByRole('textbox')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('sync clone scans video locally, stops the camera, and offers a fallback without permission', async ({
+  page,
+}) => {
+  await cloneFixture(page);
+  const start = page.getByRole('button', { name: '开始克隆' });
+  await start.click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: /我是源设备/ }).click();
+  const png = await dialog.getByRole('img', { name: '同步配置二维码' }).screenshot();
+  await dialog.getByRole('button', { name: '取消分享' }).click();
+  await expect(dialog).toHaveCount(0);
+  await start.click();
+  await dialog.getByRole('button', { name: /我是新设备/ }).click();
+  await page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + data;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 576;
+    const ctx = canvas.getContext('2d')!;
+    ctx.imageSmoothingEnabled = false;
+    let denied = true;
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: {
+        getUserMedia: async (options: MediaStreamConstraints) => {
+          if (denied || options.audio !== false) {
+            denied = false;
+            throw new DOMException('Denied', 'NotAllowedError');
+          }
+          const stream = canvas.captureStream(10);
+          const track = stream.getVideoTracks()[0];
+          Object.assign(window, { cameraTrack: track });
+          const timer = window.setInterval(() => {
+            if (track.readyState === 'ended') return window.clearInterval(timer);
+            ctx.drawImage(image, 0, 0, 576, 576);
+          }, 90);
+          return stream;
+        },
+      },
+    });
+  }, png.toString('base64'));
+  const scan = dialog.getByRole('button', { name: '扫描二维码' });
+  await scan.click();
+  await expect(dialog.getByRole('alert')).toContainText('检查相机权限');
+  await expect(dialog.getByRole('button', { name: '选择二维码图片' })).toBeEnabled();
+  await scan.click();
+  await expect(dialog.getByRole('textbox')).toHaveValue(sampleInvite + '1');
+  await expect(dialog.locator('video')).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => Reflect.get(window, 'cameraTrack').readyState))
+    .toBe('ended');
+  expect(await page.evaluate(() => Reflect.get(window, 'pairingMock').calls)).not.toContain(
+    'sync_clone_receive.connect',
+  );
 });

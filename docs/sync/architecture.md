@@ -9,11 +9,13 @@ flowchart TD
   Core --> Files[附件与插件文件]
   Core --> Archive[快照与备份]
   Core --> Recovery[加密与恢复]
+  Core --> Pairing[克隆同步配置]
   Changes <--> DB[(工作区数据库)]
   Changes --> Primary[已选主存储源]
   Files --> Primary
   Archive --> Primary
   Recovery --> Primary
+  Pairing --> Primary
   Primary --> Provider[StorageProvider]
   Provider --> S3[S3 适配器]
   S3 --> Services[S4 / R2 / OSS / MinIO 等]
@@ -21,14 +23,15 @@ flowchart TD
 
 ## 宿主接口
 
-| 操作                           | SyncCore 入口                                                                                                                                                                          |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 查看状态、编辑主源、验证、移除 | `status`、`configure_storage_source`、`verify_storage`、`delete_storage_source`                                                                                                        |
-| 手动同步、定时调度             | `sync_now`、`run_scheduled`                                                                                                                                                            |
-| 冲突处理                       | `conflicts`、`resolve_conflict`                                                                                                                                                        |
-| 文件处理                       | `download_plugin_folder`、`cleanup_orphan_attachments`                                                                                                                                 |
-| 备份与恢复                     | `update_backup_schedule`、`backup_now`、`list_backups`、`list_remote_backups`、`export_backup`、`restore_backup`                                                                       |
-| 根秘钥与保护口令               | `export_root_key`、`export_recovery_key`、`import_recovery_key`、`set_recovery_passphrase`、`verify_passphrase`、`update_passphrase`、`set_cloud_key_backup`、`unlock_with_passphrase` |
+| 操作                             | SyncCore 入口                                                                                                                                                                          |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 查看状态、编辑主源、验证、移除   | `status`、`configure_storage_source`、`verify_storage`、`delete_storage_source`                                                                                                        |
+| 手动同步、定时调度               | `sync_now`、`run_scheduled`                                                                                                                                                            |
+| 冲突处理                         | `conflicts`、`resolve_conflict`                                                                                                                                                        |
+| 文件处理                         | `download_plugin_folder`、`cleanup_orphan_attachments`                                                                                                                                 |
+| 备份与恢复                       | `update_backup_schedule`、`backup_now`、`list_backups`、`list_remote_backups`、`export_backup`、`restore_backup`                                                                       |
+| [桌面端克隆同步配置](pairing.md) | `create_share`、`Share`、`Join`、`Verified`、`cleanup_expired_pairings`                                                                                                                |
+| 根秘钥与保护口令                 | `export_root_key`、`export_recovery_key`、`import_recovery_key`、`set_recovery_passphrase`、`verify_passphrase`、`update_passphrase`、`set_cloud_key_backup`、`unlock_with_passphrase` |
 
 数据库在业务写入的同一事务内记录变更，并负责原子应用远端变更和[解决冲突](conflicts.md)。每轮同步按设备交换加密日志，连续接收的旧操作可归档。服务级互斥防止同步、配置、备份和恢复重叠。同步、本地备份和云端备份分别退避。主源不可用时，待上传记录保留，本地备份、导出和恢复仍可用。
 

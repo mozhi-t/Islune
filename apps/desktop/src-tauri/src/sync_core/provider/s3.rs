@@ -18,6 +18,8 @@ use std::{
 pub(super) struct S3Provider {
     client: Client,
     bucket: String,
+    #[cfg(not(target_os = "android"))]
+    bitiful: bool,
 }
 
 fn remote_error() -> CoreError {
@@ -138,6 +140,8 @@ impl S3Provider {
         Ok(Self {
             client: Client::from_conf(builder.build()),
             bucket: config.bucket.clone(),
+            #[cfg(not(target_os = "android"))]
+            bitiful: config.endpoint.trim_end_matches('/') == "https://s3.bitiful.net",
         })
     }
 
@@ -311,6 +315,50 @@ impl S3Provider {
 
 #[async_trait]
 impl StorageProvider for S3Provider {
+    #[cfg(not(target_os = "android"))]
+    async fn pairing_urls(
+        &self,
+        offer: &str,
+        reply: &str,
+        size: usize,
+        ttl: std::time::Duration,
+    ) -> CoreResult<(String, String)> {
+        use aws_sdk_s3::presigning::PresigningConfig;
+        let lifetime = || PresigningConfig::expires_in(ttl).map_err(|_| remote_error());
+        let get = self
+            .client
+            .get_object()
+            .bucket(&self.bucket)
+            .key(offer)
+            .presigned(lifetime()?)
+            .await
+            .map_err(|_| remote_error())?;
+        let bitiful = self.bitiful;
+        let put = self
+            .client
+            .put_object()
+            .bucket(&self.bucket)
+            .key(reply)
+            .content_length(size as i64)
+            .customize()
+            .map_request(move |mut request| {
+                // S4 counts successful PUTs. Leave room for an ambiguous network
+                // failure and a cancellation. GET polling must remain retryable.
+                if bitiful {
+                    let uri = request.uri();
+                    let separator = if uri.contains('?') { '&' } else { '?' };
+                    request
+                        .set_uri(format!("{uri}{separator}x-bitiful-max-requests=4"))
+                        .map_err(|_| std::io::Error::other("invalid pairing URI"))?;
+                }
+                Ok::<_, std::io::Error>(request)
+            })
+            .presigned(lifetime()?)
+            .await
+            .map_err(|_| remote_error())?;
+        Ok((get.uri().to_owned(), put.uri().to_owned()))
+    }
+
     async fn get_if_changed(
         &self,
         key: &str,

@@ -77,6 +77,7 @@ export async function initializeVaultIfNeeded() {
   await browser.waitUntil(async () => (await invoke('vault_status')).phase === 'locked');
   assert.equal((await invoke('vault_status')).code, 'VAULT_NEW');
   for (const command of [
+    'sync_clone_share',
     'database_request',
     'backup_now',
     'plugin_list',
@@ -86,6 +87,10 @@ export async function initializeVaultIfNeeded() {
   ]) {
     assertDenied(await invokeResult(command));
   }
+  await $('button=快速配置同步').click();
+  await $('[role="dialog"] textarea').waitForDisplayed();
+  await $('button=取消').click();
+  await $('[role="dialog"]').waitForExist({ reverse: true });
   await $('button=创建数据库').click();
   await browser.waitUntil(
     async () => {

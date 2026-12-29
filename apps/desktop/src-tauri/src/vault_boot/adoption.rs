@@ -32,6 +32,8 @@ pub(crate) struct StorageAdoption {
     pub(crate) verified_key_backup_signature: Option<String>,
     #[serde(default)]
     local_data: LocalDataChoice,
+    #[serde(default)]
+    pub(crate) paired: bool,
 }
 
 impl StorageAdoption {
@@ -46,10 +48,19 @@ impl StorageAdoption {
             source_vault,
             config,
             local_data,
+            paired: false,
             verified_key_backup_signature: None,
             phase: AdoptionPhase::Queued,
             message: None,
         }
+    }
+
+    pub(crate) fn targets(&self, current: &SyncConfig) -> bool {
+        let expected = &self.config.primary;
+        self.config.vault_id == current.vault_id
+            && expected.id == current.primary.id
+            && expected.prefix == current.primary.prefix
+            && expected.provider == current.primary.provider
     }
 
     pub fn merges_local_data(&self) -> bool {
@@ -98,6 +109,18 @@ impl Workspace {
             write_json_atomic(&self.adoption_path(), &job)?;
         }
         Ok(())
+    }
+
+    pub(crate) fn retry_paired_adoption(&self, id: Uuid) -> CoreResult<()> {
+        let mut job = self
+            .storage_adoption()?
+            .filter(|job| job.id == id && job.paired && job.phase == AdoptionPhase::Failed)
+            .ok_or_else(|| {
+                CoreError::new("VAULT_ADOPTION_UNAVAILABLE", "当前没有可重试的克隆迁移任务")
+            })?;
+        job.phase = AdoptionPhase::Queued;
+        job.message = None;
+        write_json_atomic(&self.adoption_path(), &job)
     }
 
     pub(crate) fn dismiss_storage_adoption(&self, id: Uuid) -> CoreResult<()> {

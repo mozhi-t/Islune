@@ -21,3 +21,14 @@ describe('root key settings search', () => {
     expect(findSettings(query, true)[0]).toMatchObject({ section, id, title });
   });
 });
+
+it.each(['快速配置同步', '换机', '二维码', '同步链接'])(
+  'finds sync cloning through %s',
+  (query) => {
+    expect(findSettings(query, false)[0]).toMatchObject({
+      section: 'sync',
+      id: 'setting-sync-clone',
+      title: '克隆同步配置',
+    });
+  },
+);

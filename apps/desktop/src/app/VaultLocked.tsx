@@ -3,12 +3,14 @@ import { Button, Checkbox, Field, Input, Select } from '@islune/ui';
 import { ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { RootKeyText, needsProtectionPassphrase } from '../components/RootKeyText';
+import { JoinDialog } from '../components/sync-clone/JoinDialog';
 import './vault-locked.css';
 
 interface Status {
   phase: 'starting' | 'locked';
   code: string;
   message: string;
+  hasCloneLink?: boolean;
 }
 
 const remoteFields = [
@@ -20,6 +22,7 @@ const remoteFields = [
 ] as const;
 
 export function VaultLocked() {
+  const [cloneLink, setCloneLink] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -43,6 +46,10 @@ export function VaultLocked() {
       try {
         const result = await invoke<Status>('vault_status');
         if (active) setStatus(result);
+        if (active && result.code === 'VAULT_NEW' && result.hasCloneLink) {
+          const link = await invoke<string | null>('sync_clone_link');
+          if (active && link) setCloneLink((current) => current ?? link);
+        }
       } catch {
         // The backend closes this window once the workspace is ready.
       }
@@ -96,6 +103,16 @@ export function VaultLocked() {
                 onClick={() => void run('vault_initialize')}
               >
                 创建数据库
+              </Button>
+            )}
+            {fresh && (
+              <Button
+                variant="outline"
+                outlineTone="accent"
+                disabled={disabled}
+                onClick={() => setCloneLink('')}
+              >
+                快速配置同步
               </Button>
             )}
             <Button disabled={disabled} onClick={() => void run('vault_retry')}>
@@ -201,6 +218,9 @@ export function VaultLocked() {
             </div>
           </form>
         </>
+      )}
+      {cloneLink !== null && (
+        <JoinDialog fresh initialLink={cloneLink} onClose={() => setCloneLink(null)} />
       )}
     </main>
   );

@@ -3550,6 +3550,7 @@ dependencies = [
  "pulldown-cmark",
  "rand 0.8.8",
  "reqwest",
+ "ring",
  "rrule",
  "rusqlite",
  "scoped-tls",

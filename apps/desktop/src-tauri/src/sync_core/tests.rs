@@ -19,6 +19,8 @@ impl SyncConfig {
 
 mod key_protection;
 mod network;
+#[cfg(not(target_os = "android"))]
+mod pairing;
 mod plugin_data;
 mod sources;
 

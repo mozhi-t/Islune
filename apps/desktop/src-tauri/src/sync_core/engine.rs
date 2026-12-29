@@ -481,6 +481,17 @@ impl SyncCore {
         progress: &super::verification::Report<'_>,
     ) -> CoreResult<SyncReport> {
         let _guard = self.operation_gate.lock().await;
+        // The job and credentials are committed separately from SQLite. Never
+        // resume a pairing against a different primary after an interruption.
+        if let Some(job) = self.workspace().storage_adoption()?
+            && job.paired
+            && !job.targets(&self.current_config()?)
+        {
+            return Err(CoreError::new(
+                "PAIRING_CHANGED",
+                "当前存储源与克隆配置不一致，请关闭此任务并重新配对。",
+            ));
+        }
         let mode = if merge_local {
             FirstSync::Merge
         } else {
@@ -947,7 +958,7 @@ impl SyncCore {
         config: &super::SyncConfig,
         key: &[u8; 32],
     ) -> CoreResult<()> {
-        let evidence = self.remote_key_evidence(provider, config, key).await;
+        let evidence = Self::remote_key_evidence(provider, config, key).await;
         #[cfg(not(target_os = "android"))]
         self.invalidate_rejected_storage_key(config, &evidence)?;
         if evidence? == RemoteKeyEvidence::KeyCheck {
@@ -973,11 +984,20 @@ impl SyncCore {
         config: &super::SyncConfig,
         key: &[u8; 32],
     ) -> CoreResult<bool> {
-        Ok(self.remote_key_evidence(provider, config, key).await? != RemoteKeyEvidence::None)
+        Self::check_remote_key(provider, config, key).await
+    }
+
+    // The first-launch pairing window has no database or SyncCore instance yet.
+    #[cfg(not(target_os = "android"))]
+    pub(super) async fn check_remote_key(
+        provider: &dyn StorageProvider,
+        config: &super::SyncConfig,
+        key: &[u8; 32],
+    ) -> CoreResult<bool> {
+        Ok(Self::remote_key_evidence(provider, config, key).await? != RemoteKeyEvidence::None)
     }
 
     async fn remote_key_evidence(
-        &self,
         provider: &dyn StorageProvider,
         config: &super::SyncConfig,
         key: &[u8; 32],

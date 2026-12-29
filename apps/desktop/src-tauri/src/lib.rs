@@ -92,7 +92,9 @@ pub fn run() {
         return;
     }
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        .manage(commands::pairing::Pairings::default())
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            commands::pairing::arguments(app, &args);
             if let Some(window) = vault_window::visible_window(app) {
                 let _ = window.show();
                 let _ = window.set_focus();
@@ -205,6 +207,15 @@ pub fn run() {
                 log::warn!("Could not migrate the previous Islune login item: {error}");
             }
             app.manage(vault_window::Controller::new(workspace));
+            if app
+                .state::<vault_window::Controller>()
+                .may_accept_startup_link()
+            {
+                let args = std::env::args_os()
+                    .map(|s| s.into_string().unwrap_or_default())
+                    .collect::<Vec<_>>();
+                commands::pairing::arguments(app.handle(), &args);
+            }
             setup_tray(app.handle())?;
             vault_window::begin(app.handle());
             Ok(())
@@ -362,6 +373,9 @@ pub fn run() {
                 commands::sync::sync_configure,
                 commands::sync::storage_source_delete,
                 commands::sync::storage_verify,
+                commands::pairing::sync_clone_link,
+                commands::pairing::sync_clone_receive,
+                commands::pairing::sync_clone_share,
                 commands::sync::storage_adoption_status,
                 commands::sync::storage_adoption_dismiss,
                 commands::sync::retained_databases,
@@ -412,6 +426,15 @@ pub fn run() {
         .build(context)
         .expect("Islune could not start")
         .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = &event {
+                for url in urls {
+                    commands::pairing::incoming(app, url.as_str());
+                }
+            }
+            if matches!(event, tauri::RunEvent::Exit) {
+                app.state::<commands::pairing::Pairings>().shutdown();
+            }
             if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
                 if storage_maintenance::block_normal_exit(app)
                     || (code != Some(tauri::RESTART_EXIT_CODE)
@@ -699,6 +722,12 @@ fn start_workers(app: &tauri::AppHandle) {
                 if let Err(error) = cleanup_workspace.retained_databases() {
                     log::warn!("Retained database cleanup: {}", error.code);
                 }
+                let cleanup = sync.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(error) = cleanup.cleanup_expired_pairings().await {
+                        log::warn!("Pairing cleanup deferred: {}", error.code);
+                    }
+                });
                 next_retention_check = std::time::Instant::now() + Duration::from_secs(3600);
             }
             if let Err(error) = sync.run_scheduled().await {

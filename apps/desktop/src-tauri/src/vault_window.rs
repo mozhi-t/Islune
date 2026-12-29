@@ -31,11 +31,15 @@ const LOCKED_COMMANDS: &[&str] = &[
     "vault_retry",
     "vault_initialize",
     "vault_recover",
+    "sync_clone_link",
+    "sync_clone_receive",
     "application_exit",
 ];
 
 #[derive(Clone, Serialize)]
 pub(crate) struct VaultStatus {
+    #[serde(rename = "hasCloneLink")]
+    has_clone_link: bool,
     phase: &'static str,
     code: String,
     message: String,
@@ -55,6 +59,7 @@ impl Controller {
             busy: tokio::sync::Mutex::new(()),
             ready: AtomicBool::new(false),
             status: Mutex::new(VaultStatus {
+                has_clone_link: false,
                 phase: "starting",
                 code: String::new(),
                 message: "正在检查数据库".into(),
@@ -62,9 +67,16 @@ impl Controller {
         }
     }
 
+    pub(crate) fn may_accept_startup_link(&self) -> bool {
+        self.workspace
+            .storage_adoption()
+            .is_ok_and(|job| job.is_none())
+    }
+
     fn set_status(&self, phase: &'static str, code: &str, message: &str) {
         if let Ok(mut status) = self.status.lock() {
             *status = VaultStatus {
+                has_clone_link: false,
                 phase,
                 code: code.into(),
                 message: message.into(),
@@ -82,6 +94,37 @@ pub(crate) fn ready(app: &AppHandle) -> bool {
         .is_some_and(|controller| controller.ready.load(Ordering::Acquire))
 }
 
+pub(crate) fn can_initialize(app: &AppHandle) -> bool {
+    let controller = app.state::<Controller>();
+    !ready(app)
+        && controller
+            .status
+            .lock()
+            .is_ok_and(|s| s.phase == "locked" && s.code == "VAULT_NEW")
+}
+
+pub(crate) async fn initialize_paired(
+    app: &AppHandle,
+    verified: &crate::core::sync_core::pairing::Verified,
+    job: uuid::Uuid,
+) -> CoreResult<()> {
+    let controller = app.state::<Controller>();
+    let _busy = controller
+        .busy
+        .try_lock()
+        .map_err(|_| CoreError::new("VAULT_BUSY", "数据库操作正在进行"))?;
+    if !can_initialize(app) {
+        return Err(locked_error());
+    }
+    verified.initialize(
+        &controller.workspace,
+        std::sync::Arc::new(SystemSecretStore),
+        job,
+    )?;
+    controller.set_status("starting", "", "正在重新启动并进行首次同步");
+    Ok(())
+}
+
 pub(crate) fn visible_window(app: &AppHandle) -> Option<WebviewWindow> {
     if ready(app) {
         app.get_webview_window("main")
@@ -96,6 +139,16 @@ pub(crate) fn allows(invoke: &Invoke<tauri::Wry>) -> bool {
     let command = invoke.message.command();
     if command == STARTUP_LOAD {
         return webview.label() == "main";
+    }
+    if matches!(command, "sync_clone_receive" | "sync_clone_link") {
+        return if ready(webview.app_handle()) {
+            webview.label() == "main"
+        } else {
+            webview.label() == LOCKED && can_initialize(webview.app_handle())
+        };
+    }
+    if command == "sync_clone_share" {
+        return webview.label() == "main" && ready(webview.app_handle());
     }
     if ready(webview.app_handle()) {
         if webview.label() == crate::desktop_notifications::WINDOW {
@@ -359,11 +412,18 @@ fn open_main(handle: &AppHandle, state: Option<AppState>) -> CoreResult<()> {
 }
 
 #[tauri::command]
-pub(crate) fn vault_status(controller: tauri::State<Controller>) -> CoreResult<VaultStatus> {
+pub(crate) fn vault_status(
+    controller: tauri::State<Controller>,
+    pairings: tauri::State<crate::commands::pairing::Pairings>,
+) -> CoreResult<VaultStatus> {
     controller
         .status
         .lock()
-        .map(|status| status.clone())
+        .map(|status| {
+            let mut status = status.clone();
+            status.has_clone_link = status.code == "VAULT_NEW" && pairings.has_incoming();
+            status
+        })
         .map_err(|_| locked_error())
 }
 

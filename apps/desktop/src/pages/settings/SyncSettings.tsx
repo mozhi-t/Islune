@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
-import { RefreshCw, Upload } from 'lucide-react';
+import { CopyPlus, RefreshCw, Upload } from 'lucide-react';
 import { Button, confirmDialog, SettingGroup, SettingRow, Toggle } from '@islune/ui';
 import { Link } from 'react-router';
+import { SyncClone } from '../../components/sync-clone/SyncClone';
 import { NumberStepper } from '../../components/NumberStepper';
 import { QueryError } from '../../components/QueryState';
 import { flushSave, registerSave } from '../../services/autosave';
@@ -170,6 +171,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
   const cloudBackupUnavailable = sourceVerified
     ? '存储源已停用。重新启用后即可修改云端备份设置。'
     : '请先验证存储源并完成首次同步，再设置云端备份。';
+  const [cloning, setCloning] = useState(false);
   const [operation, setBusy] = useState('');
   const [verification, setVerification] = useState<'new' | 'resume' | 'preview' | null>(
     '__ISLUNE_STORAGE_ADOPTION__' in window ? 'resume' : null,
@@ -372,6 +374,19 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
               }}
             />
             <SettingGroup title="同步设置">
+              <SettingRow
+                id="setting-sync-clone"
+                title="克隆同步配置"
+                description="通过链接或二维码，让新设备加入已有同步。"
+              >
+                <Button
+                  variant="outline"
+                  disabled={!!busy || !!verification}
+                  onClick={() => setCloning(true)}
+                >
+                  <CopyPlus size={14} aria-hidden /> 开始克隆
+                </Button>
+              </SettingRow>
               <SettingRow
                 id="setting-sync-enabled"
                 title="自动同步"
@@ -682,6 +697,12 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
           )}
         </SettingGroup>
       </section>
+      {cloning && (
+        <SyncClone
+          canShare={!!status.data?.configured && sourceVerified}
+          onClose={() => setCloning(false)}
+        />
+      )}
       {verification && (
         <StorageVerification
           cloudKeyBackupEnabled={config?.cloudKeyBackupEnabled ?? true}

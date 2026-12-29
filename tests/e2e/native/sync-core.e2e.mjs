@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -91,6 +93,29 @@ describe('Islune Sync Core desktop commands', () => {
     await press('同步与备份');
     await shortcut().waitForDisplayed();
     assert.equal(await backupSwitch().isEnabled(), false);
+  });
+
+  it('routes a system invitation to the running app without connecting automatically', async () => {
+    const executable =
+      process.env.ISLUNE_E2E_BINARY ??
+      resolve('target/debug', process.platform === 'win32' ? 'islune.exe' : 'islune');
+    const link = 'islune://sync/clone/v1/EXAMPLE_INVALID';
+    const { dataDirectory } = await invoke('data_info');
+    await promisify(execFile)(executable, [link], {
+      windowsHide: true,
+      timeout: 15000,
+      env: { ...process.env, ISLUNE_DATA_DIR: dataDirectory },
+    });
+    const field = $('[role="dialog"] textarea');
+    await field.waitForDisplayed();
+    assert.equal(await field.getValue(), link);
+    assert.equal(await $('[role="dialog"] [role="alert"]').isExisting(), false);
+    assert.equal((await browser.getUrl()).includes('EXAMPLE_INVALID'), false);
+    await $('button=连接源设备').click();
+    await $('[role="dialog"] [role="alert"]').waitForDisplayed();
+    assert.equal((await invoke('sync_status')).configured, false);
+    await $('button=取消').click();
+    await $('[role="dialog"]').waitForExist({ reverse: true });
   });
 
   it('dispatches legacy settings to S3 and keeps unverified sources offline', async () => {
@@ -219,6 +244,90 @@ describe('Islune Sync Core desktop commands', () => {
         );
         // Data backups created before the change must remain usable without either passphrase.
         await invoke('backup_restore', { path: remote[0].path });
+        assert.equal((await invoke('data_integrity')).ok, true);
+      } finally {
+        await invoke('storage_source_delete');
+      }
+    });
+
+    it('pairs through the real private bucket and grants access only to the approved peer', async () => {
+      await navigate('/');
+      const endpoint = process.env.ISLUNE_TEST_S3_ENDPOINT;
+      assert.match(endpoint, /^http:\/\/127\.0\.0\.1:\d{1,5}$/);
+      const { config } = await invoke('sync_status');
+      const jobId = randomUUID();
+      await invoke('sync_configure', {
+        request: {
+          config: { ...config, provider: 's3', endpoint, bucket, pathStyle: true },
+          accessKey: 'islune-test-access',
+          secretKey: 'islune-test-secret-only',
+        },
+      });
+      try {
+        const verify = (request) => invoke('storage_verify', { jobId, request });
+        const result = await verify({ action: 'begin' });
+        if (result.state === 'confirmSync') {
+          assert.equal(result.changesRoot, false);
+          assert.equal(
+            (await verify({ action: 'confirmSync', changesRoot: false, vaultId: result.vaultId }))
+              .state,
+            'synced',
+          );
+        } else assert.equal(result.state, 'synced');
+        await navigate('/settings');
+        await $('button=同步与备份').click();
+        const start = $('#setting-sync-clone button');
+        await start.waitForClickable();
+        await start.click();
+        await $('button*=我是源设备').waitForClickable();
+        await $('button*=我是源设备').click();
+        await $('[role="dialog"] .clone-qr svg').waitForDisplayed();
+        // Keep the entire invitation and the verification code in the disposable WebView.
+        const accepted = await browser.execute(async () => {
+          const native = window.__TAURI_INTERNALS__;
+          const progress = '__CHANNEL__:' + native.transformCallback(() => {});
+          const link = document.querySelector('.clone-link').value;
+          const id = crypto.randomUUID();
+          const receive = (request, jobId = id) =>
+            native.invoke('sync_clone_receive', { jobId, request, progress });
+          const start = { action: 'connect', link };
+          const { code, state } = await receive(start);
+          window.testPeer = { code, receive, start };
+          const pending = await receive({ action: 'poll' });
+          return (
+            link.startsWith('islune://sync/clone/v1/') &&
+            state === 'waiting' &&
+            pending.state === 'waiting'
+          );
+        });
+        assert.equal(accepted, true);
+        await $('.clone-code').waitForDisplayed();
+        assert.equal(
+          await browser.execute(
+            () =>
+              document.querySelector('.clone-code').textContent.replace(/\s/g, '') ===
+              window.testPeer.code,
+          ),
+          true,
+        );
+        await $('button=允许连接').click();
+        await $('button=取消分享').waitForEnabled();
+        await $('h3*=已授权').waitForDisplayed();
+        const binding = await browser.execute(async () => {
+          const { receive, start } = window.testPeer;
+          const { state } = await receive({ action: 'poll' });
+          const second = await receive(start, crypto.randomUUID()).then(
+            () => 'accepted',
+            (error) => error.code,
+          );
+          await receive({ action: 'cancel' });
+          delete window.testPeer;
+          return { state, second };
+        });
+        assert.deepEqual(binding, { state: 'authorized', second: 'PAIRING_USED' });
+        await $('button=取消分享').click();
+        await $('[role="dialog"]').waitForExist({ reverse: true });
+        assert.equal((await invoke('sync_now')).issues, null);
         assert.equal((await invoke('data_integrity')).ok, true);
       } finally {
         await invoke('storage_source_delete');

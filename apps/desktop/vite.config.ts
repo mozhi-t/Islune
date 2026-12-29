@@ -7,7 +7,10 @@ import { iconChunks } from '../../packages/ui/icon-chunks.ts';
 export default defineConfig({
   publicDir: fileURLToPath(new URL('../../packages/ui/public', import.meta.url)),
   plugins: [react(), tailwindcss()],
-  optimizeDeps: { entries: ['index.html', 'src/pages/**/*.tsx'] },
+  optimizeDeps: {
+    entries: ['index.html', 'src/pages/**/*.tsx'],
+    include: ['@islune/ui > qrcode.react', 'jsqr'],
+  },
   server: { port: 1590, strictPort: true, watch: { ignored: ['**/src-tauri/**'] } },
   clearScreen: false,
   build: {

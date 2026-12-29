@@ -106,6 +106,7 @@ pub(crate) enum StorageVerificationRequest {
         local_data: Option<LocalDataChoice>,
     },
     Resume,
+    RetryMigration,
     SetPassphrase {
         passphrase: String,
     },
@@ -116,6 +117,7 @@ pub(crate) struct StorageAdoptionStatus {
     id: Uuid,
     phase: AdoptionPhase,
     message: Option<String>,
+    paired: bool,
 }
 
 impl SyncCore {
@@ -133,6 +135,7 @@ impl SyncCore {
                 id: task.id,
                 phase: task.phase,
                 message: task.message,
+                paired: task.paired,
             }))
     }
 
@@ -193,6 +196,11 @@ impl SyncCore {
                 let result = self.first_storage_sync(false, report).await;
                 data_changed();
                 VerificationOutcome::from_first_sync(result?)
+            }
+            StorageVerificationRequest::RetryMigration => {
+                let _guard = self.operation_gate.try_lock().map_err(|_| busy())?;
+                self.workspace().retry_paired_adoption(job_id)?;
+                Ok(VerificationOutcome::Restarting)
             }
             StorageVerificationRequest::Resume => {
                 let workspace = self.workspace();
@@ -612,7 +620,7 @@ fn foreign_bucket() -> CoreError {
     )
 }
 
-async fn established_vault(
+pub(super) async fn established_vault(
     provider: &dyn StorageProvider,
     config: &SyncConfig,
 ) -> CoreResult<Option<String>> {
@@ -701,8 +709,10 @@ pub(super) fn discover_bucket_prefix(
 }
 
 fn known_storage_path(path: &str) -> bool {
-    path.strip_prefix("metadata/connection-tests/")
-        .is_some_and(|name| Uuid::parse_str(name).is_ok())
+    super::pairing::object_expiry(path).is_some()
+        || path
+            .strip_prefix("metadata/connection-tests/")
+            .is_some_and(|name| Uuid::parse_str(name).is_ok())
         || (path.starts_with("backups/") && path.ends_with(".islune-backup"))
         || path
             .strip_prefix("snapshots/")

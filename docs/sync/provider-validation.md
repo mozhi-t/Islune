@@ -6,7 +6,7 @@
 | ----------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | AWS S3 PUT/GET/LIST v2/DELETE | 已实现 AWS Rust SDK 1.x 调用、分页、超时、重试委托 SDK         | 已核对官方 SDK endpoint 与 checksum API                                       | 未执行，无账号凭据                                                                  |
 | AWS S3 大备份 multipart       | 已实现 8 MiB 分片、完成和失败 abort                            | AWS SDK 对应 builder 已核对本地下载源码                                       | 未执行                                                                              |
-| MinIO path-style              | 已实现 loopback HTTP/自定义 endpoint/region                    | 固定版本的 MinIO 支持 ListObjectsV2 的 delimiter、StartAfter 和 ETag 条件 GET | 27 项 Rust 集成测试通过，含主源切换、凭据隔离和云端秘钥备份                         |
+| MinIO path-style              | 已实现 loopback HTTP/自定义 endpoint/region                    | 固定版本的 MinIO 支持 ListObjectsV2 的 delimiter、StartAfter 和 ETag 条件 GET | 31 项 Rust 集成测试通过，含主源切换、凭据隔离和云端秘钥备份                         |
 | 七牛 Kodo S3                  | 已实现自定义 endpoint、区域与 path/virtual-host 配置           | 已核对官方兼容 API、区域域名和 S3 空间名要求                                  | 未执行，无七牛测试账号                                                              |
 | 其他 S3 兼容服务              | 通用配置与基础调用已实现                                       | 厂商预设的连接参数见下表，具体 API 兼容性需单独验证                           | 未执行                                                                              |
 | 加密根秘钥首次备份            | 已实现条件写探测、If-None-Match:*、已有身份校验、读回验证      | AWS SDK builder 提供该字段；七牛等服务不能假定支持                            | 本机 MinIO 条件写、首次发布和第三设备使用保护口令解锁同步通过；其他 Provider 未测   |
@@ -62,7 +62,7 @@ MinIO 仅监听 loopback 的 `127.0.0.1:9000` / `127.0.0.1:9001`（MinIO 还可�
 
 指定 `-Port N` 后，API 监听本机端口 N，控制台使用 N+1，测试目录为 `.test-runtime/minio-N`。启动和停止同一实例时请传入相同的端口。
 
-`-Action Native` 为每次测试创建独立的空桶，运行 [Windows 原生命令用例](../../tests/e2e/native/sync-core.e2e.mjs)。用例使用私有测试工作区，验证旧配置、协议分派、冲突处理、首次同步、根秘钥导入导出、云端秘钥备份开关、保护口令验证、修改、删除、备份与恢复。测试结束时移除测试工作区的主源凭据。默认的 `Run` 操作只运行 Rust 集成测试。
+`-Action Native` 为每次测试创建独立的空桶，运行 [Windows 原生命令用例](../../tests/e2e/native/sync-core.e2e.mjs)。用例使用私有测试工作区，验证旧配置、协议分派、冲突处理、首次同步、根秘钥导入导出、云端秘钥备份开关、保护口令验证、修改、删除、备份与恢复，以及系统链接唤起、二维码展示、双端核对码和一次性授权。测试结束时移除测试工作区的主源凭据。默认的 `Run` 操作只运行 Rust 集成测试。
 
 若复用默认端口已启动的测试服务，在当前终端配置：
 
@@ -78,6 +78,10 @@ cargo test -p islune minio_ --locked -- --ignored --nocapture
 
 | 测试函数                                                                         | 覆盖场景                                                                                                                                                                                                                            |
 | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `minio_pairing_authorizes_one_device_and_bootstraps_a_fresh_workspace`           | 私有桶一次性配对，拒绝替换接收者，公开链接不能直接获得凭据。新库使用源设备根秘钥，保留独立的设备身份，重启后走首次同步                                                                                                              |
+| `minio_pairing_revocation_errors_and_retries_never_replace_local_data`           | 双向取消，远端根秘钥校验失败后沿用当前会话重试，只清理过期配对对象                                                                                                                                                                  |
+| `minio_pairing_migrates_only_after_the_local_choice_and_retains_both_originals`  | 已有数据时等待用户选择，验证合并和舍弃路径，模拟迁移中断并从保留的原库重试                                                                                                                                                          |
+| `minio_pairing_flushes_enabled_changes_and_refuses_a_changed_source`             | 源设备只在启用自动同步时发布待传改动，主源变化后旧邀请不能授权                                                                                                                                                                      |
 | `minio_only_the_selected_source_receives_sync_and_backups`                       | 切换主源后不沿用旧凭据，仅向新主源写入同步日志和云备份，原主源对象集合不变                                                                                                                                                          |
 | `minio_root_key_backup_switch_controls_manual_scheduled_and_verification_writes` | 验证时设置保护口令、手动同步和定时任务遵守云端秘钥备份开关，关闭后数据库备份仍正常。重新开启时校验加密副本，不覆盖其他保护口令生成的备份                                                                                            |
 | `minio_passphrase_change_and_removal_reject_stale_devices_and_keep_the_root`     | 验证口令修改与删除使用版本条件写入。旧验证结果不能删除新副本，旧设备不会自动重新上传。重新设置口令后，其他设备可以获取同一根秘钥。                                                                                                  |
@@ -92,7 +96,7 @@ cargo test -p islune minio_ --locked -- --ignored --nocapture
 | `minio_deleted_attachment_reclaims_only_the_last_owner_bytes`                    | 部分所有者删除时保留共享文件，最后一个删除后回收设备文件和远端分块，新设备不会重新下载已删除附件                                                                                                                                    |
 | `minio_legacy_attachment_migrates_and_later_reclaims_its_chunks`                 | 读取旧版清单和分块，将删除发布到新版目录，回收旧版分块                                                                                                                                                                              |
 
-运行 `scripts/test-sync.ps1`，27 项通过，脚本自动停止隔离 MinIO。新增协议路径已在该环境验证，实际云端供应商仍待分别验证。
+运行 `scripts/test-sync.ps1`，31 项通过，脚本自动停止隔离 MinIO。新增协议路径已在该环境验证，实际云端供应商仍待分别验证。
 
 早期测试覆盖了官方固定源码构建、HTTP 健康检查、AWS Python SDK 建桶、重复启动复用、停止和重启，以及端口已有监听时拒绝启动。随后运行 `.\scripts\test-sync.ps1 -KeepRunning`，Windows x86_64 的 Rust test profile 三项真实集成全部通过：`3 passed; 0 failed; 0 ignored; 72 filtered out; finished in 14.41s`。src/main.rs 目标无匹配测试，正常返回成功。测试没有自动删除整套远端测试 Vault；专用测试 Bucket 的清理由测试环境维护者执行。
 

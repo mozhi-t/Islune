@@ -8,6 +8,8 @@ mod configuration;
 pub(crate) mod encryption;
 mod engine;
 mod maintenance;
+#[cfg(not(target_os = "android"))]
+pub(crate) mod pairing;
 mod plugin_data;
 mod provider;
 mod recovery;

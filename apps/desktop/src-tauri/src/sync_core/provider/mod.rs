@@ -17,6 +17,22 @@ pub(super) use config::{decode_provider, is_request_failure, is_storage_error};
 /// writes with a read followed by an unconditional overwrite.
 #[async_trait]
 pub trait StorageProvider: Send + Sync {
+    /// Short-lived access to one readable invitation and one fixed-size reply.
+    /// Never hand out a list capability or a credential to an unpaired client.
+    #[cfg(not(target_os = "android"))]
+    async fn pairing_urls(
+        &self,
+        _offer: &str,
+        _reply: &str,
+        _size: usize,
+        _ttl: std::time::Duration,
+    ) -> CoreResult<(String, String)> {
+        Err(CoreError::new(
+            "PAIRING_UNSUPPORTED",
+            "此存储源尚不支持克隆同步配置",
+        ))
+    }
+
     async fn put(&self, key: &str, bytes: Vec<u8>) -> CoreResult<()>;
     async fn get(&self, key: &str, max_size: usize) -> CoreResult<Vec<u8>>;
     /// Only a missing key is None. Permission and connection errors propagate.

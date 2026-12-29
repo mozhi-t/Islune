@@ -3,6 +3,11 @@
   "productName": "Islune",
   "version": "0.1.1-beta.2",
   "identifier": "io.github.mozhi-t.islune",
+  "plugins": {
+    "deep-link": {
+      "desktop": { "schemes": ["islune"] }
+    }
+  },
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1590",

@@ -86,6 +86,11 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
       '存储源设置',
       `对象存储 存储厂商 S3 AWS 驱动 Endpoint 服务器地址 Region 区域 Bucket 存储桶 空间 Path-style 路径式 Access Key Secret Key 访问凭据 账号 密钥 保存配置 测试连接 验证配置 ${storageProviders.map(({ id, name }) => `${id} ${name}`).join(' ')}`,
     ],
+    [
+      'sync-clone',
+      '克隆同步配置',
+      '快速配置同步 换机 新设备 源设备 扫码 二维码 同步链接 配对 授权',
+    ],
     ['sync-enabled', '自动同步', '自动任务 同步设置 多设备 云端'],
     ['sync-interval', '同步间隔（分钟）', '自动任务 同步设置 频率 周期'],
     ['sync-now', '立即同步', '手动 上次同步 云端'],

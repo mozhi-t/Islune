@@ -60,6 +60,11 @@ Windows 壁纸材质由桌面端原生样式提供，单独校验文件哈希。
 | [apps/desktop/src/components/PageHeader.tsx](../../apps/desktop/src/components/PageHeader.tsx)                       | `PageHeader`                                                                                                                                                       |
 | [apps/desktop/src/components/PluginContributions.tsx](../../apps/desktop/src/components/PluginContributions.tsx)     | `ContributionLinks`、`PluginPages`、`PluginSettings`                                                                                                               |
 | [RootKeyText.tsx](../../apps/desktop/src/components/RootKeyText.tsx)                                                 | `RootKeyText`                                                                                                                                                      |
+| [JoinDialog.tsx](../../apps/desktop/src/components/sync-clone/JoinDialog.tsx)                                        | `JoinDialog`                                                                                                                                                       |
+| [PairingStatus.tsx](../../apps/desktop/src/components/sync-clone/PairingStatus.tsx)                                  | `Remaining`、`VerificationCode`                                                                                                                                    |
+| [QrScanner.tsx](../../apps/desktop/src/components/sync-clone/QrScanner.tsx)                                          | `QrScanner`                                                                                                                                                        |
+| [ShareDialog.tsx](../../apps/desktop/src/components/sync-clone/ShareDialog.tsx)                                      | `ShareDialog`                                                                                                                                                      |
+| [SyncClone.tsx](../../apps/desktop/src/components/sync-clone/SyncClone.tsx)                                          | `IncomingClone`、`SyncClone`                                                                                                                                       |
 | [apps/desktop/src/components/ShortcutSettings.tsx](../../apps/desktop/src/components/ShortcutSettings.tsx)           | `ShortcutSettings`                                                                                                                                                 |
 | [apps/desktop/src/pages/dashboard/Dashboard.tsx](../../apps/desktop/src/pages/dashboard/Dashboard.tsx)               | `Dashboard`                                                                                                                                                        |
 | [apps/desktop/src/pages/plugins/Plugins.tsx](../../apps/desktop/src/pages/plugins/Plugins.tsx)                       | `PermissionChoices`、`PluginIcon`、`Plugins`                                                                                                                       |
@@ -87,6 +92,8 @@ Windows 壁纸材质由桌面端原生样式提供，单独校验文件哈希。
 | [apps/desktop/src/styles/app.css](../../apps/desktop/src/styles/app.css)                                         | [packages/ui/src/recipes/styles-app.css](../../packages/ui/src/recipes/styles-app.css)                                         |
 
 ## 第三方视图与原生控件
+
+`@islune/plugin-sdk/ui` 提供 `QRCodeSVG`，只负责将文本绘制为二维码。克隆同步配置时，宿主用 `video` 预览摄像头画面，通过 `canvas` 和 `jsQR` 在本机识别图像。共享组件不授予插件摄像头、配对或存储源访问权限。
 
 主程序使用的 Lucide、Recharts、Tiptap 及其扩展、Excalidraw、React Grid Layout 都有 SDK 子入口。React/Suspense 和路由属于调用方的渲染与导航编排；外观由相同组件和样式提供。编辑器与白板的数据读取、附件 URL 和保存回调由插件提供。详见 [使用指南](ui.md#主程序使用的第三方视图库)。
 

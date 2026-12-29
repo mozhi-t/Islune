@@ -67,7 +67,7 @@ type Outcome =
   | { state: 'recoveryKey'; vaultId: string }
   | Confirm;
 type Request =
-  | { action: 'begin' | 'resume' }
+  | { action: 'begin' | 'resume' | 'retryMigration' }
   | {
       action: 'recoveryKey';
       vaultId: string;
@@ -91,6 +91,7 @@ type View =
   | { kind: 'passphrase'; synchronized: boolean; conflicts?: number }
   | { kind: 'failed'; message: string; retry: () => void };
 interface Adoption {
+  paired?: boolean;
   id: string;
   phase: 'queued' | 'ready' | 'failed' | 'complete';
   message: string | null;
@@ -150,6 +151,7 @@ async function runPreview(
     case 'setPassphrase':
       await stage('passphrase');
       return { state: 'ready' };
+    case 'retryMigration':
     case 'resume':
       return { state: 'ready' };
   }
@@ -173,6 +175,7 @@ export function StorageVerification({
   const running = useRef(false);
   const started = useRef(false);
   const job = useRef<string>(crypto.randomUUID());
+  const [paired, setPaired] = useState(false);
   const [view, setView] = useState<View>({ kind: 'progress' });
   const [exitProtected, setExitProtected] = useState(resume);
   const [exitWarning, setExitWarning] = useState('');
@@ -193,7 +196,8 @@ export function StorageVerification({
     const synchronized =
       view.kind === 'passphrase' ? view.synchronized : request.action !== 'begin';
     const conflicts = view.kind === 'passphrase' ? view.conflicts : undefined;
-    if (request.action === 'confirmSync') setExitProtected(true);
+    if (request.action === 'confirmSync' || request.action === 'retryMigration')
+      setExitProtected(true);
     setView({ kind: 'progress' });
     setRecoveryKey('');
     setPassphrase('');
@@ -207,7 +211,9 @@ export function StorageVerification({
             ? 'passphrase'
             : request.action === 'confirmSync' && request.changesRoot
               ? 'checkRoot'
-              : 'syncPlan';
+              : request.action === 'retryMigration'
+                ? 'changeRoot'
+                : 'syncPlan';
     setProgress({ step: initialStep });
     let unsubscribe: (() => void) | undefined;
     try {
@@ -295,6 +301,7 @@ export function StorageVerification({
           return;
         }
         job.current = adoption.id;
+        setPaired(!!adoption.paired);
         if (adoption.phase === 'ready') void execute({ action: 'resume' });
         if (adoption.phase === 'complete') {
           setExitProtected(false);
@@ -304,12 +311,15 @@ export function StorageVerification({
           setView({
             kind: 'failed',
             message: adoption.message || '数据库迁移尚未完成。',
-            retry: () =>
-              void call('storage_adoption_dismiss', { jobId: job.current }).then(() => {
-                setExitProtected(false);
-                setExitWarning('');
-                return execute({ action: 'begin' });
-              }),
+            retry:
+              adoption.paired && adoption.phase === 'failed'
+                ? () => void execute({ action: 'retryMigration' })
+                : () =>
+                    void call('storage_adoption_dismiss', { jobId: job.current }).then(() => {
+                      setExitProtected(false);
+                      setExitWarning('');
+                      return execute({ action: 'begin' });
+                    }),
           });
         }
       } catch (error) {
@@ -352,7 +362,7 @@ export function StorageVerification({
       onOpenChange={(open) => {
         if (!open) void close();
       }}
-      title={preview ? '验证存储源（预演）' : '验证存储源'}
+      title={preview ? '验证存储源（预演）' : paired ? '快速配置同步' : '验证存储源'}
     >
       <div
         className="storage-verification"

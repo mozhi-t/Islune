@@ -40,6 +40,7 @@ import {
   Toast,
   ToastViewport,
 } from '@islune/ui';
+import { IncomingClone } from '../components/sync-clone/SyncClone';
 import { call, settings, type PluginInfo } from '../services/core';
 import {
   NotificationCenter,
@@ -774,6 +775,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
       <NotificationCenter open={notificationsOpen} onOpenChange={setNotificationsOpen} />
       <CommandPalette />
       <QuickCapture />
+      {ready && !onStartupReady && <IncomingClone />}
       <Onboarding ready={ready && !onStartupReady} />
       <CatalogPluginUpdateController />
       {ready && !onStartupReady && <PluginDataPrompts notify={store.notify} />}

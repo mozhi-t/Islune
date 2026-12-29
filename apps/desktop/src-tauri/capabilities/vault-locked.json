@@ -8,6 +8,8 @@
     "allow-vault-retry",
     "allow-vault-initialize",
     "allow-vault-recover",
+    "allow-sync-clone-link",
+    "allow-sync-clone-receive",
     "allow-application-exit"
   ]
 }

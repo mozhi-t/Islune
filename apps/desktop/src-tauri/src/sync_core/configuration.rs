@@ -192,7 +192,11 @@ impl SyncCore {
         Ok(())
     }
 
-    fn persist_configuration(&self, config: &SyncConfig, remote_changed: bool) -> CoreResult<()> {
+    pub(super) fn persist_configuration(
+        &self,
+        config: &SyncConfig,
+        remote_changed: bool,
+    ) -> CoreResult<()> {
         if remote_changed {
             let mut connection = self.db.connection.lock().map_err(|_| poisoned())?;
             let tx = connection.transaction()?;

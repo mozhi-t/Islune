@@ -16,7 +16,11 @@ plugin-data/chunks/<插件ID的SHA-256>/<修订UUID>/<8位块号>.enc
 backups/<backup-name>.islune-backup
 backups/<backup-name>.metadata.enc
 snapshots/<12位时间窗口>.snapshot.enc
+metadata/pairing/<过期秒数>-<会话 UUID>/offer
+metadata/pairing/<过期秒数>-<会话 UUID>/request
 ```
+
+[配对临时对象](pairing.md)只在克隆同步配置时创建，不进入变更日志、快照和备份。过期秒数为 10 位 Unix 时间戳。
 
 ## 变更
 
