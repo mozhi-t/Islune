@@ -1,6 +1,6 @@
 # Provider 兼容性与验证矩阵
 
-下表记录适配范围和实测环境。AWS 与七牛尚未进行云端实测。
+下表记录适配范围和实测环境。桌面端的厂商预设仅用于填写连接参数，公有云服务尚未使用真实账户进行同步实测。
 
 | 服务/能力                     | 适配代码                                                       | 资料核对                                                                      | 实际网络验证                                                                        |
 | ----------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
@@ -8,13 +8,32 @@
 | AWS S3 大备份 multipart       | 已实现 8 MiB 分片、完成和失败 abort                            | AWS SDK 对应 builder 已核对本地下载源码                                       | 未执行                                                                              |
 | MinIO path-style              | 已实现 loopback HTTP/自定义 endpoint/region                    | 固定版本的 MinIO 支持 ListObjectsV2 的 delimiter、StartAfter 和 ETag 条件 GET | 10 项 Rust 集成测试通过（25.45 秒）                                                 |
 | 七牛 Kodo S3                  | 已实现自定义 endpoint、区域与 path/virtual-host 配置           | 已核对官方兼容 API、区域域名和 S3 空间名要求                                  | 未执行，无七牛测试账号                                                              |
-| 其他 S3 兼容服务              | 通用配置与基础调用已实现                                       | 未逐家核对，不能据此宣称均兼容                                                | 未执行                                                                              |
+| 其他 S3 兼容服务              | 通用配置与基础调用已实现                                       | 厂商预设的连接参数见下表，具体 API 兼容性需单独验证                           | 未执行                                                                              |
 | 恢复口令 envelope 首次发布    | 已实现条件写探测、If-None-Match:*、已有身份校验、读回验证      | AWS SDK builder 提供该字段；七牛等服务不能假定支持                            | 本机 MinIO 条件写、首次发布和第三设备仅口令解锁同步通过；其他 Provider 未测         |
 | 错误凭据/网络中断             | 返回脱敏错误，上传状态延后确认，本地待同步数据保留             | 代码路径已审查                                                                | MinIO 错误凭据脱敏拒绝、不可达端点队列保留及重连、PUT 成功回包丢失后的 SDK 重试通过 |
 | 客户端加密/恢复密钥           | XChaCha20-Poly1305、Argon2id 与绑定 AAD 已实现；单元测试已编写 | RustCrypto 官方 API 已核对                                                    | 本机 MinIO 加密交换、恢复、损坏密文拒绝与错误密钥禁止上传通过                       |
 | 系统 keyring                  | 按 Windows/macOS/Linux 配置原生安全存储后端                    | 使用 keyring 3 API，不提供明文降级                                            | 本文件 MinIO 测试使用内存 Store；系统 keyring 的桌面验收结果见 PROGRESS.md          |
 | 本地 Online Backup 与恢复     | 已实现在线快照、分块加密归档、安全备份和设备重置；测试已编写   | rusqlite backup/SQLite 官方资料已核对                                         | MinIO 远端快照、安全备份、替换当前数据及重接后续云变更通过                          |
 | Core 静态 SQL                 | 从 sync/services 源码提取并在 SQLite 当前 Schema 上编译        | 60 条语句的列名/SQL/参数已核对                                                | Python SQLite EXPLAIN 60/60 通过；这不是 Rust 集成测试通过                          |
+
+## 桌面端厂商预设
+
+[预设表](../../apps/desktop/src/pages/settings/storage-providers.ts) 使用公网 S3 API 端点。下表的 `{region}` 指存储桶所在区域，默认采用虚拟主机式寻址。新增区域时请核对厂商的 S3 专用域名、HTTPS 支持和签名区域。首次同步和恢复口令功能仍需通过客户端验证。
+
+| 厂商与官方资料                                                                                                                                                         | 连接参数                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| [缤纷云 S4](https://docs.bitiful.com/developer/s3/compatibility)                                                                                                       | `s3.bitiful.net`，固定区域 `cn-east-1`，使用子账户密钥                                        |
+| [七牛云 Kodo](https://developer.qiniu.com/products/kodo/development-guidelines/aws-s3-compatible/0-s3-access-domainname)                                               | `s3.{region}.qiniucs.com`，使用 S3 空间名                                                     |
+| [阿里云 OSS](https://help.aliyun.com/zh/oss/developer-reference/use-aws-sdks-to-access-oss) · [地域](https://help.aliyun.com/zh/oss/user-guide/regions-and-endpoints)  | `s3.oss-{region}.aliyuncs.com`                                                                |
+| [腾讯云 COS](https://cloud.tencent.com/document/product/436/41284) · [地域](https://cloud.tencent.com/document/product/436/6224)                                       | `cos.{region}.myqcloud.com`，桶名包含 APPID                                                   |
+| [火山引擎 TOS](https://docs.volcengine.com/docs/torch-object-storage/regions-and-endpoints?lang=zh)                                                                    | `tos-s3-{region}.volces.com`                                                                  |
+| [百度智能云 BOS](https://cloud.baidu.com/doc/BOS/s/xjwvyq9l4)                                                                                                          | `s3.{region}.bcebos.com`，仅列出支持 HTTPS 的区域                                             |
+| [Amazon S3](https://docs.aws.amazon.com/general/latest/gr/s3.html)                                                                                                     | 不覆盖 SDK 根据区域选择的端点                                                                 |
+| [Cloudflare R2](https://developers.cloudflare.com/r2/api/s3/api/) · [辖区端点](https://developers.cloudflare.com/r2/reference/data-location/)                          | `{accountId}.r2.cloudflarestorage.com`，区域 `auto`，路径式寻址。受辖区限制的桶使用自定义配置 |
+| [Backblaze B2](https://www.backblaze.com/docs/cloud-storage-call-the-s3-compatible-api)                                                                                | `s3.{region}.backblazeb2.com`，使用 keyID 和 applicationKey                                   |
+| [Wasabi](https://docs.wasabi.com/docs/service-urls-for-wasabis-storage-regions)                                                                                        | `s3.{region}.wasabisys.com`                                                                   |
+| [DigitalOcean Spaces](https://docs.digitalocean.com/products/spaces/reference/aws-sdks/) · [地域](https://docs.digitalocean.com/products/spaces/details/availability/) | `{datacenter}.digitaloceanspaces.com`，签名区域设为 `us-east-1`                               |
+| [MinIO](https://docs.min.io/aistor/administration/objects-and-versioning/) 及自定义 S3                                                                                 | 端点由用户指定，默认 `us-east-1` 和路径式寻址，可修改                                         |
 
 ## 真实集成测试入口
 

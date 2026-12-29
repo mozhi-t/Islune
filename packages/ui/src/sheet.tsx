@@ -4,7 +4,7 @@ import { createContext, useState, type ReactNode } from 'react';
 import { Button, type ButtonProps } from './button';
 import { FieldVariantContext } from './field-context';
 
-export const SheetDialogContext = createContext<HTMLElement | null>(null);
+export const SheetPopoverContext = createContext<HTMLElement | null>(null);
 
 export function Sheet({
   open,
@@ -32,7 +32,7 @@ export function Sheet({
   className?: string;
 }) {
   const side = placement === 'right';
-  const [dialog, setDialog] = useState<HTMLElement | null>(null);
+  const [popoverContainer, setPopoverContainer] = useState<HTMLElement | null>(null);
   return (
     <FieldVariantContext.Provider value="secondary">
       <HeroSheet
@@ -46,7 +46,7 @@ export function Sheet({
           <HeroSheet.Content
             className={`islune-sheet-content${side ? ' islune-sheet-side' : compact ? ' islune-sheet-compact' : ''}${className ? ` ${className}` : ''}`}
           >
-            <HeroSheet.Dialog ref={setDialog} className="islune-sheet-dialog">
+            <HeroSheet.Dialog className="islune-sheet-dialog">
               {!side && <HeroSheet.Handle />}
               <HeroSheet.Header className="islune-sheet-header">
                 <HeroSheet.Heading>{title}</HeroSheet.Heading>
@@ -62,12 +62,13 @@ export function Sheet({
                   </Button>
                 </HeroSheet.Close>
               </HeroSheet.Header>
-              <SheetDialogContext.Provider value={dialog}>
+              <SheetPopoverContext.Provider value={popoverContainer}>
                 <HeroSheet.Body className="islune-sheet-body">{children}</HeroSheet.Body>
                 {footer && (
                   <HeroSheet.Footer className="islune-sheet-footer">{footer}</HeroSheet.Footer>
                 )}
-              </SheetDialogContext.Provider>
+              </SheetPopoverContext.Provider>
+              <div ref={setPopoverContainer} data-slot="sheet-popovers" />
             </HeroSheet.Dialog>
           </HeroSheet.Content>
         </HeroSheet.Backdrop>

@@ -1008,7 +1008,7 @@
         "Toggle"
       ],
       "styles": "./ui/recipes.css",
-      "note": "使用 HeroUI 控件和底部 Sheet 管理 S3 配置，状态圆点与文字由设置页的共享样式呈现。"
+      "note": "底部 Sheet 通过独占一行的 HeroUI Select 分别选择存储源和存储区域。表单与选项使用统一的控件字号，状态圆点与文字使用设置页的共享样式。"
     },
     "apps/desktop/src/pages/settings/StorageVerification.tsx#StorageVerification": {
       "presentation": [
@@ -1198,7 +1198,7 @@
     "apps/desktop/src/pages/settings/SettingsSearch.tsx": "1d7ebe219223845c0254366d7e76cd755826517737880576e1236d1b25adea98",
     "apps/desktop/src/pages/settings/StorageActions.tsx": "2183a62d09584ebe33acbd649f376908deaa6c41bc471ed104818930a1a1ab46",
     "apps/desktop/src/pages/settings/StorageAnalysis.tsx": "db8a701d3bb63178acd2864dc5fe7991cd8d1503afa1c805c45193673d8e8030",
-    "apps/desktop/src/pages/settings/StorageSourceSettings.tsx": "91c90a414ee938855b1b24aeda32987a3c38964c2c38df5354808eb727ce685d",
+    "apps/desktop/src/pages/settings/StorageSourceSettings.tsx": "c04c94454e332758dd61949a0b8bfc70a0d137d8bcf0e41a2f4deb35b1c2c77f",
     "apps/desktop/src/pages/settings/StorageVerification.tsx": "6e864d3667fe1e74598c4fc54c9851292c893791c3ef7b48c84c4f4ce492683a",
     "apps/desktop/src/pages/settings/RetainedDatabases.tsx": "5686d8300a257f5a5eba8ba7026f804f2590894f5428fc30a57923f94d2cd9fc",
     "apps/desktop/src/pages/settings/SyncSettings.tsx": "21e879ac800708b82f39450c3f47af2634501db759a6a6de6b839b0ceb4185cd",
