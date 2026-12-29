@@ -30,7 +30,7 @@ fn minio_provider_lists_more_than_one_thousand_objects_without_loss() {
     runtime(async {
         let (_directory, _database, service) = workspace();
         let config = configure_minio(&service, minio_config(&service)).await;
-        let provider = Arc::new(service.provider(&config).await.unwrap());
+        let provider = Arc::new(service.primary_provider(&config).await.unwrap());
         let prefix = format!("{}/pagination/", vault_prefix(&config));
         const OBJECTS: usize = 1_017;
         const CONCURRENT: usize = 16;
@@ -96,7 +96,7 @@ fn minio_credentials_and_offline_endpoint_preserve_queue_until_reconnected() {
         .unwrap();
         let original_queue = queued_operations(&a);
         assert!(!original_queue.is_empty());
-        let provider = service_b.provider(&config).await.unwrap();
+        let provider = service_b.primary_provider(&config).await.unwrap();
         let prefix = format!("{}/", vault_prefix(&config));
         let remote_before = provider.list(&prefix).await.unwrap();
         let wrong_access = format!("islune-invalid-{}", uuid::Uuid::new_v4());
@@ -130,7 +130,7 @@ fn minio_credentials_and_offline_endpoint_preserve_queue_until_reconnected() {
         drop(reservation);
         assert!(TcpStream::connect_timeout(&unavailable, Duration::from_millis(250)).is_err());
         let mut offline = config.clone();
-        offline.endpoint = format!("http://{unavailable}");
+        offline.s3_mut().endpoint = format!("http://{unavailable}");
         service_a.configure(minio_request(offline)).unwrap();
         let failure = service_a.test_connection().await.unwrap_err();
         assert_eq!(failure.code, "S3_REQUEST_FAILED");
@@ -377,8 +377,9 @@ fn minio_dropped_successful_put_ack_is_retried_idempotently() {
     runtime(async {
         let (_directory, _database, service) = workspace();
         let direct_config = configure_minio(&service, minio_config(&service)).await;
-        let direct = service.provider(&direct_config).await.unwrap();
+        let direct = service.primary_provider(&direct_config).await.unwrap();
         let authority = direct_config
+            .s3()
             .endpoint
             .strip_prefix("http://")
             .unwrap()
@@ -388,8 +389,8 @@ fn minio_dropped_successful_put_ack_is_retried_idempotently() {
         assert!(addresses.iter().all(|address| address.ip().is_loopback()));
         let mut proxy = DropPutAcknowledgement::start(addresses[0]).unwrap();
         let mut proxy_config = direct_config.clone();
-        proxy_config.endpoint = format!("http://{}", proxy.address);
-        let via_proxy = service.provider(&proxy_config).await.unwrap();
+        proxy_config.s3_mut().endpoint = format!("http://{}", proxy.address);
+        let via_proxy = service.primary_provider(&proxy_config).await.unwrap();
         let prefix = format!("{}/lost-ack/", vault_prefix(&direct_config));
         let object = format!("{prefix}same-operation.bin");
         let body =

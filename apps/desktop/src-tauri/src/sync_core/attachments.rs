@@ -1,12 +1,10 @@
 use super::{
     super::error::{CoreError, CoreResult},
-    SyncConfig, SyncReport, SyncService,
+    StorageProvider, SyncConfig, SyncCore, SyncReport,
     backup::file_hash,
     encryption,
     engine::SyncFailures,
-    poisoned,
-    provider::S3Provider,
-    vault_prefix,
+    poisoned, vault_prefix,
 };
 use crate::core::attachment_staging::StagedAttachment;
 use rusqlite::{OptionalExtension, params};
@@ -191,7 +189,7 @@ fn validate_manifest(prefix: &str, object: &str, manifest: &AttachmentManifest) 
 }
 
 async fn read_manifest(
-    provider: &S3Provider,
+    provider: &dyn StorageProvider,
     prefix: &str,
     key: &[u8; 32],
     object: &str,
@@ -251,7 +249,7 @@ fn record_tombstones(
 }
 
 async fn write_encrypted<T: Serialize>(
-    provider: &S3Provider,
+    provider: &dyn StorageProvider,
     key: &[u8; 32],
     object: &str,
     value: &T,
@@ -274,10 +272,10 @@ fn decode_catalog(key: &[u8; 32], object: &str, bytes: &[u8]) -> CoreResult<Cata
     )?)?)
 }
 
-impl SyncService {
+impl SyncCore {
     pub(super) async fn sync_attachments(
         &self,
-        provider: &S3Provider,
+        provider: &dyn StorageProvider,
         config: &SyncConfig,
         key: &[u8; 32],
         report: &mut SyncReport,
@@ -296,7 +294,7 @@ impl SyncService {
 
     pub(super) async fn upload_attachments(
         &self,
-        provider: &S3Provider,
+        provider: &dyn StorageProvider,
         config: &SyncConfig,
         key: &[u8; 32],
         report: &mut SyncReport,
@@ -444,7 +442,7 @@ impl SyncService {
 
     async fn publish_attachment(
         &self,
-        provider: &S3Provider,
+        provider: &dyn StorageProvider,
         key: &[u8; 32],
         publisher: &AttachmentPublisher<'_>,
         catalog: &mut Catalog,
@@ -515,7 +513,7 @@ impl SyncService {
 
     async fn upload_chunks(
         &self,
-        provider: &S3Provider,
+        provider: &dyn StorageProvider,
         key: &[u8; 32],
         source: &Path,
         manifest: &AttachmentManifest,
@@ -546,7 +544,7 @@ impl SyncService {
 
     pub(super) async fn download_attachments(
         &self,
-        provider: &S3Provider,
+        provider: &dyn StorageProvider,
         key: &[u8; 32],
         prefix: &str,
         report: &mut SyncReport,
@@ -736,7 +734,7 @@ impl SyncService {
 
     async fn receive_attachment(
         &self,
-        provider: &S3Provider,
+        provider: &dyn StorageProvider,
         key: &[u8; 32],
         object: &str,
         manifest: &AttachmentManifest,
@@ -819,7 +817,7 @@ impl SyncService {
 
     async fn collect_superseded_uploads(
         &self,
-        provider: &S3Provider,
+        provider: &dyn StorageProvider,
         publisher: &str,
         catalog: &Catalog,
         failures: &mut SyncFailures,
@@ -858,7 +856,7 @@ impl SyncService {
 
     async fn reclaim_deleted_attachments(
         &self,
-        provider: &S3Provider,
+        provider: &dyn StorageProvider,
         prefix: &str,
         failures: &mut SyncFailures,
     ) -> CoreResult<()> {
@@ -925,7 +923,11 @@ impl SyncService {
     }
 }
 
-async fn load_catalog(provider: &S3Provider, key: &[u8; 32], object: &str) -> CoreResult<Catalog> {
+async fn load_catalog(
+    provider: &dyn StorageProvider,
+    key: &[u8; 32],
+    object: &str,
+) -> CoreResult<Catalog> {
     match provider.get_optional(object, MANIFEST_LIMIT).await? {
         Some(bytes) => decode_catalog(key, object, &bytes),
         None => Ok(Catalog::new()),

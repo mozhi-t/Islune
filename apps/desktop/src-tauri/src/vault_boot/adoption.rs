@@ -1,5 +1,5 @@
 use super::*;
-use crate::core::{database::settings, sync::SyncConfig};
+use crate::core::{database::settings, sync_core::SyncConfig};
 use chrono::{DateTime, Duration, Utc};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -319,7 +319,8 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::sync::{StorageSourceHealth, credentials::MemorySecretStore};
+    use crate::core::credentials::MemorySecretStore;
+    use crate::core::sync_core::{ProviderConfig, S3Config, StorageSource, StorageSourceHealth};
 
     #[test]
     fn adoption_copies_records_to_the_new_key_and_retires_the_old_database() {
@@ -352,8 +353,14 @@ mod tests {
                 old_key.id.clone(),
                 SyncConfig {
                     vault_id: target.id.clone(),
-                    bucket: "existing".into(),
-                    storage_source_verification: StorageSourceHealth::Healthy,
+                    primary: StorageSource {
+                        provider: ProviderConfig::S3(S3Config {
+                            bucket: "existing".into(),
+                            ..Default::default()
+                        }),
+                        verification: StorageSourceHealth::Healthy,
+                        ..Default::default()
+                    },
                     ..SyncConfig::default()
                 },
                 LocalDataChoice::Merge,
@@ -451,8 +458,14 @@ mod tests {
                 old_key.id.clone(),
                 SyncConfig {
                     vault_id: target.id.clone(),
-                    bucket: "existing".into(),
-                    storage_source_verification: StorageSourceHealth::Healthy,
+                    primary: StorageSource {
+                        provider: ProviderConfig::S3(S3Config {
+                            bucket: "existing".into(),
+                            ..Default::default()
+                        }),
+                        verification: StorageSourceHealth::Healthy,
+                        ..Default::default()
+                    },
                     ..SyncConfig::default()
                 },
                 LocalDataChoice::Discard,

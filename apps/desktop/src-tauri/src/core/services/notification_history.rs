@@ -1,8 +1,6 @@
 use super::{CoreServices, unavailable};
-use crate::core::{
-    error::CoreResult,
-    sync::{encryption, write_json_atomic},
-};
+use crate::core::{error::CoreResult, sync_core::encryption};
+use crate::storage::write_json_atomic;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use chrono::{DateTime, Duration, Utc};
 use rusqlite::Connection;

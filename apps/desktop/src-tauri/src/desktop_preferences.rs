@@ -1,3 +1,4 @@
+use crate::storage::write_json_atomic;
 use std::{fs::File, path::PathBuf, sync::Mutex};
 
 use serde::{Deserialize, Serialize};
@@ -9,7 +10,6 @@ use crate::{
     core::{
         database::Database,
         error::{CoreError, CoreResult},
-        sync::write_json_atomic,
     },
     state::AppState,
     storage,

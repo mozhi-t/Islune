@@ -42,7 +42,7 @@ fn minio_plugin_data_consent_full_and_selective_downloads() {
         let right = CoreServices::new(two.path().to_owned(), b.clone()).unwrap();
         let store = two.path().join("plugin-data").join(STORE);
         let library = two.path().join("plugin-data").join(LIBRARY);
-        let provider = first.provider(&config).await.unwrap();
+        let provider = first.primary_provider(&config).await.unwrap();
         let prefix = format!("{}/plugin-data/", vault_prefix(&config));
         left.request(STORE, "pluginData.ensure", json!({})).unwrap();
         left.request(
@@ -258,7 +258,7 @@ fn minio_plugin_data_retries_interrupted_download_and_retires_only_superseded_ch
         let left = CoreServices::new(one.path().to_owned(), a.clone()).unwrap();
         let target = two.path().join("plugin-data").join(LIBRARY).join("safe");
         enroll(&left, &a, LIBRARY, Some(true));
-        let provider = first.provider(&config).await.unwrap();
+        let provider = first.primary_provider(&config).await.unwrap();
         let prefix = format!("{}/plugin-data/", vault_prefix(&config));
         let write = |data: &str| {
             left.request(
@@ -270,7 +270,7 @@ fn minio_plugin_data_retries_interrupted_download_and_retires_only_superseded_ch
         };
         write("AA==");
         assert!(first.sync_now().await.unwrap().issues.is_none());
-        let report = second.receive_first_sync(false, &|_, _| {}).await.unwrap();
+        let report = second.first_storage_sync(false, &|_, _| {}).await.unwrap();
         assert!(report.issues.is_none(), "{:?}", report.issues);
         assert_eq!(fs::read(&target).unwrap(), [0]);
         let original = provider.list(&prefix).await.unwrap();
@@ -288,11 +288,11 @@ fn minio_plugin_data_retries_interrupted_download_and_retires_only_superseded_ch
         assert!(!original.contains(chunk));
         // A stale or create-only writer cannot replace the committed catalog.
         for condition in [None, Some(stale.as_str())] {
-            let error = provider
-                .publish_plugin_catalog(catalog, condition, bytes.clone())
+            let written = provider
+                .put_if_version(catalog, condition, bytes.clone())
                 .await
-                .unwrap_err();
-            assert_eq!(error.code, "PLUGIN_DATA_CHANGED");
+                .unwrap();
+            assert!(written.is_none());
         }
         let valid = provider.get(chunk, 1024).await.unwrap();
         let mut damaged = valid.clone();
@@ -348,7 +348,7 @@ fn minio_plugin_data_bootstraps_empty_and_uninstalled_folders_and_honors_local_p
             .unwrap();
         }
         assert!(first.sync_now().await.unwrap().issues.is_none());
-        let report = second.receive_first_sync(false, &|_, _| {}).await.unwrap();
+        let report = second.first_storage_sync(false, &|_, _| {}).await.unwrap();
         assert!(report.issues.is_none(), "{:?}", report.issues);
         assert_eq!(report.plugin_files_downloaded, 1);
         assert_eq!(fs::read(photos.join("example")).unwrap(), [0]);

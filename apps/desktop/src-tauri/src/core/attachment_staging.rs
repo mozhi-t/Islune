@@ -14,7 +14,7 @@ use crate::storage::metadata;
 use super::{
     database::{Database, cipher},
     error::{CoreError, CoreResult},
-    sync::encryption,
+    sync_core::encryption,
 };
 
 const MAX_CHUNK: usize = 4 * 1024 * 1024;

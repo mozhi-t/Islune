@@ -18,12 +18,13 @@ pub(crate) use adoption::{AdoptionPhase, LocalDataChoice, StorageAdoption};
 use crate::{
     core::{
         attachment_staging,
+        credentials::SecretStore,
         database::{DATABASE_DIRECTORY, Database, cipher, workspace_database_path},
         error::{CoreError, CoreResult},
-        sync::{self, credentials::SecretStore, encryption, write_json_atomic},
+        sync_core::{self, encryption},
         vault::VaultKey,
     },
-    storage::metadata,
+    storage::{metadata, write_json_atomic},
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -318,13 +319,13 @@ impl Workspace {
 
         let key = Arc::new(key);
         let prepared = backup
-            .map(|source| sync::prepare_restore(source, &key))
+            .map(|source| sync_core::prepare_restore(source, &key))
             .transpose()?;
         self.save_binding(&key.id, Some(mode))?;
         key.save(store)?;
         attachment_staging::resume_publications(&self.root, &key.staging)?;
         let db = if let Some(prepared) = prepared {
-            sync::restore_new_workspace(&self.root, path, prepared, key.clone())?
+            sync_core::restore_new_workspace(&self.root, path, prepared, key.clone())?
         } else {
             Database::initialize_keyed(path, key.clone())?
         };
@@ -381,7 +382,7 @@ fn has_sidecars(path: &Path) -> CoreResult<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::sync::credentials::MemorySecretStore;
+    use crate::core::credentials::MemorySecretStore;
     use rusqlite::Connection;
 
     fn fixture() -> (tempfile::TempDir, Workspace, MemorySecretStore) {
@@ -563,7 +564,7 @@ mod tests {
     #[test]
     #[ignore = "Requires a writable Windows Credential Manager for the current user"]
     fn windows_keyring_reopens_in_fresh_process() {
-        use crate::core::sync::credentials::SystemSecretStore;
+        use crate::core::credentials::SystemSecretStore;
         const FIXTURE: &str = "ISLUNE_TEST_KEYRING_WORKSPACE";
         if let Some(root) = std::env::var_os(FIXTURE) {
             let workspace = Workspace { root: root.into() };

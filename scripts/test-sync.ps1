@@ -1,22 +1,27 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Prepare', 'Start', 'Stop', 'Run')]
+    [ValidateSet('Prepare', 'Start', 'Stop', 'Run', 'Native')]
     [string]$Action = 'Run',
-    [switch]$KeepRunning
+    [switch]$KeepRunning,
+    [ValidateRange(1, 65534)]
+    [int]$Port = 9000
 )
 
 $ErrorActionPreference = 'Stop'
 $projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $toolsRoot = Join-Path $projectRoot '.tools'
-$runtimeRoot = Join-Path $projectRoot '.test-runtime/minio'
+$consolePort = $Port + 1
+$instance = if ($Port -eq 9000) { 'minio' } else { "minio-$Port" }
+$runtimeRoot = Join-Path $projectRoot ".test-runtime/$instance"
 $sourceRoot = Join-Path $toolsRoot 'minio-source'
 $serverPath = Join-Path $toolsRoot 'minio.exe'
 $serverStatePath = Join-Path $runtimeRoot 'server.json'
 $buildStatePath = Join-Path $toolsRoot 'minio-build.json'
 $goVersion = 'go1.24.2'
 $sourceCommit = '0d7408fc9969caf07de6a8c3a84f9fbb10a6739e'
-$testEndpoint = 'http://127.0.0.1:9000'
-$testBucket = 'islune-test'
+$testEndpoint = "http://127.0.0.1:$Port"
+# Desktop enrollment starts with an empty bucket. Never share it with another vault.
+$testBucket = if ($Action -eq 'Native') { 'islune-native-' + [Guid]::NewGuid().ToString('N') } else { 'islune-test' }
 
 # Public, disposable credentials. This server binds to loopback only.
 $environmentValues = @{
@@ -149,12 +154,12 @@ function Start-TestServer {
     try {
         $serverProcess = Get-OwnedServer
         if (-not $serverProcess) {
-            $listeners = Get-NetTCPConnection -LocalPort 9000, 9001 -State Listen -ErrorAction SilentlyContinue
-            if ($listeners) { throw 'Port 9000 or 9001 is in use. No existing process will be stopped.' }
+            $listeners = Get-NetTCPConnection -LocalPort $Port, $consolePort -State Listen -ErrorAction SilentlyContinue
+            if ($listeners) { throw "Port $Port or $consolePort is in use. No existing process will be stopped." }
             $dataDirectory = Join-Path $runtimeRoot 'data'
             Assert-LocalDirectory $dataDirectory
             $serverProcess = Start-Process -FilePath $serverPath -WindowStyle Hidden -PassThru -WorkingDirectory $projectRoot `
-                -ArgumentList @('server', ('"' + $dataDirectory + '"'), '--address', '127.0.0.1:9000', '--console-address', '127.0.0.1:9001') `
+                -ArgumentList @('server', ('"' + $dataDirectory + '"'), '--address', "127.0.0.1:$Port", '--console-address', "127.0.0.1:$consolePort") `
                 -RedirectStandardOutput (Join-Path $runtimeRoot 'stdout.log') -RedirectStandardError (Join-Path $runtimeRoot 'stderr.log')
             @{
                 processId = $serverProcess.Id
@@ -163,7 +168,7 @@ function Start-TestServer {
             $startedHere = $true
             $ready = $false
             for ($attempt = 0; $attempt -lt 60; $attempt++) {
-                if ($serverProcess.HasExited) { throw 'MinIO exited; inspect .test-runtime/minio/stderr.log.' }
+                if ($serverProcess.HasExited) { throw "MinIO exited; inspect .test-runtime/$instance/stderr.log." }
                 try {
                     $response = Invoke-WebRequest "$testEndpoint/minio/health/ready" -UseBasicParsing -TimeoutSec 1
                     if ($response.StatusCode -eq 200) { $ready = $true; break }
@@ -174,7 +179,7 @@ function Start-TestServer {
         }
         Invoke-CheckedNative (Join-Path $toolsRoot 'sync-python/Scripts/python.exe') @((Join-Path $projectRoot 'tests/e2e/minio/create_bucket.py'))
         Write-Host "MinIO is ready at $testEndpoint, bucket $testBucket, process $($serverProcess.Id)."
-        Write-Host 'Stop with: .\scripts\test-sync.ps1 -Action Stop'
+        Write-Host "Stop with: .\scripts\test-sync.ps1 -Port $Port -Action Stop"
     } catch {
         if ($startedHere) { Stop-TestServer }
         throw
@@ -197,7 +202,11 @@ try {
     try {
         Push-Location $projectRoot
         try {
-            Invoke-CheckedNative node @('scripts/rust.mjs', 'test', '-p', 'islune', 'minio_', '--locked', '--', '--ignored', '--nocapture')
+            if ($Action -eq 'Native') {
+                Invoke-CheckedNative pnpm @('test:desktop:windows', '-Spec', 'tests/e2e/native/sync-core.e2e.mjs')
+            } else {
+                Invoke-CheckedNative node @('scripts/rust.mjs', 'test', '-p', 'islune', 'minio_', '--locked', '--', '--ignored', '--nocapture')
+            }
         } finally { Pop-Location }
     } finally {
         if (-not $KeepRunning) { Stop-TestServer }

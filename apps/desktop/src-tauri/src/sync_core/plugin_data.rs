@@ -1,7 +1,7 @@
 //! Authenticated, per-plugin catalogs are independent of database snapshots
 //! and attachment backups. Only explicit plugin deletions publish tombstones.
 use super::{
-    SyncConfig, SyncReport, SyncService, encryption, engine::SyncFailures, provider::S3Provider,
+    StorageProvider, SyncConfig, SyncCore, SyncReport, encryption, engine::SyncFailures,
     vault_prefix,
 };
 use crate::core::{
@@ -112,8 +112,8 @@ impl FileState {
 }
 
 struct Folder<'a> {
-    service: &'a SyncService,
-    provider: &'a S3Provider,
+    service: &'a SyncCore,
+    provider: &'a dyn StorageProvider,
     key: &'a [u8; 32],
     id: &'a str,
     token: String,
@@ -371,8 +371,8 @@ impl Folder<'_> {
 }
 
 struct Remote<'a> {
-    service: &'a SyncService,
-    provider: &'a S3Provider,
+    service: &'a SyncCore,
+    provider: &'a dyn StorageProvider,
     key: &'a [u8; 32],
     prefix: String,
     upload: bool,
@@ -530,8 +530,14 @@ impl Remote<'_> {
             }
             let next = self
                 .provider
-                .publish_plugin_catalog(&object, etag.as_deref(), bytes)
-                .await?;
+                .put_if_version(&object, etag.as_deref(), bytes)
+                .await?
+                .ok_or_else(|| {
+                    CoreError::new(
+                        "PLUGIN_DATA_CHANGED",
+                        "其他设备刚刚更新了插件文件，下次同步将重新比对",
+                    )
+                })?;
             folder.check(&*db.lock()?)?;
             cache_catalog(db, &catalog, &next, true)?;
             let mut conn = db.lock()?;
@@ -559,22 +565,22 @@ impl Remote<'_> {
     }
 }
 
-impl SyncService {
+impl SyncCore {
     // A first-sync prompt can outlive the sync that discovered this folder.
     // Wait for the current round without holding any database or UI lock.
     #[cfg(not(target_os = "android"))]
     pub(crate) async fn download_plugin_folder(&self, id: &str) -> CoreResult<()> {
         let _guard = self.operation_gate.lock().await;
         let config = self.current_config()?;
-        if !config.storage_source_available() {
+        if !config.primary.available() {
             return Ok(());
         }
-        let provider = self.provider(&config).await?;
+        let provider = self.primary_provider(&config).await?;
         let key = self.vault_key(&config.vault_id)?;
         let mut failures = SyncFailures::default();
         Remote {
             service: self,
-            provider: &provider,
+            provider: provider.as_ref(),
             key: &key,
             prefix: format!("{}/plugin-data", vault_prefix(&config)),
             upload: false,
@@ -592,7 +598,7 @@ impl SyncService {
 
     pub(super) async fn sync_plugin_data(
         &self,
-        provider: &S3Provider,
+        provider: &dyn StorageProvider,
         config: &SyncConfig,
         key: &[u8; 32],
         upload: bool,

@@ -21,7 +21,7 @@ use tokio::sync::{OwnedRwLockReadGuard, RwLock};
 use uuid::Uuid;
 
 use crate::{
-    core::{database::Database, error::CoreResult, sync::credentials::SystemSecretStore},
+    core::{credentials::SystemSecretStore, database::Database, error::CoreResult},
     state::AppState,
     storage,
     window_privacy::{self, Privacy},

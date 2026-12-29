@@ -1,13 +1,13 @@
 use super::*;
-use crate::core::{database::Database, sync::credentials::MemorySecretStore};
+use crate::core::{credentials::MemorySecretStore, database::Database};
 use rusqlite::params;
 use std::{fs, sync::Arc};
 
-fn workspace() -> (tempfile::TempDir, Arc<Database>, SyncService) {
+fn workspace() -> (tempfile::TempDir, Arc<Database>, SyncCore) {
     let directory = tempfile::tempdir().unwrap();
     let db = Arc::new(Database::open(&directory.path().join("user_data/workspace.db")).unwrap());
     db.seed_test_packages().unwrap();
-    let service = SyncService::with_secrets(
+    let service = SyncCore::with_secrets(
         directory.path().to_owned(),
         db.clone(),
         Arc::new(MemorySecretStore::new()),

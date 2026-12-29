@@ -1,3 +1,4 @@
+use super::{SecondarySource, StorageSource};
 use serde::{Deserialize, Serialize};
 
 pub(crate) const DEFAULT_STORAGE_PREFIX: &str = "islune";
@@ -35,17 +36,11 @@ pub enum RemoteApplyOutcome {
 #[serde(rename_all = "camelCase")]
 pub struct SyncConfig {
     pub vault_id: String,
-    pub endpoint: String,
-    pub region: String,
-    pub bucket: String,
-    pub prefix: String,
-    pub path_style: bool,
-    #[serde(default)]
-    pub storage_source_name: String,
-    #[serde(default)]
-    pub storage_source_enabled: bool,
-    #[serde(default)]
-    pub storage_source_verification: StorageSourceHealth,
+    // Flatten only at the wire boundary to retain the existing settings IPC.
+    #[serde(flatten)]
+    pub primary: StorageSource,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub secondary_sources: Vec<SecondarySource>,
     pub enabled: bool,
     pub sync_interval_minutes: u32,
     pub local_backup_enabled: bool,
@@ -72,14 +67,8 @@ impl Default for SyncConfig {
     fn default() -> Self {
         Self {
             vault_id: uuid::Uuid::new_v4().to_string(),
-            endpoint: String::new(),
-            region: "us-east-1".into(),
-            bucket: String::new(),
-            prefix: DEFAULT_STORAGE_PREFIX.into(),
-            path_style: true,
-            storage_source_name: String::new(),
-            storage_source_enabled: false,
-            storage_source_verification: StorageSourceHealth::default(),
+            primary: StorageSource::default(),
+            secondary_sources: Vec::new(),
             enabled: false,
             sync_interval_minutes: 5,
             local_backup_enabled: false,
@@ -87,20 +76,6 @@ impl Default for SyncConfig {
             cloud_backup_enabled: false,
             cloud_backup_interval_hours: 24,
         }
-    }
-}
-
-impl SyncConfig {
-    pub(super) fn storage_source_verified(&self) -> bool {
-        !self.bucket.is_empty()
-            && matches!(
-                self.storage_source_verification,
-                StorageSourceHealth::Healthy
-            )
-    }
-
-    pub(super) fn storage_source_available(&self) -> bool {
-        self.storage_source_enabled && self.storage_source_verified()
     }
 }
 

@@ -1,11 +1,25 @@
-use super::credentials::MemorySecretStore;
 use super::*;
+use crate::core::credentials::MemorySecretStore;
 use serde_json::json;
 use sha2::{Digest, Sha256};
+use std::path::Path;
 use std::{future::Future, sync::Arc};
+
+impl SyncConfig {
+    fn s3(&self) -> &S3Config {
+        let ProviderConfig::S3(config) = &self.primary.provider;
+        config
+    }
+
+    fn s3_mut(&mut self) -> &mut S3Config {
+        let ProviderConfig::S3(config) = &mut self.primary.provider;
+        config
+    }
+}
 
 mod network;
 mod plugin_data;
+mod sources;
 
 fn runtime<F: Future>(future: F) -> F::Output {
     tokio::runtime::Builder::new_current_thread()
@@ -15,11 +29,11 @@ fn runtime<F: Future>(future: F) -> F::Output {
         .block_on(future)
 }
 
-fn workspace() -> (tempfile::TempDir, Arc<Database>, SyncService) {
+fn workspace() -> (tempfile::TempDir, Arc<Database>, SyncCore) {
     let directory = tempfile::tempdir().unwrap();
     let db = Arc::new(Database::open(&directory.path().join("user_data/workspace.db")).unwrap());
     db.seed_test_packages().unwrap();
-    let service = SyncService::with_secrets(
+    let service = SyncCore::with_secrets(
         directory.path().to_path_buf(),
         db.clone(),
         Arc::new(MemorySecretStore::new()),
@@ -30,13 +44,13 @@ fn workspace() -> (tempfile::TempDir, Arc<Database>, SyncService) {
 
 fn keyed_workspace(
     key: Arc<crate::core::vault::VaultKey>,
-) -> (tempfile::TempDir, Arc<Database>, SyncService) {
+) -> (tempfile::TempDir, Arc<Database>, SyncCore) {
     let directory = tempfile::tempdir().unwrap();
     let db = Arc::new(
         Database::initialize_keyed(&directory.path().join("user_data/workspace.db"), key).unwrap(),
     );
     db.seed_test_packages().unwrap();
-    let service = SyncService::with_secrets(
+    let service = SyncCore::with_secrets(
         directory.path().to_path_buf(),
         db.clone(),
         Arc::new(MemorySecretStore::new()),
@@ -73,7 +87,7 @@ fn legacy_backup_preferences_keep_their_destinations_and_interval() {
             fields.insert("storageSourceEnabled".into(), json!(true));
         }
         db.set_setting("sync.preferences", config).unwrap();
-        let reopened = SyncService::with_secrets(
+        let reopened = SyncCore::with_secrets(
             directory.path().to_path_buf(),
             db.clone(),
             service.secrets.clone(),
@@ -84,9 +98,9 @@ fn legacy_backup_preferences_keep_their_destinations_and_interval() {
         assert_eq!(config.cloud_backup_enabled, enabled && !bucket.is_empty());
         assert_eq!(config.local_backup_interval_hours, 36);
         assert_eq!(config.cloud_backup_interval_hours, 36);
-        assert!(!config.storage_source_enabled);
+        assert!(!config.primary.enabled);
         assert!(matches!(
-            config.storage_source_verification,
+            config.primary.verification,
             StorageSourceHealth::Unverified
         ));
         let persisted = db.get_setting("sync.preferences").unwrap();
@@ -98,11 +112,9 @@ fn legacy_backup_preferences_keep_their_destinations_and_interval() {
 #[test]
 fn verified_storage_is_only_invalidated_when_the_remote_key_is_rejected() {
     let (_directory, _db, service) = workspace();
-    let mut config = SyncConfig {
-        bucket: "verified-bucket".into(),
-        storage_source_enabled: true,
-        ..service.current_config().unwrap()
-    };
+    let mut config = service.current_config().unwrap();
+    config.s3_mut().bucket = "verified-bucket".into();
+    config.primary.enabled = true;
     service
         .record_storage_verification(&mut config, StorageSourceHealth::Healthy)
         .unwrap();
@@ -110,25 +122,25 @@ fn verified_storage_is_only_invalidated_when_the_remote_key_is_rejected() {
     service
         .invalidate_rejected_storage_key(&config, &network_failure)
         .unwrap();
-    assert!(service.current_config().unwrap().storage_source_available());
+    assert!(service.current_config().unwrap().primary.available());
     let key_failure = Err::<(), _>(encryption::authentication_error());
     service
         .invalidate_rejected_storage_key(&config, &key_failure)
         .unwrap();
     let config = service.current_config().unwrap();
     assert!(matches!(
-        config.storage_source_verification,
+        config.primary.verification,
         StorageSourceHealth::Error { .. }
     ));
-    assert!(!config.storage_source_enabled);
+    assert!(!config.primary.enabled);
 }
 
 #[test]
 fn storage_source_saves_use_the_default_prefix_and_preserve_existing_locations() {
     let (_directory, _db, service) = workspace();
     let mut config = service.current_config().unwrap();
-    config.bucket = "new-bucket".into();
-    config.prefix = "ignored".into();
+    config.s3_mut().bucket = "new-bucket".into();
+    config.primary.prefix = "ignored".into();
     let save = |config| {
         service
             .configure_storage_source(
@@ -142,9 +154,9 @@ fn storage_source_saves_use_the_default_prefix_and_preserve_existing_locations()
             .unwrap()
             .config
     };
-    assert_eq!(save(config.clone()).prefix, "islune");
+    assert_eq!(save(config.clone()).primary.prefix, "islune");
 
-    config.prefix = "old/location".into();
+    config.primary.prefix = "old/location".into();
     service
         .configure(ConfigureSync {
             config: config.clone(),
@@ -152,10 +164,10 @@ fn storage_source_saves_use_the_default_prefix_and_preserve_existing_locations()
             secret_key: None,
         })
         .unwrap();
-    config.prefix = "ignored-again".into();
-    assert_eq!(save(config.clone()).prefix, "old/location");
-    config.bucket = "another-bucket".into();
-    assert_eq!(save(config).prefix, "islune");
+    config.primary.prefix = "ignored-again".into();
+    assert_eq!(save(config.clone()).primary.prefix, "old/location");
+    config.s3_mut().bucket = "another-bucket".into();
+    assert_eq!(save(config).primary.prefix, "islune");
 }
 
 #[test]
@@ -164,8 +176,8 @@ fn deleting_a_storage_source_removes_its_credentials_and_keeps_local_data() {
     create_note(&db, "keep this note");
     let mut config = service.current_config().unwrap();
     let vault = config.vault_id.clone();
-    config.bucket = "configured".into();
-    config.storage_source_name = "configured source".into();
+    config.s3_mut().bucket = "configured".into();
+    config.primary.name = "configured source".into();
     config.local_backup_enabled = true;
     config.sync_interval_minutes = 17;
     service
@@ -183,7 +195,7 @@ fn deleting_a_storage_source_removes_its_credentials_and_keeps_local_data() {
         .record_storage_verification(&mut config, StorageSourceHealth::Healthy)
         .unwrap();
     let mut config = service.current_config().unwrap();
-    config.storage_source_enabled = true;
+    config.primary.enabled = true;
     config.enabled = true;
     service
         .configure_storage_source(
@@ -200,7 +212,7 @@ fn deleting_a_storage_source_removes_its_credentials_and_keeps_local_data() {
 
     let removed = service.delete_storage_source().unwrap();
     assert!(!removed.configured && !removed.config.enabled);
-    assert!(!removed.config.storage_source_enabled);
+    assert!(!removed.config.primary.enabled);
     assert!(removed.config.local_backup_enabled);
     assert_eq!(removed.config.sync_interval_minutes, 17);
     assert_eq!(removed.config.vault_id, vault);
@@ -215,7 +227,7 @@ fn deleting_a_storage_source_removes_its_credentials_and_keeps_local_data() {
     assert_eq!(db.pending_sync_changes().unwrap(), pending);
     assert_eq!(note_record(&db, "n1")["title"], "keep this note");
     let reopened =
-        SyncService::with_secrets(directory.path().to_path_buf(), db, service.secrets.clone())
+        SyncCore::with_secrets(directory.path().to_path_buf(), db, service.secrets.clone())
             .unwrap();
     assert!(!reopened.status().unwrap().configured);
 }
@@ -235,21 +247,14 @@ fn minio_verification_and_startup_recover_an_existing_legacy_prefix() {
         );
         let (directory, _, owner) = keyed_workspace(key.clone());
         let mut config = minio_config(&owner);
-        config.bucket = format!("legacy-{}", uuid::Uuid::new_v4().simple());
-        config.prefix = "old/personal".into();
+        config.s3_mut().bucket = format!("legacy-{}", uuid::Uuid::new_v4().simple());
+        config.primary.prefix = "old/personal".into();
         let request = minio_request(config.clone());
-        let provider = provider::S3Provider::new(
-            &config,
-            request.access_key.as_deref().unwrap(),
-            request.secret_key.as_deref().unwrap(),
-        )
-        .await
-        .unwrap();
-        provider.create_test_bucket().await.unwrap();
+        provider::create_test_bucket(&request).await.unwrap();
         owner.configure(request).unwrap();
         owner.test_connection().await.unwrap();
         let mut enabled = owner.current_config().unwrap();
-        enabled.storage_source_enabled = true;
+        enabled.primary.enabled = true;
         owner
             .configure(ConfigureSync {
                 config: enabled,
@@ -266,11 +271,11 @@ fn minio_verification_and_startup_recover_an_existing_legacy_prefix() {
         let (_joining_dir, _, joining) = workspace();
         config.vault_id = joining.current_config().unwrap().vault_id;
         let mut recovery = minio_request(config.clone());
-        recovery.config.prefix = "islune".into();
+        recovery.config.primary.prefix = "islune".into();
         let envelope = load_recovery_envelope(directory.path(), Some(&mut recovery))
             .await
             .unwrap();
-        assert_eq!(recovery.config.prefix, "old/personal");
+        assert_eq!(recovery.config.primary.prefix, "old/personal");
         let (id, _) =
             encryption::import_key(&envelope, Some("legacy test recovery phrase")).unwrap();
         assert_eq!(id, key.id);
@@ -278,12 +283,15 @@ fn minio_verification_and_startup_recover_an_existing_legacy_prefix() {
         joining
             .configure_storage_source(minio_request(config), true)
             .unwrap();
-        assert_eq!(joining.current_config().unwrap().prefix, "islune");
+        assert_eq!(joining.current_config().unwrap().primary.prefix, "islune");
         assert!(matches!(
             joining.begin_storage_verification(&|_, _| {}).await.unwrap(),
             VerificationOutcome::RecoveryKey { vault_id } if vault_id == key.id
         ));
-        assert_eq!(joining.current_config().unwrap().prefix, "old/personal");
+        assert_eq!(
+            joining.current_config().unwrap().primary.prefix,
+            "old/personal"
+        );
     });
 }
 
@@ -344,17 +352,10 @@ fn minio_switching_the_same_vault_to_an_empty_bucket_backfills_saved_data() {
         })).unwrap();
         let before = note_record(&db, "n1");
         let mut target = old;
-        target.bucket = format!("switch-{}", uuid::Uuid::new_v4().simple());
+        target.s3_mut().bucket = format!("switch-{}", uuid::Uuid::new_v4().simple());
         let request = minio_request(target.clone());
-        let provider = provider::S3Provider::new(
-            &target,
-            request.access_key.as_deref().unwrap(),
-            request.secret_key.as_deref().unwrap(),
-        )
-        .await
-        .unwrap();
-        provider.create_test_bucket().await.unwrap();
-        let configure = |service: &SyncService, config: SyncConfig| {
+        provider::create_test_bucket(&request).await.unwrap();
+        let configure = |service: &SyncCore, config: SyncConfig| {
             service
                 .configure_storage_source(
                     ConfigureSync {
@@ -368,7 +369,7 @@ fn minio_switching_the_same_vault_to_an_empty_bucket_backfills_saved_data() {
         };
         let saved = configure(&owner, target.clone());
         assert!(saved.last_sync_at.is_none());
-        assert!(!saved.config.storage_source_enabled);
+        assert!(!saved.config.primary.enabled);
         let attachment_path: String = db
             .connection
             .lock()
@@ -383,14 +384,14 @@ fn minio_switching_the_same_vault_to_an_empty_bucket_backfills_saved_data() {
         fs::write(&attachment_path, b"bad").unwrap();
         let seed_changes = std::sync::Mutex::new(None);
         let report = |step: &'static str, count: Option<(usize, usize)>| {
-            assert!(!owner.status().unwrap().config.storage_source_enabled);
+            assert!(!owner.status().unwrap().config.primary.enabled);
             if step == "uploadLocal" && count.is_some_and(|(done, _)| done == 0) {
                 *seed_changes.lock().unwrap() = Some(db.pending_sync_changes().unwrap());
             }
         };
         let failure = owner.begin_storage_verification(&report).await.unwrap_err();
         assert_eq!(failure.code, "STORAGE_FIRST_SYNC_INCOMPLETE");
-        assert!(!owner.status().unwrap().config.storage_source_available());
+        assert!(!owner.status().unwrap().config.primary.available());
         let seeded_device = owner.status().unwrap().device_id;
         assert_ne!(old_device, seeded_device);
         assert_eq!(note_record(&db, "n1"), before);
@@ -418,7 +419,7 @@ fn minio_switching_the_same_vault_to_an_empty_bucket_backfills_saved_data() {
         ));
         let active = owner.status().unwrap();
         assert_eq!(active.device_id, seeded_device);
-        assert!(active.config.storage_source_available() && active.config.enabled);
+        assert!(active.config.primary.available() && active.config.enabled);
         assert_eq!(active.pending_changes, 0);
         assert!(db.storage_seed_device().unwrap().is_none());
 
@@ -430,7 +431,7 @@ fn minio_switching_the_same_vault_to_an_empty_bucket_backfills_saved_data() {
             }
         ));
         assert_ne!(peer.status().unwrap().device_id, peer_old_device);
-        assert!(!peer.status().unwrap().config.storage_source_enabled);
+        assert!(!peer.status().unwrap().config.primary.enabled);
         assert_eq!(
             peer.first_storage_sync(false, &|_, _| {})
                 .await
@@ -439,7 +440,7 @@ fn minio_switching_the_same_vault_to_an_empty_bucket_backfills_saved_data() {
             0
         );
         assert_eq!(note_record(&peer_db, "n1"), before);
-        assert!(peer.status().unwrap().config.storage_source_enabled);
+        assert!(peer.status().unwrap().config.primary.enabled);
         assert!(peer.status().unwrap().config.enabled);
         assert_eq!(peer_db.load_dashboard("default").unwrap(), layout);
 
@@ -507,24 +508,28 @@ fn minio_verification_merges_local_data_into_existing_vault_with_fresh_sequences
         );
         owner_db.seed_test_packages().unwrap();
         let owner =
-            SyncService::with_secrets(owner_workspace.root, owner_db.clone(), owner_secrets)
-                .unwrap();
+            SyncCore::with_secrets(owner_workspace.root, owner_db.clone(), owner_secrets).unwrap();
         let mut config = minio_config(&owner);
-        config.bucket = format!("verify-{}", uuid::Uuid::new_v4().simple());
+        config.s3_mut().bucket = format!("verify-{}", uuid::Uuid::new_v4().simple());
         let request = minio_request(config.clone());
-        let provider = provider::S3Provider::new(
-            &config,
-            request.access_key.as_deref().unwrap(),
-            request.secret_key.as_deref().unwrap(),
-        )
-        .await
-        .unwrap();
-        provider.create_test_bucket().await.unwrap();
+        provider::create_test_bucket(&request).await.unwrap();
         owner.configure(request).unwrap();
+        let provider = owner.open_for_verification(&config).await.unwrap();
         let progress = std::sync::Mutex::new(Vec::new());
         let report = |step, count| progress.lock().unwrap().push((step, count));
+        let mut changed = false;
+        let result = owner
+            .verify_storage(
+                uuid::Uuid::new_v4(),
+                StorageVerificationRequest::Begin,
+                &report,
+                || changed = true,
+            )
+            .await
+            .unwrap();
+        assert!(changed);
         assert!(matches!(
-            owner.begin_storage_verification(&report).await.unwrap(),
+            result,
             VerificationOutcome::Synced { conflicts: 0 }
         ));
         assert!(
@@ -542,8 +547,8 @@ fn minio_verification_merges_local_data_into_existing_vault_with_fresh_sequences
                 .available_remotely
         );
         config = owner.current_config().unwrap();
-        assert_eq!(config.prefix, "islune");
-        config.storage_source_enabled = true;
+        assert_eq!(config.primary.prefix, "islune");
+        config.primary.enabled = true;
         owner
             .configure(ConfigureSync {
                 config: config.clone(),
@@ -596,7 +601,7 @@ fn minio_verification_merges_local_data_into_existing_vault_with_fresh_sequences
             .map(|change| change.operation_id)
             .collect::<Vec<_>>();
         local.mark_sync_uploaded(&previous_ids).unwrap();
-        let joining = SyncService::with_secrets(
+        let joining = SyncCore::with_secrets(
             joining_workspace.root.clone(),
             local,
             joining_secrets.clone(),
@@ -671,14 +676,14 @@ fn minio_verification_merges_local_data_into_existing_vault_with_fresh_sequences
             joining_workspace.storage_adoption().unwrap().unwrap().phase,
             AdoptionPhase::Ready
         );
-        let joined = SyncService::with_secrets(
+        let joined = SyncCore::with_secrets(
             joining_workspace.root.clone(),
             new_db.clone(),
             joining_secrets,
         )
         .unwrap();
         let result = joined.first_storage_sync(true, &report).await.unwrap();
-        assert!(joined.current_config().unwrap().storage_source_enabled);
+        assert!(joined.current_config().unwrap().primary.enabled);
         assert!(joined.current_config().unwrap().enabled);
         assert!(result.downloaded > 0);
         assert!(result.uploaded > 0);
@@ -795,19 +800,19 @@ fn minio_storage_source_verification_and_pause_survive_restart() {
         .unwrap();
         let (directory, db, service) = keyed_workspace(Arc::new(key));
         let mut config = minio_config(&service);
-        config.storage_source_name = "Personal backups".into();
+        config.primary.name = "Personal backups".into();
         config.enabled = true;
         config.cloud_backup_enabled = true;
-        config.storage_source_enabled = true;
+        config.primary.enabled = true;
         let current = service.configure(minio_request(config)).unwrap();
-        assert!(!current.config.storage_source_enabled);
+        assert!(!current.config.primary.enabled);
         assert!(matches!(
             current.storage_source_health,
             StorageSourceHealth::Unverified
         ));
         let mut premature = current.config;
-        premature.storage_source_enabled = true;
-        premature.storage_source_verification = StorageSourceHealth::Healthy;
+        premature.primary.enabled = true;
+        premature.primary.verification = StorageSourceHealth::Healthy;
         assert_eq!(
             service
                 .configure(ConfigureSync {
@@ -826,9 +831,9 @@ fn minio_storage_source_verification_and_pause_survive_restart() {
             verified.storage_source_health,
             StorageSourceHealth::Healthy
         ));
-        assert!(!verified.config.storage_source_enabled);
+        assert!(!verified.config.primary.enabled);
         let mut enabled = verified.config;
-        enabled.storage_source_enabled = true;
+        enabled.primary.enabled = true;
         assert!(
             service
                 .configure(ConfigureSync {
@@ -838,11 +843,12 @@ fn minio_storage_source_verification_and_pause_survive_restart() {
                 })
                 .unwrap()
                 .config
-                .storage_source_available()
+                .primary
+                .available()
         );
 
         let mut paused = service.current_config().unwrap();
-        paused.storage_source_enabled = false;
+        paused.primary.enabled = false;
         service
             .configure_settings(
                 ConfigureSync {
@@ -854,13 +860,13 @@ fn minio_storage_source_verification_and_pause_survive_restart() {
             )
             .unwrap();
         let reopened =
-            SyncService::with_secrets(directory.path().to_path_buf(), db, service.secrets.clone())
+            SyncCore::with_secrets(directory.path().to_path_buf(), db, service.secrets.clone())
                 .unwrap();
         let status = reopened.status().unwrap();
         assert!(status.configured);
-        assert!(!status.config.storage_source_enabled);
+        assert!(!status.config.primary.enabled);
         assert!(status.config.enabled && status.config.cloud_backup_enabled);
-        assert_eq!(status.config.storage_source_name, "Personal backups");
+        assert_eq!(status.config.primary.name, "Personal backups");
         assert!(matches!(
             status.storage_source_health,
             StorageSourceHealth::Healthy
@@ -878,7 +884,7 @@ fn minio_storage_source_verification_and_pause_survive_restart() {
         assert!(reopened.backup_now().await.unwrap().remote_key.is_none());
 
         let mut invalid = status.config;
-        invalid.storage_source_enabled = true;
+        invalid.primary.enabled = true;
         let failed = reopened
             .configure_and_verify(
                 ConfigureSync {
@@ -891,7 +897,7 @@ fn minio_storage_source_verification_and_pause_survive_restart() {
             .await
             .unwrap();
         assert!(failed.configured);
-        assert!(!failed.config.storage_source_enabled);
+        assert!(!failed.config.primary.enabled);
         assert!(matches!(
             failed.storage_source_health,
             StorageSourceHealth::ConnectionFailed { .. }
@@ -904,14 +910,14 @@ fn backup_auto_save_and_manual_sync_save_preserve_each_others_settings() {
     let (_directory, db, service) = workspace();
     let mut sync_draft = service.current_config().unwrap();
     let vault_id = sync_draft.vault_id.clone();
-    sync_draft.endpoint = "https://saved.example.com".into();
+    sync_draft.s3_mut().endpoint = "https://saved.example.com".into();
     sync_draft.sync_interval_minutes = 30;
     let saved = runtime(service.update_backup_schedule(BackupScheduleUpdate {
         vault_id: vault_id.clone(),
         change: BackupScheduleChange::LocalBackupEnabled(true),
     }))
     .unwrap();
-    assert!(saved.config.endpoint.is_empty());
+    assert!(saved.config.s3().endpoint.is_empty());
     assert_eq!(saved.config.sync_interval_minutes, 5);
     assert!(saved.config.local_backup_enabled);
 
@@ -941,7 +947,7 @@ fn backup_auto_save_and_manual_sync_save_preserve_each_others_settings() {
         )
         .unwrap()
         .config;
-    assert_eq!(saved.endpoint, "https://saved.example.com");
+    assert_eq!(saved.s3().endpoint, "https://saved.example.com");
     assert_eq!(saved.sync_interval_minutes, 30);
     assert!(saved.local_backup_enabled);
     assert_eq!(saved.local_backup_interval_hours, 12);
@@ -970,8 +976,8 @@ fn cloud_backup_schedule_requires_a_verified_and_enabled_storage_source() {
         "STORAGE_SOURCE_DISABLED"
     );
 
-    config.endpoint = "https://saved.example.com".into();
-    config.bucket = "cloud-backups".into();
+    config.s3_mut().endpoint = "https://saved.example.com".into();
+    config.s3_mut().bucket = "cloud-backups".into();
     service
         .record_storage_verification(&mut config, StorageSourceHealth::Unverified)
         .unwrap();
@@ -992,7 +998,7 @@ fn cloud_backup_schedule_requires_a_verified_and_enabled_storage_source() {
         "STORAGE_SOURCE_DISABLED"
     );
 
-    config.storage_source_enabled = true;
+    config.primary.enabled = true;
     service
         .record_storage_verification(&mut config, StorageSourceHealth::Healthy)
         .unwrap();
@@ -1025,16 +1031,16 @@ fn local_schedule_completes_when_sync_and_cloud_backup_fail() {
 
         // Model an enabled source whose credentials were removed from the system keyring.
         let mut config = service.current_config().unwrap();
-        config.endpoint = "http://127.0.0.1:9000".into();
-        config.bucket = "unconfigured-credentials".into();
-        config.storage_source_verification = StorageSourceHealth::Healthy;
-        config.storage_source_enabled = true;
+        config.s3_mut().endpoint = "http://127.0.0.1:9000".into();
+        config.s3_mut().bucket = "unconfigured-credentials".into();
+        config.primary.verification = StorageSourceHealth::Healthy;
+        config.primary.enabled = true;
         config.enabled = true;
         config.local_backup_enabled = true;
         config.cloud_backup_enabled = true;
         service.persist_config(&config).unwrap();
         let service =
-            SyncService::with_secrets(directory.path().to_path_buf(), db, service.secrets.clone())
+            SyncCore::with_secrets(directory.path().to_path_buf(), db, service.secrets.clone())
                 .unwrap();
         let error = service.run_scheduled().await.unwrap_err();
         assert_eq!(error.code, "CREDENTIALS_REQUIRED");
@@ -1264,7 +1270,7 @@ fn legacy_exports_are_hidden_and_do_not_count_as_the_last_managed_backup() {
     .unwrap();
     let (directory, db, service) = keyed_workspace(Arc::new(key));
     let reopen = || {
-        SyncService::with_secrets(
+        SyncCore::with_secrets(
             directory.path().to_path_buf(),
             db.clone(),
             Arc::new(MemorySecretStore::new()),
@@ -1374,7 +1380,7 @@ fn credentials_are_kept_out_of_configuration_and_database() {
 #[test]
 fn encrypted_two_device_changes_are_idempotent_and_preserve_conflicts() {
     let (_one, a, _service_a) = workspace();
-    let (_two, b, _service_b) = workspace();
+    let (_two, b, service_b) = workspace();
     create_note(&a, "initial");
     let change = a
         .pending_sync_changes()
@@ -1447,6 +1453,16 @@ fn encrypted_two_device_changes_are_idempotent_and_preserve_conflicts() {
         )
         .unwrap();
     assert_eq!(count, 1);
+    let conflicts = service_b.conflicts().unwrap();
+    assert_eq!(conflicts[0]["remote"]["title"], "device A");
+    let id = conflicts[0]["id"].as_str().unwrap();
+    let resolved = service_b.resolve_conflict(id, true).unwrap();
+    assert_eq!(resolved["title"], "device A");
+    assert_eq!(service_b.status().unwrap().conflicts, 0);
+    assert_eq!(
+        service_b.resolve_conflict(id, false).unwrap_err().code,
+        "CONFLICT_NOT_FOUND"
+    );
 }
 
 #[test]
@@ -1479,7 +1495,7 @@ fn recovery_key_moves_between_devices_without_s3_credentials() {
 fn insecure_remote_and_path_traversal_configuration_is_rejected() {
     let (_directory, _db, service) = workspace();
     let mut config = service.status().unwrap().config;
-    config.endpoint = "http://remote.example.com".into();
+    config.s3_mut().endpoint = "http://remote.example.com".into();
     assert_eq!(
         service
             .configure(ConfigureSync {
@@ -1491,8 +1507,8 @@ fn insecure_remote_and_path_traversal_configuration_is_rejected() {
             .code,
         "INSECURE_ENDPOINT"
     );
-    config.endpoint = "http://127.0.0.1:9000".into();
-    config.prefix = "../outside".into();
+    config.s3_mut().endpoint = "http://127.0.0.1:9000".into();
+    config.primary.prefix = "../outside".into();
     assert!(
         service
             .configure(ConfigureSync {
@@ -1513,7 +1529,7 @@ fn passphrase_setup_is_truthful_offline_and_unlocks_without_key_export() {
             .unwrap();
     assert!(availability.available_locally);
     assert!(!availability.available_remotely);
-    let fresh = SyncService::with_secrets(
+    let fresh = SyncCore::with_secrets(
         directory.path().to_path_buf(),
         db,
         Arc::new(MemorySecretStore::new()),
@@ -1536,7 +1552,7 @@ fn corrupt_sync_configuration_disables_cloud_without_blocking_local_data() {
         b"corrupt configuration",
     )
     .unwrap();
-    let recovered = SyncService::with_secrets(
+    let recovered = SyncCore::with_secrets(
         directory.path().to_path_buf(),
         db.clone(),
         service.secrets.clone(),
@@ -1565,9 +1581,10 @@ fn minio_two_device_encrypted_sync_and_remote_backup_restore() {
             VaultKey::new(uuid::Uuid::new_v4().to_string(), encryption::random_key()).unwrap();
         let (_one, a, service_a) = keyed_workspace(Arc::new(key));
         let mut config = service_a.status().unwrap().config;
-        config.endpoint = std::env::var("ISLUNE_TEST_S3_ENDPOINT").expect("MinIO endpoint");
-        config.bucket = std::env::var("ISLUNE_TEST_S3_BUCKET").expect("MinIO bucket");
-        config.prefix = format!("islune-tests/{}", uuid::Uuid::new_v4());
+        config.s3_mut().endpoint =
+            std::env::var("ISLUNE_TEST_S3_ENDPOINT").expect("MinIO endpoint");
+        config.s3_mut().bucket = std::env::var("ISLUNE_TEST_S3_BUCKET").expect("MinIO bucket");
+        config.primary.prefix = format!("islune-tests/{}", uuid::Uuid::new_v4());
         config.enabled = true;
         config.local_backup_enabled = true;
         config.cloud_backup_enabled = true;
@@ -1714,19 +1731,19 @@ fn minio_scheduled_backup_destinations_follow_independent_intervals() {
     });
 }
 
-type MinioDevice = (tempfile::TempDir, Arc<Database>, SyncService);
+type MinioDevice = (tempfile::TempDir, Arc<Database>, SyncCore);
 
-fn minio_config(service: &SyncService) -> SyncConfig {
+fn minio_config(service: &SyncCore) -> SyncConfig {
     let mut config = service.status().unwrap().config;
-    config.endpoint = std::env::var("ISLUNE_TEST_S3_ENDPOINT").expect("MinIO endpoint");
+    config.s3_mut().endpoint = std::env::var("ISLUNE_TEST_S3_ENDPOINT").expect("MinIO endpoint");
     assert!(
-        config.endpoint.starts_with("http://127.0.0.1:")
-            || config.endpoint.starts_with("http://localhost:")
-            || config.endpoint.starts_with("http://[::1]:"),
+        config.s3().endpoint.starts_with("http://127.0.0.1:")
+            || config.s3().endpoint.starts_with("http://localhost:")
+            || config.s3().endpoint.starts_with("http://[::1]:"),
         "These fault-injection tests only target an isolated loopback MinIO instance"
     );
-    config.bucket = std::env::var("ISLUNE_TEST_S3_BUCKET").expect("MinIO bucket");
-    config.prefix = format!("islune-tests/{}", uuid::Uuid::new_v4());
+    config.s3_mut().bucket = std::env::var("ISLUNE_TEST_S3_BUCKET").expect("MinIO bucket");
+    config.primary.prefix = format!("islune-tests/{}", uuid::Uuid::new_v4());
     config.enabled = true;
     config.local_backup_enabled = true;
     config.cloud_backup_enabled = true;
@@ -1741,13 +1758,13 @@ fn minio_request(config: SyncConfig) -> ConfigureSync {
     }
 }
 
-async fn configure_minio(service: &SyncService, config: SyncConfig) -> SyncConfig {
+async fn configure_minio(service: &SyncCore, config: SyncConfig) -> SyncConfig {
     let mut config = service
         .configure_and_verify(minio_request(config), false)
         .await
         .unwrap()
         .config;
-    config.storage_source_enabled = true;
+    config.primary.enabled = true;
     service
         .configure(ConfigureSync {
             config,
@@ -2007,7 +2024,7 @@ fn minio_real_attachments_tampering_and_wrong_key_preserve_data() {
             b"real attachment from device B"
         );
 
-        let provider = service_a.provider(&config).await.unwrap();
+        let provider = service_a.primary_provider(&config).await.unwrap();
         let key = service_a.vault_key(&config.vault_id).unwrap();
         let prefix = vault_prefix(&config);
         let relative_path = format!("{}/{}", &digest[..2], digest);
@@ -2135,7 +2152,7 @@ fn minio_archived_changes_reconstruct_a_fresh_device() {
         let pending = a.pending_sync_changes().unwrap().len();
         assert!(pending >= 32);
         sender.sync_now().await.unwrap();
-        let provider = sender.provider(&config).await.unwrap();
+        let provider = sender.primary_provider(&config).await.unwrap();
         let directory = format!(
             "{}/changes/{}/",
             vault_prefix(&config),
@@ -2183,22 +2200,13 @@ fn minio_new_device_uses_snapshot_then_backup_then_history() {
         );
         let (owner_dir, owner_db, owner) = keyed_workspace(key.clone());
         let mut config = minio_config(&owner);
-        config.bucket = format!("bootstrap-{}", uuid::Uuid::new_v4().simple());
+        config.s3_mut().bucket = format!("bootstrap-{}", uuid::Uuid::new_v4().simple());
         let request = minio_request(config.clone());
-        provider::S3Provider::new(
-            &config,
-            request.access_key.as_deref().unwrap(),
-            request.secret_key.as_deref().unwrap(),
-        )
-        .await
-        .unwrap()
-        .create_test_bucket()
-        .await
-        .unwrap();
+        provider::create_test_bucket(&request).await.unwrap();
         owner.configure(request).unwrap();
         owner.begin_storage_verification(&|_, _| {}).await.unwrap();
         let config = owner.current_config().unwrap();
-        let provider = owner.provider(&config).await.unwrap();
+        let provider = owner.primary_provider(&config).await.unwrap();
         let prefix = format!("{}/snapshots/", vault_prefix(&config));
         create_note(&owner_db, "before snapshot");
         let services = CoreServices::new(owner_dir.path().to_path_buf(), owner_db.clone()).unwrap();
@@ -2295,7 +2303,7 @@ fn minio_new_device_uses_snapshot_then_backup_then_history() {
         let now = chrono::Utc::now().timestamp() + 60;
         for period in 0..7 {
             owner
-                .maintain_sync_snapshots(&provider, &config, now + period * 3 * 86_400)
+                .maintain_sync_snapshots(provider.as_ref(), &config, now + period * 3 * 86_400)
                 .await
                 .unwrap();
         }
@@ -2318,7 +2326,7 @@ fn minio_corrupt_change_does_not_block_the_next_record() {
         a.dispatch("org.example.library", "insert", json!({"table":"documents","values":{"id":"independent","title":"independent record","content":{"type":"doc","content":[]}}})).unwrap();
         let first = a.pending_sync_changes().unwrap().remove(0);
         sender.sync_now().await.unwrap();
-        let provider = sender.provider(&config).await.unwrap();
+        let provider = sender.primary_provider(&config).await.unwrap();
         let object = format!(
             "{}/changes/{}/{:020}-{}.enc",
             vault_prefix(&config),
@@ -2392,7 +2400,7 @@ fn minio_repeated_attachment_conflict_records_partial_sync_completion() {
         }
 
         let reopened =
-            SyncService::with_secrets(two.path().to_owned(), b, receiver.secrets.clone()).unwrap();
+            SyncCore::with_secrets(two.path().to_owned(), b, receiver.secrets.clone()).unwrap();
         assert_eq!(
             reopened.status().unwrap().last_sync_issues.unwrap().count,
             1
@@ -2421,7 +2429,7 @@ fn minio_deleted_attachment_reclaims_only_the_last_owner_bytes() {
         let second_id = second["id"].as_str().unwrap();
         let hash = first["sha256"].as_str().unwrap();
         let path = format!("attachments/{}/{}", &hash[..2], hash);
-        let provider = sender.provider(&config).await.unwrap();
+        let provider = sender.primary_provider(&config).await.unwrap();
         let chunks = format!("{}/attachments/chunks/", vault_prefix(&config));
 
         sender.sync_now().await.unwrap();
@@ -2607,7 +2615,7 @@ fn minio_legacy_attachment_migrates_and_later_reclaims_its_chunks() {
     use crate::core::services::CoreServices;
     runtime(async {
         let ((_, _, sender), (directory, db, receiver), config) = minio_pair().await;
-        let provider = sender.provider(&config).await.unwrap();
+        let provider = sender.primary_provider(&config).await.unwrap();
         let key = sender.vault_key(&config.vault_id).unwrap();
         let prefix = format!("{}/attachments", vault_prefix(&config));
         let upload = uuid::Uuid::new_v4();

@@ -1,6 +1,6 @@
 #[cfg(not(target_os = "android"))]
-use super::super::error::CoreError;
-use super::super::error::CoreResult;
+use super::error::CoreError;
+use super::error::CoreResult;
 
 pub(crate) trait SecretStore: Send + Sync {
     fn get(&self, name: &str) -> CoreResult<Option<String>>;

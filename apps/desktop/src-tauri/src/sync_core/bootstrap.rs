@@ -1,6 +1,6 @@
 use super::{
-    BackupRecord, SyncConfig, SyncService, backup, backup_prefix, encryption, poisoned,
-    provider::S3Provider, vault_prefix, verification::Report,
+    BackupRecord, StorageProvider, SyncConfig, SyncCore, backup, backup_prefix, encryption,
+    poisoned, vault_prefix, verification::Report,
 };
 use crate::core::error::{CoreError, CoreResult};
 use std::time::{Duration, Instant};
@@ -19,7 +19,7 @@ fn directory(config: &SyncConfig) -> String {
     format!("{}/snapshots/", vault_prefix(config))
 }
 
-async fn snapshots(provider: &S3Provider, prefix: &str) -> CoreResult<Vec<String>> {
+async fn snapshots(provider: &dyn StorageProvider, prefix: &str) -> CoreResult<Vec<String>> {
     let mut objects = provider.list(prefix).await?;
     objects.retain(|name| name.strip_prefix(prefix).is_some_and(is_snapshot_name));
     objects.sort_unstable_by(|a, b| b.cmp(a));
@@ -34,13 +34,13 @@ fn worker_error(error: tokio::task::JoinError) -> CoreError {
     )
 }
 
-impl SyncService {
+impl SyncCore {
     pub(super) async fn run_scheduled_snapshot(&self) -> CoreResult<()> {
         let Ok(_guard) = self.operation_gate.try_lock() else {
             return Ok(());
         };
         let config = self.current_config()?;
-        if !config.enabled || !config.storage_source_available() || self.db.vault.is_none() {
+        if !config.enabled || !config.primary.available() || self.db.vault.is_none() {
             return Ok(());
         }
         let now = Instant::now();
@@ -55,9 +55,9 @@ impl SyncService {
         if status.last_sync_at.is_none() || status.last_sync_issues.is_some() {
             return Ok(());
         }
-        let provider = self.provider(&config).await?;
+        let provider = self.primary_provider(&config).await?;
         let next = self
-            .maintain_sync_snapshots(&provider, &config, chrono::Utc::now().timestamp())
+            .maintain_sync_snapshots(provider.as_ref(), &config, chrono::Utc::now().timestamp())
             .await?;
         self.runtime
             .lock()
@@ -68,7 +68,7 @@ impl SyncService {
 
     pub(super) async fn maintain_sync_snapshots(
         &self,
-        provider: &S3Provider,
+        provider: &dyn StorageProvider,
         config: &SyncConfig,
         now: i64,
     ) -> CoreResult<Duration> {
@@ -121,7 +121,7 @@ impl SyncService {
 
     pub(super) async fn bootstrap_first_sync(
         &self,
-        provider: &S3Provider,
+        provider: &dyn StorageProvider,
         config: &SyncConfig,
         key: &[u8; 32],
         merge_local: bool,
@@ -169,7 +169,7 @@ impl SyncService {
 
     async fn try_sync_snapshots(
         &self,
-        provider: &S3Provider,
+        provider: &dyn StorageProvider,
         config: &SyncConfig,
         merge_local: bool,
         progress: &Report<'_>,
@@ -200,7 +200,7 @@ impl SyncService {
 
     async fn try_sync_backups(
         &self,
-        provider: &S3Provider,
+        provider: &dyn StorageProvider,
         config: &SyncConfig,
         key: &[u8; 32],
         merge_local: bool,
@@ -273,7 +273,7 @@ impl SyncService {
     }
 }
 
-async fn prune_snapshots(provider: &S3Provider, objects: &[String]) -> CoreResult<()> {
+async fn prune_snapshots(provider: &dyn StorageProvider, objects: &[String]) -> CoreResult<()> {
     for object in objects.iter().skip(SNAPSHOTS_RETAINED) {
         provider.delete(object).await?;
     }

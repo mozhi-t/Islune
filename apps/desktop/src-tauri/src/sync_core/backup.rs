@@ -1,3 +1,5 @@
+mod operations;
+
 use super::{
     super::{
         attachment_staging::StagedAttachment,

@@ -1,5 +1,5 @@
 //! Conservative reclamation of failed-import/download leftovers, never business data.
-use super::{SyncService, busy, poisoned};
+use super::{SyncCore, busy, poisoned};
 use crate::core::ordinary::{self, linked};
 use crate::core::{
     attachment_paths::{content_directory, content_hash},
@@ -304,7 +304,7 @@ pub(crate) fn remove_deleted_attachment_file(
     Ok(())
 }
 
-impl SyncService {
+impl SyncCore {
     pub fn cleanup_orphan_attachments(&self, dry_run: bool) -> CoreResult<AttachmentCleanupReport> {
         let _operation = self.operation_gate.try_lock().map_err(|_| busy())?;
         let _publication = self.db.lock_attachments()?;

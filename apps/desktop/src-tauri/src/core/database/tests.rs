@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use super::Database;
-use crate::core::sync::types::RemoteApplyOutcome;
+use crate::core::sync_core::RemoteApplyOutcome;
 
 fn seeded(path: &Path) -> Database {
     let database = Database::open(path).unwrap();

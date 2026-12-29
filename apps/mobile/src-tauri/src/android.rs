@@ -3,11 +3,12 @@ mod plugins;
 
 use crate::{
     core::{
+        credentials::SecretStore,
         database::Database,
         error::{CoreError, CoreResult},
         plugin::PluginManager,
         services::CoreServices,
-        sync::{SyncService, credentials::SecretStore, encryption},
+        sync_core::{SyncCore, encryption},
         vault::VaultKey,
     },
     vault_boot::{Unlock, Workspace},
@@ -71,7 +72,7 @@ struct AppState {
     db: Arc<Database>,
     plugins: Arc<PluginManager>,
     services: Arc<CoreServices>,
-    sync: Arc<SyncService>,
+    sync: Arc<SyncCore>,
     staged_plugin: Mutex<Option<plugins::StagedPlugin>>,
     staged_backup: Mutex<Option<NamedTempFile>>,
     pane: tokio::sync::Mutex<Option<plugins::Pane>>,
@@ -145,11 +146,7 @@ fn build_state(root: PathBuf, db: Database, secrets: Arc<AndroidSecrets>) -> Cor
     }))?;
     Ok(AppState {
         plugin_channel: plugins::bridge(secrets.0.clone()),
-        sync: Arc::new(SyncService::with_secrets(
-            root.clone(),
-            db.clone(),
-            secrets,
-        )?),
+        sync: Arc::new(SyncCore::with_secrets(root.clone(), db.clone(), secrets)?),
         db,
         plugins,
         services,

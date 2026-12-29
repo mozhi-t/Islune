@@ -11,11 +11,11 @@ use uuid::Uuid;
 
 use crate::{
     core::{
+        credentials::SecretStore,
         database::{cipher, workspace_database_path},
         error::{CoreError, CoreResult},
-        sync::{credentials::SecretStore, write_json_atomic},
     },
-    storage::metadata,
+    storage::{metadata, write_json_atomic},
     vault_boot::Workspace,
 };
 
@@ -735,7 +735,7 @@ fn purge(root: &Path, report: &impl Fn(&'static str, Option<u8>)) -> CoreResult<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{core::sync::credentials::MemorySecretStore, vault_boot::Unlock};
+    use crate::{core::credentials::MemorySecretStore, vault_boot::Unlock};
 
     struct Fixture {
         _home: tempfile::TempDir,

@@ -8,18 +8,16 @@ use std::{
     },
 };
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, ipc::Invoke};
 use tauri_plugin_dialog::DialogExt;
 use zeroize::Zeroizing;
 
 use crate::{
     core::{
+        credentials::SystemSecretStore,
         error::{CoreError, CoreResult},
-        sync::{
-            ConfigureSync, SyncConfig, credentials::SystemSecretStore, encryption,
-            load_recovery_envelope,
-        },
+        sync_core::{ConfigureSync, RemoteRecovery, encryption, load_recovery_envelope},
         vault::VaultKey,
     },
     state::AppState,
@@ -248,15 +246,8 @@ async fn attempt_locked(app: &AppHandle, action: Action) -> CoreResult<()> {
         };
         let db = controller.workspace.unlock(&SystemSecretStore, unlock)?;
         let state = crate::build_state(&worker, controller.workspace.root.clone(), db)?;
-        if let Some(mut remote) = remote {
-            remote.config.vault_id = state
-                .database
-                .vault
-                .as_ref()
-                .expect("keyed workspace")
-                .id
-                .clone();
-            state.sync.configure(*remote)?;
+        if let Some(remote) = remote {
+            state.sync.bind_recovered_source(*remote)?;
         }
         Ok(Some(state))
     })
@@ -382,33 +373,6 @@ pub(crate) async fn vault_retry(app: AppHandle) -> CoreResult<()> {
 #[tauri::command]
 pub(crate) async fn vault_initialize(app: AppHandle) -> CoreResult<()> {
     attempt(&app, Action::Initialize).await
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct RemoteRecovery {
-    endpoint: String,
-    region: String,
-    bucket: String,
-    path_style: bool,
-    access_key: String,
-    secret_key: String,
-}
-
-impl From<RemoteRecovery> for ConfigureSync {
-    fn from(value: RemoteRecovery) -> Self {
-        Self {
-            config: SyncConfig {
-                endpoint: value.endpoint,
-                region: value.region,
-                bucket: value.bucket,
-                path_style: value.path_style,
-                ..Default::default()
-            },
-            access_key: Some(value.access_key),
-            secret_key: Some(value.secret_key),
-        }
-    }
 }
 
 async fn pick(app: &AppHandle, name: &str, extensions: &[&str]) -> CoreResult<PathBuf> {

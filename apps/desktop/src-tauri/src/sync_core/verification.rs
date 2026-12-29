@@ -1,6 +1,5 @@
 use super::{
-    StorageSourceHealth, SyncConfig, SyncReport, SyncService, busy, encryption,
-    provider::S3Provider,
+    StorageProvider, StorageSourceHealth, SyncConfig, SyncCore, SyncReport, busy, encryption,
     types::{ConfigureSync, DEFAULT_STORAGE_PREFIX},
 };
 use crate::{
@@ -8,7 +7,7 @@ use crate::{
         error::{CoreError, CoreResult},
         vault::VaultKey,
     },
-    vault_boot::{LocalDataChoice, StorageAdoption, Workspace},
+    vault_boot::{AdoptionPhase, LocalDataChoice, StorageAdoption, Workspace},
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -40,7 +39,7 @@ pub(crate) enum VerificationOutcome {
 }
 
 impl VerificationOutcome {
-    pub(crate) fn from_first_sync(result: SyncReport) -> CoreResult<Self> {
+    fn from_first_sync(result: SyncReport) -> CoreResult<Self> {
         if let Some(issues) = result.issues {
             return Err(CoreError::new(
                 "STORAGE_FIRST_SYNC_INCOMPLETE",
@@ -87,37 +86,160 @@ impl StorageManifest {
     }
 }
 
-impl SyncService {
-    pub(crate) async fn begin_storage_verification(
+#[derive(serde::Deserialize)]
+#[serde(
+    tag = "action",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub(crate) enum StorageVerificationRequest {
+    Begin,
+    RecoveryKey {
+        vault_id: String,
+        recovery_key: String,
+        passphrase: Option<String>,
+        use_cloud_passphrase: bool,
+    },
+    ConfirmSync {
+        vault_id: String,
+        changes_root: bool,
+        local_data: Option<LocalDataChoice>,
+    },
+    Resume,
+    SetPassphrase {
+        passphrase: String,
+    },
+}
+
+#[derive(Serialize)]
+pub(crate) struct StorageAdoptionStatus {
+    id: Uuid,
+    phase: AdoptionPhase,
+    message: Option<String>,
+}
+
+impl SyncCore {
+    fn workspace(&self) -> Workspace {
+        Workspace {
+            root: self.data_dir.clone(),
+        }
+    }
+
+    pub(crate) fn storage_adoption_status(&self) -> CoreResult<Option<StorageAdoptionStatus>> {
+        Ok(self
+            .workspace()
+            .storage_adoption()?
+            .map(|task| StorageAdoptionStatus {
+                id: task.id,
+                phase: task.phase,
+                message: task.message,
+            }))
+    }
+
+    pub(crate) fn dismiss_storage_adoption(&self, job: Uuid) -> CoreResult<()> {
+        self.workspace().dismiss_storage_adoption(job)
+    }
+
+    pub(crate) fn retained_databases(&self) -> CoreResult<impl Serialize> {
+        self.workspace().retained_databases()
+    }
+
+    pub(crate) async fn verify_storage(
+        &self,
+        job_id: Uuid,
+        request: StorageVerificationRequest,
+        report: &Report<'_>,
+        data_changed: impl FnOnce(),
+    ) -> CoreResult<VerificationOutcome> {
+        match request {
+            StorageVerificationRequest::Begin => {
+                let outcome = self.begin_storage_verification(report).await?;
+                if matches!(outcome, VerificationOutcome::Synced { .. }) {
+                    data_changed();
+                }
+                Ok(outcome)
+            }
+            StorageVerificationRequest::RecoveryKey {
+                vault_id,
+                recovery_key,
+                passphrase,
+                use_cloud_passphrase,
+            } => {
+                self.verify_storage_recovery_key(
+                    vault_id,
+                    recovery_key,
+                    passphrase,
+                    use_cloud_passphrase,
+                    report,
+                )
+                .await
+            }
+            StorageVerificationRequest::ConfirmSync {
+                vault_id,
+                changes_root: true,
+                local_data,
+            } => {
+                self.prepare_storage_adoption(job_id, vault_id, local_data, report)
+                    .await
+            }
+            StorageVerificationRequest::ConfirmSync {
+                vault_id,
+                changes_root: false,
+                ..
+            } => {
+                if self.current_config()?.vault_id != vault_id {
+                    return Err(encryption::authentication_error());
+                }
+                let result = self.first_storage_sync(false, report).await;
+                data_changed();
+                VerificationOutcome::from_first_sync(result?)
+            }
+            StorageVerificationRequest::Resume => {
+                let workspace = self.workspace();
+                let task = workspace
+                    .storage_adoption()?
+                    .filter(|task| task.id == job_id && task.phase == AdoptionPhase::Ready)
+                    .ok_or_else(|| {
+                        CoreError::new("VAULT_ADOPTION_UNAVAILABLE", "当前没有可继续的迁移任务")
+                    })?;
+                let result = self
+                    .first_storage_sync(task.merges_local_data(), report)
+                    .await;
+                data_changed();
+                let outcome = VerificationOutcome::from_first_sync(result?)?;
+                workspace.complete_storage_adoption(task.id)?;
+                Ok(outcome)
+            }
+            StorageVerificationRequest::SetPassphrase { passphrase } => {
+                report("passphrase", None);
+                self.set_verified_recovery_passphrase(passphrase).await?;
+                Ok(VerificationOutcome::Ready)
+            }
+        }
+    }
+
+    pub(super) async fn begin_storage_verification(
         &self,
         report: &Report<'_>,
     ) -> CoreResult<VerificationOutcome> {
         let _guard = self.operation_gate.try_lock().map_err(|_| busy())?;
         let mut config = self.current_config()?;
-        if config.storage_source_verified() {
+        if config.primary.verified() {
             return Ok(VerificationOutcome::AlreadyVerified);
         }
         let result = async {
             report("connection", None);
-            self.probe_connection(&config).await?;
-            let provider = self.storage_provider(&config).await?;
+            let provider = self.probe_connection(&config).await?;
             report("bucket", None);
             let objects = provider.list("").await?;
             if objects.is_empty() {
-                config.prefix = DEFAULT_STORAGE_PREFIX.into();
+                config.primary.prefix = DEFAULT_STORAGE_PREFIX.into();
             } else {
                 discover_bucket_prefix(&mut config, &objects)?;
             }
-            let (remote, registered) = read_bucket(&provider, &config, &objects).await?;
-            if config.prefix != self.current_config()?.prefix {
-                self.save_configuration(
-                    ConfigureSync {
-                        config: config.clone(),
-                        access_key: None,
-                        secret_key: None,
-                    },
-                    false,
-                )?;
+            let (remote, registered) = read_bucket(provider.as_ref(), &config, &objects).await?;
+            if config.primary.prefix != self.current_config()?.primary.prefix {
+                self.save_configuration(ConfigureSync::settings(config.clone()), false)?;
                 config = self.current_config()?;
             }
             let queued_seed = self.db.storage_seed_device()?;
@@ -133,7 +255,7 @@ impl SyncService {
                     report("key", None);
                     let key = self.vault_key(vault_id)?;
                     if !self
-                        .authenticate_remote_key(&provider, &config, &key)
+                        .authenticate_remote_key(provider.as_ref(), &config, &key)
                         .await?
                     {
                         return Err(encryption::authentication_error());
@@ -163,10 +285,17 @@ impl SyncService {
             self.require_no_storage_merge()?;
             report("initialize", None);
             let device = self
-                .initialize_storage(&provider, &config, registered, objects.is_empty(), report)
+                .initialize_storage(
+                    provider.as_ref(),
+                    &config,
+                    registered,
+                    objects.is_empty(),
+                    report,
+                )
                 .await?;
             VerificationOutcome::from_first_sync(
-                self.sync_new_storage_source(&device, report).await?,
+                self.sync_new_storage_source(provider.as_ref(), &device, report)
+                    .await?,
             )
         }
         .await;
@@ -188,7 +317,7 @@ impl SyncService {
 
     async fn initialize_storage(
         &self,
-        provider: &S3Provider,
+        provider: &dyn StorageProvider,
         config: &SyncConfig,
         registered: Option<StorageManifest>,
         empty: bool,
@@ -243,7 +372,7 @@ impl SyncService {
 
     pub(super) async fn check_storage_seed(
         &self,
-        provider: &S3Provider,
+        provider: &dyn StorageProvider,
         config: &SyncConfig,
         device: &str,
     ) -> CoreResult<()> {
@@ -253,7 +382,7 @@ impl SyncService {
 
     pub(super) async fn publish_storage_seed(
         &self,
-        provider: &S3Provider,
+        provider: &dyn StorageProvider,
         config: &SyncConfig,
         device: &str,
     ) -> CoreResult<()> {
@@ -268,7 +397,7 @@ impl SyncService {
         Ok(())
     }
 
-    pub(crate) async fn verify_storage_recovery_key(
+    pub(super) async fn verify_storage_recovery_key(
         &self,
         vault_id: String,
         recovery_key: String,
@@ -281,9 +410,13 @@ impl SyncService {
         let input = Zeroizing::new(recovery_key);
         let passphrase = passphrase.map(Zeroizing::new);
         let mut config = self.current_config()?;
-        let provider = self.storage_provider(&config).await?;
+        let provider = self.open_for_verification(&config).await?;
         report("bucket", None);
-        if established_vault(&provider, &config).await?.as_deref() != Some(&vault_id) {
+        if established_vault(provider.as_ref(), &config)
+            .await?
+            .as_deref()
+            != Some(&vault_id)
+        {
             return Err(foreign_bucket());
         }
         report("key", None);
@@ -315,7 +448,7 @@ impl SyncService {
         let mut remote = config.clone();
         remote.vault_id = key.id.clone();
         if !self
-            .authenticate_remote_key(&provider, &remote, &key.root)
+            .authenticate_remote_key(provider.as_ref(), &remote, &key.root)
             .await?
         {
             return Err(encryption::authentication_error());
@@ -350,7 +483,7 @@ impl SyncService {
         })
     }
 
-    pub(crate) async fn prepare_storage_adoption(
+    pub(super) async fn prepare_storage_adoption(
         &self,
         job_id: Uuid,
         vault_id: String,
@@ -373,23 +506,23 @@ impl SyncService {
             .as_ref()
             .ok_or_else(encryption::authentication_error)?;
         let key = VaultKey::load(self.secrets.as_ref(), &vault_id)?;
-        let provider = self.storage_provider(&config).await?;
-        if established_vault(&provider, &config).await?.as_deref() != Some(&vault_id) {
+        let provider = self.open_for_verification(&config).await?;
+        if established_vault(provider.as_ref(), &config)
+            .await?
+            .as_deref()
+            != Some(&vault_id)
+        {
             return Err(foreign_bucket());
         }
-        let credentials = Zeroizing::new(
-            self.secrets
-                .get(&format!("s3-credentials:{}", active.id))?
-                .ok_or_else(|| {
-                    CoreError::new("CREDENTIALS_REQUIRED", "请填写对象存储服务商凭据")
-                })?,
-        );
+        let credentials = config
+            .primary
+            .credentials(self.secrets.as_ref(), &active.id)?;
         let mut remote = config;
         remote.vault_id = key.id.clone();
-        remote.storage_source_enabled = false;
-        remote.storage_source_verification = StorageSourceHealth::Healthy;
+        remote.primary.enabled = false;
+        remote.primary.verification = StorageSourceHealth::Healthy;
         if !self
-            .authenticate_remote_key(&provider, &remote, &key.root)
+            .authenticate_remote_key(provider.as_ref(), &remote, &key.root)
             .await?
         {
             return Err(encryption::authentication_error());
@@ -401,32 +534,23 @@ impl SyncService {
                 has_local_data: true,
             });
         }
-        self.secrets
-            .set(&format!("s3-credentials:{}", key.id), &credentials)?;
+        let slot = remote.primary.credential_key(&key.id);
         report("changeRoot", None);
-        Workspace {
-            root: self.data_dir.clone(),
-        }
-        .queue_storage_adoption(StorageAdoption::new(
-            job_id,
-            active.id.clone(),
-            remote,
-            local_data.unwrap_or_default(),
-        ))?;
+        self.commit_credentials(&slot, Some(&credentials), || {
+            self.workspace()
+                .queue_storage_adoption(StorageAdoption::new(
+                    job_id,
+                    active.id.clone(),
+                    remote,
+                    local_data.unwrap_or_default(),
+                ))
+        })?;
         Ok(VerificationOutcome::Restarting)
-    }
-
-    pub(crate) async fn first_storage_sync(
-        &self,
-        merge_local: bool,
-        report: &Report<'_>,
-    ) -> CoreResult<SyncReport> {
-        self.receive_first_sync(merge_local, report).await
     }
 
     pub(super) async fn join_bootstrap_namespace(
         &self,
-        provider: &S3Provider,
+        provider: &dyn StorageProvider,
         config: &SyncConfig,
     ) -> CoreResult<()> {
         let Some(bytes) = provider.get_optional(&marker_path(config), 1024).await? else {
@@ -447,7 +571,7 @@ impl SyncService {
 }
 
 fn prefix(config: &SyncConfig) -> String {
-    let prefix = config.prefix.trim_matches('/');
+    let prefix = config.primary.prefix.trim_matches('/');
     if prefix.is_empty() {
         String::new()
     } else {
@@ -467,7 +591,7 @@ fn foreign_bucket() -> CoreError {
 }
 
 async fn established_vault(
-    provider: &S3Provider,
+    provider: &dyn StorageProvider,
     config: &SyncConfig,
 ) -> CoreResult<Option<String>> {
     let objects = provider.list("").await?;
@@ -479,7 +603,7 @@ async fn established_vault(
 }
 
 async fn read_bucket(
-    provider: &S3Provider,
+    provider: &dyn StorageProvider,
     config: &SyncConfig,
     objects: &[String],
 ) -> CoreResult<(Option<String>, Option<StorageManifest>)> {
@@ -500,7 +624,7 @@ async fn read_bucket(
 }
 
 async fn read_seed_manifest(
-    provider: &S3Provider,
+    provider: &dyn StorageProvider,
     config: &SyncConfig,
     device: &str,
 ) -> CoreResult<StorageManifest> {
@@ -544,10 +668,10 @@ pub(super) fn discover_bucket_prefix(
     }
     let mut candidate = config.clone();
     for value in candidates.into_iter().rev() {
-        candidate.prefix = value.into();
+        candidate.primary.prefix = value.into();
         if super::validate_config(&candidate).is_ok() && storage_vault(&candidate, objects).is_ok()
         {
-            config.prefix = candidate.prefix;
+            config.primary.prefix = candidate.primary.prefix;
             return Ok(());
         }
     }
@@ -608,7 +732,10 @@ mod tests {
     #[test]
     fn only_accepts_objects_in_one_islune_directory() {
         let config = SyncConfig {
-            prefix: "personal".into(),
+            primary: super::super::StorageSource {
+                prefix: "personal".into(),
+                ..Default::default()
+            },
             ..SyncConfig::default()
         };
         let vault = &config.vault_id;
@@ -643,7 +770,7 @@ mod tests {
             "old/personal/metadata/key-envelope.json".into(),
         ];
         discover_bucket_prefix(&mut config, &objects).unwrap();
-        assert_eq!(config.prefix, "old/personal");
+        assert_eq!(config.primary.prefix, "old/personal");
         assert!(
             discover_bucket_prefix(
                 &mut config,
@@ -654,8 +781,8 @@ mod tests {
             )
             .is_err()
         );
-        assert_eq!(config.prefix, "old/personal");
+        assert_eq!(config.primary.prefix, "old/personal");
         discover_bucket_prefix(&mut config, &[format!("{vault}/changes/device/log.enc")]).unwrap();
-        assert!(config.prefix.is_empty());
+        assert!(config.primary.prefix.is_empty());
     }
 }

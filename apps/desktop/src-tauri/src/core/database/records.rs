@@ -304,7 +304,7 @@ impl Database {
         if let Some(root) = data_dir {
             for path in paths {
                 if let Err(error) =
-                    crate::core::sync::remove_deleted_attachment_file(root, &connection, &path)
+                    crate::core::sync_core::remove_deleted_attachment_file(root, &connection, &path)
                 {
                     log::warn!("Dashboard attachment pending reclamation: {}", error.code);
                 }
@@ -417,7 +417,7 @@ impl Database {
             ))
         })? {
             let (id, plugin, physical, record, encoded, created, adoption_local) = item?;
-            let change: crate::core::sync::types::SyncChange = serde_json::from_str(&encoded)?;
+            let change: crate::core::sync_core::SyncChange = serde_json::from_str(&encoded)?;
             let table = if physical == "core_dashboards" && plugin == "core.dashboard" {
                 Some(dashboard_access()?)
             } else {
@@ -458,7 +458,7 @@ impl Database {
             .optional()?;
         let encoded =
             encoded.ok_or_else(|| CoreError::new("CONFLICT_NOT_FOUND", "冲突不存在或已经解决"))?;
-        let remote: crate::core::sync::types::SyncChange = serde_json::from_str(&encoded)?;
+        let remote: crate::core::sync_core::SyncChange = serde_json::from_str(&encoded)?;
         let table = if remote.plugin_id == "core.dashboard"
             && remote.table_name == "core_dashboards"
         {

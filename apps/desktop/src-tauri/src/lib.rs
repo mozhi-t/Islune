@@ -20,7 +20,9 @@ mod window_placement;
 mod window_privacy;
 
 use commands::application::ShortcutRecording;
-use core::{database::Database, plugin::PluginManager, services::CoreServices, sync::SyncService};
+use core::{
+    database::Database, plugin::PluginManager, services::CoreServices, sync_core::SyncCore,
+};
 use serde_json::json;
 use state::AppState;
 use std::{
@@ -326,8 +328,8 @@ pub fn run() {
                 commands::data::data_info,
                 commands::data::data_storage_analysis,
                 commands::data::data_integrity,
-                commands::data::sync_conflicts,
-                commands::data::sync_resolve_conflict,
+                commands::sync::sync_conflicts,
+                commands::sync::sync_resolve_conflict,
                 commands::plugins::plugin_list,
                 commands::plugins::plugin_data_folders,
                 commands::plugins::plugin_data_decide,
@@ -556,7 +558,7 @@ fn build_state(
         }
         dispatcher.request(caller, operation, payload)
     }))?;
-    let sync = Arc::new(SyncService::new(data_dir.clone(), database.clone())?);
+    let sync = Arc::new(SyncCore::new(data_dir.clone(), database.clone())?);
     let privacy_password = privacy_password::PrivacyPassword::load(&database)?;
     Ok(AppState {
         database,

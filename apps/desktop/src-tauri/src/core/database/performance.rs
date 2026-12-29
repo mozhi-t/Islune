@@ -1,5 +1,5 @@
 use super::{Database, cipher};
-use crate::core::{sync::encryption, vault::VaultKey};
+use crate::core::{sync_core::encryption, vault::VaultKey};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};

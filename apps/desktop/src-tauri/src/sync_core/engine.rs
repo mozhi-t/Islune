@@ -1,7 +1,7 @@
-use super::provider::S3Provider;
+use super::StorageProvider;
 use super::{
     super::error::{CoreError, CoreResult},
-    RemoteApplyOutcome, SyncChange, SyncIssueSummary, SyncReport, SyncService, busy, encryption,
+    RemoteApplyOutcome, SyncChange, SyncCore, SyncIssueSummary, SyncReport, busy, encryption,
     poisoned, vault_prefix,
 };
 use rusqlite::{OptionalExtension, params};
@@ -12,7 +12,7 @@ use std::{
 };
 
 struct ChangeSource<'a> {
-    provider: &'a S3Provider,
+    provider: &'a dyn StorageProvider,
     vault_id: &'a str,
     key: &'a [u8; 32],
 }
@@ -36,10 +36,13 @@ struct ChangeEnvelope {
 enum FirstSync<'a> {
     Receive,
     Merge,
-    Seed(&'a str),
+    Seed {
+        device: &'a str,
+        provider: &'a dyn StorageProvider,
+    },
 }
 
-impl SyncService {
+impl SyncCore {
     pub async fn sync_now(&self) -> CoreResult<SyncReport> {
         let _guard = self.operation_gate.try_lock().map_err(|_| busy())?;
         self.set_phase("syncing", None)?;
@@ -51,40 +54,51 @@ impl SyncService {
     async fn sync_inner(&self) -> CoreResult<SyncReport> {
         let config = self.current_config()?;
         #[cfg(not(target_os = "android"))]
-        if config.storage_source_available() && self.db.storage_merge_pending()? {
+        if config.primary.available() && self.db.storage_merge_pending()? {
             return self
                 .receive_first_sync_inner(FirstSync::Merge, &|_, _| {})
                 .await;
         }
-        if self.recovery_upload_pending()?
-            && let Err(error) = self.publish_pending_recovery_inner().await
+        let key = self.vault_key(&config.vault_id)?;
+        let provider = self.primary_provider(&config).await?;
+        if self.recovery_upload_pending(&config)?
+            && let Err(error) = self
+                .publish_pending_recovery_inner(&config, Some(provider.as_ref()))
+                .await
         {
             if error.code == "RECOVERY_VAULT_MISMATCH" {
                 return Err(error);
             }
             log::warn!("Recovery envelope remains unpublished: {}", error.code);
         }
-        let key = self.vault_key(&config.vault_id)?;
-        let provider = self.provider(&config).await?;
         #[cfg(not(target_os = "android"))]
         let seed_device = self.db.storage_seed_device()?;
         #[cfg(not(target_os = "android"))]
         if let Some(device) = &seed_device {
-            self.check_storage_seed(&provider, &config, device).await?;
+            self.check_storage_seed(provider.as_ref(), &config, device)
+                .await?;
         }
-        self.verify_remote_key(&provider, &config, &key).await?;
+        self.verify_remote_key(provider.as_ref(), &config, &key)
+            .await?;
         self.db.prepare_sync_history_repair()?;
         let prefix = vault_prefix(&config);
         let mut report = SyncReport::default();
         let mut failures = SyncFailures::default();
         if let Err(error) = self
-            .sync_plugin_data(&provider, &config, &key, true, &mut report, &mut failures)
+            .sync_plugin_data(
+                provider.as_ref(),
+                &config,
+                &key,
+                true,
+                &mut report,
+                &mut failures,
+            )
             .await
         {
             failures.remember(error);
         }
         if let Err(error) = self
-            .sync_attachments(&provider, &config, &key, &mut report, &mut failures)
+            .sync_attachments(provider.as_ref(), &config, &key, &mut report, &mut failures)
             .await
         {
             failures.remember(error);
@@ -96,7 +110,7 @@ impl SyncService {
                 let uploaded = report.uploaded;
                 let batch = self
                     .upload_pending_changes(
-                        &provider,
+                        provider.as_ref(),
                         &config,
                         &key,
                         &mut report,
@@ -107,7 +121,7 @@ impl SyncService {
                 if batch == 0 {
                     if failures.0.is_none()
                         && let Err(error) = self
-                            .publish_storage_seed(&provider, &config, device)
+                            .publish_storage_seed(provider.as_ref(), &config, device)
                             .await
                             .and_then(|()| self.db.finish_storage_seed(device))
                     {
@@ -121,7 +135,7 @@ impl SyncService {
             }
         } else {
             self.upload_pending_changes(
-                &provider,
+                provider.as_ref(),
                 &config,
                 &key,
                 &mut report,
@@ -131,10 +145,17 @@ impl SyncService {
             .await?;
         }
         #[cfg(target_os = "android")]
-        self.upload_pending_changes(&provider, &config, &key, &mut report, &mut failures, || {})
-            .await?;
+        self.upload_pending_changes(
+            provider.as_ref(),
+            &config,
+            &key,
+            &mut report,
+            &mut failures,
+            || {},
+        )
+        .await?;
         let remote = ChangeSource {
-            provider: &provider,
+            provider: provider.as_ref(),
             vault_id: &config.vault_id,
             key: &key,
         };
@@ -171,9 +192,20 @@ impl SyncService {
         Ok(report)
     }
 
+    // Ciphertext is authenticated against the remote object key. Never
+    // reuse a staged upload when the primary changes to a different source.
+    fn outbox(&self, config: &super::SyncConfig) -> std::path::PathBuf {
+        let vault = self.data_dir.join("sync/outbox").join(&config.vault_id);
+        if config.primary.id.is_nil() {
+            vault
+        } else {
+            vault.join(config.primary.id.to_string())
+        }
+    }
+
     async fn upload_pending_changes(
         &self,
-        provider: &S3Provider,
+        provider: &dyn StorageProvider,
         config: &super::SyncConfig,
         key: &[u8; 32],
         report: &mut SyncReport,
@@ -209,9 +241,7 @@ impl SyncService {
                     self.db
                         .mark_sync_uploaded(std::slice::from_ref(&change.operation_id))?;
                     let _ = fs::remove_file(
-                        self.data_dir
-                            .join("sync/outbox")
-                            .join(&config.vault_id)
+                        self.outbox(config)
                             .join(format!("{}.enc", change.operation_id)),
                     );
                     return Ok(());
@@ -224,7 +254,7 @@ impl SyncService {
             match result {
                 Ok(()) => report.uploaded += 1,
                 Err(error) => {
-                    if error.code == "S3_REQUEST_FAILED" {
+                    if super::provider::is_request_failure(&error) {
                         blocked.insert(change.device_id);
                     }
                     failures.remember(error);
@@ -236,13 +266,13 @@ impl SyncService {
 
     async fn upload_change(
         &self,
-        provider: &S3Provider,
+        provider: &dyn StorageProvider,
         config: &super::SyncConfig,
         key: &[u8; 32],
         prefix: &str,
         change: &SyncChange,
     ) -> CoreResult<()> {
-        let outbox = self.data_dir.join("sync/outbox").join(&config.vault_id);
+        let outbox = self.outbox(config);
         fs::create_dir_all(&outbox)?;
         let object = format!(
             "{prefix}{}/{:020}-{}.enc",
@@ -445,7 +475,7 @@ impl SyncService {
     }
 
     #[cfg(not(target_os = "android"))]
-    pub(super) async fn receive_first_sync(
+    pub(super) async fn first_storage_sync(
         &self,
         merge_local: bool,
         progress: &super::verification::Report<'_>,
@@ -462,11 +492,12 @@ impl SyncService {
     #[cfg(not(target_os = "android"))]
     pub(super) async fn sync_new_storage_source(
         &self,
+        provider: &dyn StorageProvider,
         device: &str,
         progress: &super::verification::Report<'_>,
     ) -> CoreResult<SyncReport> {
         // Verification already owns the operation gate.
-        self.run_first_storage_sync(FirstSync::Seed(device), progress)
+        self.run_first_storage_sync(FirstSync::Seed { device, provider }, progress)
             .await
     }
 
@@ -483,7 +514,7 @@ impl SyncService {
             .and_then(|report| {
                 if report.issues.is_none() {
                     self.enable_verified_storage_source(&mut self.current_config()?)?;
-                    if let FirstSync::Seed(device) = mode
+                    if let FirstSync::Seed { device, .. } = mode
                         && let Err(error) = self.db.finish_storage_seed(device)
                     {
                         log::warn!("Storage seed cleanup deferred: {}", error.code);
@@ -503,27 +534,31 @@ impl SyncService {
     ) -> CoreResult<SyncReport> {
         progress("syncPlan", None);
         let config = self.current_config()?;
-        if !config.storage_source_verified() && !matches!(mode, FirstSync::Seed(_)) {
-            return Err(CoreError::new(
-                "STORAGE_SOURCE_UNVERIFIED",
-                "请先完成存储源验证",
-            ));
-        }
-        let provider = self.storage_provider(&config).await?;
-        if let FirstSync::Seed(device) = mode {
-            self.check_storage_seed(&provider, &config, device).await?;
-        }
+        let opened;
+        let provider = if let FirstSync::Seed { device, provider } = mode {
+            self.check_storage_seed(provider, &config, device).await?;
+            provider
+        } else {
+            if !config.primary.verified() {
+                return Err(CoreError::new(
+                    "STORAGE_SOURCE_UNVERIFIED",
+                    "请先完成存储源验证",
+                ));
+            }
+            opened = self.open_for_verification(&config).await?;
+            opened.as_ref()
+        };
         let key = self.vault_key(&config.vault_id)?;
-        let verified = match self.authenticate_remote_key(&provider, &config, &key).await {
+        let verified = match self.authenticate_remote_key(provider, &config, &key).await {
             Ok(true) => Ok(()),
             Ok(false) => Err(encryption::authentication_error()),
             Err(error) => Err(error),
         };
         self.invalidate_rejected_storage_key(&config, &verified)?;
         verified?;
-        if !matches!(mode, FirstSync::Seed(_)) {
+        if !matches!(mode, FirstSync::Seed { .. }) {
             self.bootstrap_first_sync(
-                &provider,
+                provider,
                 &config,
                 &key,
                 matches!(mode, FirstSync::Merge),
@@ -558,7 +593,7 @@ impl SyncService {
         progress("syncAttachments", None);
         if let Err(error) = self
             .sync_plugin_data(
-                &provider,
+                provider,
                 &config,
                 &key,
                 !matches!(mode, FirstSync::Receive),
@@ -571,7 +606,7 @@ impl SyncService {
         }
         if let Err(error) = self
             .download_attachments(
-                &provider,
+                provider,
                 &key,
                 &format!("{prefix}/attachments"),
                 &mut report,
@@ -582,7 +617,7 @@ impl SyncService {
             attachment_failures.remember(error);
         }
         let remote = ChangeSource {
-            provider: &provider,
+            provider,
             vault_id: &config.vault_id,
             key: &key,
         };
@@ -614,7 +649,7 @@ impl SyncService {
                 progress("uploadAttachments", None);
                 if let Err(error) = self
                     .upload_attachments(
-                        &provider,
+                        provider,
                         &config,
                         &key,
                         &mut report,
@@ -633,7 +668,7 @@ impl SyncService {
             while processed < total && failures.0.is_none() {
                 let count = self
                     .upload_pending_changes(
-                        &provider,
+                        provider,
                         &config,
                         &key,
                         &mut report,
@@ -652,10 +687,9 @@ impl SyncService {
         report.conflicts = self.status()?.conflicts;
         failures.combine(attachment_failures);
         if failures.0.is_none()
-            && let FirstSync::Seed(device) = mode
+            && let FirstSync::Seed { device, .. } = mode
         {
-            self.publish_storage_seed(&provider, &config, device)
-                .await?;
+            self.publish_storage_seed(provider, &config, device).await?;
         }
         report.issues = failures.0;
         self.record_sync_completion(report.issues.as_ref())?;
@@ -903,7 +937,7 @@ impl SyncService {
 
     pub(super) async fn verify_remote_key(
         &self,
-        provider: &super::provider::S3Provider,
+        provider: &dyn StorageProvider,
         config: &super::SyncConfig,
         key: &[u8; 32],
     ) -> CoreResult<()> {
@@ -929,7 +963,7 @@ impl SyncService {
     #[cfg(not(target_os = "android"))]
     pub(super) async fn authenticate_remote_key(
         &self,
-        provider: &S3Provider,
+        provider: &dyn StorageProvider,
         config: &super::SyncConfig,
         key: &[u8; 32],
     ) -> CoreResult<bool> {
@@ -938,7 +972,7 @@ impl SyncService {
 
     async fn remote_key_evidence(
         &self,
-        provider: &S3Provider,
+        provider: &dyn StorageProvider,
         config: &super::SyncConfig,
         key: &[u8; 32],
     ) -> CoreResult<RemoteKeyEvidence> {
@@ -1085,7 +1119,7 @@ async fn read_change(
 }
 
 async fn read_pack(
-    provider: &S3Provider,
+    provider: &dyn StorageProvider,
     key: &[u8; 32],
     object: &str,
     device: &str,

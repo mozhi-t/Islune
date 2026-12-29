@@ -4,8 +4,9 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use super::{
+    credentials::SecretStore,
     error::{CoreError, CoreResult},
-    sync::{credentials::SecretStore, encryption},
+    sync_core::encryption,
 };
 
 pub(crate) struct VaultKey {

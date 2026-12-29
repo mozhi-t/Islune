@@ -1,11 +1,11 @@
 # Core 服务接口
 
-| 服务          | 主要职责                                              | 当前接口                                                                           |
-| ------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Database      | 唯一 SQLite、Schema、权限、迁移、搜索、版本与同步日志 | dispatch、Resource query/create、Dashboard load/save、冲突列表/解决、Online Backup |
-| PluginManager | 安装检查、授权、启停、运行时、贡献注册                | inspect/install/enable/uninstall/invoke/contributions                              |
-| CoreServices  | 资源转换、附件、提醒、事件、诊断                      | request(caller,operation,payload) 及后台队列 API                                   |
-| SyncService   | 凭据、备份、加密、日志交换、设备与恢复                | configure/status/sync_now/backup_now/restore_backup/recovery API                   |
+| 服务                                | 主要职责                                              | 当前接口                                                                                    |
+| ----------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Database                            | 唯一 SQLite、Schema、权限、迁移、搜索、版本与同步日志 | dispatch、Resource query/create、Dashboard load/save、Online Backup                         |
+| PluginManager                       | 安装检查、授权、启停、运行时、贡献注册                | inspect/install/enable/uninstall/invoke/contributions                                       |
+| CoreServices                        | 资源转换、附件、提醒、事件、诊断                      | request(caller,operation,payload) 及后台队列 API                                            |
+| [SyncCore](../sync/architecture.md) | 主存储源、增量同步、冲突处理、加密、备份与恢复        | configure/status/sync_now/conflicts/resolve_conflict/backup_now/restore_backup/recovery API |
 
 CoreServices 操作包括 `resources.query/create/convert`、`calendar.complete/schedule`、`attachments.import/create/read/delete`、`notifications.send/list/read/readAll`、`scheduler.schedule/cancel`、`events.subscribe/publish`、`data.info/integrity`。
 

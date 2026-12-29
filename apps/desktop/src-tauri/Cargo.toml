@@ -40,6 +40,7 @@ percent-encoding = "2"
 pulldown-cmark = "0.13"
 cap-std = "3"
 tempfile = "3"
+async-trait = "0.1"
 aws-config = { version = "1", features = ["behavior-version-latest"] }
 aws-sdk-s3 = "1"
 aws-credential-types = "1"

@@ -325,9 +325,11 @@ impl CoreServices {
                 "附件不存在或没有访问权限",
             ));
         };
-        if let Err(error) =
-            crate::core::sync::remove_deleted_attachment_file(&self.data_dir, &connection, &path)
-        {
+        if let Err(error) = crate::core::sync_core::remove_deleted_attachment_file(
+            &self.data_dir,
+            &connection,
+            &path,
+        ) {
             log::warn!(
                 "Deleted attachment file remains pending reclamation: {}",
                 error.code

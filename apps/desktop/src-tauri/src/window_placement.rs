@@ -4,9 +4,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, Runtime, WebviewWindow, Window};
 use tauri_plugin_window_state::{StateFlags, WindowExt};
 
-use crate::{
-    core::sync::write_json_atomic, desktop_preferences::WindowPreferences, state::AppState,
-};
+use crate::{desktop_preferences::WindowPreferences, state::AppState, storage::write_json_atomic};
 
 const POSITION_FILE: &str = ".main-window-position.json";
 

@@ -13,7 +13,7 @@ use super::{
 };
 use crate::core::{
     error::{CoreError, CoreResult},
-    sync::types::{RemoteApplyOutcome, SyncChange},
+    sync_core::{RemoteApplyOutcome, SyncChange},
 };
 
 #[cfg(not(target_os = "android"))]
