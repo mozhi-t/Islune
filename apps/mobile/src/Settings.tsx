@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { PluginManifest } from '@islune/plugin-protocol';
+import { PluginDataControls } from '../../desktop/src/plugin-system/PluginData';
 import {
   call,
   getSetting,
@@ -526,6 +527,11 @@ function Plugins({ plugins, notify }: { plugins: InstalledPlugin[]; notify: Noti
               change={setPermissions}
               disabled={busy}
             />
+            <PluginDataControls
+              id={manage.id}
+              notify={notify}
+              disabled={busy || !permissions.includes('storage.own')}
+            />
             <div className="mobile-inline-actions">
               <Button
                 variant="danger"
@@ -578,7 +584,7 @@ function Plugins({ plugins, notify }: { plugins: InstalledPlugin[]; notify: Noti
 }
 
 const labels: Record<string, string> = {
-  'storage.own': '保存自己的数据',
+  'storage.own': '保存自己的记录和文件（同步文件需另行确认）',
   'notifications.send': '发送通知',
   'scheduler.own': '安排自己的后台任务',
 };
@@ -705,7 +711,10 @@ function Data({ notify }: { notify: Notify }) {
         </Row>
       </Group>
       <Group title="本地备份与恢复">
-        <Row title="导出加密备份" description="包含数据库、附件、主页布局和插件数据。">
+        <Row
+          title="导出加密备份"
+          description="包含数据库、附件和主页布局。插件专属文件夹需单独备份。"
+        >
           <Button
             disabled={!!busy}
             busy={busy === 'export'}

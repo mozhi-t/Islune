@@ -20,6 +20,8 @@
     "allow-backup-cancel",
     "allow-recovery-export",
     "allow-plugin-list",
+    "allow-plugin-data-folders",
+    "allow-plugin-data-decide",
     "allow-plugin-contributions",
     "allow-plugin-invoke",
     "allow-plugin-inspect",

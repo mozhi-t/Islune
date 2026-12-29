@@ -52,7 +52,8 @@ pub(super) async fn dashboard_save(
     layouts: Value,
 ) -> CoreResult<Value> {
     let db = state.db.clone();
-    blocking(move || db.save_dashboard("mobile", layouts)).await
+    let root = state.root.clone();
+    blocking(move || db.write_dashboard("mobile", layouts, Some(&root), Vec::new())).await
 }
 
 #[tauri::command]

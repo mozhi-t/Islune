@@ -17,6 +17,8 @@ fn main() {
                 "backup_cancel",
                 "recovery_export",
                 "plugin_list",
+                "plugin_data_folders",
+                "plugin_data_decide",
                 "plugin_contributions",
                 "plugin_invoke",
                 "plugin_inspect",
