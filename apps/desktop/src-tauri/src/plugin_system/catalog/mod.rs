@@ -183,9 +183,10 @@ pub fn install_test_catalog(
     if bytes.len() as u64 > MAX_MANIFEST {
         return Err(failure("目录发布清单超过大小限制"));
     }
-    publisher::verify(
+    publisher::SOURCE.verify(
         &bytes,
         &std::fs::read_to_string(directory.join("manifest.json.sig"))?,
+        db.developer_mode()?,
     )?;
     let value: serde_json::Value = serde_json::from_slice(&bytes)?;
     let catalog = if value["schemaVersion"] == 2 {
@@ -361,6 +362,7 @@ async fn remote_manifest(
     client: &Client,
     release: &Release,
     source: &publisher::Distribution,
+    database: &crate::core::database::Database,
 ) -> CoreResult<Manifest> {
     let asset = |name| {
         release_asset(release, name, source)
@@ -381,6 +383,7 @@ async fn remote_manifest(
     source.verify(
         &bytes,
         std::str::from_utf8(&signature).map_err(|_| failure("发布签名格式无效"))?,
+        database.developer_mode()?,
     )?;
     let value: serde_json::Value = serde_json::from_slice(&bytes)?;
     let catalog = if value["schemaVersion"] == 2 {
@@ -482,11 +485,12 @@ pub async fn catalog_plugin_updates_check(
         }
         let source = source.clone();
         let http = http.clone();
+        let database = state.database.clone();
         scans.spawn(async move {
             let Some(release) = latest_release(&http, &source).await? else {
                 return Ok(None);
             };
-            let manifest = remote_manifest(&http, &release, &source).await?;
+            let manifest = remote_manifest(&http, &release, &source, &database).await?;
             Ok::<_, CoreError>(Some((source, release, manifest)))
         });
     }

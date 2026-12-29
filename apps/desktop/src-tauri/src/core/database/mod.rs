@@ -558,7 +558,18 @@ impl Database {
 
     pub fn set_plugin_enabled(&self, id: &str, enabled: bool) -> CoreResult<()> {
         let mut guard = self.lock()?;
-        let connection = guard.transaction()?;
+        let tx = guard.transaction()?;
+        self.update_plugin_enabled(&tx, id, enabled)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn update_plugin_enabled(
+        &self,
+        connection: &Connection,
+        id: &str,
+        enabled: bool,
+    ) -> CoreResult<()> {
         if connection.execute(
             "UPDATE core_plugins SET enabled=?2,updated_at=?3 WHERE id=?1 AND installed=1",
             params![id, enabled, now()],
@@ -567,8 +578,8 @@ impl Database {
             return Err(CoreError::new("PLUGIN_NOT_FOUND", "插件尚未安装"));
         }
         if enabled {
-            procedures::migrate(&connection, id, None)?;
-            sync::wake_plugin_inbox(&connection, Some(id))?;
+            procedures::migrate(connection, id, None)?;
+            sync::wake_plugin_inbox(connection, Some(id))?;
         } else {
             self.plugin_data.cancel_writes(id);
             connection.execute(
@@ -576,7 +587,32 @@ impl Database {
                 [id],
             )?;
         }
-        connection.commit()?;
+        Ok(())
+    }
+
+    #[cfg(not(target_os = "android"))]
+    pub(crate) fn enabled_plugins_signed_by(&self, key_id: &str) -> CoreResult<Vec<String>> {
+        let connection = self.lock()?;
+        let mut query = connection.prepare(
+            "SELECT p.id FROM core_plugins p
+             WHERE p.official=1 AND p.installed=1 AND p.enabled=1
+               AND (SELECT json_extract(value,'$.signature') FROM core_meta
+                    WHERE key='plugin.receipt.'||p.id)=?1",
+        )?;
+        Ok(query
+            .query_map([format!("verified:{key_id}")], |row| row.get(0))?
+            .collect::<Result<_, _>>()?)
+    }
+
+    #[cfg(not(target_os = "android"))]
+    pub(crate) fn disable_developer_mode(&self, plugins: &[String]) -> CoreResult<()> {
+        let mut connection = self.lock()?;
+        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        for id in plugins {
+            self.update_plugin_enabled(&tx, id, false)?;
+        }
+        settings::write_app(&tx, settings::DEVELOPER_MODE, &Value::Bool(false), &now())?;
+        tx.commit()?;
         Ok(())
     }
 
@@ -645,6 +681,10 @@ impl Database {
         transaction.commit()?;
         self.plugin_data.cancel_writes(id);
         Ok(())
+    }
+
+    pub(crate) fn developer_mode(&self) -> CoreResult<bool> {
+        Ok(!cfg!(target_os = "android") && self.get_setting(settings::DEVELOPER_MODE)? == true)
     }
 
     pub fn get_setting(&self, key: &str) -> CoreResult<Value> {
@@ -730,6 +770,11 @@ impl Database {
         }
         let mut connection = self.lock()?;
         let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if key == settings::DEVELOPER_PREVIEW
+            && settings::read_app(&tx, settings::DEVELOPER_MODE)? != true
+        {
+            return Err(CoreError::new("PERMISSION_DENIED", "请先开启开发者模式"));
+        }
         settings::write_app(&tx, key, &value, &now())?;
         tx.commit()?;
         Ok(())

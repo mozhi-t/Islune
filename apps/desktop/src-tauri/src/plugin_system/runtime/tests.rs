@@ -1225,6 +1225,145 @@ fn local_upgrade_and_verified_offline_recovery() {
 }
 
 #[test]
+fn developer_mode_limits_catalog_signatures_to_the_official_source() {
+    use super::publisher::SOURCE;
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use ed25519_dalek::{Signer, SigningKey};
+
+    let bytes = b"Islune catalog verification test";
+    let signature =
+        "5hmx/B0iucW4YGOYxOXUEnBek0ps+nPOCJ8SL6Je+cMY6Je5aUt67y115P4m7u/cQ4tk2IqRJCTwRbWQsrY6Dw==";
+    assert!(SOURCE.verify(bytes, signature, false).is_err());
+    SOURCE.verify(bytes, signature, true).unwrap();
+    assert!(SOURCE.verify(b"changed", signature, true).is_err());
+
+    let key = SigningKey::from_bytes(&[9; 32]);
+    let mut feed = SOURCE.clone();
+    feed.key_id = "example".into();
+    feed.public_key = STANDARD.encode(key.verifying_key().to_bytes());
+    assert!(feed.verify(bytes, signature, true).is_err());
+    let normal = STANDARD.encode(key.sign(bytes).to_bytes());
+    for enabled in [false, true] {
+        feed.verify(bytes, &normal, enabled).unwrap();
+        assert!(SOURCE.verify(bytes, &normal, enabled).is_err());
+    }
+}
+
+#[test]
+fn developer_mode_rechecks_install_update_activation_and_offline_restore() {
+    use super::publisher::{DEVELOPMENT_KEY_ID, DEVELOPMENT_PUBLIC_KEY, SOURCE};
+    use crate::core::database::{PackageReceipt, Registration};
+    use sha2::{Digest, Sha256};
+
+    let (dir, db, manager) = setup();
+    let id = "official.development-test";
+    // A CLI-signed empty WASM module. Only the public signature is needed in CI.
+    let manifest = br#"{"id":"official.development-test","name":"Signing Test","version":"1.0.0","apiVersion":"1.x","systemVersion":"1.0","dbNamespace":"signing_test","entrypoints":{"wasm":"engine.wasm"},"permissions":[],"contributes":{}}"#;
+    let wasm = b"\0asm\x01\0\0\0";
+    let signature =
+        "COqx0nLLcyQ2GC5eTgGmoSbmC57c7vbpnVcDQ1rvtgWfDAJeYXd9+f0xZfMHRyrAKy/nsMuTvWnUqMvcOVkwCQ==";
+    let signed = |key_id: &str, signature: &str| {
+        let path = dir.path().join("dev.islune-plugin");
+        let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+        let mut files = std::collections::BTreeMap::new();
+        let options = zip::write::SimpleFileOptions::default();
+        for (name, bytes) in [
+            ("manifest.json", manifest.as_slice()),
+            ("engine.wasm", wasm.as_slice()),
+        ] {
+            zip.start_file(name, options).unwrap();
+            zip.write_all(bytes).unwrap();
+            files.insert(name, hex::encode(Sha256::digest(bytes)));
+        }
+        zip.start_file("signature.json", options).unwrap();
+        serde_json::to_writer(
+            &mut zip,
+            &json!({
+                "algorithm": "Ed25519", "keyId": key_id, "files": files, "signature": signature
+            }),
+        )
+        .unwrap();
+        zip.finish().unwrap();
+        path
+    };
+    assert!(!db.developer_mode().unwrap());
+    assert!(
+        manager
+            .trust_signer(DEVELOPMENT_KEY_ID.into(), SOURCE.public_key.clone())
+            .is_err()
+    );
+    assert!(
+        manager
+            .trust_signer("alias".into(), DEVELOPMENT_PUBLIC_KEY.into())
+            .is_err()
+    );
+    let path = signed(DEVELOPMENT_KEY_ID, signature);
+    assert_eq!(
+        manager.inspect(&path).unwrap_err().code,
+        "CATALOG_PLUGIN_SIGNATURE"
+    );
+    assert!(manager.install(&path, &[], true).is_err());
+    manager.set_developer_mode(true).unwrap();
+    assert!(manager.inspect(&signed(&SOURCE.key_id, signature)).is_err());
+    assert!(
+        manager
+            .inspect(&signed(DEVELOPMENT_KEY_ID, &signature.replace('C', "D")))
+            .is_err()
+    );
+    let path = signed(DEVELOPMENT_KEY_ID, signature);
+    let inspected = manager.inspect(&path).unwrap();
+    assert!(inspected.managed);
+    assert_eq!(
+        inspected.signer_key.as_deref(),
+        Some(DEVELOPMENT_PUBLIC_KEY)
+    );
+    // Start from an older release receipt. CI never needs either signing key.
+    let mut previous: Value = serde_json::from_slice(manifest).unwrap();
+    previous["version"] = json!("0.9.0");
+    db.register_inner(
+        &previous,
+        &json!({"schemaVersion":1,"tables":[]}),
+        Some(&[]),
+        None,
+        Registration {
+            managed: true,
+            receipt: Some(&PackageReceipt {
+                signature: format!("verified:{}", SOURCE.key_id),
+                signer_key: Some(SOURCE.public_key.clone()),
+                files: Default::default(),
+            }),
+            restored_state: None,
+        },
+    )
+    .unwrap();
+    let install =
+        || manager.install_catalog_package(&path, id, "1.0.0", &inspected.sha256, "1.0", |_| {});
+    manager.set_developer_mode(false).unwrap();
+    assert_eq!(manager.list().unwrap()[0]["enabled"], true);
+    assert!(install().is_err());
+    assert!(
+        manager
+            .install_reviewed(&path, &[], false, Some(&inspected.sha256))
+            .is_err()
+    );
+    manager.set_developer_mode(true).unwrap();
+    assert!(install().unwrap());
+    let token = manager.bind_window("plugin-test", id).unwrap();
+    manager.set_developer_mode(false).unwrap();
+    assert_eq!(manager.list().unwrap()[0]["enabled"], false);
+    assert!(manager.bound_identity("plugin-test", &token).is_err());
+    assert!(manager.set_enabled(id, true).is_err());
+    manager.set_developer_mode(true).unwrap();
+    manager.set_enabled(id, true).unwrap();
+    manager.uninstall(id, false).unwrap();
+    manager.set_developer_mode(false).unwrap();
+    assert!(manager.restore_catalog(id).is_err());
+    manager.set_developer_mode(true).unwrap();
+    manager.restore_catalog(id).unwrap();
+    assert_eq!(manager.list().unwrap()[0]["managed"], true);
+}
+
+#[test]
 fn trusted_feed_is_bound_to_the_installed_signer_and_requires_opt_in() {
     use base64::{Engine, engine::general_purpose::STANDARD};
     use ed25519_dalek::{Signer, SigningKey};

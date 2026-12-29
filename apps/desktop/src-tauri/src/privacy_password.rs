@@ -770,9 +770,17 @@ mod tests {
 
     #[test]
     fn preview_penalty_restarts_from_five_seconds_and_disabling_requires_a_valid_password() {
+        use crate::core::database::settings::{DEVELOPER_MODE, DEVELOPER_PREVIEW};
         let directory = tempfile::tempdir().unwrap();
         let (db, _) = database(&directory.path().join("workspace.db"));
-        db.set_setting("ui.developer.previewTransitions", serde_json::json!(true))
+        db.set_setting(DEVELOPER_MODE, serde_json::json!(true))
+            .unwrap();
+        db.set_setting(DEVELOPER_PREVIEW, serde_json::json!(true))
+            .unwrap();
+        db.set_setting(DEVELOPER_MODE, serde_json::json!(false))
+            .unwrap();
+        assert_eq!(penalty_duration(&db).unwrap(), PENALTY);
+        db.set_setting(DEVELOPER_MODE, serde_json::json!(true))
             .unwrap();
         let gate = PrivacyPassword::load(&db).unwrap();
         gate.set(&db, PASSWORD).unwrap();

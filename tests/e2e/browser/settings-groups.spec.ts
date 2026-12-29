@@ -18,6 +18,7 @@ const menus = [
 
 async function syncFixture(page: Page, configured = true) {
   await page.addInitScript((configured) => {
+    const modeKey = 'ui.developerMode';
     const previewKey = 'ui.developer.previewTransitions';
     const storageCalls: string[] = [];
     const original = {
@@ -153,12 +154,14 @@ async function syncFixture(page: Page, configured = true) {
             case 'privacy_password_status':
               return { enabled: false, locked: false };
             case 'setting_get':
-              if (args.key === previewKey) return sessionStorage.getItem(previewKey) === 'true';
+              if (args.key === modeKey || args.key === previewKey)
+                return sessionStorage.getItem(args.key) === 'true';
               if (args.key === 'ui.shortcuts')
                 return JSON.parse(sessionStorage.getItem(args.key) ?? 'null');
               return args.key === 'onboarding.completed' ? true : null;
             case 'setting_set':
-              if (args.key === previewKey) sessionStorage.setItem(previewKey, String(args.value));
+              if (args.key === modeKey || args.key === previewKey)
+                sessionStorage.setItem(args.key, String(args.value));
               return null;
             case 'notification_settings_get':
             case 'notification_settings_update': {
@@ -1502,11 +1505,21 @@ test('storage migration resumes the dialog and lists the old database', async ({
   );
 });
 
+async function enableDeveloperPreview(page: Page) {
+  const mode = page.getByRole('switch', { name: '开发者模式' });
+  const preview = page.getByRole('switch', { name: '仅预演设置动效' });
+  await expect(mode).toBeEnabled();
+  await mode.press('Space');
+  await expect(preview).toBeEnabled();
+  await preview.press('Space');
+  await expect(preview).toBeChecked();
+}
+
 test('developer mode previews partial plugin update, retry, and restart', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await syncFixture(page, false);
   await page.goto('/settings?section=about&page=developer');
-  await page.getByRole('switch', { name: '仅预演设置动效' }).press('Space');
+  await enableDeveloperPreview(page);
   await page.getByRole('button', { name: '部分失败', exact: true }).click();
   const pending = page.getByRole('dialog', { name: '插件需要更新', exact: true });
   await expect(pending.getByText('更新后需要重启 Islune，可展开查看更新日志。')).toBeVisible();
@@ -1591,7 +1604,7 @@ test('plugin update preview rolls the percentage beside the bar and restarts at 
   await page.setViewportSize({ width: 460, height: 620 });
   await syncFixture(page, false);
   await page.goto('/settings?section=about&page=developer');
-  await page.getByRole('switch', { name: '仅预演设置动效' }).press('Space');
+  await enableDeveloperPreview(page);
   await page.getByRole('button', { name: '成功', exact: true }).click();
   await page.getByRole('button', { name: '立即更新' }).click();
 
@@ -1654,9 +1667,7 @@ test('developer mode previews verification without saving or calling storage', a
   await page.goto('/settings?section=about&page=developer');
   const launcher = page.getByRole('button', { name: '预演验证', exact: true });
   await expect(launcher).toBeDisabled();
-  const previewSwitch = page.getByRole('switch', { name: '仅预演设置动效' });
-  await previewSwitch.press('Space');
-  await expect(previewSwitch).toBeChecked();
+  await enableDeveloperPreview(page);
   await expect(launcher).toBeEnabled();
   await launcher.click();
 

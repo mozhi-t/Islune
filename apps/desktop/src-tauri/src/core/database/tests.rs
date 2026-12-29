@@ -690,6 +690,43 @@ fn parked_sync_change_wakes_after_schema_upgrade() {
 }
 
 #[test]
+fn developer_mode_is_opt_in_and_cannot_be_enabled_by_a_backup() {
+    use super::settings::{DEVELOPER_MODE, DEVELOPER_PREVIEW};
+    let temp = TempDir::new().unwrap();
+    let db = Database::open(&temp.path().join("db")).unwrap();
+    let backup = temp.path().join("backup.sqlite");
+    assert!(!db.developer_mode().unwrap());
+    assert!(db.set_setting(DEVELOPER_MODE, json!("true")).is_err());
+    assert!(db.set_setting(DEVELOPER_PREVIEW, json!(true)).is_err());
+    db.set_setting(DEVELOPER_MODE, json!(true)).unwrap();
+    db.set_setting(DEVELOPER_PREVIEW, json!(true)).unwrap();
+    db.create_backup(&backup).unwrap();
+    db.set_setting(DEVELOPER_PREVIEW, json!(false)).unwrap();
+    db.set_setting(DEVELOPER_MODE, json!(false)).unwrap();
+    db.restore_from_backup(&backup).unwrap();
+    assert!(!db.developer_mode().unwrap());
+    assert_eq!(db.get_setting(DEVELOPER_PREVIEW).unwrap(), false);
+}
+
+#[test]
+fn removing_an_overlapping_plugin_namespace_keeps_developer_options() {
+    use super::settings::{DEVELOPER_MODE, DEVELOPER_PREVIEW};
+    let temp = TempDir::new().unwrap();
+    let db = Database::open(&temp.path().join("db")).unwrap();
+    let mut manifest = plugin();
+    manifest["dbNamespace"] = json!("developer");
+    db.register_plugin(&manifest, &plugin_schema(1)).unwrap();
+    db.set_setting(DEVELOPER_MODE, json!(true)).unwrap();
+    db.set_setting(DEVELOPER_PREVIEW, json!(true)).unwrap();
+    db.set_setting("ui.developer.color", json!("blue")).unwrap();
+    db.remove_plugin(manifest["id"].as_str().unwrap(), true)
+        .unwrap();
+    assert_eq!(db.get_setting("ui.developer.color").unwrap(), Value::Null);
+    assert!(db.developer_mode().unwrap());
+    assert_eq!(db.get_setting(DEVELOPER_PREVIEW).unwrap(), true);
+}
+
+#[test]
 fn backup_is_consistent_and_restore_rotates_device_identity() {
     let temp = TempDir::new().unwrap();
     let database = seeded(&temp.path().join("db"));

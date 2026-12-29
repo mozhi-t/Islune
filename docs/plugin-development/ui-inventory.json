@@ -872,6 +872,9 @@
     "apps/desktop/src/pages/settings/DeveloperSettings.tsx#DeveloperSettings": {
       "presentation": [
         "Button",
+        "CatalogPluginUpdatePreview",
+        "NotificationTest",
+        "QueryError",
         "SettingGroup",
         "SettingRow",
         "StartupPreview",
@@ -879,7 +882,7 @@
         "Toggle"
       ],
       "styles": "./ui/recipes.css",
-      "note": "开发者选项提供动效预演、存储源验证预演与运行环境诊断。"
+      "note": "开发者模式控制官方插件开发签名的信任、通知测试、动效预演与运行环境诊断。"
     },
     "apps/desktop/src/pages/settings/NotificationSettings.tsx#NotificationSettings": {
       "presentation": [
@@ -1188,9 +1191,9 @@
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "9f63367c567cb6f4af5d90eb5adaa705de4e81d3521487bffbc5cef4e61f86be",
     "apps/desktop/src/pages/settings/AutomaticDisturbSettings.tsx": "62fc08beaee453090f2012243e956b6a09f1f91dea23854dcf32ef78e8a45c1f",
     "apps/desktop/src/pages/settings/BackupRestore.tsx": "ae4e578d5451d0fc65cf64d6a2955fdb9002cab556ed9dbf115ef971411c96f0",
-    "apps/desktop/src/pages/settings/DeveloperSettings.tsx": "c5406820dce882dc93c194bc6f0eafd3e49c624196a53ee6a710af4e58efeef1",
+    "apps/desktop/src/pages/settings/DeveloperSettings.tsx": "47b114d994baddcfb7cc1ab57381fb360e0ddcef7b03b7a9aa9fa20eed2404c2",
     "apps/desktop/src/pages/settings/NotificationSettings.tsx": "909d39bb4e5d3a4909938ca75d15e731ef278c178e0148977e8d0dfd921ee486",
-    "apps/desktop/src/pages/settings/Settings.tsx": "bfff9be6cf9709600b666b1ac84e1d3412d8223bcd58670e411d28cdc0aaf7d8",
+    "apps/desktop/src/pages/settings/Settings.tsx": "2cdc121ec6aff1748d291ea8526a18725b8667004d657f844afe95ffde22a85c",
     "apps/desktop/src/pages/settings/SettingsContent.tsx": "9bd8b82ebfab025276ccacb8efef94157bff9f43992c6e7812c8cb6d2eade916",
     "apps/desktop/src/pages/settings/SettingsSearch.tsx": "1d7ebe219223845c0254366d7e76cd755826517737880576e1236d1b25adea98",
     "apps/desktop/src/pages/settings/StorageActions.tsx": "2183a62d09584ebe33acbd649f376908deaa6c41bc471ed104818930a1a1ab46",

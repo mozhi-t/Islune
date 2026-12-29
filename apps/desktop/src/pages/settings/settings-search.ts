@@ -109,6 +109,7 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
     ['about-dependencies', '使用的项目', '开源 第三方 依赖 许可证'],
     ['font', '界面字体', 'HarmonyOS Sans 华为'],
     ['developer-options', '开发者选项', '开发 调试 测试'],
+    ['developer-mode', '开发者模式', '开发者选项 官方插件 签名 开发密钥 验签', false, 'developer'],
     [
       'preview-transitions',
       '仅预演设置动效',

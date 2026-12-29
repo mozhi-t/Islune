@@ -243,7 +243,7 @@ async function pack(dir) {
   if (expanded > 128 * 1024 * 1024) throw new Error('Package exceeds 128 MiB.');
   const privateKeyPath = option('sign-key');
   if (manifest.id.startsWith('official.') && !privateKeyPath)
-    throw new Error('Official plugin packages require a release signing key.');
+    throw new Error('Official plugin packages require an official signing key.');
   if (privateKeyPath) {
     const keyId = option('key-id');
     if (!keyId) throw new Error('--key-id is required for signed packages.');

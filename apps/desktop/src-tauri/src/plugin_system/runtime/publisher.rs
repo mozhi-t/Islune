@@ -18,6 +18,23 @@ pub static SOURCE: std::sync::LazyLock<Distribution> = std::sync::LazyLock::new(
     serde_json::from_str(include_str!("../../../plugin-distribution.json"))
         .expect("publisher configuration")
 });
+
+// Separate from the release configuration consumed by CI. Neither ID can be
+// reassigned through trusted-keys.json or an optional update feed.
+pub(super) const DEVELOPMENT_KEY_ID: &str = "islune-official-dev-public-key";
+pub(super) const DEVELOPMENT_PUBLIC_KEY: &str = "f8c+yYE/LkyXheEURdK5YbogmRk8EF/5r4JAPN4fdHc=";
+
+pub(super) fn pinned_id(id: &str) -> bool {
+    id == SOURCE.key_id || id == DEVELOPMENT_KEY_ID
+}
+
+pub(super) fn official_receipt(receipt: &crate::core::database::PackageReceipt) -> bool {
+    (receipt.signature == format!("verified:{}", SOURCE.key_id)
+        && receipt.signer_key.as_ref() == Some(&SOURCE.public_key))
+        || (receipt.signature == format!("verified:{DEVELOPMENT_KEY_ID}")
+            && receipt.signer_key.as_deref() == Some(DEVELOPMENT_PUBLIC_KEY))
+}
+
 pub fn reserved(id: &str) -> bool {
     id.starts_with(&SOURCE.prefix)
 }
@@ -34,10 +51,6 @@ pub fn owns(id: &str) -> bool {
 
 pub(super) fn signature_error(message: &str) -> CoreError {
     CoreError::new("CATALOG_PLUGIN_SIGNATURE", message)
-}
-
-pub fn verify(bytes: &[u8], encoded: &str) -> CoreResult<()> {
-    SOURCE.verify(bytes, encoded)
 }
 
 // Optional feeds are local administrator configuration, never plugin metadata.
@@ -63,7 +76,7 @@ impl Feed {
                 && s.bytes()
                     .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
         };
-        if self.key_id == SOURCE.key_id
+        if pinned_id(&self.key_id)
             || !safe(&self.key_id)
             || !self
                 .repo
@@ -110,19 +123,27 @@ impl Distribution {
             && id.split('.').all(valid_segment)
     }
 
-    pub fn verify(&self, bytes: &[u8], encoded: &str) -> CoreResult<()> {
-        let key: [u8; 32] = STANDARD
-            .decode(self.public_key.trim())
-            .ok()
-            .and_then(|bytes| bytes.try_into().ok())
-            .ok_or_else(|| invalid("目录插件公钥无效"))?;
-        let key = VerifyingKey::from_bytes(&key).map_err(|_| invalid("目录插件公钥无效"))?;
+    pub fn verify(&self, bytes: &[u8], encoded: &str, developer_mode: bool) -> CoreResult<()> {
         let decoded = STANDARD
             .decode(encoded.trim())
             .map_err(|_| signature_error("目录发布签名格式无效"))?;
         let signature =
             Signature::from_slice(&decoded).map_err(|_| signature_error("目录发布签名格式无效"))?;
-        key.verify_strict(bytes, &signature)
-            .map_err(|_| signature_error("目录发布签名校验失败"))
+        // Detached catalog signatures have no key ID. Always check the normal key first.
+        let verify = |public_key: &str| -> CoreResult<bool> {
+            let key: [u8; 32] = STANDARD
+                .decode(public_key.trim())
+                .ok()
+                .and_then(|bytes| bytes.try_into().ok())
+                .ok_or_else(|| invalid("目录插件公钥无效"))?;
+            let key = VerifyingKey::from_bytes(&key).map_err(|_| invalid("目录插件公钥无效"))?;
+            Ok(key.verify_strict(bytes, &signature).is_ok())
+        };
+        if verify(&self.public_key)?
+            || (developer_mode && self == &*SOURCE && verify(DEVELOPMENT_PUBLIC_KEY)?)
+        {
+            return Ok(());
+        }
+        Err(signature_error("目录发布签名校验失败"))
     }
 }

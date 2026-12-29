@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::{
     Database, cipher, now,
     query::{self, TableAccess},
-    schema,
+    schema, settings,
 };
 use crate::core::{
     error::{CoreError, CoreResult},
@@ -603,7 +603,21 @@ impl Database {
         }
         let sync_preferences = match preferences_override {
             Some(value) => value.clone(),
-            None => super::settings::read_app(&connection, "sync.preferences")?,
+            None => settings::read_app(&connection, "sync.preferences")?,
+        };
+        // A backup must not opt this installation into development signing or previews.
+        let developer_mode = settings::read_app(&connection, settings::DEVELOPER_MODE)? == true;
+        let preview = settings::read_app(&connection, settings::DEVELOPER_PREVIEW)? == true;
+        let restore_local_settings = |target: &Connection| -> CoreResult<()> {
+            let time = now();
+            settings::write_app(target, "sync.preferences", &sync_preferences, &time)?;
+            settings::write_app(
+                target,
+                settings::DEVELOPER_MODE,
+                &json!(developer_mode),
+                &time,
+            )?;
+            settings::write_app(target, settings::DEVELOPER_PREVIEW, &json!(preview), &time)
         };
         {
             let mut staged_connection = stage
@@ -612,7 +626,7 @@ impl Database {
                 .transpose()?;
             if let Some(staged) = staged_connection.as_mut() {
                 let tx = staged.transaction_with_behavior(TransactionBehavior::Immediate)?;
-                super::settings::write_app(&tx, "sync.preferences", &sync_preferences, &now())?;
+                restore_local_settings(&tx)?;
                 let privacy_password: Option<String> = connection
                     .query_row(
                         "SELECT value FROM core_meta WHERE key=?1",
@@ -657,7 +671,7 @@ impl Database {
         Self::configure(&connection, self.encrypted)?;
         if stage.is_none() {
             schema::init_core(&connection)?;
-            super::settings::write_app(&connection, "sync.preferences", &sync_preferences, &now())?;
+            restore_local_settings(&connection)?;
             Self::reset_restore_state(&mut connection, safety_created_at)?;
             drop(connection);
             self.restore_local_packages(&packages)?;

@@ -34,7 +34,8 @@ pub async fn plugin_catalog_browse(
 ) -> CoreResult<Vec<Package>> {
     let http = client()?;
     let entries = if let Some(release) = latest_release(&http, &publisher::SOURCE).await? {
-        let manifest = remote_manifest(&http, &release, &publisher::SOURCE).await?;
+        let manifest =
+            remote_manifest(&http, &release, &publisher::SOURCE, &state.database).await?;
         listings(manifest, &release, &app.package_info().version)
     } else {
         Vec::new()

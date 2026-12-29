@@ -185,6 +185,10 @@ describe('desktop privacy password', () => {
     await navigate('/settings');
     await $('button=关于').click();
     await $('button[aria-label="进入开发者选项"]').click();
+    await $('#setting-developer-mode input').waitForEnabled();
+    assert.equal(await $('#setting-preview-transitions input').isEnabled(), false);
+    await $('#setting-developer-mode label').click();
+    await $('#setting-preview-transitions input').waitForEnabled();
     await $('#setting-preview-transitions label').click();
     await browser.waitUntil(
       async () =>

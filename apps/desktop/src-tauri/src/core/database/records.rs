@@ -193,8 +193,8 @@ pub(super) fn purge_plugin_data(connection: &rusqlite::Connection, id: &str) -> 
         super::schema::identifier(&namespace)?;
         for prefix in ["draft", "ui"] {
             connection.execute(
-                "DELETE FROM core_settings WHERE scope='app' AND section='' AND key GLOB ?1||'.*'",
-                [format!("{prefix}.{namespace}")],
+                "DELETE FROM core_settings WHERE scope='app' AND section='' AND key GLOB ?1||'.*' AND key<>?2",
+                params![format!("{prefix}.{namespace}"), super::settings::DEVELOPER_PREVIEW],
             )?;
         }
     }

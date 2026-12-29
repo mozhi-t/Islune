@@ -55,6 +55,10 @@ fn lock_error<T>(_: std::sync::PoisonError<T>) -> CoreError {
     CoreError::new("PLUGIN_ERROR", "插件管理器不可用，请重新启动应用")
 }
 
+fn user_signer_allowed(id: &str, key: &str) -> bool {
+    !publisher::pinned_id(id) && key.trim() != publisher::DEVELOPMENT_PUBLIC_KEY
+}
+
 impl PluginManager {
     pub fn new(root: PathBuf, database: Arc<Database>) -> CoreResult<Self> {
         fs::create_dir_all(&root)?;
@@ -66,11 +70,14 @@ impl PluginManager {
                 return Err(invalid("插件管理目录不能重定向"));
             }
         }
-        let trusted_keys = if root.join("trusted-keys.json").is_file() {
+        let mut trusted_keys: BTreeMap<String, String> = if root.join("trusted-keys.json").is_file()
+        {
             serde_json::from_slice(&fs::read(root.join("trusted-keys.json"))?)?
         } else {
             BTreeMap::new()
         };
+        // Apply the same restrictions to local overrides as to newly trusted keys.
+        trusted_keys.retain(|id, key| user_signer_allowed(id, key));
         let manager = Self {
             _procedures: crate::core::database::procedures::Pool::bind(&database, root.clone())?,
             root,
@@ -98,8 +105,11 @@ impl PluginManager {
     }
 
     pub fn trust_signer(&self, key_id: String, base64_public_key: String) -> CoreResult<()> {
-        if key_id.is_empty() || key_id.len() > 128 || key_id == publisher::SOURCE.key_id {
-            return Err(invalid("签名者 ID 无效"));
+        if key_id.is_empty()
+            || key_id.len() > 128
+            || !user_signer_allowed(&key_id, &base64_public_key)
+        {
+            return Err(invalid("签名者 ID 或公钥无效"));
         }
         use base64::Engine;
         let bytes: [u8; 32] = base64::engine::general_purpose::STANDARD
@@ -122,13 +132,17 @@ impl PluginManager {
         Ok(())
     }
 
-    pub fn inspect(&self, package_path: &Path) -> CoreResult<PackageInspection> {
-        Ok(installer::prepare(
+    fn prepare(&self, package_path: &Path) -> CoreResult<installer::PreparedPackage> {
+        installer::prepare(
             package_path,
             &self.root.join(".staging"),
             &*self.trusted_keys.read().map_err(lock_error)?,
-        )?
-        .inspection)
+            self.database.developer_mode()?,
+        )
+    }
+
+    pub fn inspect(&self, package_path: &Path) -> CoreResult<PackageInspection> {
+        Ok(self.prepare(package_path)?.inspection)
     }
 
     pub(crate) fn update_sources(&self) -> CoreResult<Vec<publisher::Distribution>> {
@@ -289,11 +303,7 @@ impl PluginManager {
     ) -> CoreResult<PluginManifest> {
         let _guard = self.lifecycle.lock().map_err(lock_error)?;
         self.recover_installations()?;
-        let package = installer::prepare(
-            package_path,
-            &self.root.join(".staging"),
-            &*self.trusted_keys.read().map_err(lock_error)?,
-        )?;
+        let package = self.prepare(package_path)?;
         let manifest = &package.inspection.manifest;
         if expected_digest.is_some_and(|digest| digest != package.inspection.sha256) {
             return Err(invalid("插件包已变化，请重新检查后安装"));
@@ -346,13 +356,15 @@ impl PluginManager {
             return Err(invalid("插件更新源未获得授权"));
         }
         progress(10);
-        let package = installer::prepare(
-            package_path,
-            &self.root.join(".staging"),
-            &*self.trusted_keys.read().map_err(lock_error)?,
-        )?;
+        let package = self.prepare(package_path)?;
         let manifest = &package.inspection.manifest;
-        if package.inspection.signature != format!("verified:{}", source.key_id)
+        let signer_matches = if source == &*publisher::SOURCE {
+            package.inspection.managed
+        } else {
+            package.inspection.signature == format!("verified:{}", source.key_id)
+                && package.inspection.signer_key.as_ref() == Some(&source.public_key)
+        };
+        if !signer_matches
             || manifest.id != expected_id
             || manifest.version != expected_version
             || manifest.system_version != expected_system
@@ -398,6 +410,8 @@ impl PluginManager {
         if let Some(receipt) = self.database.package_receipt(&manifest.id)?
             && (receipt.signature != package.signature || receipt.signer_key != package.signer_key)
             && (receipt.signature != "unsigned" || intent != InstallIntent::Explicit)
+            // Only a newly verified official package may switch between our two pinned keys.
+            && !(package.managed && publisher::official_receipt(&receipt))
         {
             return Err(invalid("更新包与原安装包的签名者不一致"));
         }
@@ -540,8 +554,46 @@ impl PluginManager {
         Ok(())
     }
 
+    fn development_signed(&self, id: &str) -> CoreResult<bool> {
+        Ok(publisher::owns(id)
+            && self.database.package_receipt(id)?.is_some_and(|receipt| {
+                receipt.signature == format!("verified:{}", publisher::DEVELOPMENT_KEY_ID)
+            }))
+    }
+
+    #[cfg(not(target_os = "android"))]
+    pub(crate) fn set_developer_mode(&self, enabled: bool) -> CoreResult<()> {
+        // Serialize a trust change with installs, offline restores and plugin activation.
+        let _guard = self.lifecycle.lock().map_err(lock_error)?;
+        if enabled {
+            return self.database.set_setting(
+                crate::core::database::settings::DEVELOPER_MODE,
+                Value::Bool(true),
+            );
+        }
+        let plugins = self
+            .database
+            .enabled_plugins_signed_by(publisher::DEVELOPMENT_KEY_ID)?;
+        for id in &plugins {
+            self.deactivate(id)?;
+        }
+        self.database.disable_developer_mode(&plugins)?;
+        for id in &plugins {
+            self.release_runtime(id)?;
+        }
+        if !plugins.is_empty() {
+            self.refresh_registry()?;
+        }
+        Ok(())
+    }
+
     pub fn set_enabled(&self, id: &str, enabled: bool) -> CoreResult<()> {
         let _guard = self.lifecycle.lock().map_err(lock_error)?;
+        if enabled && self.development_signed(id)? && !self.database.developer_mode()? {
+            return Err(publisher::signature_error(
+                "此插件使用开发签名，请先开启开发者模式",
+            ));
+        }
         if !enabled {
             self.deactivate(id)?;
         }
@@ -671,6 +723,7 @@ impl PluginManager {
             &receipt,
             &self.root.join(".staging"),
             &*self.trusted_keys.read().map_err(lock_error)?,
+            self.database.developer_mode()?,
         )?;
         if package.inspection.manifest.id != id {
             return Err(invalid("恢复包与目录发布者身份不匹配"));
