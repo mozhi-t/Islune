@@ -18,6 +18,7 @@ pub struct CoreServices {
 impl CoreServices {
     pub fn new(data_dir: PathBuf, db: Arc<Database>) -> CoreResult<Self> {
         fs::create_dir_all(data_dir.join("attachments"))?;
+        super::plugin_data::initialize(&data_dir)?;
         db.connection.lock().map_err(|_| unavailable())?.execute(
             "UPDATE core_notification_jobs SET status='pending' WHERE status='delivering'",
             [],
@@ -48,6 +49,11 @@ impl CoreServices {
             ));
         }
         match operation {
+            op if op.starts_with("pluginData.") => {
+                self.db
+                    .plugin_data
+                    .request(&self.db, &self.data_dir, caller, op, payload)
+            }
             "resources.query" => self.db.dispatch(caller, "resources.query", payload),
             "resources.create" => self.db.dispatch(caller, "resources.create", payload),
             "attachments.import" => {

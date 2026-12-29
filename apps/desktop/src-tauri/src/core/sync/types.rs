@@ -169,6 +169,10 @@ pub struct SyncReport {
     pub attachments_uploaded: usize,
     pub attachments_downloaded: usize,
     #[serde(default)]
+    pub plugin_files_uploaded: usize,
+    #[serde(default)]
+    pub plugin_files_downloaded: usize,
+    #[serde(default)]
     pub issues: Option<SyncIssueSummary>,
 }
 

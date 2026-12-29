@@ -265,18 +265,16 @@ test('installed plugins use the inline controls, right sheets and a compact acti
   await page.getByRole('menuitem', { name: '权限' }).click();
   const permissions = page.getByRole('dialog', { name: '示例插件-权限管理' });
   const storage = permissions.getByRole('checkbox', { name: '保存自身数据' });
+  const ownData = '访问插件自己的记录、设置和专属数据文件夹。同步文件需另行确认';
   await expect(storage).toBeChecked();
-  await expect(storage).toHaveAccessibleDescription('只访问这个插件自己的记录、设置和存储');
+  await expect(storage).toHaveAccessibleDescription(ownData);
   const square = permissions.locator('[data-slot="checkbox-control"]');
   await expect(square).toHaveCSS('border-radius', '3px');
   expect(
     await square.evaluate((element) => getComputedStyle(element, '::before').borderRadius),
   ).toBe('3px');
   await expect(permissions.getByText('保存自身数据')).toHaveCSS('font-size', '15px');
-  await expect(permissions.getByText('只访问这个插件自己的记录、设置和存储')).toHaveCSS(
-    'font-size',
-    '14px',
-  );
+  await expect(permissions.getByText(ownData)).toHaveCSS('font-size', '14px');
   await expect
     .poll(async () => {
       const pane = (await permissions.boundingBox())!;
@@ -450,6 +448,8 @@ test('desktop renders official settings in the same sheet using the app font', a
       );
     })
     .toBeLessThan(2);
+  // Wait for the final pixel of the slide before comparing exact positions.
+  await expect(sheet).toBeInViewport({ ratio: 1 });
   const panelBefore = await sheet.boundingBox();
   const body = sheet.locator('.islune-sheet-body');
   const footer = sheet.locator('.islune-sheet-footer');

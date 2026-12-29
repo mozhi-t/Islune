@@ -102,7 +102,7 @@ WebView2 150及以上的管理员宿主会忽略环境变量中的调试参数�
 
 脚本从固定 MinIO 官方源码提交构建，用校验过的 Go1.24.2 和独立 Python 环境，启动只监听 loopback 的隔离服务、建测试桶、执行 `minio_` 用例，最后停止自身创建的进程。无付费账号要求，不会停止端口上已有的未知服务。`-KeepRunning` 可供调试，之后使用 `-Action Stop`。
 
-同步测试覆盖加密日志、冲突处理、附件去重、备份恢复以及网络中断后的重试。各存储服务的验证范围见[兼容性矩阵](docs/sync/provider-validation.md)。
+同步测试覆盖加密日志、冲突处理、插件专属文件夹授权和按需下载、附件去重、备份恢复以及网络中断后的重试。各存储服务的验证范围见[兼容性矩阵](docs/sync/provider-validation.md)。
 
 ## 代码与数据边界
 
@@ -112,7 +112,7 @@ React 外壳位于 `apps/desktop/src`，Rust Core 位于 `apps/desktop/src-tauri
 
 业务修改、版本历史和同步日志在同一事务内提交。跨插件使用授权 Resource API，附件使用 Core API。插件不得获得 SQLite 连接、任意本机路径或主窗口 IPC。收集窗口通过 `capture_targets` 读取目标 ID 和名称，通过受限的 `capture_create` 将文本交给目标插件。
 
-运行数据包含 `user_data/workspace.db`、`attachments/`、`plugins/`、`sync/`、`backups/`、`cache/`。凭据和随机密钥进入操作系统安全存储。完整备份不含插件可执行包。恢复保留本机的版本、安装凭据、启停状态和授权。新设备上需重新安装插件后再访问数据。
+运行数据包含 `user_data/workspace.db`、`attachments/`、`plugins/`、`plugin-data/`、`sync/`、`backups/`、`cache/`。凭据和随机密钥进入操作系统安全存储。完整备份不含插件可执行包和[插件专属文件](docs/user-guide/sync.md#插件文件同步)。恢复保留本机的版本、安装凭据、启停状态和授权。新设备上需重新安装插件后再访问数据。
 
 ## 提交改动
 

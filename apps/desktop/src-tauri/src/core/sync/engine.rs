@@ -78,6 +78,12 @@ impl SyncService {
         let mut report = SyncReport::default();
         let mut failures = SyncFailures::default();
         if let Err(error) = self
+            .sync_plugin_data(&provider, &config, &key, true, &mut report, &mut failures)
+            .await
+        {
+            failures.remember(error);
+        }
+        if let Err(error) = self
             .sync_attachments(&provider, &config, &key, &mut report, &mut failures)
             .await
         {
@@ -551,6 +557,19 @@ impl SyncService {
         let mut attachment_failures = SyncFailures::default();
         progress("syncAttachments", None);
         if let Err(error) = self
+            .sync_plugin_data(
+                &provider,
+                &config,
+                &key,
+                !matches!(mode, FirstSync::Receive),
+                &mut report,
+                &mut attachment_failures,
+            )
+            .await
+        {
+            attachment_failures.remember(error);
+        }
+        if let Err(error) = self
             .download_attachments(
                 &provider,
                 &key,
@@ -938,6 +957,7 @@ impl SyncService {
         // Older vaults may predate key-check objects. Authenticate existing content before
         // uploading anything, so a new device with the wrong key cannot introduce mixed-key logs.
         for location in [
+            "plugin-data/catalogs/",
             "attachments/catalogs/",
             "changes/",
             "attachments/manifests/",
@@ -968,6 +988,13 @@ struct Segment<'a> {
 pub(super) struct SyncFailures(Option<SyncIssueSummary>);
 
 impl SyncFailures {
+    pub(super) fn into_result(self) -> CoreResult<()> {
+        match self.0 {
+            Some(summary) => Err(CoreError::new(&summary.first_code, summary.first_message)),
+            None => Ok(()),
+        }
+    }
+
     #[cfg(not(target_os = "android"))]
     fn combine(&mut self, other: Self) {
         if let Some(other) = other.0 {

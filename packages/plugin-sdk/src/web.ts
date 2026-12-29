@@ -11,6 +11,7 @@ import type {
 } from '@islune/plugin-protocol';
 import { invokeEmbedded, isEmbedded } from './embedded';
 import { PluginApiError } from './error';
+import { pluginDataApi } from './plugin-data';
 
 export interface PluginWebHost {
   invoke<T = Json>(entrypoint: string, payload?: Json): Promise<T>;
@@ -50,6 +51,7 @@ async function request<T = Json>(operation: string, payload: Json): Promise<T> {
 }
 
 export const web = {
+  pluginData: pluginDataApi<true>(request),
   database: {
     procedure: <T = Json>(name: string, payload: Json = {}) =>
       request<T>('database.procedure', { name, payload }),

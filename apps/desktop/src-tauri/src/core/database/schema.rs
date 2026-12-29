@@ -542,6 +542,25 @@ const CORE_SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS core_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS core_settings(scope TEXT NOT NULL CHECK(scope IN ('app','plugin')),owner_id TEXT NOT NULL,key TEXT NOT NULL,section TEXT NOT NULL DEFAULT '',value TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),updated_at TEXT NOT NULL,PRIMARY KEY(scope,owner_id,section,key));
 CREATE TABLE IF NOT EXISTS core_plugin_storage(plugin_id TEXT NOT NULL,kind TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(plugin_id,kind,key));
+CREATE TABLE IF NOT EXISTS core_plugin_data(
+    plugin_id TEXT PRIMARY KEY, name TEXT NOT NULL, notice INTEGER NOT NULL DEFAULT 0,
+    sync TEXT NOT NULL DEFAULT 'local' CHECK(sync IN ('local','pending','enabled','denied','paused')),
+    remote INTEGER NOT NULL DEFAULT 0, download_all INTEGER, etag TEXT, preset INTEGER, preset_version TEXT,
+    remote_count INTEGER NOT NULL DEFAULT 0, remote_bytes INTEGER NOT NULL DEFAULT 0,
+    token TEXT NOT NULL DEFAULT (hex(randomblob(16))), purge_pending INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS core_plugin_data_files(
+    plugin_id TEXT NOT NULL REFERENCES core_plugin_data(plugin_id) ON DELETE CASCADE,
+    path TEXT NOT NULL, remote TEXT, base TEXT, stamp TEXT, requested INTEGER NOT NULL DEFAULT 0,
+    removed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(plugin_id,path)
+);
+CREATE INDEX IF NOT EXISTS idx_plugin_data_removed ON core_plugin_data_files(plugin_id) WHERE removed=1;
+CREATE INDEX IF NOT EXISTS idx_plugin_data_requested ON core_plugin_data_files(plugin_id) WHERE requested=1;
+CREATE TABLE IF NOT EXISTS core_plugin_data_gc(
+    plugin_id TEXT NOT NULL REFERENCES core_plugin_data(plugin_id) ON DELETE CASCADE,
+    revision TEXT NOT NULL, blocks INTEGER NOT NULL, guard_etag TEXT NOT NULL,
+    PRIMARY KEY(plugin_id,revision)
+);
 CREATE TABLE IF NOT EXISTS core_plugins(id TEXT PRIMARY KEY,name TEXT NOT NULL,version TEXT NOT NULL,api_version TEXT NOT NULL,db_namespace TEXT NOT NULL UNIQUE,manifest TEXT NOT NULL,settings_json TEXT,schema_json TEXT NOT NULL,schema_version INTEGER NOT NULL,enabled INTEGER NOT NULL DEFAULT 1,installed INTEGER NOT NULL DEFAULT 1,official INTEGER NOT NULL DEFAULT 0,installed_at TEXT NOT NULL,updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS core_plugin_tables(physical_name TEXT PRIMARY KEY,plugin_id TEXT NOT NULL REFERENCES core_plugins(id),logical_name TEXT NOT NULL,schema_json TEXT NOT NULL,schema_version INTEGER NOT NULL,UNIQUE(plugin_id,logical_name));
 CREATE TABLE IF NOT EXISTS core_plugin_permissions(plugin_id TEXT NOT NULL REFERENCES core_plugins(id),permission TEXT NOT NULL,granted INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL,PRIMARY KEY(plugin_id,permission));

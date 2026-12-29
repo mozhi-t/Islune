@@ -23,7 +23,9 @@ impl Database {
     ) -> CoreResult<Vec<InstalledPackage>> {
         let mut query = connection.prepare(
             "SELECT id,manifest,schema_json,settings_json,official,enabled,installed,(SELECT value FROM core_meta WHERE key='plugin.receipt.'||core_plugins.id)
-             FROM core_plugins WHERE json_type(manifest,'$.entrypoints.wasm')='text' ORDER BY id"
+             FROM core_plugins WHERE json_type(manifest,'$.entrypoints.wasm')='text'
+             AND NOT EXISTS(SELECT 1 FROM core_meta WHERE key='plugin.restore-only.'||core_plugins.id)
+             ORDER BY id"
         )?;
         let mut rows = query.query([])?;
         let mut packages = Vec::new();
@@ -52,6 +54,9 @@ impl Database {
     pub(super) fn restore_local_packages(&self, packages: &[InstalledPackage]) -> CoreResult<()> {
         // Backup-only packages keep their data but cannot supply executable code or grants.
         self.lock()?.execute_batch("DELETE FROM core_meta WHERE key GLOB 'plugin.receipt.*';
+            DELETE FROM core_meta WHERE key GLOB 'plugin.restore-only.*';
+            INSERT INTO core_meta(key,value) SELECT 'plugin.restore-only.'||id,'1'
+            FROM core_plugins WHERE json_type(manifest,'$.entrypoints.wasm')='text';
             UPDATE core_plugins SET enabled=0,installed=0 WHERE json_type(manifest,'$.entrypoints.wasm')='text';
             UPDATE core_plugin_permissions SET granted=0 WHERE plugin_id IN (SELECT id FROM core_plugins WHERE installed=0);")?;
         for package in packages {

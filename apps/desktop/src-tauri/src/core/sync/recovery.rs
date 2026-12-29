@@ -355,6 +355,7 @@ impl SyncService {
                     .map_err(|_| poisoned())?
                     .execute_batch(
                         "DELETE FROM core_sync_cursors;
+                     DELETE FROM core_plugin_data;
                      DELETE FROM core_meta WHERE key='last_cloud_backup_at';",
                     )?;
             }

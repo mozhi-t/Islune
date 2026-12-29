@@ -28,9 +28,24 @@ pub fn authorize(db: &Database, id: &str, operation: &str) -> CoreResult<()> {
         | "database.delete"
         | "database.procedure"
         | "database.transaction" => "storage.own",
-        "storage.get" | "storage.set" | "storage.delete" | "settings.get" | "settings.set" => {
-            "storage.own"
-        }
+        "storage.get"
+        | "storage.set"
+        | "storage.delete"
+        | "settings.get"
+        | "settings.set"
+        | "pluginData.ensure"
+        | "pluginData.status"
+        | "pluginData.requestSync"
+        | "pluginData.disableSync"
+        | "pluginData.mkdir"
+        | "pluginData.list"
+        | "pluginData.read"
+        | "pluginData.write"
+        | "pluginData.cancelWrite"
+        | "pluginData.evict"
+        | "pluginData.remove"
+        | "pluginData.listRemote"
+        | "pluginData.requestDownload" => "storage.own",
         "notifications.send" => "notifications.send",
         "resources.query" => "resources.read",
         "resources.create" => "resources.write",

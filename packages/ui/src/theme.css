@@ -599,6 +599,7 @@ body {
 }
 .dialog-description {
   margin-top: 8px;
+  overflow-wrap: anywhere;
   color: var(--muted);
   font-size: var(--ui-font-control, 13px);
   line-height: 1.7;

@@ -503,6 +503,24 @@ fn encrypted_backup_restores_into_new_and_existing_databases() {
     let encrypted =
         Database::initialize_keyed(&directory.path().join("encrypted.db"), key.clone()).unwrap();
     encrypted.seed_test_packages().unwrap();
+    let photos = "org.example.photos";
+    let manifest = serde_json::json!({
+        "id":photos, "name":"Photos", "version":"1.0.0","apiVersion":"1.x",
+        "dbNamespace":"photos","entrypoints":{"wasm":"engine.wasm"},"permissions":["storage.own"]
+    });
+    let schema = serde_json::json!({"schemaVersion":1,"tables":[]});
+    encrypted.register_plugin(&manifest, &schema).unwrap();
+    encrypted
+        .lock()
+        .unwrap()
+        .execute(
+            "INSERT INTO core_plugin_data(plugin_id,name,sync) VALUES(?1,'Photos','enabled')",
+            [photos],
+        )
+        .unwrap();
+    let own = directory.path().join("plugin-data").join(photos);
+    std::fs::create_dir_all(&own).unwrap();
+    std::fs::write(own.join("private"), b"device-only").unwrap();
     encrypted
         .set_setting("sentinel", serde_json::json!("vault-round-trip"))
         .unwrap();
@@ -514,6 +532,22 @@ fn encrypted_backup_restores_into_new_and_existing_databases() {
     let new_root = directory.path().join("restore");
     let target = new_root.join("workspace.db");
     let restored = restore_new_workspace(&new_root, &target, prepared, key.clone()).unwrap();
+    assert!(
+        !new_root
+            .join("plugin-data")
+            .join(photos)
+            .join("private")
+            .exists()
+    );
+    assert_eq!(
+        restored.plugin_data_folders().unwrap(),
+        serde_json::json!([])
+    );
+    assert!(crate::core::plugin_data::may_receive(&restored.lock().unwrap(), photos).unwrap());
+    assert!(crate::core::database::ensure_active(&restored.lock().unwrap(), photos).is_err());
+    restored.register_plugin(&manifest, &schema).unwrap();
+    restored.remove_plugin(photos, false).unwrap();
+    assert!(!crate::core::plugin_data::may_receive(&restored.lock().unwrap(), photos).unwrap());
     assert_eq!(
         restored.get_setting("sentinel").unwrap(),
         serde_json::json!("vault-round-trip")

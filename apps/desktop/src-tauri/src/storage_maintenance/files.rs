@@ -767,6 +767,7 @@ mod tests {
             for path in [
                 "attachments/one",
                 "plugins/example",
+                "plugin-data/org.example.library/books/cover.jpg",
                 "backups/one",
                 "EBWebView/Preferences",
             ] {
@@ -1075,6 +1076,7 @@ mod tests {
         for path in [
             "attachments/one",
             "plugins/example",
+            "plugin-data/org.example.library/books/cover.jpg",
             "backups/one",
             "EBWebView/Preferences",
         ] {
@@ -1101,7 +1103,13 @@ mod tests {
         );
         assert_eq!(*fixture.secrets.0.lock().unwrap(), before);
         assert!(!retired.exists());
-        for path in ["attachments", "plugins", "backups", "EBWebView"] {
+        for path in [
+            "attachments",
+            "plugins",
+            "plugin-data",
+            "backups",
+            "EBWebView",
+        ] {
             assert!(!fixture.source.join(path).exists());
         }
         let db = Workspace {

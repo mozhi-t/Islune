@@ -29,6 +29,10 @@ function isPreloadRead(command: string, args: Record<string, unknown>) {
         'database.count',
         'settings.get',
         'storage.get',
+        'pluginData.status',
+        'pluginData.list',
+        'pluginData.listRemote',
+        'pluginData.read',
         'resources.query',
         'resources.discover',
       ].includes(String(record(args.payload).operation))) ||
@@ -292,6 +296,10 @@ export function PluginSurface({
             ...value,
           });
         const readable = isPreloadRead(command, args);
+        // Each file read must reach the host, even after an intent preload.
+        // A cached response could outlive a permission or file change.
+        const cacheable =
+          readable && !String(record(args.payload).operation).startsWith('pluginData.');
         // A reference-rate read must not hold up widget startup or go online
         // for a page being speculatively preloaded.
         const rates = isExchangeRateRequest(command, args);
@@ -321,7 +329,7 @@ export function PluginSurface({
           }
           const revision = startupData?.revision();
           const cached =
-            readable && pageKey
+            cacheable && pageKey
               ? startupData?.read(pageKey, command, args, !speculative)
               : undefined;
           const result = cached === undefined ? invoke(command, args) : Promise.resolve(cached);
@@ -331,6 +339,7 @@ export function PluginSurface({
                 if (
                   listening &&
                   speculative &&
+                  cacheable &&
                   preview.current.preloading &&
                   pageKey &&
                   revision !== undefined &&

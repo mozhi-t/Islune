@@ -5,6 +5,7 @@ use sha2::{Digest, Sha256};
 use std::{future::Future, sync::Arc};
 
 mod network;
+mod plugin_data;
 
 fn runtime<F: Future>(future: F) -> F::Output {
     tokio::runtime::Builder::new_current_thread()
@@ -310,6 +311,14 @@ fn minio_switching_the_same_vault_to_an_empty_bucket_backfills_saved_data() {
         let layout = json!({"lg":[{"instanceId":"moved-widget","x":1}]});
         db.save_dashboard("default", layout.clone()).unwrap();
         let services = CoreServices::new(directory.path().to_path_buf(), db.clone()).unwrap();
+        plugin_data::enroll(&services, &db, "org.example.library", Some(true));
+        services
+            .request(
+                "org.example.library",
+                "pluginData.write",
+                json!({"path":"portable.bin","base64":"AAH/"}),
+            )
+            .unwrap();
         let attachment = services
             .import_attachment_bytes("org.example.library", "old-attachment.txt", b"old content")
             .unwrap();
@@ -434,7 +443,7 @@ fn minio_switching_the_same_vault_to_an_empty_bucket_backfills_saved_data() {
         assert!(peer.status().unwrap().config.enabled);
         assert_eq!(peer_db.load_dashboard("default").unwrap(), layout);
 
-        let (_new_directory, clean_db, clean) = keyed_workspace(key);
+        let (new_directory, clean_db, clean) = keyed_workspace(key);
         clean
             .configure_storage_source(minio_request(target), true)
             .unwrap();
@@ -442,6 +451,16 @@ fn minio_switching_the_same_vault_to_an_empty_bucket_backfills_saved_data() {
         let received = clean.first_storage_sync(false, &|_, _| {}).await.unwrap();
         assert_eq!(received.conflicts, 0);
         assert_eq!(received.attachments_downloaded, 1);
+        assert_eq!(received.plugin_files_downloaded, 1);
+        assert_eq!(
+            fs::read(
+                new_directory
+                    .path()
+                    .join("plugin-data/org.example.library/portable.bin")
+            )
+            .unwrap(),
+            [0, 1, 255]
+        );
         assert_eq!(note_record(&clean_db, "n1"), before);
         assert_eq!(clean_db.load_dashboard("default").unwrap(), layout);
         assert!(clean_db.pending_sync_changes().unwrap().is_empty());

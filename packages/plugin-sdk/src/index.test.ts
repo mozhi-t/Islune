@@ -2,6 +2,25 @@ import { describe, expect, it } from 'vitest';
 import { createPluginContext, PluginApiError } from './index';
 
 describe('bound SDK protocol', () => {
+  it('keeps storage paths relative and leaves enrollment decisions with the host', () => {
+    const sent: unknown[] = [];
+    const { pluginData } = createPluginContext((encoded) => {
+      const { operation, payload, requestId, pluginId } = JSON.parse(encoded);
+      expect(pluginId).toBeUndefined();
+      sent.push([operation, payload]);
+      return JSON.stringify({ apiVersion: '1.x', requestId, ok: true, data: { sync: 'pending' } });
+    });
+    pluginData.ensure();
+    pluginData.write('a/f', 'AA==', { more: true });
+    pluginData.write('a/f', 'AQ==', { writeId: 'abc' });
+    expect(pluginData.requestSync().sync).toBe('pending');
+    expect(sent).toEqual([
+      ['pluginData.ensure', {}],
+      ['pluginData.write', { path: 'a/f', base64: 'AA==', more: true }],
+      ['pluginData.write', { path: 'a/f', base64: 'AQ==', writeId: 'abc' }],
+      ['pluginData.requestSync', {}],
+    ]);
+  });
   it('submits ordered scoped transactions in a single call', () => {
     const steps = [{ operation: 'check' as const, table: 'bins', id: 'x', expectedVersion: 1 }];
     const context = createPluginContext((encoded) => {

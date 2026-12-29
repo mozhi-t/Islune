@@ -6,6 +6,7 @@ pub(crate) mod credentials;
 pub(crate) mod encryption;
 mod engine;
 mod maintenance;
+mod plugin_data;
 pub(crate) use maintenance::remove_deleted_attachment_file;
 mod provider;
 mod recovery;

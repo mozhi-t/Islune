@@ -760,6 +760,16 @@
       "styles": "./ui/recipes.css",
       "note": "沿用签名、权限确认和安装流程。"
     },
+    "apps/desktop/src/plugin-system/PluginData.tsx#PluginDataPrompts": {
+      "presentation": ["Dialog", "DialogFooter", "Button"],
+      "styles": "./ui/recipes.css",
+      "note": "主窗口逐个展示文件夹同步授权和新设备下载选择，插件不能代为确认。"
+    },
+    "apps/desktop/src/plugin-system/PluginData.tsx#PluginDataControls": {
+      "presentation": ["SettingGroup", "SettingRow", "Toggle"],
+      "styles": "./ui/recipes.css",
+      "note": "插件权限页使用共享开关管理本机文件同步和下载方式。"
+    },
     "apps/desktop/src/plugin-system/PluginSurface.tsx#PluginSurface": {
       "presentation": ["Button", "Empty", "PageLoading"],
       "styles": "./ui/recipes.css",
@@ -1148,7 +1158,7 @@
     "apps/desktop/src/pages/plugins/PluginSettingsActions.tsx": "7f27f6bb9442991f4f538dfcd16f59bb82e2d4886ce1a0bfa3e5590b6873332a",
     "apps/desktop/src/shell/WindowCloseFlow.tsx": "a85756a330cf9d48bdcb901e353c61c7d8068509d751f89a643fa168df2ca8bb",
     "apps/desktop/src/pages/settings/GeneralSettings.tsx": "134502fb7b896bded1de600a543ce53139fd9ea5f889b7fbf24a44befeafedfe",
-    "apps/desktop/src/app/App.tsx": "9af85d00e61f997e0769182c0465585244d2d7d334abe002e9334af14bb3bac7",
+    "apps/desktop/src/app/App.tsx": "3d5758f0226d8b3730d75357890352cd70d50b755225197c82441f84d6f46e5a",
     "apps/desktop/src/app/DatabaseMaintenanceSteps.tsx": "2a2be3896d39bdd98c925ac5ff52df3118ae33054868f76f28fc92f88eb7d155",
     "apps/desktop/src/pages/settings/PrivacySettings.tsx": "3edd5f3699b732452016f87cc8e9a142e258780987b300fcdcf626700a81716c",
     "apps/desktop/src/app/MaintenanceProgress.tsx": "ed472f5975a2c1ed30c985113789729e3dad76dce28fa8c60064969c70df704c",
@@ -1167,9 +1177,10 @@
     "apps/desktop/src/pages/dashboard/WidgetPicker.tsx": "038d4b881c9a8b362c24ae16124dc11315f59954b30ef5283c223b1d20ebc891",
     "apps/desktop/src/pages/dashboard/PersonalWidgets.tsx": "6d6f493aa01440f1e6bbf067961193b976f4a0d93d504b53392e21a8fec589a1",
     "apps/desktop/src/pages/dashboard/PhotoGallery.tsx": "c608bc8db1826ab68040a434a6d17e652c40010593df70c912c6df04c92e3ed2",
-    "apps/desktop/src/pages/plugins/Plugins.tsx": "7575526ab3013a2de765f1945e3d0eb6751ef67f88a94a46125adc59d9288813",
+    "apps/desktop/src/pages/plugins/Plugins.tsx": "784d48d11eb08dc5f7282de65a9cb9d4b022cabff18ce354cc2c67ae27ecab99",
     "apps/desktop/src/pages/plugins/PluginControls.tsx": "1caa9d5129eba939274a60097d0b139f25d7fd2aa359e591aeeed00323d26558",
     "apps/desktop/src/pages/plugins/PluginInstall.tsx": "414bedf35b737faa5e9b2dcfa2c9b429c78aebe46386f6cf7286aa3597fcfea2",
+    "apps/desktop/src/plugin-system/PluginData.tsx": "dc74a3b3344bb53c31ace7a155220707d62f36ef9dbd69cd125d2535870743db",
     "apps/desktop/src/plugin-system/PluginSurface.tsx": "a320b73f5a07cfb07ee9ddf4e4fbafcad31663f0c6cf0ee9d6e099e6066818f3",
     "apps/desktop/src/pages/plugins/PluginMarketplace.tsx": "4590ca827da7486f94fdf920c28e119b54c384838d6c09e6284de7017b7dc0b3",
     "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx": "3428cfa292be4b65d648291f1b7c7472f238a31ecc986f2d05069ab953e2c4d6",
@@ -1179,7 +1190,7 @@
     "apps/desktop/src/pages/settings/BackupRestore.tsx": "ae4e578d5451d0fc65cf64d6a2955fdb9002cab556ed9dbf115ef971411c96f0",
     "apps/desktop/src/pages/settings/DeveloperSettings.tsx": "c5406820dce882dc93c194bc6f0eafd3e49c624196a53ee6a710af4e58efeef1",
     "apps/desktop/src/pages/settings/NotificationSettings.tsx": "909d39bb4e5d3a4909938ca75d15e731ef278c178e0148977e8d0dfd921ee486",
-    "apps/desktop/src/pages/settings/Settings.tsx": "a2971c570f6654c9d2af07e88719b21010d38000f8f73da66c54c413be2919af",
+    "apps/desktop/src/pages/settings/Settings.tsx": "bfff9be6cf9709600b666b1ac84e1d3412d8223bcd58670e411d28cdc0aaf7d8",
     "apps/desktop/src/pages/settings/SettingsContent.tsx": "9bd8b82ebfab025276ccacb8efef94157bff9f43992c6e7812c8cb6d2eade916",
     "apps/desktop/src/pages/settings/SettingsSearch.tsx": "1d7ebe219223845c0254366d7e76cd755826517737880576e1236d1b25adea98",
     "apps/desktop/src/pages/settings/StorageActions.tsx": "2183a62d09584ebe33acbd649f376908deaa6c41bc471ed104818930a1a1ab46",

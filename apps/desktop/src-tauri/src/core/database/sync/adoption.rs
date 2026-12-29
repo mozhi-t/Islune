@@ -42,6 +42,7 @@ impl Database {
         Ok(connection.query_row(
             "SELECT EXISTS(SELECT 1 FROM core_attachments WHERE deleted_at IS NULL)
                OR EXISTS(SELECT 1 FROM core_plugin_storage)
+               OR EXISTS(SELECT 1 FROM core_plugin_data)
                OR EXISTS(SELECT 1 FROM core_dashboards WHERE layouts <> '{}' OR deleted_at IS NOT NULL)",
             [],
             |row| row.get(0),
@@ -75,9 +76,18 @@ impl Database {
             connection.execute_batch(
                 "DELETE FROM core_attachments;
                  DELETE FROM core_plugin_storage;
+                 DELETE FROM core_plugin_data;
                  DELETE FROM core_resource_links;
                  DELETE FROM core_notification_jobs;
                  DELETE FROM core_notifications;",
+            )?;
+        } else {
+            // Keep local folders discoverable, but require fresh approval to
+            // publish them into a different vault.
+            connection.execute(
+                "UPDATE core_plugin_data SET sync='local',token=hex(randomblob(16))
+                 WHERE sync IN ('enabled','pending')",
+                [],
             )?;
         }
         connection.execute_batch(
@@ -168,6 +178,7 @@ impl Database {
                 rotate_sync_device(&transaction, &Uuid::new_v4().to_string())?;
             }
         }
+        Self::reset_plugin_data_remote(&transaction)?;
         set_storage_namespace(&transaction, seed)?;
         transaction.commit()?;
         Ok(())

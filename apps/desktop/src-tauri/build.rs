@@ -62,6 +62,8 @@ fn main() {
             "setting_get",
             "setting_set",
             "plugin_list",
+            "plugin_data_folders",
+            "plugin_data_decide",
             "plugin_market_open",
             "plugin_market_catalog",
             "plugin_catalog_restore",

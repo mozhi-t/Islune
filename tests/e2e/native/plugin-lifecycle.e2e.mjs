@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { dirname, join } from 'node:path';
 import {
   assertDenied,
   completeOnboarding,
@@ -7,6 +8,26 @@ import {
   switchToOtherWindow,
 } from './helpers.mjs';
 import { focusFixture, focusId, grants } from './plugin-fixture.mjs';
+
+async function pluginData(operation, payload = {}) {
+  return invoke('plugin_invoke', {
+    id: focusId,
+    entrypoint: 'host.request',
+    payload: {
+      apiVersion: '1.x',
+      requestId: 'native-data',
+      operation: 'pluginData.' + operation,
+      payload,
+    },
+  });
+}
+
+async function pluginFolderUsage() {
+  const { categories } = await invoke('data_storage_analysis');
+  return categories
+    .find((category) => category.id === 'plugins')
+    ?.entries.find((entry) => entry.path === join('plugin-data', focusId));
+}
 
 describe('real installable WASM and isolated plugin WebView', () => {
   let packagePath;
@@ -76,6 +97,27 @@ describe('real installable WASM and isolated plugin WebView', () => {
       });
       assert.equal(view.ok, true, JSON.stringify(view));
       assert.equal(view.value.type, 'Card');
+      const folder = await browser.execute(() =>
+        window.IsluneHost.invoke('host.request', {
+          apiVersion: '1.x',
+          requestId: 'create',
+          pluginId: 'org.example.another',
+          operation: 'pluginData.ensure',
+          payload: {},
+        }),
+      );
+      assert.equal(folder.data.created, true);
+      assert.equal((await invokeResult('plugin_data_folders')).ok, false);
+      assert.equal(
+        (
+          await invokeResult('plugin_data_decide', {
+            id: 'org.example.another',
+            token: 'spoofed',
+            decision: 'approve',
+          })
+        ).ok,
+        false,
+      );
       for (const [command, args] of [
         ['setting_get', { key: 'onboarding.completed' }],
         ['plugin_list', {}],
@@ -111,6 +153,43 @@ describe('real installable WASM and isolated plugin WebView', () => {
     }
   });
 
+  it('requires a main-window decision and keeps binary data in the bound folder', async () => {
+    assert.equal((await pluginData('ensure')).data.created, false);
+    assert.equal((await pluginData('write', { path: 'photos/a', base64: 'AP8=' })).ok, true);
+    assert.equal((await pluginData('read', { path: 'photos/a' })).data.base64, 'AP8=');
+    assert.equal((await pluginData('read', { path: '../other/photos/a' })).ok, false);
+    const usage = await pluginFolderUsage();
+    assert.equal(usage.fileCount, 1);
+    assert.equal(usage.bytes, 2);
+    assert.equal((await pluginData('requestSync')).data.sync, 'pending');
+    const allow = await $('button=允许同步');
+    await allow.waitForDisplayed();
+    assert.equal((await pluginData('status')).data.sync, 'pending');
+    await allow.click();
+    await browser.waitUntil(async () => (await pluginData('status')).data.sync === 'enabled');
+  });
+
+  it('restores a real backup without overwriting files or reusing upload consent', async () => {
+    const path = join(dirname(packagePath), 'plugin-data.islune-backup');
+    const before = { path: 'photos/before' };
+    const after = { path: 'photos/after' };
+    assert.equal((await pluginData('write', { ...before, base64: 'AQ==' })).ok, true);
+    await invoke('backup_export', { path });
+    assert.equal((await pluginData('remove', before)).ok, true);
+    assert.equal((await pluginData('write', { ...after, base64: 'Ag==' })).ok, true);
+    await invoke('backup_restore', { path });
+    assert.equal((await pluginData('status')).data.sync, 'local');
+    assert.equal((await pluginData('read', before)).ok, false);
+    assert.equal((await pluginData('read', after)).data.base64, 'Ag==');
+    assert.equal((await pluginData('ensure')).data.created, false);
+    assert.equal((await pluginData('requestSync')).data.sync, 'pending');
+    const deny = await $('button=不同意');
+    await deny.waitForDisplayed();
+    await deny.click();
+    await browser.waitUntil(async () => (await pluginData('status')).data.sync === 'denied');
+    assert.equal((await pluginData('requestSync')).data.sync, 'denied');
+  });
+
   it('enforces permission revocation and disabling on subsequent runtime calls', async () => {
     assertDenied(
       await invokeResult('plugin_permissions', {
@@ -120,6 +199,7 @@ describe('real installable WASM and isolated plugin WebView', () => {
       'PERMISSION_DENIED',
     );
     await invoke('plugin_permissions', { id: focusId, permissions: [] });
+    assert.equal((await pluginData('list')).ok, false);
     assert.equal(
       (await invokeResult('plugin_invoke', { id: focusId, entrypoint: 'render', payload: null }))
         .ok,
@@ -159,6 +239,7 @@ describe('real installable WASM and isolated plugin WebView', () => {
       payload: null,
     });
     assert.equal(reinstalled.children[0].props.text, '29:00');
+    assert.equal((await pluginData('read', { path: 'photos/a' })).data.base64, 'AP8=');
     assert.equal((await invoke('data_integrity')).ok, true);
   });
 
@@ -208,5 +289,7 @@ describe('real installable WASM and isolated plugin WebView', () => {
       payload: null,
     });
     assert.equal(result.children[0].props.text, '25:00');
+    assert.equal((await pluginData('status')).data.exists, false);
+    assert.equal(await pluginFolderUsage(), undefined);
   });
 });

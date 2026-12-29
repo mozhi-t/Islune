@@ -3,6 +3,23 @@ import { createSurfaceClient, invokePlugin, web } from './index';
 
 afterEach(() => vi.unstubAllGlobals());
 
+it('lists and fetches a single remote file via the bound window', async () => {
+  const invoke = vi.fn((entry, req) => {
+    expect(entry).toBe('host.request');
+    expect(req.pluginId).toBeUndefined();
+    return { apiVersion: '1.x', requestId: req.requestId, ok: true, data: null };
+  });
+  vi.stubGlobal('IsluneHost', { invoke });
+  await web.pluginData.listRemote('files', { offset: 10 });
+  await web.pluginData.requestDownload('files/a');
+  await web.pluginData.evict('files/a');
+  expect(invoke.mock.calls.map(([, req]) => [req.operation, req.payload])).toEqual([
+    ['pluginData.listRemote', { path: 'files', offset: 10 }],
+    ['pluginData.requestDownload', { path: 'files/a' }],
+    ['pluginData.evict', { path: 'files/a' }],
+  ]);
+});
+
 it('reports a missing host without trying to use the WASM transport in a browser', async () => {
   await expect(invokePlugin('render')).rejects.toMatchObject({ code: 'HOST_UNAVAILABLE' });
 });

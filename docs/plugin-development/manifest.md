@@ -8,6 +8,19 @@ Manifest 必填：`id`（反向域名）、`name`、`version`（SemVer）、`sys
 
 安装先在同盘暂存目录检查包、WASM 和签名，再写持久恢复日志、切换文件目录，最后在数据库事务内迁移并授予用户选定权限。数据库失败则恢复旧文件；进程在中途退出时，启动根据数据库已提交版本恢复或完成清理。成功升级要求版本严格递增，避免同版本恢复歧义。
 
+## 专属数据文件夹
+
+可选字段 `pluginData.downloadAll` 控制其他设备首次接收这个插件的文件夹时如何下载。设为 `true` 自动下载全部文件，设为 `false` 只创建文件夹、同步清单，由插件[按需下载](data.md#申请同步和按需下载)。省略该字段时主程序询问用户。下例适合网盘类插件。
+
+```json
+{
+  "permissions": ["storage.own"],
+  "pluginData": { "downloadAll": false }
+}
+```
+
+本机已保存的选择优先，其次使用本机已安装插件的预设，再使用加密清单中的预设。已获上传授权的设备升级插件后，会在下一轮同步更新云端预设。旧版本不能覆盖较新版本的预设，已有设备的下载选择保持不变。该字段不会申请同步，也不会授权上传。旧版宿主可能拒绝包含新字段的安装包。
+
 ## 插件设置项
 
 在插件根目录提供 `settings.json`。文件包含 `schemaVersion: 1` 和 `groups`。每组声明 `id`、`title` 和 `options`。每个选项提供唯一的 `key`、`label`、`type` 和 `default`，可补充 `description`。类型支持 `boolean`、`text`、`number` 和 `select`。数字可设置 `min`、`max` 和 `integer`。单选声明 `choices`，每项包含 `value` 和 `label`，默认值须在候选中。

@@ -112,7 +112,7 @@ fn root_category(name: &str, directory: bool) -> Category {
     match (name, directory) {
         ("backups", true) => Category::Backups,
         ("attachments", true) => Category::Attachments,
-        ("plugins", true) => Category::Plugins,
+        ("plugins" | "plugin-data", true) => Category::Plugins,
         ("sync", true) => Category::Sync,
         ("cache", true) => Category::Cache,
         ("EBWebView", true) => Category::Webview,
@@ -348,6 +348,8 @@ mod tests {
             ("user_data/pre-restore-test.db", "snapshot"),
             ("backups/records/test.json", "record"),
             ("attachments/ab/example", "attachment"),
+            ("plugins/org.example.library/manifest.json", "{}"),
+            ("plugin-data/org.example.library/books/cover.jpg", "cover"),
             ("other/sub/file", "other"),
         ] {
             let path = directory.path().join(path);
@@ -361,8 +363,10 @@ mod tests {
         assert_eq!(categories[&Category::Database].file_count, 3);
         assert_eq!(categories[&Category::Backups].bytes, 14);
         assert_eq!(categories[&Category::Attachments].bytes, 10);
+        assert_eq!(categories[&Category::Plugins].bytes, 7);
+        assert_eq!(categories[&Category::Plugins].file_count, 2);
         assert_eq!(categories[&Category::Other].bytes, 5);
-        assert_eq!(report.iter().map(|item| item.usage.bytes).sum::<u64>(), 43);
+        assert_eq!(report.iter().map(|item| item.usage.bytes).sum::<u64>(), 50);
     }
 
     #[test]
