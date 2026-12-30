@@ -58,4 +58,4 @@
 - `pnpm test:database:beta` 在完整 Git 检出中编译已发布的 beta.2，使用当时的注册与写入逻辑构造全库，再由当前版本直接打开和恢复。还可通过 `ISLUNE_TEST_PLUGINS` 加载官方插件对照新装、升级、恢复和同步回放的结果。
 - `pnpm test:e2e:mobile` 与 `pnpm test:e2e --grep "migration snapshots explain"` 检查本机备份范围与确认操作。Windows 的[驱动和构建准备](../../DEVELOPMENT.md)包括桌面 debug 程序与 focus-timer 示例包。用 `pnpm test:desktop:windows -Spec tests/e2e/native/database-migration.e2e.mjs` 验证真实安装、回滚、重试、恢复和重启。用 `pnpm test:desktop:windows -Spec tests/e2e/native/storage.e2e.mjs` 核对升级前快照归入备份占用，删除后不再计入。
 - `./scripts/test-sync.ps1` 启动隔离的本地 MinIO 测试两台设备、迟到操作、网络重试和加密备份。
-- 在完整的官方插件检出中完成 `pnpm build` 后，按[集成测试步骤](../../DEVELOPMENT.md#验证数据库升级)运行 `pnpm test:database:plugins <插件仓库目录>`。测试从 Git 读取各历史版本的声明，加载当前 WASM，比较实际建表、旧库重装、旧记录回放和恢复结果。CI 的 Database compatibility 工作流可手动指定 `plugins_ref` 做跨仓验证。
+- 在完整的官方插件检出中完成 `pnpm build` 后，按[集成测试步骤](../../DEVELOPMENT.md#验证数据库升级)运行 `pnpm test:database:plugins <插件仓库目录>`。测试从 Git 读取各历史版本的声明，加载当前 WASM，比较实际建表、旧库重装、旧记录回放和恢复结果。

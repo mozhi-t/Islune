@@ -47,7 +47,7 @@ const CURRENT: usize = STEPS.len();
 fn inconsistent() -> CoreError {
     CoreError::new(
         "DATABASE_SCHEMA_INVALID",
-        "数据库版本、迁移记录或表结构不一致，已停止写入。请使用完整备份恢复",
+        "数据库版本、迁移记录或表结构不一致，已停止写入。请保留原数据库和备份，核对客户端版本",
     )
 }
 
@@ -157,6 +157,20 @@ fn migrate(db: &Connection, from: usize, to: usize) -> CoreResult<()> {
     Ok(())
 }
 
+// SQLite retains the separator before the column list. The old sync service
+// wrote "name (...)" while the baseline wrote "name(...)". Leave the column
+// list (including literal defaults and CHECK expressions) and indexes intact.
+fn layout_sql(sql: &str) -> String {
+    let mut sql = sql.replace("\r\n", "\n");
+    if sql.starts_with("CREATE TABLE ")
+        && let Some(open) = sql.find('(')
+    {
+        let end = sql[..open].trim_ascii_end().len();
+        sql.replace_range(end..open, "");
+    }
+    sql
+}
+
 // Compare the actual Core tables AND indexes with an empty install made from the
 // same immutable scripts. Never use schema text from the workspace as executable SQL.
 fn layout(db: &Connection) -> CoreResult<Vec<(String, String)>> {
@@ -164,10 +178,10 @@ fn layout(db: &Connection) -> CoreResult<Vec<(String, String)>> {
         "SELECT name,sql FROM sqlite_schema WHERE sql IS NOT NULL AND
          (tbl_name GLOB 'core_*' OR type IN ('trigger','view')) ORDER BY name",
     )?;
-    Ok(q.query_map([], |r| {
-        Ok((r.get(0)?, r.get::<_, String>(1)?.replace("\r\n", "\n")))
-    })?
-    .collect::<Result<_, _>>()?)
+    Ok(
+        q.query_map([], |r| Ok((r.get(0)?, layout_sql(&r.get::<_, String>(1)?))))?
+            .collect::<Result<_, _>>()?,
+    )
 }
 
 fn verify_layout(db: &Connection) -> CoreResult<()> {

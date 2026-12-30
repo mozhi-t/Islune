@@ -92,6 +92,62 @@ fn both_beta_layouts_and_intermediate_versions_reach_exactly_the_fresh_schema() 
 }
 
 #[test]
+fn legacy_sync_attachment_tables_survive_upgrade_reopen_and_restore() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("legacy.db");
+    let db = Connection::open(&path).unwrap();
+    // f22688d created these in the sync service. Later IF NOT EXISTS statements
+    // kept the space between each table name and its opening parenthesis.
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS core_sync_attachment_state (path TEXT PRIMARY KEY,sha256 TEXT NOT NULL,remote_manifest TEXT NOT NULL);
+         CREATE TABLE IF NOT EXISTS core_sync_attachment_receipts (object_key TEXT PRIMARY KEY,received_at TEXT NOT NULL);
+         INSERT INTO core_sync_attachment_state VALUES('a b','digest','remote');
+         INSERT INTO core_sync_attachment_receipts VALUES('remote','then');",
+    )
+    .unwrap();
+    beta(&db);
+    db.execute(
+        "INSERT INTO core_attachments(id,plugin_id,name,path,size,sha256,created_at)
+         VALUES('file','official.notes','sample','a b',42,'digest','then')",
+        [],
+    )
+    .unwrap();
+    drop(db);
+
+    for _ in 0..2 {
+        let workspace = Database::open(&path).unwrap();
+        let db = workspace.lock().unwrap();
+        assert_eq!(version(&db).unwrap(), CURRENT);
+        let mut query = db
+            .prepare(
+                "SELECT 1 FROM core_attachments a
+                 JOIN core_sync_attachment_state s ON s.path=a.path AND s.sha256=a.sha256
+                 JOIN core_sync_attachment_receipts r ON r.object_key=s.remote_manifest
+                 WHERE a.id='file' AND a.path='a b' AND a.sha256='digest'
+                   AND r.object_key='remote' AND r.received_at='then'",
+            )
+            .unwrap();
+        assert!(query.exists([]).unwrap());
+    }
+    let backups = snapshots(dir.path());
+    assert_eq!(backups.len(), 1);
+
+    // Restore keeps the attachment but starts a new device's sync state.
+    let restored = Database::open(&dir.path().join("restored.db")).unwrap();
+    restored.restore_from_backup(&backups[0]).unwrap();
+    let db = restored.lock().unwrap();
+    assert_eq!(version(&db).unwrap(), CURRENT);
+    let mut query = db
+        .prepare(
+            "SELECT 1 FROM core_attachments WHERE id='file' AND path='a b' AND sha256='digest'
+             AND NOT EXISTS(SELECT 1 FROM core_sync_attachment_state)
+             AND NOT EXISTS(SELECT 1 FROM core_sync_attachment_receipts)",
+        )
+        .unwrap();
+    assert!(query.exists([]).unwrap());
+}
+
+#[test]
 fn bootstrap_repairs_legacy_plugin_defaults_and_indexes_without_running_a_package() {
     use crate::core::database::schema::normalize_schema;
     let dir = tempfile::tempdir().unwrap();
@@ -238,6 +294,20 @@ fn newer_unknown_and_corrupt_databases_and_backups_never_replace_the_workspace()
             "DATABASE_SCHEMA_INVALID",
         ),
         ("DROP INDEX idx_sync_pending", "DATABASE_SCHEMA_INVALID"),
+        (
+            "ALTER TABLE core_sync_attachment_receipts DROP COLUMN received_at",
+            "DATABASE_SCHEMA_INVALID",
+        ),
+        (
+            "DROP TABLE core_sync_attachment_state;
+             CREATE TABLE core_sync_attachment_state (path TEXT PRIMARY KEY,sha256 TEXT,remote_manifest TEXT NOT NULL)",
+            "DATABASE_SCHEMA_INVALID",
+        ),
+        (
+            "DROP TABLE core_sync_devices;
+             CREATE TABLE core_sync_devices (id TEXT PRIMARY KEY,name TEXT NOT NULL DEFAULT ' ',last_seen_at TEXT NOT NULL,retired_at TEXT)",
+            "DATABASE_SCHEMA_INVALID",
+        ),
         (
             "CREATE VIEW extra AS SELECT * FROM core_meta",
             "DATABASE_SCHEMA_INVALID",
