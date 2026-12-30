@@ -1,10 +1,9 @@
 use super::{CoreError, CoreResult, StorageProvider};
 use async_trait::async_trait;
-use aws_credential_types::Credentials;
 use aws_sdk_s3::error::ProvideErrorMetadata;
 use aws_sdk_s3::{
     Client,
-    config::{Region, RequestChecksumCalculation, ResponseChecksumValidation},
+    config::{Credentials, Region, RequestChecksumCalculation, ResponseChecksumValidation},
     operation::get_object::GetObjectOutput,
     primitives::ByteStream,
 };

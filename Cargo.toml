@@ -7,6 +7,14 @@ version = "0.1.1-beta.2"
 edition = "2024"
 license = "Apache-2.0"
 
+[workspace.dependencies]
+# Sync supplies credentials directly. Use the current HTTPS client without
+# SSO, external credential processes or the legacy Hyper 0.14 connector.
+aws-config = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
+aws-sdk-s3 = { version = "1", default-features = false, features = ["default-https-client", "http-1x", "rt-tokio", "sigv4a"] }
+# Plugin archives use ordinary Deflate. Reuse the flate2 backend used by sync.
+zip = { version = "2.4", default-features = false, features = ["deflate-flate2", "flate2"] }
+
 [profile.release]
 strip = true
 lto = false

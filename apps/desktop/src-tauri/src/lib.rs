@@ -73,7 +73,7 @@ pub extern "C" fn islune_desktop_run() {
 
 pub fn run() {
     storage_maintenance::supervise_if_requested();
-    let mut context = tauri::generate_context!(assets = frontend_assets::FrontendAssets::default());
+    let mut context = frontend_assets::context();
     for window in &mut context.config_mut().app.windows {
         window.create = false;
     }
@@ -91,7 +91,7 @@ pub fn run() {
     if !storage_maintenance::configure_or_maintain(&mut context, &control) {
         return;
     }
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .manage(commands::pairing::Pairings::default())
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
             commands::pairing::arguments(app, &args);
@@ -114,8 +114,10 @@ pub fn run() {
                 })
                 .build(),
         )
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init());
+    #[cfg(not(windows))]
+    let builder = builder.plugin(tauri_plugin_notification::init());
+    builder
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,

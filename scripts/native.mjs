@@ -67,7 +67,7 @@ try {
   let command = mode;
   let flags = args;
   if (windowsBuild) {
-    const runtimeEnv = prepareWindowsDatabase({ desktop, env: buildEnv, output });
+    const runtimeEnv = prepareWindowsDatabase({ desktop, env: buildEnv, output, createsBundle });
     // The installer can only reference the new application DLL after Cargo has linked it.
     const buildFlags = createsBundle ? ['--no-bundle', ...args] : args;
     process.exitCode = await tauri('build', buildFlags, runtimeEnv);

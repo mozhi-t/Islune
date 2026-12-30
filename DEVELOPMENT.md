@@ -30,6 +30,8 @@ pnpm dev
 
 `pnpm dev:web` 只提供 `http://127.0.0.1:1590` 界面预览；没有 Tauri 宿主的页面明确报告原生能力不可用，不提供模拟数据库。
 
+日常开发可以保持 `pnpm dev` 运行。前端改动由 Vite 热更新，Rust 改动由 Tauri 重新构建。Windows 下，`pnpm dev`、`pnpm test:rust` 和 `pnpm build:desktop --debug --no-bundle` 共用 `target/debug` 和静态链接的 SQLCipher、OpenSSL。首次切换到这套配置时需要重新编译一次。制作安装包时仍使用独立 DLL，建议使用默认的 release 构建，避免调试安装包切换同一目录里的链接方式。
+
 首次打开时创建数据目录。开发版使用仓库根目录的 `data/`，安装版使用 `islune.exe` 旁边的 `data/`。Windows 全新安装默认使用 `%USERPROFILE%\Islune`，也可以选择其他当前用户可写的位置，例如 `D:\Apps\Islune`。在首次启动页面显式创建数据库后，数据会直接写入 SQLCipher 加密库。
 
 外层 `data/` 下的 `user_data/` 存放本地数据库和加密安全快照。桌面端可在「隐私与数据安全」切换工作库格式。

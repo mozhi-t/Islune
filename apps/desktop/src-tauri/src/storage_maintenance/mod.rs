@@ -672,7 +672,7 @@ fn run_maintenance(control: Control, job: Job, input: Option<Handoff>) {
             storage_maintenance_retry,
             storage_maintenance_finish
         ])
-        .build(tauri::generate_context!())
+        .build(crate::frontend_assets::context())
     else {
         if !from_parent {
             platform::startup_error("无法打开数据维护窗口，请重新启动 Islune");

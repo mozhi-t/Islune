@@ -153,7 +153,27 @@ function linkOpenSsl({ desktop, env, target, explicitTarget, openssl, work, pref
   );
 }
 
-export function prepareWindowsDatabase({ desktop, env, output }) {
+export function windowsDatabaseVariables(target, root, sqlcipher) {
+  // openssl-sys understands target-prefixed settings. Global OPENSSL_* paths
+  // would also invalidate aws-lc-sys, Rustls and S3 when switching builds.
+  const prefix = target.toUpperCase().replaceAll('-', '_');
+  return {
+    [`${prefix}_OPENSSL_NO_VENDOR`]: '1',
+    [`${prefix}_OPENSSL_INCLUDE_DIR`]: join(root, 'openssl', 'include'),
+    [`${prefix}_OPENSSL_LIB_DIR`]: join(root, 'openssl', 'lib'),
+    [`${prefix}_OPENSSL_LIBS`]: 'libcrypto',
+    [`${prefix}_OPENSSL_STATIC`]: '0',
+    LIBSQLITE3_SYS_USE_PKG_CONFIG: '1',
+    SQLCIPHER_LIB_DIR: root,
+    SQLCIPHER_INCLUDE_DIR: sqlcipher,
+    SQLCIPHER_STATIC: '0',
+  };
+}
+
+export function prepareWindowsDatabase({ desktop, env, output, createsBundle }) {
+  // Local debug builds share target/debug with dev and Rust tests.
+  if (output.debug && !createsBundle) return env;
+
   const target =
     output.target ?? run('rustc', ['-vV'], desktop, env, true).match(/^host: (\S+)/m)?.[1];
   if (!Object.hasOwn(cryptoSuffixes, target))
@@ -200,19 +220,6 @@ export function prepareWindowsDatabase({ desktop, env, output }) {
     .digest('hex')
     .slice(0, 16);
   const root = join(cache, `${target}-${key}`);
-  const buildEnv = {
-    ...env,
-    OPENSSL_NO_VENDOR: '1',
-    OPENSSL_DIR: join(root, 'openssl'),
-    OPENSSL_INCLUDE_DIR: join(root, 'openssl', 'include'),
-    OPENSSL_LIB_DIR: join(root, 'openssl', 'lib'),
-    OPENSSL_LIBS: 'libcrypto',
-    OPENSSL_STATIC: '0',
-    LIBSQLITE3_SYS_USE_PKG_CONFIG: '1',
-    SQLCIPHER_LIB_DIR: root,
-    SQLCIPHER_INCLUDE_DIR: sqlcipher,
-    SQLCIPHER_STATIC: '0',
-  };
   if (!existsSync(join(root, 'sqlcipher.dll'))) {
     mkdirSync(cache, { recursive: true });
     const work = mkdtempSync(join(cache, 'build-'));
@@ -263,7 +270,7 @@ export function prepareWindowsDatabase({ desktop, env, output }) {
       copyFileSync(sourcePath, destination);
     }
   }
-  return buildEnv;
+  return { ...env, ...windowsDatabaseVariables(target, root, sqlcipher) };
 }
 
 function cryptoDependency(sqlcipher, env) {
