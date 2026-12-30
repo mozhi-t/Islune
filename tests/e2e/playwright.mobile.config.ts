@@ -17,8 +17,8 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: {
-    command: 'pnpm --filter @islune/mobile dev --port 43128',
-    cwd: fileURLToPath(new URL('../../', import.meta.url)),
+    command: 'node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 43128',
+    cwd: fileURLToPath(new URL('../../apps/mobile/', import.meta.url)),
     url: baseURL,
     timeout: 90000,
   },
