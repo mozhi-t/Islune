@@ -1,7 +1,7 @@
 use super::{AndroidHost, AppState, blocking, native, pick_import, service_unavailable, temp_file};
 use crate::core::{
     error::{CoreError, CoreResult},
-    sync::{RestoreRequest, backup_file_name},
+    sync_core::{RestoreRequest, backup_file_name},
 };
 use serde_json::{Value, json};
 use tauri::{Emitter, State};

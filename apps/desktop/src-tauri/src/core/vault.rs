@@ -4,8 +4,9 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use super::{
+    credentials::SecretStore,
     error::{CoreError, CoreResult},
-    sync::{credentials::SecretStore, encryption},
+    sync_core::encryption,
 };
 
 pub(crate) struct VaultKey {
@@ -36,7 +37,10 @@ impl VaultKey {
     pub fn load(store: &dyn SecretStore, id: &str) -> CoreResult<Self> {
         let name = format!("vault-key:{id}");
         let encoded = Zeroizing::new(store.get(&name)?.ok_or_else(|| {
-            CoreError::new("VAULT_KEY_REQUIRED", "系统安全凭据存储中缺少此数据库的密钥")
+            CoreError::new(
+                "VAULT_KEY_REQUIRED",
+                "系统安全凭据存储中缺少此数据库的根秘钥",
+            )
         })?);
         Self::new(id.into(), encryption::decode_key(&encoded)?)
     }

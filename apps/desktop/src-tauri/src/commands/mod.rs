@@ -3,6 +3,7 @@ pub mod capture;
 pub mod data;
 pub mod developer_avatar;
 pub mod documents;
+pub(crate) mod pairing;
 pub mod plugins;
 pub mod sync;
 

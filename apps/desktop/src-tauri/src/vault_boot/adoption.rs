@@ -1,5 +1,5 @@
 use super::*;
-use crate::core::{database::settings, sync::SyncConfig};
+use crate::core::{database::settings, sync_core::SyncConfig};
 use chrono::{DateTime, Duration, Utc};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,8 +27,13 @@ pub(crate) struct StorageAdoption {
     pub message: Option<String>,
     source_vault: String,
     config: SyncConfig,
+    // Carry only the receipt across restart, never a passphrase or root key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) verified_key_backup_signature: Option<String>,
     #[serde(default)]
     local_data: LocalDataChoice,
+    #[serde(default)]
+    pub(crate) paired: bool,
 }
 
 impl StorageAdoption {
@@ -43,9 +48,19 @@ impl StorageAdoption {
             source_vault,
             config,
             local_data,
+            paired: false,
+            verified_key_backup_signature: None,
             phase: AdoptionPhase::Queued,
             message: None,
         }
+    }
+
+    pub(crate) fn targets(&self, current: &SyncConfig) -> bool {
+        let expected = &self.config.primary;
+        self.config.vault_id == current.vault_id
+            && expected.id == current.primary.id
+            && expected.prefix == current.primary.prefix
+            && expected.provider == current.primary.provider
     }
 
     pub fn merges_local_data(&self) -> bool {
@@ -94,6 +109,18 @@ impl Workspace {
             write_json_atomic(&self.adoption_path(), &job)?;
         }
         Ok(())
+    }
+
+    pub(crate) fn retry_paired_adoption(&self, id: Uuid) -> CoreResult<()> {
+        let mut job = self
+            .storage_adoption()?
+            .filter(|job| job.id == id && job.paired && job.phase == AdoptionPhase::Failed)
+            .ok_or_else(|| {
+                CoreError::new("VAULT_ADOPTION_UNAVAILABLE", "当前没有可重试的克隆迁移任务")
+            })?;
+        job.phase = AdoptionPhase::Queued;
+        job.message = None;
+        write_json_atomic(&self.adoption_path(), &job)
     }
 
     pub(crate) fn dismiss_storage_adoption(&self, id: Uuid) -> CoreResult<()> {
@@ -319,7 +346,8 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::sync::{StorageSourceHealth, credentials::MemorySecretStore};
+    use crate::core::credentials::MemorySecretStore;
+    use crate::core::sync_core::{ProviderConfig, S3Config, StorageSource, StorageSourceHealth};
 
     #[test]
     fn adoption_copies_records_to_the_new_key_and_retires_the_old_database() {
@@ -352,8 +380,14 @@ mod tests {
                 old_key.id.clone(),
                 SyncConfig {
                     vault_id: target.id.clone(),
-                    bucket: "existing".into(),
-                    storage_source_verification: StorageSourceHealth::Healthy,
+                    primary: StorageSource {
+                        provider: ProviderConfig::S3(S3Config {
+                            bucket: "existing".into(),
+                            ..Default::default()
+                        }),
+                        verification: StorageSourceHealth::Healthy,
+                        ..Default::default()
+                    },
                     ..SyncConfig::default()
                 },
                 LocalDataChoice::Merge,
@@ -451,8 +485,14 @@ mod tests {
                 old_key.id.clone(),
                 SyncConfig {
                     vault_id: target.id.clone(),
-                    bucket: "existing".into(),
-                    storage_source_verification: StorageSourceHealth::Healthy,
+                    primary: StorageSource {
+                        provider: ProviderConfig::S3(S3Config {
+                            bucket: "existing".into(),
+                            ..Default::default()
+                        }),
+                        verification: StorageSourceHealth::Healthy,
+                        ..Default::default()
+                    },
                     ..SyncConfig::default()
                 },
                 LocalDataChoice::Discard,

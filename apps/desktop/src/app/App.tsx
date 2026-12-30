@@ -40,6 +40,7 @@ import {
   Toast,
   ToastViewport,
 } from '@islune/ui';
+import { IncomingClone } from '../components/sync-clone/SyncClone';
 import { call, settings, type PluginInfo } from '../services/core';
 import {
   NotificationCenter,
@@ -774,6 +775,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
       <NotificationCenter open={notificationsOpen} onOpenChange={setNotificationsOpen} />
       <CommandPalette />
       <QuickCapture />
+      {ready && !onStartupReady && <IncomingClone />}
       <Onboarding ready={ready && !onStartupReady} />
       <CatalogPluginUpdateController />
       {ready && !onStartupReady && <PluginDataPrompts notify={store.notify} />}
@@ -859,7 +861,7 @@ function Onboarding({ ready }: { ready: boolean }) {
         </>
       ) : (
         <p className="muted">
-          同步为可选功能，跳过也能完整使用本地功能。启用时会设置恢复口令并生成恢复密钥。
+          同步为可选功能，跳过也能完整使用本地功能。你可以在「隐私与数据安全」中查看根秘钥和设置保护口令。
         </p>
       )}
       <DialogFooter>

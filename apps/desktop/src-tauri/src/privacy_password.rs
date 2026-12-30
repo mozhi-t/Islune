@@ -18,7 +18,7 @@ use crate::{
     core::{
         database::{Database, PRIVACY_PASSWORD_KEY},
         error::{CoreError, CoreResult},
-        sync::encryption,
+        sync_core::encryption,
     },
     state::AppState,
     storage_maintenance::{Activity, Normal, preview_enabled},

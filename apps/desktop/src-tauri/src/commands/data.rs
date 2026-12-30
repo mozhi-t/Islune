@@ -506,26 +506,3 @@ pub async fn data_integrity(
     let services = state.services.clone();
     super::blocking(move || services.request("core", "data.integrity", json!({}))).await
 }
-#[tauri::command]
-pub async fn sync_conflicts(
-    _activity: crate::storage_maintenance::Activity,
-    state: State<'_, AppState>,
-) -> CoreResult<Value> {
-    let db = state.database.clone();
-    super::blocking(move || db.sync_conflicts()).await
-}
-#[tauri::command]
-pub async fn sync_resolve_conflict(
-    _activity: crate::storage_maintenance::Activity,
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-    id: String,
-    use_remote: bool,
-) -> CoreResult<Value> {
-    let db = state.database.clone();
-    let result = super::blocking(move || db.resolve_sync_conflict(&id, use_remote)).await;
-    if result.is_ok() {
-        let _ = app.emit("data-changed", ());
-    }
-    result
-}

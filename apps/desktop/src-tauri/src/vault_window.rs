@@ -8,18 +8,16 @@ use std::{
     },
 };
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, ipc::Invoke};
 use tauri_plugin_dialog::DialogExt;
 use zeroize::Zeroizing;
 
 use crate::{
     core::{
+        credentials::SystemSecretStore,
         error::{CoreError, CoreResult},
-        sync::{
-            ConfigureSync, SyncConfig, credentials::SystemSecretStore, encryption,
-            load_recovery_envelope,
-        },
+        sync_core::{ConfigureSync, RemoteRecovery, encryption, load_recovery_envelope},
         vault::VaultKey,
     },
     state::AppState,
@@ -33,11 +31,15 @@ const LOCKED_COMMANDS: &[&str] = &[
     "vault_retry",
     "vault_initialize",
     "vault_recover",
+    "sync_clone_link",
+    "sync_clone_receive",
     "application_exit",
 ];
 
 #[derive(Clone, Serialize)]
 pub(crate) struct VaultStatus {
+    #[serde(rename = "hasCloneLink")]
+    has_clone_link: bool,
     phase: &'static str,
     code: String,
     message: String,
@@ -57,6 +59,7 @@ impl Controller {
             busy: tokio::sync::Mutex::new(()),
             ready: AtomicBool::new(false),
             status: Mutex::new(VaultStatus {
+                has_clone_link: false,
                 phase: "starting",
                 code: String::new(),
                 message: "正在检查数据库".into(),
@@ -64,9 +67,16 @@ impl Controller {
         }
     }
 
+    pub(crate) fn may_accept_startup_link(&self) -> bool {
+        self.workspace
+            .storage_adoption()
+            .is_ok_and(|job| job.is_none())
+    }
+
     fn set_status(&self, phase: &'static str, code: &str, message: &str) {
         if let Ok(mut status) = self.status.lock() {
             *status = VaultStatus {
+                has_clone_link: false,
                 phase,
                 code: code.into(),
                 message: message.into(),
@@ -84,6 +94,37 @@ pub(crate) fn ready(app: &AppHandle) -> bool {
         .is_some_and(|controller| controller.ready.load(Ordering::Acquire))
 }
 
+pub(crate) fn can_initialize(app: &AppHandle) -> bool {
+    let controller = app.state::<Controller>();
+    !ready(app)
+        && controller
+            .status
+            .lock()
+            .is_ok_and(|s| s.phase == "locked" && s.code == "VAULT_NEW")
+}
+
+pub(crate) async fn initialize_paired(
+    app: &AppHandle,
+    verified: &crate::core::sync_core::pairing::Verified,
+    job: uuid::Uuid,
+) -> CoreResult<()> {
+    let controller = app.state::<Controller>();
+    let _busy = controller
+        .busy
+        .try_lock()
+        .map_err(|_| CoreError::new("VAULT_BUSY", "数据库操作正在进行"))?;
+    if !can_initialize(app) {
+        return Err(locked_error());
+    }
+    verified.initialize(
+        &controller.workspace,
+        std::sync::Arc::new(SystemSecretStore),
+        job,
+    )?;
+    controller.set_status("starting", "", "正在重新启动并进行首次同步");
+    Ok(())
+}
+
 pub(crate) fn visible_window(app: &AppHandle) -> Option<WebviewWindow> {
     if ready(app) {
         app.get_webview_window("main")
@@ -98,6 +139,16 @@ pub(crate) fn allows(invoke: &Invoke<tauri::Wry>) -> bool {
     let command = invoke.message.command();
     if command == STARTUP_LOAD {
         return webview.label() == "main";
+    }
+    if matches!(command, "sync_clone_receive" | "sync_clone_link") {
+        return if ready(webview.app_handle()) {
+            webview.label() == "main"
+        } else {
+            webview.label() == LOCKED && can_initialize(webview.app_handle())
+        };
+    }
+    if command == "sync_clone_share" {
+        return webview.label() == "main" && ready(webview.app_handle());
     }
     if ready(webview.app_handle()) {
         if webview.label() == crate::desktop_notifications::WINDOW {
@@ -188,7 +239,7 @@ enum Action {
     Recover {
         key: VaultKey,
         backup: Option<PathBuf>,
-        remote: Option<Box<ConfigureSync>>,
+        remote: Option<Box<(ConfigureSync, Zeroizing<String>)>>,
     },
 }
 
@@ -248,15 +299,10 @@ async fn attempt_locked(app: &AppHandle, action: Action) -> CoreResult<()> {
         };
         let db = controller.workspace.unlock(&SystemSecretStore, unlock)?;
         let state = crate::build_state(&worker, controller.workspace.root.clone(), db)?;
-        if let Some(mut remote) = remote {
-            remote.config.vault_id = state
-                .database
-                .vault
-                .as_ref()
-                .expect("keyed workspace")
-                .id
-                .clone();
-            state.sync.configure(*remote)?;
+        if let Some(remote) = remote {
+            let (request, envelope) = *remote;
+            state.sync.bind_recovered_source(request)?;
+            state.sync.remember_cloud_key_backup(&envelope)?;
         }
         Ok(Some(state))
     })
@@ -366,11 +412,18 @@ fn open_main(handle: &AppHandle, state: Option<AppState>) -> CoreResult<()> {
 }
 
 #[tauri::command]
-pub(crate) fn vault_status(controller: tauri::State<Controller>) -> CoreResult<VaultStatus> {
+pub(crate) fn vault_status(
+    controller: tauri::State<Controller>,
+    pairings: tauri::State<crate::commands::pairing::Pairings>,
+) -> CoreResult<VaultStatus> {
     controller
         .status
         .lock()
-        .map(|status| status.clone())
+        .map(|status| {
+            let mut status = status.clone();
+            status.has_clone_link = status.code == "VAULT_NEW" && pairings.has_incoming();
+            status
+        })
         .map_err(|_| locked_error())
 }
 
@@ -382,33 +435,6 @@ pub(crate) async fn vault_retry(app: AppHandle) -> CoreResult<()> {
 #[tauri::command]
 pub(crate) async fn vault_initialize(app: AppHandle) -> CoreResult<()> {
     attempt(&app, Action::Initialize).await
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct RemoteRecovery {
-    endpoint: String,
-    region: String,
-    bucket: String,
-    path_style: bool,
-    access_key: String,
-    secret_key: String,
-}
-
-impl From<RemoteRecovery> for ConfigureSync {
-    fn from(value: RemoteRecovery) -> Self {
-        Self {
-            config: SyncConfig {
-                endpoint: value.endpoint,
-                region: value.region,
-                bucket: value.bucket,
-                path_style: value.path_style,
-                ..Default::default()
-            },
-            access_key: Some(value.access_key),
-            secret_key: Some(value.secret_key),
-        }
-    }
 }
 
 async fn pick(app: &AppHandle, name: &str, extensions: &[&str]) -> CoreResult<PathBuf> {
@@ -441,6 +467,7 @@ fn read_key_file(path: &Path) -> CoreResult<Zeroizing<String>> {
 pub(crate) async fn vault_recover(
     app: AppHandle,
     from_file: bool,
+    root_key: Option<String>,
     with_backup: bool,
     passphrase: Option<String>,
     remote: Option<RemoteRecovery>,
@@ -450,19 +477,30 @@ pub(crate) async fn vault_recover(
         .busy
         .try_lock()
         .map_err(|_| CoreError::new("VAULT_BUSY", "数据库操作正在进行"))?;
-    if ready(&app) || (from_file && remote.is_some()) {
+    if ready(&app)
+        || (from_file && remote.is_some())
+        || (root_key.is_some() && (from_file || remote.is_some()))
+    {
         return Err(locked_error());
     }
     let passphrase = passphrase.map(Zeroizing::new);
     let mut remote = remote.map(ConfigureSync::from);
-    let envelope = if from_file {
-        let path = pick(&app, "Islune 恢复密钥", &["json", "txt", "islune-recovery"]).await?;
+    let envelope = if let Some(value) = root_key {
+        Zeroizing::new(value)
+    } else if from_file {
+        let path = pick(&app, "Islune 根秘钥", &["json", "txt", "islune-recovery"]).await?;
         crate::commands::blocking(move || read_key_file(&path)).await?
     } else {
-        Zeroizing::new(load_recovery_envelope(&controller.workspace.root, remote.as_mut()).await?)
+        let encoded = Zeroizing::new(
+            load_recovery_envelope(&controller.workspace.root, remote.as_mut()).await?,
+        );
+        encryption::recovery_identity(&encoded)?;
+        encoded
     };
-    let (id, root) = crate::commands::blocking(move || {
-        encryption::import_key(&envelope, passphrase.as_deref().map(String::as_str))
+    let (id, root, envelope) = crate::commands::blocking(move || {
+        let (id, root) =
+            encryption::import_key(&envelope, passphrase.as_deref().map(String::as_str))?;
+        Ok((id, root, envelope))
     })
     .await?;
     let key = VaultKey::new(id, root)?;
@@ -476,7 +514,7 @@ pub(crate) async fn vault_recover(
         Action::Recover {
             key,
             backup,
-            remote: remote.map(Box::new),
+            remote: remote.map(|request| Box::new((request, envelope))),
         },
     )
     .await

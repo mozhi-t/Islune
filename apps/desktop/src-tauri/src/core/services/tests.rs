@@ -356,7 +356,7 @@ fn notification_batch_delete_preserves_other_and_new_entries() {
 
 #[test]
 fn notification_history_migrates_sealed_files_to_plain_json_and_rejects_damage() {
-    use crate::core::{sync::encryption, vault::VaultKey};
+    use crate::core::{sync_core::encryption, vault::VaultKey};
     use base64::{Engine, engine::general_purpose::STANDARD};
     let directory = tempfile::tempdir().unwrap();
     let key = Arc::new(

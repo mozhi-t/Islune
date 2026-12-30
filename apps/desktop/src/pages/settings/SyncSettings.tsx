@@ -1,23 +1,15 @@
 import { useState } from 'react';
 import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
-import { save } from '@tauri-apps/plugin-dialog';
-import { Download, KeyRound, RefreshCw, Upload } from 'lucide-react';
-import {
-  Button,
-  confirmDialog,
-  Dialog,
-  DialogFooter,
-  SettingGroup,
-  SettingRow,
-  Textarea,
-  Toggle,
-} from '@islune/ui';
+import { CopyPlus, RefreshCw, Upload } from 'lucide-react';
+import { Button, confirmDialog, SettingGroup, SettingRow, Toggle } from '@islune/ui';
+import { Link } from 'react-router';
+import { SyncClone } from '../../components/sync-clone/SyncClone';
 import { NumberStepper } from '../../components/NumberStepper';
 import { QueryError } from '../../components/QueryState';
 import { flushSave, registerSave } from '../../services/autosave';
 import { call } from '../../services/core';
 import { useAppStore } from '../../stores/app';
-import { useDeveloperPreview } from './DeveloperSettings';
+import { useDeveloperOptions } from './DeveloperSettings';
 import { StorageVerification } from './StorageVerification';
 import {
   StorageSourceSettings,
@@ -33,11 +25,13 @@ interface Config extends StorageSourceConfig {
   syncIntervalMinutes: number;
   localBackupEnabled: boolean;
   localBackupIntervalHours: number;
+  cloudKeyBackupEnabled: boolean;
   cloudBackupEnabled: boolean;
   cloudBackupIntervalHours: number;
 }
 interface Status {
   config: Config;
+  keyProtection: { passphraseSet: boolean; backedUp: boolean };
   configured: boolean;
   storageSourceHealth: StorageSourceHealth;
   deviceId: string;
@@ -168,18 +162,18 @@ function IntervalSetting({
 export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStatus> }) {
   const store = useAppStore();
   const client = useQueryClient();
-  const previewPreference = useDeveloperPreview();
-  const previewMode = previewPreference.data === true;
+  const developer = useDeveloperOptions();
+  const previewMode = developer.data?.preview === true;
   const config = status.data?.config;
   const sourceVerified = config?.storageSourceVerification?.state === 'healthy';
+  const canShare = !!status.data?.configured && sourceVerified;
   const sourceAvailable =
     !!status.data?.configured && !!config?.storageSourceEnabled && sourceVerified;
   const cloudBackupUnavailable = sourceVerified
     ? '存储源已停用。重新启用后即可修改云端备份设置。'
     : '请先验证存储源并完成首次同步，再设置云端备份。';
+  const [cloning, setCloning] = useState(false);
   const [operation, setBusy] = useState('');
-  const [keyOpen, setKeyOpen] = useState(false);
-  const [keyText, setKeyText] = useState('');
   const [verification, setVerification] = useState<'new' | 'resume' | 'preview' | null>(
     '__ISLUNE_STORAGE_ADOPTION__' in window ? 'resume' : null,
   );
@@ -229,6 +223,27 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
     (saved, { change }) => saved && { ...saved, [change.setting]: change.value },
     status.data?.config,
   );
+  const passphraseSet = !!status.data?.keyProtection?.passphraseSet;
+  const keyBackupEnabled = config?.cloudKeyBackupEnabled ?? true;
+  const keyBackupPending =
+    passphraseSet && keyBackupEnabled && sourceAvailable && !status.data?.keyProtection?.backedUp;
+  async function setCloudKeyBackup(enabled: boolean) {
+    if (!config || !passphraseSet || busy) return;
+    setBusy('key-cloud');
+    try {
+      const saved = await call<Status>('recovery_set_cloud_backup', {
+        vaultId: config.vaultId,
+        enabled,
+      });
+      await client.cancelQueries({ queryKey: syncStatusKey });
+      client.setQueryData(syncStatusKey, saved);
+    } catch (reason) {
+      store.notify((reason as Error).message, 'error');
+      await status.refetch();
+    } finally {
+      setBusy('');
+    }
+  }
   function saveBackup(change: BackupScheduleChange) {
     if (!backupConfig) return;
     const completion = backupSave.mutateAsync({ vaultId: backupConfig.vaultId, change });
@@ -329,11 +344,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
     <>
       <section className="settings-panel surface sync-settings">
         <QueryError retryVariant="outline" error={status.error} retry={status.refetch} />
-        <QueryError
-          retryVariant="outline"
-          error={previewPreference.error}
-          retry={previewPreference.refetch}
-        />
+        <QueryError retryVariant="outline" error={developer.error} retry={developer.refetch} />
         {status.data && config && (
           <>
             <StorageSourceSettings
@@ -343,7 +354,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
               enabled={sourceAvailable}
               verified={sourceVerified}
               busy={busy}
-              verifyDisabled={!previewPreference.isSuccess}
+              verifyDisabled={!developer.isSuccess}
               onVerify={() => setVerification(previewMode ? 'preview' : 'new')}
               onToggle={(enabled) => void toggleSource(enabled)}
               onDelete={() => void deleteSource()}
@@ -390,6 +401,19 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
                 disabled={!!operation || !sourceAvailable}
                 onCommit={saveSyncInterval}
               />
+              <SettingRow
+                id="setting-sync-clone"
+                title="克隆同步配置"
+                description="通过链接或二维码，让新设备加入已有同步。"
+              >
+                <Button
+                  variant="outline"
+                  disabled={!!busy || !!verification || developer.isLoading || developer.isError}
+                  onClick={() => setCloning(true)}
+                >
+                  <CopyPlus size={14} aria-hidden /> 开始克隆
+                </Button>
+              </SettingRow>
             </SettingGroup>
           </>
         )}
@@ -491,47 +515,6 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
             ))}
           </SettingGroup>
         )}
-        <SettingGroup title="恢复密钥">
-          <SettingRow
-            id="setting-export-recovery-key"
-            title="导出随机恢复密钥"
-            description="可用于离线解密备份，请与备份文件分开保存。"
-          >
-            <Button
-              variant="outline"
-              disabled={!!busy}
-              onClick={() =>
-                run(
-                  'key',
-                  async () => {
-                    setKeyText(await call<string>('recovery_export', { passphrase: null }));
-                    setKeyOpen(true);
-                  },
-                  '请安全保管恢复密钥',
-                )
-              }
-            >
-              <KeyRound size={14} />
-              查看密钥
-            </Button>
-          </SettingRow>
-          <SettingRow
-            id="setting-import-recovery-key"
-            title="导入已有恢复密钥"
-            description="可解密旧备份，或让此设备访问同一份加密数据。"
-          >
-            <Button
-              variant="outline"
-              disabled={!!busy}
-              onClick={() => {
-                setKeyText('');
-                setKeyOpen(true);
-              }}
-            >
-              导入密钥
-            </Button>
-          </SettingRow>
-        </SettingGroup>
         {backupConfig && (
           <SettingGroup
             title="备份设置"
@@ -579,6 +562,47 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
               disabled={!sourceAvailable}
               onCommit={(value) => saveBackup({ setting: 'cloudBackupIntervalHours', value })}
             />
+            <SettingRow
+              id="setting-cloud-key-backup"
+              title="云端秘钥备份"
+              description={
+                !passphraseSet
+                  ? '使用保护口令加密根秘钥，方便在其他设备上获取。'
+                  : !keyBackupEnabled
+                    ? '已停止上传，已有的云端副本会保留。'
+                    : !sourceAvailable
+                      ? '启用存储源后，自动备份加密的根秘钥。'
+                      : keyBackupPending
+                        ? '根秘钥已在本机加密，等待备份至当前存储源。'
+                        : '将加密的根秘钥保存至当前存储源，方便在其他设备上获取。'
+              }
+            >
+              <div className="key-protection-control">
+                {!passphraseSet && (
+                  <Link
+                    className="key-passphrase-link"
+                    to="/settings?section=privacy"
+                    state={{ settingsTarget: 'setting-protection-passphrase' }}
+                  >
+                    未设置保护口令
+                  </Link>
+                )}
+                {keyBackupPending && (
+                  <Button
+                    variant="outline"
+                    disabled={!!busy}
+                    onClick={() => void setCloudKeyBackup(true)}
+                  >
+                    重新备份
+                  </Button>
+                )}
+                <Toggle
+                  checked={passphraseSet && keyBackupEnabled}
+                  disabled={!passphraseSet || !!busy}
+                  onChange={setCloudKeyBackup}
+                />
+              </div>
+            </SettingRow>
           </SettingGroup>
         )}
         {status.data && (
@@ -670,8 +694,17 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
           )}
         </SettingGroup>
       </section>
+      {cloning && (
+        <SyncClone
+          mode={previewMode ? 'preview' : developer.data?.enabled ? 'developer' : 'live'}
+          canShare={canShare}
+          onClose={() => setCloning(false)}
+        />
+      )}
       {verification && (
         <StorageVerification
+          cloudKeyBackupEnabled={config?.cloudKeyBackupEnabled ?? true}
+          passphraseSet={!!status.data?.keyProtection?.passphraseSet}
           resume={verification === 'resume'}
           preview={verification === 'preview'}
           onClose={() => {
@@ -687,62 +720,6 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
           }}
         />
       )}
-      <Dialog
-        closeButtonVariant="outline"
-        open={keyOpen}
-        onOpenChange={setKeyOpen}
-        title="恢复密钥"
-        description="此内容可以解密你的个人数据。请保存到安全位置，不要发送给他人。"
-      >
-        <Textarea
-          aria-label="恢复密钥内容"
-          value={keyText}
-          onChange={(e) => setKeyText(e.target.value)}
-          style={{ minHeight: 180, fontFamily: 'monospace', fontSize: 10 }}
-        />
-        <DialogFooter>
-          <Button
-            variant="outline"
-            disabled={!keyText || !!busy}
-            onClick={async () => {
-              const path = await save({
-                defaultPath: 'Islune-recovery.txt',
-                filters: [{ name: '恢复密钥', extensions: ['txt'] }],
-              });
-              if (path)
-                await run(
-                  'export',
-                  () => call('file_export', { path, content: keyText }),
-                  '密钥已导出',
-                );
-            }}
-          >
-            <Download size={14} />
-            保存到文件
-          </Button>
-          <Button
-            disabled={!keyText || !!busy}
-            variant="outline"
-            outlineTone="accent"
-            onClick={() =>
-              run(
-                'import',
-                async () => {
-                  await call('recovery_import', {
-                    recoveryKey: keyText,
-                    passphrase: null,
-                  });
-                  setKeyOpen(false);
-                  setKeyText('');
-                },
-                '恢复密钥已导入',
-              )
-            }
-          >
-            导入此密钥
-          </Button>
-        </DialogFooter>
-      </Dialog>
     </>
   );
 }

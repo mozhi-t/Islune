@@ -22,7 +22,18 @@ it('gates every application IPC command through the Tauri ACL', () => {
   const permission = (command: string) => `allow-${command.replaceAll('_', '-')}`;
   const locked = JSON.parse(read('capabilities/vault-locked.json'));
   expect(locked.windows).toEqual(['vault-locked']);
-  expect(locked.permissions).toEqual([...lockedOnly, 'application_exit'].map(permission));
+  const receive = ['sync_clone_link', 'sync_clone_receive'];
+  expect(locked.permissions).toEqual(
+    [...lockedOnly, ...receive, 'application_exit'].map(permission),
+  );
+  expect(locked.permissions).not.toContain('allow-sync-clone-share');
+  for (const name of ['capture', 'marketplace', 'notification-popup', 'storage-maintenance']) {
+    const permissions = JSON.parse(read('capabilities/' + name + '.json')).permissions as string[];
+    expect(permissions.filter((p) => p.startsWith('allow-sync-clone-'))).toEqual([]);
+  }
+  expect(JSON.parse(read('tauri.conf.json')).plugins['deep-link'].desktop.schemes).toEqual([
+    'islune',
+  ]);
   const marketplaceOnly = [
     'plugin_catalog_restore',
     'plugin_catalog_browse',

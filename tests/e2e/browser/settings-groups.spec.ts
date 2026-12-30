@@ -9,8 +9,8 @@ const menus = [
   ['shortcuts', '快捷键', ['搜索', '页面导航', '通知']],
   ['notifications', '通知', ['接收与显示', '暂停与勿扰', '自动勿扰']],
   ['data', '数据管理', ['存储分析', '本地存储', '维护与清理', '导出与恢复']],
-  ['privacy', '隐私与数据安全', ['隐私安全', '数据安全']],
-  ['sync', '同步与备份', ['恢复密钥', '历史备份']],
+  ['privacy', '隐私与数据安全', ['隐私安全', '数据安全', '秘钥管理']],
+  ['sync', '同步与备份', ['历史备份']],
   ['plugins', '插件管理', ['插件市场与更新']],
   ['update', '软件更新', ['软件版本', '更新偏好']],
   ['about', '关于', ['应用信息', '开发者', '项目与社区', '使用的项目']],
@@ -34,6 +34,7 @@ async function syncFixture(page: Page, configured = true) {
       syncIntervalMinutes: 15,
       localBackupEnabled: true,
       localBackupIntervalHours: 12,
+      cloudKeyBackupEnabled: true,
       cloudBackupEnabled: false,
       cloudBackupIntervalHours: 24,
     };
@@ -42,7 +43,12 @@ async function syncFixture(page: Page, configured = true) {
     let health = JSON.parse(sessionStorage.getItem('sync.health') ?? 'null') ?? {
       state: configured ? 'healthy' : 'unverified',
     };
+    const sampleKey = 'ISLUNE-RK1-' + Array(18).fill('XXXXX').join('-');
+    const keyProtection = { passphraseSet: false, backedUp: false };
+    let activePassphrase = '';
+    let verified = false;
     const status = () => ({
+      keyProtection: { ...keyProtection },
       config: { ...config, storageSourceVerification: health },
       configured: !!config.bucket,
       storageSourceHealth: health,
@@ -123,9 +129,20 @@ async function syncFixture(page: Page, configured = true) {
             handler?: number;
             eventId?: number;
             jobId?: string;
+            vaultId?: string;
+            enabled?: boolean;
+            recoveryKey?: string;
+            verificationId?: string;
+            change?: { action: 'change' | 'delete'; passphrase?: string };
+            passphrase?: string | null;
+            content?: string;
+            path?: string;
+            asJson?: boolean;
             request?: {
               action?: string;
               recoveryKey?: string;
+              passphrase?: string;
+              useCloudPassphrase?: boolean;
               change?: { setting: string; value: unknown };
               config?: typeof original;
             };
@@ -140,6 +157,9 @@ async function syncFixture(page: Page, configured = true) {
             ].includes(command)
           ) {
             storageCalls.push(command);
+          }
+          if (command.startsWith('sync_clone_')) {
+            return Reflect.get(window, 'mockPairing')?.(command, args) ?? null;
           }
           switch (command) {
             case 'plugin:event|listen':
@@ -198,6 +218,56 @@ async function syncFixture(page: Page, configured = true) {
               return [];
             case 'sync_status':
               return status();
+            case 'recovery_export':
+              return args.asJson ? '{"format":"islune-recovery-v1","key":"[REDACTED]"}' : sampleKey;
+            case 'recovery_import':
+              if (args.recoveryKey !== sampleKey && args.passphrase !== 'legacy passphrase')
+                throw { message: '根秘钥不匹配' };
+              return status();
+            case 'recovery_set_cloud_backup':
+              if (args.vaultId !== config.vaultId) throw { message: '数据库已切换' };
+              config.cloudKeyBackupEnabled = !!args.enabled;
+              if (args.enabled && keyProtection.passphraseSet && config.storageSourceEnabled)
+                keyProtection.backedUp = true;
+              persist();
+              return status();
+            case 'recovery_set_passphrase':
+              if (args.passphrase !== 'sample protection phrase')
+                throw { message: '保护口令不匹配' };
+              activePassphrase = args.passphrase;
+              keyProtection.passphraseSet = true;
+              keyProtection.backedUp = config.cloudKeyBackupEnabled && config.storageSourceEnabled;
+              return { message: '保护口令已设置' };
+            case 'recovery_verify_passphrase':
+              verified =
+                !!activePassphrase &&
+                activePassphrase === args.passphrase &&
+                args.vaultId === config.vaultId;
+              if (!verified) throw { message: '当前保护口令不正确，请重新输入' };
+              return {
+                verificationId: 'once',
+                scope: config.cloudKeyBackupEnabled && keyProtection.backedUp ? 'cloud' : 'local',
+              };
+            case 'recovery_update_passphrase':
+              if (!verified || args.verificationId !== 'once' || !args.change)
+                throw { message: '验证已失效' };
+              verified = false;
+              if (args.change.action === 'change' && !args.change.passphrase)
+                throw { message: '缺少新口令' };
+              activePassphrase = args.change.action === 'delete' ? '' : args.change.passphrase!;
+              keyProtection.passphraseSet = !!activePassphrase;
+              keyProtection.backedUp =
+                !!activePassphrase && config.cloudKeyBackupEnabled && config.storageSourceEnabled;
+              return null;
+            case 'plugin:dialog|save':
+              return sessionStorage.getItem('test.rootKeyFile') ?? 'Islune-root-key.txt';
+            case 'file_export':
+              if (args.path?.endsWith('.json')) {
+                if (JSON.parse(args.content!).format !== 'islune-recovery-v1')
+                  throw { message: '不是 JSON' };
+                sessionStorage.setItem('test.legacyKeySaved', 'true');
+              } else if (args.content !== sampleKey) throw { message: '根秘钥内容不匹配' };
+              return null;
             case 'storage_adoption_status':
               return { id: 'resume-job', phase: 'ready', message: null };
             case 'retained_databases':
@@ -215,8 +285,13 @@ async function syncFixture(page: Page, configured = true) {
               }
               if (args.request?.action === 'recoveryKey') {
                 progress(args.jobId, 'key');
-                if (args.request.recoveryKey !== 'test-recovery-key') {
-                  throw { message: '恢复密钥不匹配' };
+                if (
+                  args.request.useCloudPassphrase
+                    ? args.request.recoveryKey !== '' ||
+                      args.request.passphrase !== 'sample protection phrase'
+                    : args.request.recoveryKey !== sampleKey
+                ) {
+                  throw { message: '根秘钥不匹配' };
                 }
                 verify();
                 return { state: 'confirmSync', vaultId: 'preview', changesRoot: false };
@@ -1068,6 +1143,230 @@ test('legacy settings links still open their groups in the merged pages', async 
   }
 });
 
+test('root key viewer copies and exports the complete read-only string and keeps import separate', async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await syncFixture(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: (value: string) => {
+          Object.assign(window, { copiedSample: value });
+        },
+      },
+    });
+  });
+  await page.goto('/settings?section=privacy');
+  const group = page.getByRole('region', { name: '秘钥管理' });
+  await expect(
+    page.getByRole('region', { name: '隐私与数据安全内容' }).getByRole('heading', { level: 3 }),
+  ).toHaveText(['隐私安全', '密码管理', '隐私密码保护范围', '数据安全', '秘钥管理']);
+  await expect(group.locator('.setting-row strong')).toHaveText([
+    '根秘钥',
+    '保护口令',
+    '导入根秘钥',
+  ]);
+  await expect(
+    group.locator('#setting-import-recovery-key').getByRole('button', { name: '导入根秘钥' }),
+  ).toBeEnabled();
+  await group.screenshot({ path: testInfo.outputPath('initial.png'), animations: 'disabled' });
+  const sample = 'ISLUNE-RK1-' + Array(18).fill('XXXXX').join('-');
+  await group.getByRole('button', { name: '查看秘钥' }).click();
+  const viewer = page.getByRole('dialog', { name: '根秘钥', exact: true });
+  const key = viewer.getByRole('textbox', { name: '根秘钥' });
+  await expect(key).toHaveValue(sample);
+  const warning = viewer.getByRole('note');
+  await expect(warning).toContainText('请勿将根秘钥上传到任何网站或发送给任何人');
+  await expect(warning).toContainText('可以解密你的数据库、同步数据和备份');
+  expect(
+    await warning.evaluate((node) => {
+      const [red, green, blue] = getComputedStyle(node).color.match(/\d+/g)!.map(Number);
+      return red > green && red > blue;
+    }),
+  ).toBe(true);
+  await expect(key).not.toBeEditable();
+  await expect(key).toHaveCSS('font-size', '16px');
+  await expect(viewer.getByRole('button', { name: /导入/ })).toHaveCount(0);
+  await viewer.screenshot({
+    path: testInfo.outputPath('after-dialog.png'),
+    animations: 'disabled',
+  });
+  await viewer.getByRole('button', { name: '复制根秘钥' }).click();
+  expect(await page.evaluate(() => Reflect.get(window, 'copiedSample'))).toBe(sample);
+  await viewer.getByRole('button', { name: '保存到文件' }).click();
+  await expect(page.getByText('根秘钥已保存，请与备份文件分开保管')).toBeVisible();
+  await page.evaluate(() => sessionStorage.setItem('test.rootKeyFile', 'old.json'));
+  await viewer.getByRole('button', { name: '保存到文件' }).click();
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem('test.legacyKeySaved')))
+    .toBe('true');
+  await expect(key).toHaveValue(sample);
+  await viewer.getByRole('button', { name: '关闭' }).click();
+  await group.getByRole('button', { name: '导入根秘钥' }).click();
+  const importer = page.getByRole('dialog', { name: '导入根秘钥' });
+  const input = importer.getByRole('textbox', { name: '根秘钥' });
+  await expect(input).toHaveValue('');
+  await input.fill('{"protected":true,"key":"[REDACTED]"}');
+  const submit = importer.getByRole('button', { name: '导入根秘钥' });
+  await expect(submit).toBeDisabled();
+  await importer.getByLabel('保护口令').locator('input').fill('legacy passphrase');
+  await submit.click();
+  await expect(importer).toHaveCount(0);
+  await group.getByRole('button', { name: '导入根秘钥' }).click();
+  await expect(input).toHaveValue('');
+  await input.fill(sample);
+  await submit.click();
+  await expect(importer).toHaveCount(0);
+});
+
+async function setProtectionPassphrase(page: Page) {
+  const group = page.getByRole('region', { name: '秘钥管理' });
+  await group.getByRole('button', { name: '设置口令' }).click();
+  const dialog = page.getByRole('dialog', { name: '设置保护口令' });
+  const phrase = dialog.getByLabel('保护口令', { exact: true }).locator('input');
+  const confirm = dialog.getByLabel('确认保护口令').locator('input');
+  const save = dialog.getByRole('button', { name: '保存保护口令' });
+  await phrase.fill('short');
+  await confirm.fill('short');
+  await expect(save).toBeDisabled();
+  await phrase.fill('sample protection phrase');
+  await expect(dialog.getByRole('alert')).toContainText('不一致');
+  await expect(save).toBeDisabled();
+  await confirm.fill('sample protection phrase');
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(group.getByRole('button', { name: '修改口令' })).toBeEnabled();
+  await expect(group.getByText('已设置')).toHaveCount(0);
+}
+
+test('root key backup links to the passphrase row until enabled and is separate from data backups', async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await syncFixture(page);
+  await page.goto('/settings?section=sync');
+  const backups = page.getByRole('region', { name: '备份设置', exact: true });
+  const toggle = backups.getByRole('switch', { name: '云端秘钥备份' });
+  const database = backups.getByRole('switch', { name: '自动云端备份', exact: true });
+  const link = backups.getByRole('link', { name: '未设置保护口令' });
+  await expect(page.getByRole('region', { name: '秘钥管理' })).toHaveCount(0);
+  await expect(toggle).toBeDisabled();
+  await expect(toggle).not.toBeChecked();
+  await expect(link).toHaveCSS('text-decoration-line', 'underline');
+  await backups.screenshot({ path: testInfo.outputPath('disabled.png'), animations: 'disabled' });
+  await link.click();
+  await expect(page).toHaveURL(/section=privacy/);
+  await expect(page.locator('#setting-protection-passphrase')).toBeInViewport();
+  await expect(page.getByRole('button', { name: '设置口令', exact: true })).toBeFocused();
+  await setProtectionPassphrase(page);
+  const group = page.getByRole('region', { name: '秘钥管理' });
+  await expect(page.locator('#setting-protection-passphrase')).not.toHaveAttribute(
+    'data-settings-target',
+    '',
+  );
+  await page.mouse.move(0, 0);
+  await group.screenshot({ path: testInfo.outputPath('after.png'), animations: 'disabled' });
+  await page.setViewportSize({ width: 780, height: 600 });
+  await group.screenshot({ path: testInfo.outputPath('compact.png'), animations: 'disabled' });
+  await page.getByRole('button', { name: '同步与备份', exact: true }).click();
+  await expect(toggle).toBeEnabled();
+  await expect(toggle).toBeChecked();
+  await expect(database).not.toBeChecked();
+  await expect(link).toHaveCount(0);
+  await expect(backups.getByText('已完成')).toHaveCount(0);
+  await backups.screenshot({ path: testInfo.outputPath('enabled.png'), animations: 'disabled' });
+  await toggle.press('Space');
+  await expect(toggle).not.toBeChecked();
+  await expect(backups).toContainText('已有的云端副本会保留');
+  await expect(database).not.toBeChecked();
+  await toggle.press('Space');
+  await expect(toggle).toBeChecked();
+});
+
+test('root key passphrase requires verification before changing or deleting and keeps the root', async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await syncFixture(page);
+  await page.goto('/settings?section=privacy');
+  await setProtectionPassphrase(page);
+  const group = page.getByRole('region', { name: '秘钥管理' });
+  const edit = group.getByRole('button', { name: '修改口令' });
+  const dialog = page.getByRole('dialog', { name: '修改保护口令' });
+  const verify = dialog.getByRole('button', { name: '验证口令' });
+  const current = dialog.getByLabel('当前保护口令').locator('input');
+  const change = dialog.getByLabel('新保护口令', { exact: true }).locator('input');
+  const confirm = dialog.getByLabel('确认新保护口令').locator('input');
+  const remove = dialog.getByRole('button', { name: '删除口令' });
+  await edit.click();
+  await expect(remove).toHaveCount(0);
+  await expect(change).toHaveCount(0);
+  await expect(verify).toBeDisabled();
+  await current.fill('a wrong protection phrase');
+  await verify.click();
+  await expect(dialog.getByRole('alert')).toContainText('当前保护口令不正确');
+  await expect(current).toHaveValue('');
+  await expect(remove).toHaveCount(0);
+  await current.fill('sample protection phrase');
+  await verify.click();
+  await expect(remove).toBeEnabled();
+  await expect(change).toHaveValue('');
+  await expect(current).toHaveCount(0);
+  await dialog.screenshot({ path: testInfo.outputPath('change.png'), animations: 'disabled' });
+  await change.fill('a new protection phrase');
+  await confirm.fill('inconsistent protection phrase');
+  const save = dialog.getByRole('button', { name: '保存新口令' });
+  await expect(save).toBeDisabled();
+  await confirm.fill('a new protection phrase');
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  await edit.click();
+  await current.fill('sample protection phrase');
+  await verify.click();
+  await expect(dialog.getByRole('alert')).toContainText('当前保护口令不正确');
+  await current.fill('a new protection phrase');
+  await verify.click();
+  await remove.click();
+  const deleting = page.getByRole('dialog', { name: '删除保护口令？' });
+  await expect(deleting).toContainText('本机和当前存储源');
+  await deleting.screenshot({ path: testInfo.outputPath('delete.png'), animations: 'disabled' });
+  await deleting.getByRole('button', { name: '返回' }).click();
+  await expect(remove).toBeEnabled();
+  await dialog.getByRole('button', { name: '取消' }).click();
+  await edit.click();
+  await expect(remove).toHaveCount(0);
+  await current.fill('a new protection phrase');
+  await verify.click();
+  await remove.click();
+  await deleting.getByRole('button', { name: '确认删除口令' }).click();
+  await expect(group.getByRole('button', { name: '设置口令' })).toBeEnabled();
+  await group.getByRole('button', { name: '查看秘钥' }).click();
+  await expect(page.getByRole('dialog').getByRole('textbox')).toHaveValue(
+    'ISLUNE-RK1-' + Array(18).fill('XXXXX').join('-'),
+  );
+  await page.getByRole('dialog').getByRole('button', { name: '关闭' }).click();
+  await page.getByRole('button', { name: '同步与备份', exact: true }).click();
+  await expect(page.getByRole('switch', { name: '云端秘钥备份' })).toBeDisabled();
+  await expect(page.getByRole('link', { name: '未设置保护口令' })).toBeVisible();
+});
+
+test('root key protection can be set locally before adding a storage source', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await syncFixture(page, false);
+  await page.goto('/settings?section=privacy');
+  await setProtectionPassphrase(page);
+  await page.getByRole('button', { name: '修改口令' }).click();
+  const dialog = page.getByRole('dialog', { name: '修改保护口令' });
+  await dialog.getByLabel('当前保护口令').locator('input').fill('sample protection phrase');
+  await dialog.getByRole('button', { name: '验证口令' }).click();
+  await expect(dialog).toContainText('仅修改本机');
+  await dialog.getByRole('button', { name: '取消' }).click();
+  await page.getByRole('button', { name: '同步与备份', exact: true }).click();
+  await expect(page.locator('#setting-cloud-key-backup')).toContainText('启用存储源后');
+  await expect(page.getByRole('switch', { name: '云端秘钥备份' })).toBeChecked();
+});
+
 test('sync settings and conflicts appear before backup settings and history', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await syncFixture(page);
@@ -1079,7 +1378,6 @@ test('sync settings and conflicts appear before backup settings and history', as
     '同步设置',
     '同步状态',
     '需要你决定的冲突',
-    '恢复密钥',
     '备份设置',
     '备份状态',
     '历史备份',
@@ -1148,11 +1446,7 @@ test('sync settings and conflicts appear before backup settings and history', as
   await page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);
   await expect(backupSettings.getByRole('button', { name: /保存/ })).toHaveCount(0);
-  await expect(
-    page
-      .getByRole('region', { name: '恢复密钥' })
-      .getByRole('button', { name: '导入密钥', exact: true }),
-  ).toBeEnabled();
+  await expect(backupSettings.getByRole('switch', { name: '云端秘钥备份' })).toBeDisabled();
   await mkdir('test-results/settings-groups', { recursive: true });
   await page.screenshot({ path: 'test-results/settings-groups/sync.png', fullPage: true });
   await autoCloud.press('Space');
@@ -1566,10 +1860,14 @@ test('storage source can be added, verified, disabled, enabled and deleted', asy
   ).toBe(false);
   await expect(flow.getByRole('heading', { name: '首次同步完成' })).toBeVisible();
   await expect(flow.locator('.dialog-footer')).toHaveCSS('border-top-width', '1px');
-  await flow.getByRole('button', { name: '设置恢复口令' }).click();
-  await flow.getByLabel('恢复口令').locator('input').fill('test recovery phrase');
-  await flow.getByRole('button', { name: '保存恢复口令' }).click();
-  await expect(flow.getByRole('heading', { name: '云端恢复口令已设置' })).toBeVisible();
+  await flow.getByRole('button', { name: '设置保护口令' }).click();
+  await flow.getByLabel('保护口令', { exact: true }).locator('input').fill('test recovery phrase');
+  await flow
+    .getByLabel('确认保护口令', { exact: true })
+    .locator('input')
+    .fill('test recovery phrase');
+  await flow.getByRole('button', { name: '保存保护口令' }).click();
+  await expect(flow.getByRole('heading', { name: '保护口令已设置' })).toBeVisible();
   await flow.getByRole('button', { name: '完成', exact: true }).click();
   await expect(group.getByRole('status')).toHaveText('正常');
   await expect(verifySource).toHaveCount(0);
@@ -1661,9 +1959,9 @@ test('storage source can be added, verified, disabled, enabled and deleted', asy
   await expect(setup).toBeVisible();
 });
 
-test('existing storage validates the recovery key and syncs in the same dialog', async ({
+test('storage verification can use a protection passphrase without submitting pasted root key text', async ({
   page,
-}) => {
+}, testInfo) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 800, height: 670 });
   await syncFixture(page);
@@ -1674,18 +1972,47 @@ test('existing storage validates the recovery key and syncs in the same dialog',
   await edit.getByRole('textbox', { name: /^Endpoint/ }).fill('https://existing.example.com');
   await edit.getByRole('button', { name: '保存并验证配置' }).click();
   const flow = page.getByRole('dialog', { name: '验证存储源' });
-  await expect(flow.getByText(/查看密钥/)).toBeVisible();
+  const key = flow.getByRole('textbox', { name: '根秘钥' });
+  await expect(key).toBeVisible();
+  await flow.screenshot({ path: testInfo.outputPath('verification.png'), animations: 'disabled' });
+  await key.fill('{"protected":true,"key":"[REDACTED]"}');
+  const password = flow.getByLabel('保护口令', { exact: true }).locator('input');
+  await expect(password).toBeVisible();
+  await expect(flow.getByRole('button', { name: '验证根秘钥' })).toBeDisabled();
+  await password.fill('old sample');
+  await flow.getByRole('button', { name: '使用保护口令' }).click();
+  await expect(key).toHaveCount(0);
+  await expect(password).toHaveValue('');
+  await password.fill('sample protection phrase');
+  await flow.getByRole('button', { name: '验证保护口令' }).click();
+  await expect(flow.getByRole('heading', { name: '根秘钥已验证。现在同步数据？' })).toBeVisible();
+});
+
+test('existing storage validates the root key and syncs in the same dialog', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 800, height: 670 });
+  await syncFixture(page);
+  await page.goto('/settings?section=sync');
+  await page.getByRole('button', { name: '编辑配置' }).click();
+  await waitForStorageSheet(page);
+  const edit = page.getByRole('dialog', { name: '编辑存储源' });
+  await edit.getByRole('textbox', { name: /^Endpoint/ }).fill('https://existing.example.com');
+  await edit.getByRole('button', { name: '保存并验证配置' }).click();
+  const flow = page.getByRole('dialog', { name: '验证存储源' });
+  await expect(flow.getByText(/查看秘钥/)).toBeVisible();
   await expect(flow.getByRole('button', { name: '关闭', exact: true })).toBeDisabled();
   await page.keyboard.press('Escape');
   await expect(flow).toBeVisible();
   await expect(flow.locator('.dialog-footer')).toHaveCSS('border-top-width', '0px');
-  await flow.getByRole('textbox', { name: '恢复密钥' }).fill('wrong-key');
-  await flow.getByRole('button', { name: '验证密钥' }).click();
-  await expect(flow.getByRole('alert')).toContainText('恢复密钥不匹配');
+  await flow.getByRole('textbox', { name: '根秘钥' }).fill('wrong-key');
+  await flow.getByRole('button', { name: '验证根秘钥' }).click();
+  await expect(flow.getByRole('alert')).toContainText('根秘钥不匹配');
   await flow.getByRole('button', { name: '重试' }).click();
-  await flow.getByRole('textbox', { name: '恢复密钥' }).fill('test-recovery-key');
-  await flow.getByRole('button', { name: '验证密钥' }).click();
-  await expect(flow.getByRole('heading', { name: '恢复密钥已验证。现在同步数据？' })).toBeVisible();
+  const key = flow.getByRole('textbox', { name: '根秘钥' });
+  await expect(key).toHaveAttribute('placeholder', /^ISLUNE-RK1-/);
+  await key.fill('  ISLUNE-RK1-' + Array(18).fill('XXXXX').join('-') + '  ');
+  await flow.getByRole('button', { name: '验证根秘钥' }).click();
+  await expect(flow.getByRole('heading', { name: '根秘钥已验证。现在同步数据？' })).toBeVisible();
   await page.evaluate(() =>
     (window as Window & { __warnStorageExit: () => void }).__warnStorageExit(),
   );
@@ -1891,12 +2218,12 @@ test('developer mode previews verification without saving or calling storage', a
   await launcher.click();
 
   const flow = page.getByRole('dialog', { name: '验证存储源（预演）' });
-  await flow.getByRole('textbox', { name: '恢复密钥' }).fill('wrong-demo-value');
-  await flow.getByRole('button', { name: '验证密钥' }).click();
-  await expect(flow.getByRole('alert')).toContainText('演示密钥不匹配');
+  await flow.getByRole('textbox', { name: '根秘钥' }).fill('wrong-demo-value');
+  await flow.getByRole('button', { name: '验证根秘钥' }).click();
+  await expect(flow.getByRole('alert')).toContainText('演示根秘钥不匹配');
   await flow.getByRole('button', { name: '重试' }).click();
   await flow.getByRole('button', { name: '填入演示值' }).click();
-  await flow.getByRole('button', { name: '验证密钥' }).click();
+  await flow.getByRole('button', { name: '验证根秘钥' }).click();
   await expect(flow.getByRole('heading', { name: '如何处理本地数据？' })).toBeVisible();
   await expect(flow.getByRole('button', { name: '舍弃本地数据' })).toBeInViewport({ ratio: 1 });
   await expect(flow.getByRole('button', { name: '合并并同步' })).toBeInViewport({ ratio: 1 });
@@ -1922,7 +2249,7 @@ test('developer mode previews verification without saving or calling storage', a
   await credentials.getByRole('textbox', { name: 'Access Key', exact: true }).fill('demo-access');
   await credentials.getByLabel('Secret Key').locator('input').fill('demo-secret');
   await add.getByRole('button', { name: '保存并验证配置' }).click();
-  await expect(flow.getByRole('heading', { name: '验证恢复密钥' })).toBeVisible();
+  await expect(flow.getByRole('heading', { name: '验证根秘钥' })).toBeVisible();
   await flow.getByRole('button', { name: '结束验证' }).click();
   await expect(page.getByText(/当前还未添加任何存储源/)).toBeVisible();
   expect(
@@ -2057,4 +2384,509 @@ test('settings rows and groups use compact vertical spacing', async ({ page }) =
   expect((await groups.first().locator('.setting-row').boundingBox())!.height).toBeLessThan(65);
   await mkdir('test-results/settings-groups', { recursive: true });
   await page.screenshot({ path: 'test-results/settings-groups/general.png' });
+});
+
+const sampleInvite = 'islune://sync/clone/v1/' + 'EXAMPLE_ONLY_1234567890'.repeat(27);
+async function cloneFixture(page: Page, configured = true, incoming = false) {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await syncFixture(page, configured);
+  await page.addInitScript(
+    ({ sample, incoming }) => {
+      const mock = {
+        id: 0,
+        used: false,
+        offline: false,
+        incoming,
+        copied: '',
+        phase: 'waiting',
+        count: 0,
+        calls: [] as string[],
+        data: '',
+        fail: false,
+        ttl: 600,
+      };
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: async (text: string) => {
+            mock.copied = text;
+          },
+        },
+      });
+      Object.assign(window, {
+        pairingMock: mock,
+        mockPairing: async (
+          cmd: string,
+          args: {
+            jobId: string;
+            request: { action: string; link?: string; code?: string; localData?: string };
+            progress?: { onmessage: (stage: string) => void };
+          },
+        ) => {
+          if (cmd === 'sync_clone_link') {
+            const link = mock.incoming ? sample : null;
+            mock.incoming = false;
+            return link;
+          }
+          const { action } = args.request;
+          mock.calls.push(cmd + '.' + action);
+          const expiresAt = Math.floor(Date.now() / 1000) + mock.ttl;
+          if (cmd === 'sync_clone_share') {
+            if (action === 'cancel' && mock.offline)
+              throw {
+                code: 'PAIRING_REVOKE_PENDING',
+                message: '本机已停止分享，暂时无法确认远端清理。',
+              };
+            if (action === 'start')
+              return { id: String(++mock.id), link: sample + mock.id, expiresAt };
+            if (action === 'approve') {
+              if (args.request.code !== '16014855') throw { message: '核对码错误' };
+              mock.phase = 'bound';
+              return { state: 'delivering' };
+            }
+            return { state: mock.phase, code: '16014855' };
+          }
+          if (action === 'connect') {
+            if (!args.request.link?.startsWith(sample))
+              throw { code: 'PAIRING_INVALID', message: '无效链接' };
+            if (mock.used)
+              throw {
+                code: 'PAIRING_USED',
+                message: '此同步链接已授权给一台设备，请在源设备重新生成。',
+              };
+            return { state: 'waiting', code: '16014855', expiresAt };
+          }
+          if (action === 'poll') return { state: mock.phase };
+          if (action === 'apply') {
+            mock.count++;
+            args.progress?.onmessage('key');
+            if (mock.fail) {
+              mock.fail = false;
+              throw { code: 'PAIRING_NETWORK', message: '网络异常，请重试' };
+            }
+            if (!args.request.localData) return { state: 'choose' };
+            mock.data = args.request.localData;
+            return { state: 'restarting' };
+          }
+          return null;
+        },
+      });
+    },
+    { sample: sampleInvite, incoming },
+  );
+  await page.goto('/settings?section=sync');
+  await expect(page.getByRole('button', { name: '开始克隆' })).toBeVisible();
+}
+
+async function expectPreviewOnly(page: Page) {
+  expect(
+    await page.evaluate(() => ({
+      clone: Reflect.get(window, 'pairingMock').calls,
+      storage: Reflect.get(window, '__storagePreviewCalls'),
+      config: sessionStorage.getItem('sync.config'),
+    })),
+  ).toEqual({ clone: [], storage: [], config: null });
+}
+
+test('sync clone developer preview works without a source or the preview-only preference', async ({
+  page,
+}, testInfo) => {
+  await cloneFixture(page, false);
+  await page.goto('/settings?section=about&page=developer');
+  const launch = page.getByRole('button', { name: '预演克隆', exact: true });
+  await expect(launch).toBeDisabled();
+  await page.getByRole('switch', { name: '开发者模式' }).press('Space');
+  await expect(launch).toBeEnabled();
+  await expect(page.getByRole('switch', { name: '仅预演设置动效' })).not.toBeChecked();
+  await launch.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAccessibleName('克隆同步配置（预演）');
+  await expect(dialog.getByRole('switch')).toHaveCount(0);
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click();
+  await page
+    .getByRole('navigation', { name: '设置分类' })
+    .getByRole('button', { name: '同步与备份' })
+    .click();
+  const start = page.getByRole('button', { name: '开始克隆' });
+  await start.click();
+  const toggle = dialog.getByRole('switch', { name: '预演模式' });
+  await expect(toggle).toBeChecked();
+  const source = dialog.getByRole('button', { name: /我是源设备/ });
+  await expect(source).toBeEnabled();
+  await dialog.screenshot({
+    path: testInfo.outputPath('preview-roles.png'),
+    animations: 'disabled',
+  });
+  await toggle.press('Space');
+  await expect(source).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: /我是新设备/ })).toBeEnabled();
+  await toggle.press('Space');
+  await source.click();
+  await expect(dialog).toHaveAccessibleName('分享同步配置（预演）');
+  const link = dialog.getByRole('textbox', { name: '同步链接' });
+  await expect(link).toHaveValue(/^islune:\/\/sync\/clone\/preview\/1\//);
+  await expect(dialog.getByRole('img', { name: '同步配置二维码' })).toBeVisible();
+  await expect(dialog.locator('.dialog-body').getByRole('timer')).toBeVisible();
+  await dialog.screenshot({
+    path: testInfo.outputPath('preview-share.png'),
+    animations: 'disabled',
+  });
+  await dialog.getByRole('button', { name: '重新生成' }).click();
+  await expect(link).toHaveValue(/^islune:\/\/sync\/clone\/preview\/2\//);
+  await dialog.getByRole('button', { name: '模拟设备连接' }).click();
+  await expect(dialog).toContainText('1601 4855');
+  await dialog.getByRole('button', { name: '允许连接' }).click();
+  await expect(dialog).toContainText('分享预演完成');
+  await expect(dialog.getByRole('timer')).toHaveCount(0);
+  await dialog.getByRole('button', { name: '完成' }).click();
+  await start.click();
+  await source.click();
+  await dialog.getByRole('button', { name: '取消分享' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expectPreviewOnly(page);
+});
+
+test('sync clone rehearses authorization, migration and first sync entirely with preset data', async ({
+  page,
+}, testInfo) => {
+  await cloneFixture(page, false);
+  await page.evaluate(() => sessionStorage.setItem('ui.developerMode', 'true'));
+  await page.reload();
+  await page.getByRole('button', { name: '开始克隆' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: /我是新设备/ }).click();
+  await expect(dialog).toHaveAccessibleName('快速配置同步（预演）');
+  const link = dialog.getByRole('textbox', { name: '同步链接' });
+  await expect(link).toHaveValue(/^islune:\/\/sync\/clone\/preview\//);
+  await expect(link).not.toBeEditable();
+  await expect(dialog.locator('input[type=file],video')).toHaveCount(0);
+  await dialog.getByRole('button', { name: '连接源设备' }).click();
+  await expect(dialog.locator('.dialog-body').getByRole('timer')).toBeVisible();
+  await expect(dialog).toContainText('1601 4855');
+  await dialog.screenshot({
+    path: testInfo.outputPath('preview-wait.png'),
+    animations: 'disabled',
+  });
+  await dialog.getByRole('button', { name: '模拟授权' }).click();
+  await expect(dialog.getByRole('progressbar')).toBeVisible();
+  await dialog.getByRole('button', { name: '舍弃本地数据' }).click();
+  await expect(dialog.getByRole('button', { name: '确认舍弃' })).toBeVisible();
+  await dialog.getByRole('button', { name: '返回' }).click();
+  await dialog.getByRole('button', { name: '合并并同步' }).click();
+  await expect(dialog.getByText('模拟重启并准备首次同步')).toBeVisible();
+  await expect(dialog.locator('[role=progressbar][aria-valuenow]')).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: '首次同步完成' })).toBeVisible();
+  await dialog.getByRole('button', { name: '完成' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('switch', { name: '自动同步', exact: true })).not.toBeChecked();
+  await expectPreviewOnly(page);
+});
+
+test('sync clone keeps configured developer sessions live unless preview is selected', async ({
+  page,
+}) => {
+  await cloneFixture(page);
+  await page.evaluate(() => sessionStorage.setItem('ui.developerMode', 'true'));
+  await page.reload();
+  const start = page.getByRole('button', { name: '开始克隆' });
+  const dialog = page.getByRole('dialog');
+  await start.click();
+  await expect(dialog.getByRole('switch', { name: '预演模式' })).not.toBeChecked();
+  await expect(dialog.getByRole('button', { name: /我是源设备/ })).toBeEnabled();
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click();
+  await page.evaluate(() => sessionStorage.setItem('ui.developer.previewTransitions', 'true'));
+  await page.reload();
+  await start.click();
+  await expect(dialog).toHaveAccessibleName('克隆同步配置（预演）');
+  await expect(dialog.getByRole('switch')).toHaveCount(0);
+  await dialog.getByRole('button', { name: /我是源设备/ }).click();
+  await expect(dialog.getByRole('button', { name: '模拟设备连接' })).toBeVisible();
+  await dialog.getByRole('button', { name: '取消分享' }).click();
+  await expectPreviewOnly(page);
+});
+
+test('sync clone settings and roles, encrypted link, QR and one approval', async ({
+  page,
+}, testInfo) => {
+  await cloneFixture(page);
+  const group = page.getByRole('region', { name: '同步设置', exact: true });
+  await expect(group.locator('.setting-row > div:first-child > strong')).toHaveText([
+    '自动同步',
+    '同步间隔（分钟）',
+    '克隆同步配置',
+  ]);
+  await group.screenshot({
+    path: testInfo.outputPath('clone-settings.png'),
+    animations: 'disabled',
+  });
+  await group.getByRole('button', { name: '开始克隆' }).click();
+  const dialog = page.getByRole('dialog');
+  const source = dialog.getByRole('button', { name: /我是源设备/ });
+  const target = dialog.getByRole('button', { name: /我是新设备/ });
+  await expect(source).toBeEnabled();
+  expect((await target.boundingBox())!.x).toBeGreaterThan((await source.boundingBox())!.x);
+  await dialog.screenshot({ path: testInfo.outputPath('roles.png'), animations: 'disabled' });
+  await source.click();
+  await expect(dialog.getByRole('timer')).toHaveAccessibleName(/剩余时间 (10:00|09:5[0-9])/);
+  const invite = dialog.getByRole('textbox', { name: '同步链接' });
+  await expect(invite).toHaveValue(sampleInvite + '1');
+  const qr = dialog.getByRole('img', { name: '同步配置二维码' });
+  await expect(qr).toBeVisible();
+  await dialog.screenshot({ path: testInfo.outputPath('source.png'), animations: 'disabled' });
+  await dialog.getByRole('button', { name: '复制链接' }).click();
+  await expect
+    .poll(() => page.evaluate(() => Reflect.get(window, 'pairingMock').copied))
+    .toBe(sampleInvite + '1');
+  await dialog.getByRole('button', { name: '重新生成' }).click();
+  await expect(invite).toHaveValue(sampleInvite + '2');
+  await page.evaluate(() => {
+    Reflect.get(window, 'pairingMock').phase = 'approval';
+  });
+  await expect(dialog).toContainText('1601 4855');
+  await dialog.screenshot({ path: testInfo.outputPath('approve.png'), animations: 'disabled' });
+  await dialog.getByRole('button', { name: '允许连接' }).click();
+  await expect(dialog).toContainText('设备已绑定');
+  await expect(invite).toHaveCount(0);
+  await expect(dialog.getByRole('timer')).toHaveCount(0);
+  await dialog.getByRole('button', { name: '完成' }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
+test('sync clone centers the countdown and rolls only changed digits across minute boundaries', async ({
+  page,
+}, testInfo) => {
+  await cloneFixture(page);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const start = new Date(2026, 11, 29, 12).getTime();
+  await page.clock.setFixedTime(start);
+  await page.evaluate(() => {
+    Reflect.get(window, 'pairingMock').ttl = 62;
+  });
+  await page.getByRole('button', { name: '开始克隆' }).click();
+  await page.getByRole('button', { name: /我是源设备/ }).click();
+  const dialog = page.getByRole('dialog');
+  const timer = dialog.getByRole('timer');
+  const spinner = dialog.getByText('等待设备连接', { exact: true }).locator('svg');
+  await expect(spinner).toHaveCSS('animation-duration', '1s');
+  await expect(spinner).toHaveCSS('animation-timing-function', 'linear');
+  await expect(dialog.locator('.dialog-header').getByRole('timer')).toHaveCount(0);
+  await expect(dialog.locator('.dialog-body').getByRole('timer')).toBeVisible();
+  const value = timer.locator('.clone-time-value');
+  const changed = value.locator('.rolling-digit[data-previous]');
+  await expect(timer).toHaveAccessibleName('剩余时间 01:02');
+  await expect(changed).toHaveCount(0);
+  const width = await value.evaluate((el) => el.offsetWidth);
+  const checkPosition = async () => {
+    // The dialog changes height as the QR loads. Compare positions in a single frame.
+    const layout = await dialog.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const digits = el.querySelector('.clone-time-value')!;
+      const time = digits.getBoundingClientRect();
+      const header = el.querySelector('.dialog-header')!.getBoundingClientRect();
+      const input = el.querySelector('.clone-link')!.getBoundingClientRect();
+      return {
+        belowHeader: el.querySelector('.clone-time')!.getBoundingClientRect().top - header.bottom,
+        offset: Math.abs(time.x + time.width / 2 - (box.x + box.width / 2)),
+        gap: input.top - time.bottom,
+        font: parseFloat(getComputedStyle(digits).fontSize),
+      };
+    });
+    expect(layout.offset).toBeLessThan(1);
+    expect(layout.belowHeader).toBeGreaterThanOrEqual(0);
+    expect(layout.gap).toBeGreaterThan(0);
+    expect(layout.font).toBeGreaterThanOrEqual(36);
+  };
+  await checkPosition();
+  await page.clock.setFixedTime(start + 1000);
+  await expect(value).toHaveText('01:01');
+  await expect(changed).toHaveCount(1);
+  await expect(changed).toHaveAttribute('data-previous', '2');
+  await expect(changed).toHaveCSS('animation-name', 'roll-digit');
+  await page.clock.setFixedTime(start + 2000);
+  await expect(value).toHaveText('01:00');
+  await expect(timer).toHaveAttribute('data-urgent', 'true');
+  await page.clock.setFixedTime(start + 3000);
+  await expect(value).toHaveText('00:59');
+  await expect(changed).toHaveText(['0', '5', '9']);
+  expect(await value.evaluate((el) => el.offsetWidth)).toBe(width);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(spinner).toHaveCSS('animation-name', 'none');
+  await page.clock.setFixedTime(start + 4000);
+  await expect(value).toHaveText('00:58');
+  await expect(changed.last()).toHaveCSS('animation-name', 'none');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(spinner).toHaveCSS('animation-name', 'spin');
+  await expect(spinner).toHaveCSS('animation-duration', '1s');
+  await expect(changed).toHaveCount(0);
+  await page.clock.setFixedTime(start + 5000);
+  await expect(value).toHaveText('00:57');
+  await expect(changed).toHaveCount(1);
+  await expect(changed).toHaveCSS('animation-name', 'roll-digit');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const viewport of [
+    { width: 780, height: 600 },
+    { width: 420, height: 660 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await checkPosition();
+    await expect(dialog.getByRole('img', { name: '同步配置二维码' })).toBeInViewport({ ratio: 1 });
+  }
+  await dialog.screenshot({
+    path: testInfo.outputPath('countdown-small.png'),
+    animations: 'disabled',
+  });
+});
+
+test('sync clone reads its own QR image, retries and protects existing data', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 780, height: 600 });
+  await cloneFixture(page);
+  const start = page.getByRole('button', { name: '开始克隆' });
+  const dialog = page.getByRole('dialog');
+  await start.click();
+  await dialog.getByRole('button', { name: /我是源设备/ }).click();
+  const qr = await dialog.getByRole('img', { name: '同步配置二维码' }).screenshot();
+  await dialog.getByRole('button', { name: '取消分享' }).click();
+  await expect(dialog).toHaveCount(0);
+  await start.click();
+  await dialog.getByRole('button', { name: /我是新设备/ }).click();
+  await dialog.screenshot({ path: testInfo.outputPath('join.png'), animations: 'disabled' });
+  await dialog
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'mock.png', mimeType: 'image/png', buffer: qr });
+  await expect(dialog.getByRole('textbox', { name: '同步链接' })).toHaveValue(sampleInvite + '1');
+  await dialog.getByRole('button', { name: '连接源设备' }).click();
+  await expect(dialog).toContainText('等待源设备授权');
+  await expect(dialog.getByRole('timer')).toHaveAccessibleName(/剩余时间 (10:00|09:5[0-9])/);
+  await dialog.screenshot({ path: testInfo.outputPath('waiting.png'), animations: 'disabled' });
+  await page.evaluate(() => {
+    Object.assign(Reflect.get(window, 'pairingMock'), { phase: 'authorized', fail: true });
+  });
+  await expect(dialog.getByRole('alert')).toContainText('网络异常');
+  await dialog.getByRole('button', { name: '重试' }).click();
+  await expect(dialog).toContainText('原数据库会保留 7 天');
+  await dialog.screenshot({ path: testInfo.outputPath('choose.png'), animations: 'disabled' });
+  await dialog.getByRole('button', { name: '舍弃本地数据' }).click();
+  await expect(dialog.getByRole('button', { name: '确认舍弃' })).toBeVisible();
+  await dialog.getByRole('button', { name: '返回' }).click();
+  await dialog.getByRole('button', { name: '合并并同步' }).click();
+  await expect(dialog).toContainText('正在重启');
+  const result = await page.evaluate(() => Reflect.get(window, 'pairingMock'));
+  expect(result.data).toBe('merge');
+  expect(result.calls.filter((value: string) => value.endsWith('.connect'))).toHaveLength(1);
+  expect(result.calls).toContain('sync_clone_share.cancel');
+});
+
+test('sync clone opens a deep link without sending until confirmed and blocks an unverified source', async ({
+  page,
+}) => {
+  await cloneFixture(page, false, true);
+  const dialog = page.getByRole('dialog', { name: '快速配置同步' });
+  await expect(dialog.getByRole('textbox')).toHaveValue(sampleInvite);
+  expect(await page.evaluate(() => Reflect.get(window, 'pairingMock').calls)).toEqual([]);
+  await page.evaluate(() => {
+    Reflect.get(window, 'pairingMock').used = true;
+  });
+  await dialog.getByRole('button', { name: '连接源设备' }).click();
+  await expect(dialog).toContainText('已授权给一台设备');
+  await dialog.getByRole('button', { name: '使用新链接' }).click();
+  await expect(dialog.getByRole('textbox')).toHaveValue('');
+  await dialog.getByRole('button', { name: '取消' }).click();
+  await page.getByRole('button', { name: '开始克隆' }).click();
+  await expect(page.getByRole('button', { name: /我是源设备/ })).toBeDisabled();
+  await page.getByRole('button', { name: /我是新设备/ }).click();
+  await dialog.getByRole('textbox').fill('https://example.org');
+  await dialog.getByRole('button', { name: '连接源设备' }).click();
+  await expect(dialog).toContainText('请粘贴完整');
+});
+
+test('sync clone expiration hides the QR and supports a fresh invitation', async ({ page }) => {
+  await cloneFixture(page);
+  await page.evaluate(() => {
+    Reflect.get(window, 'pairingMock').ttl = 2;
+  });
+  await page.getByRole('button', { name: '开始克隆' }).click();
+  await page.getByRole('button', { name: /我是源设备/ }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('img', { name: '同步配置二维码' })).toBeVisible();
+  await expect(dialog).toContainText('同步链接已过期');
+  await expect(dialog.getByRole('timer')).toHaveAccessibleName('剩余时间 00:00');
+  await expect(dialog.getByRole('textbox')).toHaveCount(0);
+  await page.evaluate(() => {
+    Reflect.get(window, 'pairingMock').ttl = 600;
+  });
+  await dialog.getByRole('button', { name: '重新生成' }).click();
+  await expect(dialog.getByRole('textbox')).toHaveValue(sampleInvite + '2');
+});
+
+test('sync clone stops sharing offline without trapping the user', async ({ page }) => {
+  await cloneFixture(page);
+  await page.getByRole('button', { name: '开始克隆' }).click();
+  await page.getByRole('button', { name: /我是源设备/ }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('img', { name: '同步配置二维码' })).toBeVisible();
+  await page.evaluate(() => {
+    Reflect.get(window, 'pairingMock').offline = true;
+  });
+  await dialog.getByRole('button', { name: '取消分享' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('本机已停止分享');
+  await expect(dialog.getByRole('textbox')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('sync clone scans video locally, stops the camera, and offers a fallback without permission', async ({
+  page,
+}) => {
+  await cloneFixture(page);
+  const start = page.getByRole('button', { name: '开始克隆' });
+  await start.click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: /我是源设备/ }).click();
+  const png = await dialog.getByRole('img', { name: '同步配置二维码' }).screenshot();
+  await dialog.getByRole('button', { name: '取消分享' }).click();
+  await expect(dialog).toHaveCount(0);
+  await start.click();
+  await dialog.getByRole('button', { name: /我是新设备/ }).click();
+  await page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + data;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 576;
+    const ctx = canvas.getContext('2d')!;
+    ctx.imageSmoothingEnabled = false;
+    let denied = true;
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: {
+        getUserMedia: async (options: MediaStreamConstraints) => {
+          if (denied || options.audio !== false) {
+            denied = false;
+            throw new DOMException('Denied', 'NotAllowedError');
+          }
+          const stream = canvas.captureStream(10);
+          const track = stream.getVideoTracks()[0];
+          Object.assign(window, { cameraTrack: track });
+          const timer = window.setInterval(() => {
+            if (track.readyState === 'ended') return window.clearInterval(timer);
+            ctx.drawImage(image, 0, 0, 576, 576);
+          }, 90);
+          return stream;
+        },
+      },
+    });
+  }, png.toString('base64'));
+  const scan = dialog.getByRole('button', { name: '扫描二维码' });
+  await scan.click();
+  await expect(dialog.getByRole('alert')).toContainText('检查相机权限');
+  await expect(dialog.getByRole('button', { name: '选择二维码图片' })).toBeEnabled();
+  await scan.click();
+  await expect(dialog.getByRole('textbox')).toHaveValue(sampleInvite + '1');
+  await expect(dialog.locator('video')).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => Reflect.get(window, 'cameraTrack').readyState))
+    .toBe('ended');
+  expect(await page.evaluate(() => Reflect.get(window, 'pairingMock').calls)).not.toContain(
+    'sync_clone_receive.connect',
+  );
 });

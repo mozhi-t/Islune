@@ -1604,6 +1604,284 @@
   display: none;
 }
 
+.clone-roles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  padding-block: 4px;
+}
+
+.clone-roles .islune-button.clone-role {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: auto;
+  min-height: 180px;
+  width: 100%;
+  max-width: none;
+  white-space: normal;
+  text-align: center;
+  padding: 20px 12px;
+  gap: 6px;
+}
+
+.clone-role > svg {
+  color: var(--accent);
+  margin-bottom: 10px;
+  width: 42px;
+  height: 42px;
+}
+
+.clone-role:disabled > svg {
+  color: var(--muted);
+}
+
+.clone-role > strong,
+.clone-status > h3 {
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.clone-role > span,
+.clone-caption,
+.clone-status > p {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+.clone-time {
+  display: grid;
+  justify-self: center;
+  justify-items: center;
+  gap: 2px;
+  color: var(--accent);
+}
+
+.clone-time-label,
+.clone-waiting {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.clone-time-label {
+  color: var(--muted);
+}
+
+.clone-time-value {
+  display: flex;
+  overflow: hidden;
+  font-size: clamp(36px, 7.5vw, 44px);
+  line-height: 1.1;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.clone-time-value .rolling-digit {
+  width: 0.62em;
+}
+
+.clone-time[data-urgent],
+.clone-time[data-urgent] .clone-time-label,
+.clone-status > .clone-warning {
+  color: var(--danger);
+}
+
+.clone-panel,
+.clone-status {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.clone-panel :is(h3, p) {
+  margin: 0;
+}
+
+.clone-link-row,
+.clone-scan-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.clone-scan-actions {
+  flex-wrap: wrap;
+}
+
+.clone-scan-actions input[hidden] {
+  display: none;
+}
+
+.clone-panel .islune-textarea {
+  width: 100%;
+  min-width: 0;
+  resize: none;
+  user-select: text;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.clone-link-row .clone-link {
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 13px;
+  user-select: text;
+}
+
+.clone-waiting,
+.clone-qr {
+  justify-self: center;
+}
+
+.islune-dialog-container:has(.clone-qr) {
+  padding-block: 16px;
+}
+
+.dialog-content:has(.clone-qr) {
+  max-height: calc(100dvh - 32px);
+}
+
+.clone-qr {
+  background: white;
+  width: min(100%, 288px);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.clone-qr > svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.clone-camera {
+  width: 100%;
+  max-height: 34vh;
+  background: var(--control);
+  border-radius: var(--radius);
+}
+
+.clone-status {
+  text-align: center;
+  justify-items: center;
+  padding: 12px 0;
+}
+
+.clone-status > svg {
+  color: var(--accent);
+}
+
+.clone-code {
+  font-size: clamp(28px, 6vw, 36px);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+  background: var(--control);
+  padding: 12px 22px;
+  border-radius: var(--radius);
+}
+
+@media (max-height: 700px) {
+  /* Keep dense invitation codes at their full size on short desktop windows. */
+  .clone-time {
+    gap: 0;
+  }
+
+  .clone-time-value {
+    font-size: 36px;
+  }
+
+  .dialog-content:has(.clone-qr) .dialog-header {
+    padding-block: 12px 2px;
+  }
+
+  .dialog-content:has(.clone-qr) .dialog-body {
+    padding-bottom: 8px;
+  }
+
+  .dialog-content:has(.clone-qr) .dialog-footer {
+    padding-block: 10px;
+  }
+
+  .clone-panel:has(> .clone-qr) {
+    gap: 6px;
+  }
+}
+
+@media (max-width: 480px) {
+  .dialog-content:has(.clone-qr) .dialog-footer .islune-button {
+    padding-inline: 12px;
+  }
+
+  .clone-roles {
+    gap: 8px;
+  }
+
+  .clone-roles .islune-button.clone-role {
+    padding-inline: 8px;
+    min-height: 164px;
+  }
+}
+
+.islune-textarea.root-key-text {
+  width: 100%;
+  min-height: 6.25em;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 16px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.key-protection-form {
+  display: grid;
+  gap: 16px;
+}
+
+.key-protection-control {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.key-passphrase-link {
+  color: var(--accent);
+  font-size: 13px;
+  text-underline-offset: 3px;
+  text-decoration: underline;
+}
+
+.key-passphrase-link:hover,
+.key-passphrase-link:focus-visible {
+  text-decoration-thickness: 2px;
+}
+
+.key-remove-action {
+  margin-inline-end: auto;
+}
+
+.root-key-warning {
+  color: var(--danger);
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.6;
+  margin: 0;
+}
+
 .storage-verification-content {
   display: grid;
   gap: 12px;

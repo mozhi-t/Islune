@@ -35,11 +35,13 @@ rrule = "0.14"
 sha2 = "0.10"
 subtle = "2.6"
 hkdf = "0.12"
+ring = "0.17"
 hex = "0.4"
 percent-encoding = "2"
 pulldown-cmark = "0.13"
 cap-std = "3"
 tempfile = "3"
+async-trait = "0.1"
 aws-config = { version = "1", features = ["behavior-version-latest"] }
 aws-sdk-s3 = "1"
 aws-credential-types = "1"
@@ -49,6 +51,7 @@ chacha20poly1305 = "0.10"
 argon2 = "0.5"
 rand = "0.8"
 base64 = "0.22"
+data-encoding = "2"
 zeroize = { version = "1", features = ["derive"] }
 extism = { version = "1.41", default-features = false }
 zip = { version = "2.4", default-features = false, features = ["deflate"] }

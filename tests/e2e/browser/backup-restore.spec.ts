@@ -6,7 +6,7 @@ interface RestoreFixture {
   finish(): void;
 }
 
-test('restoring a backup blocks the window and accepts a corrected recovery key', async ({
+test('restoring a backup blocks the window and accepts a corrected root key', async ({
   page,
 }, testInfo) => {
   await page.addInitScript(() => {
@@ -26,7 +26,7 @@ test('restoring a backup blocks the window and accepts a corrected recovery key'
         }
       },
       reject(code) {
-        operation.reject({ code, message: '备份密钥不正确' });
+        operation.reject({ code, message: '根秘钥与此备份不匹配' });
       },
       finish() {
         operation.resolve({ id: 'safety-copy' });
@@ -140,17 +140,15 @@ test('restoring a backup blocks the window and accepts a corrected recovery key'
   await page.screenshot({ path: testInfo.outputPath('restoring.png') });
 
   await fixture('reject', 'BACKUP_KEY_REQUIRED');
-  const keyDialog = page.getByRole('dialog', { name: '请输入备份恢复密钥' });
-  const keyField = keyDialog
-    .getByLabel('备份恢复密钥', { exact: true })
-    .and(keyDialog.locator('input'));
+  const keyDialog = page.getByRole('dialog', { name: '请输入根秘钥' });
+  const keyField = keyDialog.getByLabel('根秘钥', { exact: true }).and(keyDialog.locator('input'));
   await expect(keyField).toBeFocused();
   await keyField.fill('wrong');
   await keyDialog.getByRole('button', { name: '确认' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-restore-pending', 'wrong');
   await fixture('reject', 'BACKUP_KEY_INVALID');
   await expect(keyField).toHaveAttribute('aria-invalid', 'true');
-  await expect(keyDialog.getByRole('alert')).toHaveText('备份密钥不正确，请重新输入。');
+  await expect(keyDialog.getByRole('alert')).toHaveText('根秘钥与此备份不匹配，请重新输入。');
   await page.screenshot({ path: testInfo.outputPath('invalid-key.png') });
 
   await keyField.fill('correct');

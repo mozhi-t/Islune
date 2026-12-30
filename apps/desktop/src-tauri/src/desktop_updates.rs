@@ -1,3 +1,4 @@
+use crate::storage::write_json_atomic;
 mod feed;
 
 use std::{
@@ -13,10 +14,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::core::{
-    error::{CoreError, CoreResult},
-    sync::write_json_atomic,
-};
+use crate::core::error::{CoreError, CoreResult};
 
 use self::feed::Update;
 use crate::desktop_notifications::notify;

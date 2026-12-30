@@ -10,6 +10,7 @@
 @import './recipes/startup.css';
 @import './recipes/pages-storage-maintenance.css';
 @import './recipes/storage-digits.css';
+@import './recipes/rolling-digit.css';
 
 @import './recipes/vault-locked.css';
 @import './recipes/privacy-password.css';

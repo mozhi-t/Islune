@@ -1,12 +1,30 @@
 use std::{
     ffi::OsString,
-    fs, io,
+    fs,
+    io::{self, Write},
     path::{Path, PathBuf},
 };
 
 use tauri::{
     Context, Manager, Runtime, plugin::TauriPlugin, utils::config::AppDirectoriesOverride,
 };
+
+use crate::core::{
+    database::cipher,
+    error::{CoreError, CoreResult},
+};
+
+// Shared by desktop preferences, vault boot and Sync Core.
+pub(crate) fn write_json_atomic(path: &Path, value: &impl serde::Serialize) -> CoreResult<()> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| CoreError::new("INVALID_PATH", "路径不正确"))?;
+    fs::create_dir_all(parent)?;
+    let mut file = tempfile::NamedTempFile::new_in(parent)?;
+    file.write_all(&serde_json::to_vec_pretty(value)?)?;
+    file.as_file().sync_all()?;
+    cipher::replace(file, path)
+}
 
 fn debug_override(candidate: Option<OsString>, debug: bool) -> Option<PathBuf> {
     candidate

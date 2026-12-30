@@ -1,24 +1,31 @@
 # 加密与安全存储
 
-桌面端启动时读取数据库对应的 Vault ID，再从系统 keyring 取得对应根密钥。SQLCipher 主库和附件暂存分别使用 HKDF-SHA256 派生的子密钥。数据目录中的 `vault.json` 保存 Vault ID、本地格式版本，以及明文模式下用于校验原 Vault 密钥的认证记录。桌面设置可切换活动数据库的本地格式，备份、附件暂存和同步继续使用原密钥。恢复文件或恢复口令在另一台设备上解包同一根密钥。
+桌面端启动时读取数据库对应的 Vault ID，再从系统 keyring 取得对应根秘钥。SQLCipher 主库和附件暂存分别使用 HKDF-SHA256 派生的子密钥。数据目录中的 `vault.json` 保存 Vault ID、本地格式版本，以及明文模式下用于校验原根秘钥的认证记录。桌面设置可切换活动数据库的本地格式，备份、附件暂存和同步继续使用原根秘钥。其他设备可通过根秘钥文件或保护口令获得同一根秘钥。
 
-缺少密钥、系统凭据服务不可用或数据库验证失败时，应用打开「数据库已锁定」。该窗口只有状态、重试、初始化、恢复和退出五条应用命令。用户在全新数据目录显式初始化时直接创建 SQLCipher 数据库。
+缺少根秘钥、系统凭据服务不可用或数据库验证失败时，应用打开「数据库已锁定」。已有数据库的锁定窗口只提供状态、重试、初始化、恢复和退出命令。只有全新工作区（`VAULT_NEW`）额外允许读取和接收[配对邀请](pairing.md)。用户可选择创建 SQLCipher 数据库，或在源设备确认后使用收到的根秘钥初始化。
 
-数据密钥是操作系统安全随机数生成的 32 字节，每个 Vault 独立。XChaCha20-Poly1305 使用每消息随机 24 字节 nonce；对象路径/身份作为 AAD，防止把有效密文移到别的对象路径。文件摘要用于完整性与内容去重，AEAD 标签负责认证。
+根秘钥是操作系统安全随机数生成的 32 字节，每个 Vault 独立。XChaCha20-Poly1305 使用每消息随机 24 字节 nonce。对象路径和身份作为 AAD，防止把有效密文移到别的对象路径。文件摘要用于完整性与内容去重，AEAD 标签负责认证。
 
-Vault 密钥和 S3 凭据仅保存在系统 keyring：Windows Credential Manager、macOS Keychain、Linux 对应安全存储。S3 Access/Secret 作为单个凭据条目原子替换，不写入 SQLite、配置文件、日志或插件消息。没有安全存储可用时返回 `CREDENTIAL_STORE_UNAVAILABLE`。
+应用使用系统凭据服务保存根秘钥和 S3 凭据。Windows 使用 Credential Manager，macOS 使用 Keychain，Linux 使用对应安全存储。S3 Access/Secret 作为单个凭据条目原子替换，不写入 SQLite、配置文件、日志或插件消息。没有安全存储可用时返回 `CREDENTIAL_STORE_UNAVAILABLE`。
 
-恢复密钥导出为 `islune-recovery-v1` JSON。未提供口令时，文件含原始恢复密钥，应保存在用户控制的安全位置。提供至少 12 字符口令时，使用 Argon2id v19（19 MiB 内存、2 次迭代、并行度 1）与独立随机 16 字节盐派生包装密钥，再认证加密 Vault 数据密钥。KDF 参数固定，远端内容不能要求任意内存分配。
+## 根秘钥的显示与导入
 
-已绑定的本地库仅接受同一 Vault 的原密钥。新设备在首次初始化前可以选择恢复已有 Vault，并选用本地备份。每台设备单独配置 S3 凭据。内存里的密钥、口令和凭据尽可能通过 Zeroizing 清除。
+Sync Core 保留 `islune-recovery-v1` JSON。桌面端查看、复制和保存文本文件时，使用未加密 JSON 的可逆表示 `ISLUNE-RK1-XXXXX-XXXXX-…`。前缀标识版本，后面是 18 组、每组 5 个无填充 Base32 字符。解码后依次是 16 字节的 Vault UUID、32 字节根秘钥和前 48 字节的 SHA-256 摘要的前 8 字节。校验值用于发现抄写错误。原 JSON 中的 `key_id` 由根秘钥计算得到，`protected` 为 `false`，`salt` 为空。保存文件时也可选用兼容旧版的 JSON。两种格式都含有完整根秘钥，必须妥善保管。
 
-## 两种独立的新设备恢复方式
+存储源验证、启动解锁和导入共用 `import_key`，仍接受旧版 JSON。存储源验证会核对 Vault ID 并认证远端数据。已绑定的本地库仅接受同一 Vault 的原根秘钥。切换数据库仍须确认迁移。新设备在首次初始化前可以选择恢复已有 Vault，并选用本地备份。
 
-1. 导入 `export_recovery_key(None)` 导出的随机恢复密钥，无需口令。
-2. 通过 `set_recovery_passphrase` 设置口令。新设备填写同一对象存储配置与路径后，`unlock_with_passphrase` 从 `<prefix>/metadata/key-envelope.json` 获取 Argon2id 包装的 Vault 密钥，仅凭口令解锁，无需恢复密钥文件。
+## 保护口令与云端秘钥备份
 
-`set_recovery_passphrase` 返回 `availableLocally/availableRemotely`。未配置 S3 时仅保存本地加密 envelope，明确不能宣称已经支持云端口令恢复；连接配置后，手动同步、后台调度或 `publish_pending_recovery` 才尝试发布。首次发布探测并使用 `If-None-Match:*` 条件创建，防止两设备并发初始化覆盖另一 Vault。此特性若不受存储服务支持会明确失败，普通加密同步及独立随机恢复密钥仍可使用。
+`set_recovery_passphrase` 接受至少 12 个字符且不全为空白的保护口令。继续使用 Argon2id v19（19 MiB 内存、2 次迭代、并行度 1）和独立随机 16 字节盐派生包装密钥，再认证加密根秘钥。KDF 参数固定。加密后的 JSON 保存到 `sync/key-envelope.json`。每台设备在本机保存 S3 凭据，可手动配置或通过授权配对取得。内存中的根秘钥、保护口令和凭据尽可能通过 Zeroizing 清除。
 
-已存在的云端 envelope 必须匹配当前 Vault ID 和随机密钥指纹。不同 Vault/密钥永不覆盖。已有口令可用于再次确认与解锁，第一版不提供直接覆盖云端口令的更换操作。网络读回校验成功才返回 availableRemotely=true。
+`cloudKeyBackupEnabled` 默认开启，旧配置缺少该字段时沿用开启状态。设置项与数据库的 `cloudBackupEnabled` 独立。未启用存储源或关闭秘钥备份时只保存本机加密副本。开启后，设置保护口令、重新开启开关、首次同步、手动同步和后台调度可将加密副本发布到当前主存储源的 `<prefix>/metadata/key-envelope.json`。关闭开关不会删除已有副本，仍可通过保护口令读取。
+
+首次发布探测并使用 `If-None-Match:*` 条件创建，防止多设备并发初始化时覆盖已有备份。已有备份必须匹配当前 Vault ID、根秘钥指纹及保护口令，不能直接覆盖为新口令。服务不支持安全条件创建时，用户仍可通过根秘钥验证。上传读回验证通过后才返回 `availableRemotely=true`。
+
+修改和删除均需先通过 `recovery_verify_passphrase` 验证。Sync Core 验证保护口令能否解开当前数据库的根秘钥。使用云端副本时以当前主源为准。一次性验证凭据保存在进程内，5 分钟后过期，绑定本机副本、主源位置和验证时的云端状态。提交 `recovery_update_passphrase` 时还要核对这些信息。首次设置和存储源验证接口不允许直接更换已有口令。
+
+云端修改先在临时对象上检查存储源是否遵守 `If-Match`，再按版本替换并读回核对。修改只重新加密原根秘钥。删除会移除本机加密副本与发布记录，并将当前云端对象替换为 `islune-recovery-removed-v1` 记录。它只保留数据库标识、根秘钥指纹和修订号，避免离线设备在后台重新发布旧副本。用户可以主动重新设置保护口令。关闭云端秘钥备份或未启用主源时只修改本机。其他设备的本机副本和存储商保留的历史版本不会随之清除。
+
+`sync_status.keyProtection` 只包含 `passphraseSet` 和 `backedUp`。状态根据本机加密副本和上次读回的校验记录计算，绑定主存储源、前缀、Vault 和副本内容。更换数据库时，迁移任务只传递已验证的副本摘要。重启后首次同步会重新读取并核对云端副本，再写入本机。
 
 远端只允许 HTTPS，本机 loopback MinIO 支持 HTTP。错误返回不包含 SDK 底层签名头或完整请求，避免异常日志泄露凭据。

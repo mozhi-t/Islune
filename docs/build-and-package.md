@@ -78,7 +78,7 @@ Get-FileHash -LiteralPath 'dist/Islune_0.1.0_x64-setup.exe' -Algorithm SHA256
 
 桌面浮动操作仍引用弹簧动画行为，Tauri 随包附带 `licenses/AndroidLiquidGlass-LICENSE.txt` 和 `licenses/NOTICE.txt`。旧光学引擎已删除，插件 UI 不再附带该桌面动画许可。需要同时提供示例插件时，附上 `pnpm plugin pack` 生成的 `.islune-plugin` 包及插件使用说明。
 
-不要将个人数据库、附件、备份、恢复密钥、云凭据或签名私钥放入交付包。根 `.gitignore` 已排除构建输出和本地运行数据；打包命令不会自动提交或推送 Git。
+不要将个人数据库、附件、备份、根秘钥、保护口令、云凭据或签名私钥放入交付包。根 `.gitignore` 已排除构建输出和本地运行数据；打包命令不会自动提交或推送 Git。
 
 ## 常见问题
 

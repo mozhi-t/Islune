@@ -1,3 +1,4 @@
+use crate::storage::write_json_atomic;
 use std::{
     io,
     path::{Path, PathBuf},
@@ -8,10 +9,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder};
 
 use crate::{
-    core::{
-        error::{CoreError, CoreResult},
-        sync::write_json_atomic,
-    },
+    core::error::{CoreError, CoreResult},
     state::AppState,
     storage,
     storage_maintenance::{Activity, preview_enabled},

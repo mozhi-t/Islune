@@ -3,6 +3,8 @@
 #[allow(dead_code)]
 #[path = "../../../installed-storage.rs"]
 mod installed_storage;
+#[cfg(any(target_os = "linux", test))]
+mod linux_launcher;
 #[cfg(not(windows))]
 #[path = "unix.rs"]
 mod platform;

@@ -2,12 +2,15 @@ import { invoke } from '@tauri-apps/api/core';
 import { Button, Checkbox, Field, Input, Select } from '@islune/ui';
 import { ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { RootKeyText, needsProtectionPassphrase } from '../components/RootKeyText';
+import { JoinDialog } from '../components/sync-clone/JoinDialog';
 import './vault-locked.css';
 
 interface Status {
   phase: 'starting' | 'locked';
   code: string;
   message: string;
+  hasCloneLink?: boolean;
 }
 
 const remoteFields = [
@@ -19,10 +22,13 @@ const remoteFields = [
 ] as const;
 
 export function VaultLocked() {
+  const [cloneLink, setCloneLink] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [method, setMethod] = useState('file');
+  const [method, setMethod] = useState('paste');
+  const [rootKey, setRootKey] = useState('');
+  const needsPassphrase = method !== 'paste' || needsProtectionPassphrase(rootKey);
   const [passphrase, setPassphrase] = useState('');
   const [withBackup, setWithBackup] = useState(false);
   const [remote, setRemote] = useState({
@@ -40,6 +46,10 @@ export function VaultLocked() {
       try {
         const result = await invoke<Status>('vault_status');
         if (active) setStatus(result);
+        if (active && result.code === 'VAULT_NEW' && result.hasCloneLink) {
+          const link = await invoke<string | null>('sync_clone_link');
+          if (active && link) setCloneLink((current) => current ?? link);
+        }
       } catch {
         // The backend closes this window once the workspace is ready.
       }
@@ -95,6 +105,16 @@ export function VaultLocked() {
                 创建数据库
               </Button>
             )}
+            {fresh && (
+              <Button
+                variant="outline"
+                outlineTone="accent"
+                disabled={disabled}
+                onClick={() => setCloneLink('')}
+              >
+                快速配置同步
+              </Button>
+            )}
             <Button disabled={disabled} onClick={() => void run('vault_retry')}>
               重试解锁
             </Button>
@@ -107,11 +127,13 @@ export function VaultLocked() {
               event.preventDefault();
               void run('vault_recover', {
                 fromFile: method === 'file',
+                rootKey: method === 'paste' ? rootKey.trim() : null,
                 withBackup,
-                passphrase: passphrase || null,
+                passphrase: needsPassphrase && passphrase ? passphrase : null,
                 remote: method === 'remote' ? remote : null,
               }).finally(() => {
                 setPassphrase('');
+                setRootKey('');
                 setRemote((value) => ({ ...value, accessKey: '', secretKey: '' }));
               });
             }}
@@ -120,24 +142,38 @@ export function VaultLocked() {
             <Field label="恢复方式">
               <Select
                 value={method}
-                onChange={(event) => setMethod(event.target.value)}
+                onChange={(event) => {
+                  setMethod(event.target.value);
+                  setPassphrase('');
+                  setRootKey('');
+                  setError('');
+                  setRemote((value) => ({ ...value, accessKey: '', secretKey: '' }));
+                }}
                 disabled={disabled}
               >
-                <option value="file">恢复密钥文件</option>
-                <option value="local">本机恢复口令</option>
-                <option value="remote">云端恢复口令</option>
+                <option value="paste">粘贴根秘钥</option>
+                <option value="file">根秘钥文件</option>
+                <option value="local">使用保护口令解锁本机</option>
+                <option value="remote">使用保护口令从云端获取根秘钥</option>
               </Select>
             </Field>
-            <Field label={method === 'file' ? '恢复口令（密钥文件有口令时填写）' : '恢复口令'}>
-              <Input
-                type="password"
-                required={method !== 'file'}
-                autoComplete="off"
-                value={passphrase}
-                onChange={(event) => setPassphrase(event.target.value)}
-                disabled={disabled}
-              />
-            </Field>
+            {method === 'paste' && (
+              <Field label="根秘钥">
+                <RootKeyText value={rootKey} onChange={setRootKey} disabled={disabled} />
+              </Field>
+            )}
+            {needsPassphrase && (
+              <Field label={method === 'file' ? '保护口令（仅加密文件需要）' : '保护口令'}>
+                <Input
+                  type="password"
+                  required={method !== 'file'}
+                  autoComplete="off"
+                  value={passphrase}
+                  onChange={(event) => setPassphrase(event.target.value)}
+                  disabled={disabled}
+                />
+              </Field>
+            )}
             {method === 'remote' && (
               <div className="vault-locked-remote">
                 {remoteFields.map(([key, label, type]) => (
@@ -169,15 +205,22 @@ export function VaultLocked() {
               在新设备上同时恢复本地备份
             </Checkbox>
             {fresh && !withBackup && (
-              <p className="vault-locked-hint">恢复密钥后，可配置同步以接收已有数据。</p>
+              <p className="vault-locked-hint">解锁后，可配置同步以接收已有数据。</p>
             )}
             <div>
-              <Button type="submit" variant={fresh ? 'default' : 'primary'} disabled={disabled}>
+              <Button
+                type="submit"
+                variant={fresh ? 'default' : 'primary'}
+                disabled={disabled || (method === 'paste' && !rootKey.trim())}
+              >
                 恢复并解锁
               </Button>
             </div>
           </form>
         </>
+      )}
+      {cloneLink !== null && (
+        <JoinDialog fresh initialLink={cloneLink} onClose={() => setCloneLink(null)} />
       )}
     </main>
   );

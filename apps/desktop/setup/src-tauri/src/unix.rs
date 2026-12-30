@@ -12,11 +12,9 @@ use crate::{Mode, OperationKind, fail, report};
 #[cfg(target_os = "macos")]
 use crate::installed_storage::{LEGACY_MACOS_BUNDLE, MACOS_BUNDLE as PROGRAM};
 #[cfg(target_os = "linux")]
-const PROGRAM: &str = "Islune.AppImage";
+use crate::linux_launcher::{self, PROGRAM, UNINSTALLER};
 #[cfg(target_os = "macos")]
 const UNINSTALLER: &str = "卸载 Islune.app";
-#[cfg(target_os = "linux")]
-const UNINSTALLER: &str = "islune-uninstall.AppImage";
 
 pub fn mode() -> io::Result<Mode> {
     let executable = crate::installed_storage::program_identity()?;
@@ -427,36 +425,11 @@ fn desktop_data_dir() -> io::Result<PathBuf> {
 }
 
 #[cfg(target_os = "linux")]
-fn desktop_entries(install: &Path) -> io::Result<[(PathBuf, String); 2]> {
-    let applications = desktop_data_dir()?.join("applications");
-    let icon = install.join("islune.png");
-    let suffix = install
-        .as_os_str()
-        .as_encoded_bytes()
-        .iter()
-        .fold(0xcbf29ce484222325_u64, |hash, byte| {
-            (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3)
-        });
-    Ok([
-        ("Islune", PROGRAM, "islune"),
-        ("卸载 Islune", UNINSTALLER, "islune-uninstall"),
-    ].map(|(label, binary, id)| {
-        let path = install.join(binary);
-        // Exec quoting is decoded twice by desktop-entry implementations.
-        let exec = path.to_string_lossy().chars().fold(String::new(), |mut exec, character| {
-            match character {
-                '\\' => exec.push_str("\\\\\\\\"),
-                '"' | '`' | '$' => { exec.push_str("\\\\"); exec.push(character); }
-                '%' => exec.push_str("%%"),
-                _ => exec.push(character),
-            }
-            exec
-        });
-        (
-            applications.join(format!("io.github.mozhi-t.{id}-{suffix:x}.desktop")),
-            format!("[Desktop Entry]\nType=Application\nName={label}\nExec=\"{exec}\"\nIcon={}\nTerminal=false\nCategories=Utility;\n", icon.display()),
-        )
-    }))
+fn refresh_launchers(applications: &Path) {
+    // Minimal desktops may not ship desktop-file-utils.
+    let _ = Command::new("update-desktop-database")
+        .arg(applications)
+        .output();
 }
 
 #[cfg(target_os = "linux")]
@@ -465,20 +438,22 @@ fn register_launchers(install: &Path) -> io::Result<()> {
         install.join("islune.png"),
         include_bytes!("../../../src-tauri/icons/128x128.png"),
     )?;
-    for (path, contents) in desktop_entries(install)? {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
+    let applications = desktop_data_dir()?.join("applications");
+    fs::create_dir_all(&applications)?;
+    for (path, contents) in linux_launcher::entries(install, &applications) {
         fs::write(path, contents)?;
     }
+    refresh_launchers(&applications);
     Ok(())
 }
 
 #[cfg(target_os = "linux")]
 fn remove_launchers(install: &Path) -> io::Result<()> {
-    for (path, _) in desktop_entries(install)? {
+    let applications = desktop_data_dir()?.join("applications");
+    for (path, _) in linux_launcher::entries(install, &applications) {
         remove_program(&path)?;
     }
+    refresh_launchers(&applications);
     remove_program(&install.join("islune.png"))
 }
 

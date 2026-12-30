@@ -41,6 +41,7 @@ import { BackupRestoreDialog, useBackupRestore } from './BackupRestore';
 import { StorageAnalysis, storageAnalysisKey } from './StorageAnalysis';
 import { StorageActions } from './StorageActions';
 import { RetainedDatabases } from './RetainedDatabases';
+import { RootKeySettings } from './RootKeySettings';
 import { PrivacySettings } from './PrivacySettings';
 import { DeveloperSettings } from './DeveloperSettings';
 import { AboutSettings, developerAvatarQueryKey } from './AboutSettings';
@@ -76,7 +77,7 @@ export default function SettingsPage() {
       ? settingsSections.length
       : settingsSections.findIndex(([id]) => id === section);
   const syncPage = !resultsPage && section === 'sync';
-  const syncStatus = useSyncStatus(syncPage);
+  const syncStatus = useSyncStatus(syncPage || (!resultsPage && section === 'privacy'));
   const notificationsPage = !resultsPage && section === 'notifications';
   const notifications = useQuery({
     queryKey: [notificationQueryKey],
@@ -386,7 +387,7 @@ export default function SettingsPage() {
       const toastId = toast.info('正在导出备份…');
       try {
         await exporting;
-        toast.success('加密备份已导出，请同时保管恢复密钥');
+        toast.success('加密备份已导出，请妥善保管根秘钥');
       } finally {
         toast.close(toastId);
       }
@@ -790,7 +791,7 @@ export default function SettingsPage() {
                     <SettingRow
                       id="setting-restore-backup"
                       title="恢复备份"
-                      description="先保存当前数据的安全快照，再恢复；需要对应恢复密钥"
+                      description="先保存当前数据的安全快照，再用对应的根秘钥恢复备份。"
                     >
                       <Button
                         variant="outline"
@@ -805,7 +806,12 @@ export default function SettingsPage() {
                   </SettingGroup>
                 </>
               )}
-              {section === 'privacy' && <PrivacySettings />}
+              {section === 'privacy' && (
+                <>
+                  <PrivacySettings />
+                  <RootKeySettings key={syncStatus.data?.config.vaultId} status={syncStatus} />
+                </>
+              )}
               {developerPage && <DeveloperSettings />}
               {section === 'about' && !developerPage && (
                 <>

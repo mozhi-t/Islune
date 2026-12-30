@@ -6,7 +6,7 @@ use zeroize::Zeroizing;
 
 use crate::core::{
     error::{CoreError, CoreResult},
-    sync::encryption::authentication_error,
+    sync_core::encryption::authentication_error,
     vault::VaultKey,
 };
 

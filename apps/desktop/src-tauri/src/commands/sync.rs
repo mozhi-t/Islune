@@ -1,7 +1,10 @@
 use crate::{
     core::{
         error::CoreResult,
-        sync::types::{BackupScheduleUpdate, ConfigureSync, RestoreRequest},
+        sync_core::{
+            BackupScheduleUpdate, ConfigureSync, PassphraseChange, PassphraseVerification,
+            RestoreRequest, StorageVerificationRequest, VerificationOutcome,
+        },
     },
     state::AppState,
 };
@@ -45,29 +48,28 @@ pub async fn backup_configure(
     let result = state.sync.update_backup_schedule(request).await?;
     Ok(serde_json::to_value(result)?)
 }
-#[derive(serde::Deserialize)]
-#[serde(
-    tag = "action",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-pub(crate) enum StorageVerificationRequest {
-    Begin,
-    RecoveryKey {
-        vault_id: String,
-        recovery_key: String,
-        passphrase: Option<String>,
-        use_cloud_passphrase: bool,
-    },
-    ConfirmSync {
-        vault_id: String,
-        changes_root: bool,
-        local_data: Option<crate::vault_boot::LocalDataChoice>,
-    },
-    Resume,
-    SetPassphrase {
-        passphrase: String,
-    },
+#[tauri::command]
+pub async fn sync_conflicts(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+) -> CoreResult<Value> {
+    let sync = state.sync.clone();
+    super::blocking(move || sync.conflicts()).await
+}
+#[tauri::command]
+pub async fn sync_resolve_conflict(
+    _activity: crate::storage_maintenance::Activity,
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    use_remote: bool,
+) -> CoreResult<Value> {
+    let sync = state.sync.clone();
+    let result = super::blocking(move || sync.resolve_conflict(&id, use_remote)).await;
+    if result.is_ok() {
+        let _ = app.emit("data-changed", ());
+    }
+    result
 }
 
 #[tauri::command]
@@ -78,11 +80,7 @@ pub(crate) async fn storage_verify(
     job_id: Uuid,
     request: StorageVerificationRequest,
 ) -> CoreResult<Value> {
-    use crate::{
-        core::sync::verification::VerificationOutcome,
-        storage_verification_exit::VerificationExit,
-        vault_boot::{AdoptionPhase, Workspace},
-    };
+    use crate::storage_verification_exit::VerificationExit;
 
     let exit_lock = window.state::<VerificationExit>();
     let exit_request = exit_lock.begin(
@@ -92,9 +90,6 @@ pub(crate) async fn storage_verify(
             StorageVerificationRequest::ConfirmSync { .. } | StorageVerificationRequest::Resume
         ),
     )?;
-    let workspace = Workspace {
-        root: state.data_dir.clone(),
-    };
     let checking_bucket = matches!(request, StorageVerificationRequest::Begin);
     let report = |step: &'static str, progress: Option<(usize, usize)>| {
         if checking_bucket && matches!(step, "initialize" | "key") {
@@ -107,75 +102,14 @@ pub(crate) async fn storage_verify(
             }),
         );
     };
-    let outcome = match request {
-        StorageVerificationRequest::Begin => state.sync.begin_storage_verification(&report).await?,
-        StorageVerificationRequest::RecoveryKey {
-            vault_id,
-            recovery_key,
-            passphrase,
-            use_cloud_passphrase,
-        } => {
-            state
-                .sync
-                .verify_storage_recovery_key(
-                    vault_id,
-                    recovery_key,
-                    passphrase,
-                    use_cloud_passphrase,
-                    &report,
-                )
-                .await?
-        }
-        StorageVerificationRequest::ConfirmSync {
-            vault_id,
-            changes_root: true,
-            local_data,
-        } => {
-            let outcome = state
-                .sync
-                .prepare_storage_adoption(job_id, vault_id, local_data, &report)
-                .await?;
-            if matches!(outcome, VerificationOutcome::Restarting) {
-                window.app_handle().request_restart();
-            }
-            outcome
-        }
-        StorageVerificationRequest::ConfirmSync {
-            vault_id,
-            changes_root: false,
-            ..
-        } => {
-            if state.sync.status()?.config.vault_id != vault_id {
-                return Err(crate::core::sync::encryption::authentication_error());
-            }
-            first_storage_sync(&state, &window, false, &report).await?
-        }
-        StorageVerificationRequest::Resume => {
-            let task = workspace
-                .storage_adoption()?
-                .filter(|task| task.id == job_id && task.phase == AdoptionPhase::Ready)
-                .ok_or_else(|| {
-                    crate::core::error::CoreError::new(
-                        "VAULT_ADOPTION_UNAVAILABLE",
-                        "当前没有可继续的迁移任务",
-                    )
-                })?;
-            let outcome =
-                first_storage_sync(&state, &window, task.merges_local_data(), &report).await?;
-            workspace.complete_storage_adoption(task.id)?;
-            outcome
-        }
-        StorageVerificationRequest::SetPassphrase { passphrase } => {
-            report("passphrase", None);
-            state
-                .sync
-                .set_verified_recovery_passphrase(passphrase)
-                .await?;
-            VerificationOutcome::Ready
-        }
-    };
-    if checking_bucket && matches!(outcome, VerificationOutcome::Synced { .. }) {
-        let _ = window.app_handle().emit("data-changed", ());
+    let outcome = state
+        .sync
+        .verify_storage(job_id, request, &report, || {
+            let _ = window.app_handle().emit("data-changed", ());
+        })
+        .await?;
+    if matches!(outcome, VerificationOutcome::Restarting) {
+        window.app_handle().request_restart();
     }
     exit_request.set_protected(matches!(
         outcome,
@@ -186,31 +120,12 @@ pub(crate) async fn storage_verify(
     Ok(serde_json::to_value(outcome)?)
 }
 
-async fn first_storage_sync(
-    state: &AppState,
-    window: &WebviewWindow,
-    merge_local: bool,
-    report: &crate::core::sync::verification::Report<'_>,
-) -> CoreResult<crate::core::sync::verification::VerificationOutcome> {
-    let result = state.sync.first_storage_sync(merge_local, report).await;
-    let _ = window.app_handle().emit("data-changed", ());
-    crate::core::sync::verification::VerificationOutcome::from_first_sync(result?)
-}
-
 #[tauri::command]
 pub(crate) fn storage_adoption_status(
     _activity: crate::storage_maintenance::Activity,
     state: State<AppState>,
 ) -> CoreResult<Value> {
-    let workspace = crate::vault_boot::Workspace {
-        root: state.data_dir.clone(),
-    };
-    Ok(match workspace.storage_adoption()? {
-        Some(task) => {
-            serde_json::json!({ "id": task.id, "phase": task.phase, "message": task.message })
-        }
-        None => Value::Null,
-    })
+    Ok(serde_json::to_value(state.sync.storage_adoption_status()?)?)
 }
 
 #[tauri::command]
@@ -222,10 +137,7 @@ pub(crate) fn storage_adoption_dismiss(
 ) -> CoreResult<()> {
     let exit_lock = app.state::<crate::storage_verification_exit::VerificationExit>();
     let exit_request = exit_lock.begin(job_id, false)?;
-    crate::vault_boot::Workspace {
-        root: state.data_dir.clone(),
-    }
-    .dismiss_storage_adoption(job_id)?;
+    state.sync.dismiss_storage_adoption(job_id)?;
     exit_request.set_protected(false);
     Ok(())
 }
@@ -235,10 +147,7 @@ pub(crate) fn retained_databases(
     _activity: crate::storage_maintenance::Activity,
     state: State<AppState>,
 ) -> CoreResult<Value> {
-    let workspace = crate::vault_boot::Workspace {
-        root: state.data_dir.clone(),
-    };
-    Ok(serde_json::to_value(workspace.retained_databases()?)?)
+    Ok(serde_json::to_value(state.sync.retained_databases()?)?)
 }
 #[tauri::command]
 pub async fn sync_now(
@@ -326,9 +235,17 @@ pub async fn recovery_export(
     _activity: crate::storage_maintenance::Activity,
     state: State<'_, AppState>,
     passphrase: Option<String>,
+    as_json: Option<bool>,
 ) -> CoreResult<String> {
     let sync = state.sync.clone();
-    super::blocking(move || sync.export_recovery_key(passphrase)).await
+    super::blocking(move || {
+        if as_json.unwrap_or_default() || passphrase.is_some() {
+            sync.export_recovery_key(passphrase)
+        } else {
+            sync.export_root_key()
+        }
+    })
+    .await
 }
 #[tauri::command]
 pub async fn recovery_import(
@@ -350,9 +267,41 @@ pub async fn recovery_set_passphrase(
     _activity: crate::storage_maintenance::Activity,
     state: State<'_, AppState>,
     passphrase: String,
+    vault_id: Option<String>,
+) -> CoreResult<Value> {
+    let result = match vault_id {
+        Some(id) => state.sync.set_vault_passphrase(&id, passphrase).await?,
+        None => state.sync.set_recovery_passphrase(passphrase).await?,
+    };
+    Ok(serde_json::to_value(result)?)
+}
+#[tauri::command]
+pub async fn recovery_verify_passphrase(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+    vault_id: String,
+    passphrase: String,
+) -> CoreResult<PassphraseVerification> {
+    state.sync.verify_passphrase(&vault_id, passphrase).await
+}
+#[tauri::command]
+pub async fn recovery_update_passphrase(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+    verification_id: Uuid,
+    change: PassphraseChange,
+) -> CoreResult<()> {
+    state.sync.update_passphrase(verification_id, change).await
+}
+#[tauri::command]
+pub async fn recovery_set_cloud_backup(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+    vault_id: String,
+    enabled: bool,
 ) -> CoreResult<Value> {
     Ok(serde_json::to_value(
-        state.sync.set_recovery_passphrase(passphrase).await?,
+        state.sync.set_cloud_key_backup(&vault_id, enabled).await?,
     )?)
 }
 #[tauri::command]

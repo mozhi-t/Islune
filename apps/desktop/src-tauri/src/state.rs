@@ -1,5 +1,5 @@
 use crate::core::{
-    database::Database, plugin::PluginManager, services::CoreServices, sync::SyncService,
+    database::Database, plugin::PluginManager, services::CoreServices, sync_core::SyncCore,
 };
 use std::{
     collections::HashMap,
@@ -12,7 +12,7 @@ pub struct AppState {
     pub plugins: Arc<PluginManager>,
     pub catalog_updates: crate::catalog_plugin_updates::CatalogUpdates,
     pub(super) plugin_startup_error: Option<crate::core::error::CoreError>,
-    pub sync: Arc<SyncService>,
+    pub sync: Arc<SyncCore>,
     pub services: Arc<CoreServices>,
     pub data_dir: PathBuf,
     pub plugin_windows: Mutex<HashMap<String, String>>,

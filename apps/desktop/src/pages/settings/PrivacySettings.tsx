@@ -15,7 +15,7 @@ import StorageMaintenance from '../../app/StorageMaintenance';
 import type { StoragePreview } from '../../app/storage-preview';
 import { flushAll } from '../../services/autosave';
 import { call } from '../../services/core';
-import { useDeveloperPreview } from './DeveloperSettings';
+import { useDeveloperOptions } from './DeveloperSettings';
 import { PrivacyPasswordSettings } from './PrivacyPasswordSettings';
 
 interface PrivacyStatus {
@@ -49,7 +49,7 @@ export function PrivacySettings() {
     queryFn: () => call<PrivacyStatus>('privacy_status'),
     enabled: desktop,
   });
-  const previewMode = useDeveloperPreview().data === true;
+  const previewMode = useDeveloperOptions().data?.preview === true;
   const [capturePreview, setCapturePreview] = useState<boolean>();
   const [encryptionPreview, setEncryptionPreview] = useState<boolean>();
   const [captureBusy, setCaptureBusy] = useState(false);
@@ -270,14 +270,14 @@ export function PrivacySettings() {
                 {enable ? (
                   <p>
                     Islune
-                    将使用现有密钥加密本地数据库中的数据。完成后，软件会重新启动。请先保存正在编辑的内容。
+                    将使用现有根秘钥加密本地数据库中的数据。完成后，软件会重新启动。请先保存正在编辑的内容。
                   </p>
                 ) : final ? (
                   <>
                     <p>
-                      <strong>解密后，能读取数据库文件的人无需密钥即可查看其中的数据。</strong>
+                      <strong>解密后，能读取数据库文件的人无需根秘钥即可查看其中的数据。</strong>
                     </p>
-                    <p>Islune 将进入维护，完成后会重新启动。备份与同步仍使用现有密钥。</p>
+                    <p>Islune 将进入维护，完成后会重新启动。备份与同步仍使用现有根秘钥。</p>
                   </>
                 ) : (
                   <p>

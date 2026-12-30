@@ -16,7 +16,11 @@ plugin-data/chunks/<插件ID的SHA-256>/<修订UUID>/<8位块号>.enc
 backups/<backup-name>.islune-backup
 backups/<backup-name>.metadata.enc
 snapshots/<12位时间窗口>.snapshot.enc
+metadata/pairing/<过期秒数>-<会话 UUID>/offer
+metadata/pairing/<过期秒数>-<会话 UUID>/request
 ```
+
+[配对临时对象](pairing.md)只在克隆同步配置时创建，不进入变更日志、快照和备份。过期秒数为 10 位 Unix 时间戳。
 
 ## 变更
 
@@ -52,6 +56,6 @@ snapshots/<12位时间窗口>.snapshot.enc
 
 ## 身份校验
 
-上传之前先认证 `metadata/key-checks/` 中的现有密钥校验对象。旧 Vault 没有校验对象时先认证已有目录、变更、附件清单或备份 metadata。首次空 Vault 的设备必须通过恢复密钥或口令共享同一数据密钥。
+上传之前先认证 `metadata/key-checks/` 中的现有密钥校验对象。旧 Vault 没有校验对象时先认证已有目录、变更、附件清单或备份 metadata。首次空 Vault 的设备必须使用同一根秘钥，可直接导入或通过保护口令获取。
 
 设备数据目录不能复制后并行运行。恢复会分配新 Device ID 并重置本地序号。检测到相同设备相同序号对应不同 Operation ID 时报告错误，受影响的序号不能无声覆盖。
