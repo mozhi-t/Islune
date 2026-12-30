@@ -86,6 +86,8 @@ export const uiClassNames = [
   'clone-scan-actions',
   'clone-status',
   'clone-time',
+  'clone-time-label',
+  'clone-time-value',
   'clone-waiting',
   'clone-warning',
   'color-area',

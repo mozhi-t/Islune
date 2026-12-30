@@ -4,8 +4,9 @@ import { Check, CheckCircle2, Copy, LoaderCircle, RefreshCw, ShieldCheck } from 
 import { flushAll } from '../../services/autosave';
 import { canRetry, share, type Invitation, type ShareStatus } from './protocol';
 import { Remaining, useRemaining, VerificationCode } from './PairingStatus';
+import { previewCode, previewInvitation } from './preview';
 
-export function ShareDialog({ onClose }: { onClose: () => void }) {
+export function ShareDialog({ preview, onClose }: { preview: boolean; onClose: () => void }) {
   const [invite, setInvite] = useState<Invitation>();
   const [status, setStatus] = useState<ShareStatus>({ state: 'waiting' });
   const [error, setError] = useState('');
@@ -14,6 +15,7 @@ export function ShareDialog({ onClose }: { onClose: () => void }) {
   const [copyState, setCopyState] = useState<'done' | 'failed'>();
   const remaining = useRemaining(invite?.expiresAt);
   const live = useRef(false);
+  const generation = useRef(0);
   const active = useRef('');
   const polling = useRef(false);
   const locked = useRef(false);
@@ -34,6 +36,10 @@ export function ShareDialog({ onClose }: { onClose: () => void }) {
     setInvite(undefined);
     setStatus({ state: 'waiting' });
     try {
+      if (preview) {
+        setInvite(previewInvitation(++generation.current));
+        return;
+      }
       await flushAll();
       if (!live.current) return;
       const next = await share<Invitation>({ action: 'start' });
@@ -82,9 +88,17 @@ export function ShareDialog({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     if (!invite || done || expired || error || busy) return;
+    if (preview) {
+      if (status.state !== 'delivering') return;
+      const timer = window.setTimeout(() => {
+        setStatus({ state: 'bound' });
+        setInvite(undefined);
+      }, 1800);
+      return () => window.clearTimeout(timer);
+    }
     const timer = window.setInterval(() => void poll(invite.id), 2200);
     return () => window.clearInterval(timer);
-  }, [invite, done, expired, error, busy]);
+  }, [invite, done, expired, error, busy, preview, status.state]);
 
   useEffect(() => {
     if (expired) {
@@ -96,6 +110,10 @@ export function ShareDialog({ onClose }: { onClose: () => void }) {
 
   async function approve(code: string) {
     if (locked.current) return;
+    if (preview) {
+      setStatus({ state: 'delivering' });
+      return;
+    }
     locked.current = true;
     setBusy(true);
     setError('');
@@ -150,17 +168,21 @@ export function ShareDialog({ onClose }: { onClose: () => void }) {
       onOpenChange={(open) => {
         if (!open) void close();
       }}
-      title={done ? '设备已绑定' : '分享同步配置'}
+      title={preview ? '分享同步配置（预演）' : done ? '设备已绑定' : '分享同步配置'}
       closeButtonVariant="outline"
       dismissable={!busy}
-      headingActions={remaining !== null && !done ? <Remaining seconds={remaining} /> : undefined}
     >
       <div className="clone-panel">
+        {remaining !== null && !done && <Remaining seconds={remaining} />}
         {done ? (
           <div className="clone-status" role="status">
             <CheckCircle2 size={42} strokeWidth={1.6} aria-hidden />
-            <h3>新设备已接收配置</h3>
-            <p>链接已失效。新设备将继续首次同步，本机可以照常使用。</p>
+            <h3>{preview ? '分享预演完成' : '新设备已接收配置'}</h3>
+            <p>
+              {preview
+                ? '没有绑定真实设备，也没有发送配置或根秘钥。'
+                : '链接已失效。新设备将继续首次同步，本机可以照常使用。'}
+            </p>
           </div>
         ) : expired ? (
           <p role="alert">同步链接已过期，请重新生成。</p>
@@ -171,12 +193,16 @@ export function ShareDialog({ onClose }: { onClose: () => void }) {
         ) : !invite ? (
           <p role="status">正在生成加密邀请…</p>
         ) : status.state === 'approval' ? (
-          <VerificationCode source code={status.code} />
+          <VerificationCode source code={status.code} preview={preview} />
         ) : status.state === 'delivering' ? (
           <div className="clone-status" role="status">
             <ShieldCheck size={38} aria-hidden />
             <h3>已授权，等待新设备完成配置</h3>
-            <p>请保持此窗口打开。停止分享后，已接收的配置仍可使用。</p>
+            <p>
+              {preview
+                ? '正在模拟新设备接收配置。'
+                : '请保持此窗口打开。停止分享后，已接收的配置仍可使用。'}
+            </p>
           </div>
         ) : (
           <>
@@ -214,7 +240,9 @@ export function ShareDialog({ onClose }: { onClose: () => void }) {
               等待设备连接
             </div>
             <p className="clone-caption">
-              在新设备上扫码或粘贴链接，再回到这里确认授权。请勿转发给他人。
+              {preview
+                ? '点击「模拟设备连接」即可预演核对和授权。'
+                : '在新设备上扫码或粘贴链接，再回到这里确认授权。请勿转发给他人。'}
             </p>
           </>
         )}
@@ -243,6 +271,14 @@ export function ShareDialog({ onClose }: { onClose: () => void }) {
               重新生成
             </Button>
           ) : null)}
+        {preview && invite && status.state === 'waiting' && !expired && (
+          <Button
+            variant="primary"
+            onClick={() => setStatus({ state: 'approval', code: previewCode })}
+          >
+            模拟设备连接
+          </Button>
+        )}
       </DialogFooter>
     </Dialog>
   );

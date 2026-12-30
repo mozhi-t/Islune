@@ -29,12 +29,17 @@
         "VerificationCode"
       ],
       "styles": "./ui/recipes.css",
-      "note": "粘贴或扫描邀请链接，核对授权码，显示验证进度并选择如何处理本地数据。"
+      "note": "粘贴或扫描邀请链接，核对授权码，显示验证进度并选择如何处理本地数据。预演使用只读演示链接，不调用摄像头。"
+    },
+    "apps/desktop/src/components/RollingDigit.tsx#RollingDigit": {
+      "presentation": ["i"],
+      "styles": "./ui/recipes.css",
+      "note": "主页进度和克隆倒计时共用的数字滚动效果，数位变化时向上滚动一格。"
     },
     "apps/desktop/src/components/sync-clone/PairingStatus.tsx#Remaining": {
-      "presentation": ["Clock3"],
+      "presentation": ["Clock3", "RollingDigit"],
       "styles": "./ui/recipes.css",
-      "note": "显示本次邀请的剩余时间。"
+      "note": "在配对弹窗标题下方的正文中独占一行，居中显示剩余时间，最后一分钟使用危险色。"
     },
     "apps/desktop/src/components/sync-clone/PairingStatus.tsx#VerificationCode": {
       "presentation": ["ShieldCheck"],
@@ -63,7 +68,7 @@
         "VerificationCode"
       ],
       "styles": "./ui/recipes.css",
-      "note": "用共享对话框与二维码展示临时邀请，允许用户核对配对码后授权或取消。"
+      "note": "展示临时邀请，允许用户核对配对码后授权或取消。预演可用模拟设备连接按钮触发授权。"
     },
     "apps/desktop/src/components/sync-clone/SyncClone.tsx#IncomingClone": {
       "presentation": ["JoinDialog"],
@@ -76,12 +81,15 @@
         "Dialog",
         "JoinDialog",
         "MonitorUp",
+        "PreviewSync",
         "ScanLine",
+        "SettingRow",
         "ShareDialog",
-        "Suspense"
+        "Suspense",
+        "Toggle"
       ],
       "styles": "./ui/recipes.css",
-      "note": "选择源设备或新设备，进入对应的配对流程。"
+      "note": "选择源设备或新设备。开发者可在预演和真实配对间切换，开启仅预演时锁定为演示数据。"
     },
     "apps/desktop/src/pages/settings/UpdateSettings.tsx#UpdateSettings": {
       "presentation": [
@@ -751,11 +759,6 @@
       "styles": "./ui/recipes.css",
       "note": "时钟、日历、进度与金句采用共享样式绘制，按卡片尺寸自动调整内容。"
     },
-    "apps/desktop/src/pages/dashboard/SystemWidget.tsx#RollingDigit": {
-      "presentation": [],
-      "styles": "./ui/recipes.css",
-      "note": "时钟、日历、进度与金句采用共享样式绘制，按卡片尺寸自动调整内容。"
-    },
     "apps/desktop/src/pages/dashboard/PersonalWidgets.tsx#PersonalDialog": {
       "presentation": [
         "Button",
@@ -961,6 +964,7 @@
         "SettingRow",
         "StartupPreview",
         "StorageVerification",
+        "SyncClone",
         "Toggle"
       ],
       "styles": "./ui/recipes.css",
@@ -1278,11 +1282,12 @@
   },
   "presentations": {
     "apps/desktop/src/shell/SoftwareUpdate.tsx": "24f64893e1db27e06fca91f6a88d9cb5d42b9416ad7e7830b386461b89ef0951",
-    "apps/desktop/src/components/sync-clone/JoinDialog.tsx": "4990fb565003c9f02c244e9b81ecf7681f5bb83e98fde4b0b75377388825b47a",
-    "apps/desktop/src/components/sync-clone/PairingStatus.tsx": "eaba207ee74a53813f6c6795268a3ec4d92be874db531eacdc055c7158b78f24",
+    "apps/desktop/src/components/sync-clone/JoinDialog.tsx": "fd1e621d67d5c292c64725e56ed263fb0978461f778b3d4d917570e7e8716f8f",
+    "apps/desktop/src/components/RollingDigit.tsx": "789557e15406d8140d282e2edb9ec58dabdb01267111833ffbafbbc93d3202a4",
+    "apps/desktop/src/components/sync-clone/PairingStatus.tsx": "2784e6a14e6eaa890d6938b2d1fe4b3011f835c0d2e3b37f803bccb2e33e2d4c",
     "apps/desktop/src/components/sync-clone/QrScanner.tsx": "ddf41c6daf4fd1cd9a47066557dc8649e053a583ac41424ae2111ffd08cf359d",
-    "apps/desktop/src/components/sync-clone/ShareDialog.tsx": "6627c99d01e958c5572befa3fce23e52827ff23b1581522028ebe9065e438fe4",
-    "apps/desktop/src/components/sync-clone/SyncClone.tsx": "427e6aad68c21493508cb27e2a6fe8b1d80560e6bdd6dfb5dc92bc1a66316e87",
+    "apps/desktop/src/components/sync-clone/ShareDialog.tsx": "76fe5c4fd4a55a187b7b05671734c356d2cc65ec17c391c6f8619766640b97b3",
+    "apps/desktop/src/components/sync-clone/SyncClone.tsx": "e38c1d56bbfe226bb62f67dec9b3e5f726c8c15c11540b62c7be7ab1210c396d",
     "apps/desktop/src/pages/settings/UpdateSettings.tsx": "e6f435662719c68bd0c61d97b7b5682463e17d10ff4f4867853d28c13f9d5acf",
     "apps/desktop/src/pages/plugins/CatalogPluginUpdates.tsx": "4b02daadc9028a5f06580e59431116e1f03ef6843a494811602b50583fba957d",
     "apps/desktop/src/components/NotificationPopup.tsx": "4ec878f8e443fa454cee05968745316f1e4f3593c179903fdaf22b82fec0e153",
@@ -1305,7 +1310,7 @@
     "apps/desktop/src/components/ShortcutSettings.tsx": "9bef2088668e2f51b477f830a9f714275c2b3245592b960aae0767687fde59af",
     "apps/desktop/src/components/StorageDigits.tsx": "3487bbb2964aa6aa777a2354318d9df58ac226738aa93f2b68c54e6324025e1b",
     "apps/desktop/src/pages/dashboard/Dashboard.tsx": "8db037dd27a0c8b738e0d1dad30bf78e7919139c250e189bc7e5f1bda0a0da04",
-    "apps/desktop/src/pages/dashboard/SystemWidget.tsx": "0bf1c1a0b549a2891faecf15c53460894a5a1cf36c7a1923e6ad0951851dfdba",
+    "apps/desktop/src/pages/dashboard/SystemWidget.tsx": "4007dde851ef5ce7f02723b7a92807023cf7ccd767302a378b925594e6068fa0",
     "apps/desktop/src/pages/dashboard/WidgetGrid.tsx": "a3ebce395741cf3cb33a1664cdd7478da488e7fa01c67f782a9f12237e4d00f2",
     "apps/desktop/src/pages/dashboard/WidgetPicker.tsx": "038d4b881c9a8b362c24ae16124dc11315f59954b30ef5283c223b1d20ebc891",
     "apps/desktop/src/pages/dashboard/PersonalWidgets.tsx": "6d6f493aa01440f1e6bbf067961193b976f4a0d93d504b53392e21a8fec589a1",
@@ -1321,7 +1326,7 @@
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "9f63367c567cb6f4af5d90eb5adaa705de4e81d3521487bffbc5cef4e61f86be",
     "apps/desktop/src/pages/settings/AutomaticDisturbSettings.tsx": "62fc08beaee453090f2012243e956b6a09f1f91dea23854dcf32ef78e8a45c1f",
     "apps/desktop/src/pages/settings/BackupRestore.tsx": "ab9d3ded5053b68cbb40510bbcc668be6898cab0a312a90326458a8632926b2f",
-    "apps/desktop/src/pages/settings/DeveloperSettings.tsx": "05aec990a0c2a6e35f8740024736c99ef6fe264d9b32c48e49a0777a657622a0",
+    "apps/desktop/src/pages/settings/DeveloperSettings.tsx": "1432c79b88ef6fb91c10eaa9bc773afea3cbb861e3c1d8183f1b1b6a8e631715",
     "apps/desktop/src/pages/settings/NotificationSettings.tsx": "909d39bb4e5d3a4909938ca75d15e731ef278c178e0148977e8d0dfd921ee486",
     "apps/desktop/src/pages/settings/ProtectionPassphraseDialog.tsx": "93a4f106a551e50cea3e3629820900bd1f89efa253bc1eff3d73ccd523106d98",
     "apps/desktop/src/pages/settings/ProtectionPassphraseFields.tsx": "90c05930a79046a0f722dedcb0e762cebf69aa85ad43f90bd65059461a11037d",
@@ -1332,9 +1337,9 @@
     "apps/desktop/src/pages/settings/StorageActions.tsx": "2183a62d09584ebe33acbd649f376908deaa6c41bc471ed104818930a1a1ab46",
     "apps/desktop/src/pages/settings/StorageAnalysis.tsx": "db8a701d3bb63178acd2864dc5fe7991cd8d1503afa1c805c45193673d8e8030",
     "apps/desktop/src/pages/settings/StorageSourceSettings.tsx": "c04c94454e332758dd61949a0b8bfc70a0d137d8bcf0e41a2f4deb35b1c2c77f",
-    "apps/desktop/src/pages/settings/StorageVerification.tsx": "8f8ec965a30f23786e49dc9eca73ceaf1766c8b07e373fcda2078911cba4cc78",
+    "apps/desktop/src/pages/settings/StorageVerification.tsx": "04eccbd82f56856e736470dd99a11ba6c0b216a3b937f2a59929561dcf139825",
     "apps/desktop/src/pages/settings/RetainedDatabases.tsx": "5686d8300a257f5a5eba8ba7026f804f2590894f5428fc30a57923f94d2cd9fc",
-    "apps/desktop/src/pages/settings/SyncSettings.tsx": "e554cb48686f55f961cf521afc3dea5a5bed74af4fc218172534922fb9c3b430",
+    "apps/desktop/src/pages/settings/SyncSettings.tsx": "c00d1b1c5f518eddf054fd1a3ed6555e24fa2089f19a6e0a6a939cf2254231d1",
     "apps/desktop/src/shell/CommandPalette.tsx": "69d23ba46dbdf7513b04c0ef592f85a108ac9914647113767bb7835d8b3ab156",
     "apps/desktop/src/shell/WindowChrome.tsx": "fa208b925f2fe60886bba9a1f8a8a0ba2b6e594a74d44ecf1b3890b22ea26af6",
     "apps/desktop/src/app/PrivacyGate.tsx": "03d09bc8a72960aaf7c9c43ed006840a626d95a2607a199ae1e6763056ae0cee",

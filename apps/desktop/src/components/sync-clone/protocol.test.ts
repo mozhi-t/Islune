@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { canRetry, countdown, isCloneLink, prefix } from './protocol';
+import { previewInvitation } from './preview';
 
 describe('sync pairing inputs and states', () => {
   it('uses the same app-only link syntax for camera, image, paste and OS hand-off', () => {
@@ -23,6 +24,15 @@ describe('sync pairing inputs and states', () => {
       '00:01',
       '00:00',
     ]);
+  });
+  it('keeps developer invitations separate from live links and resets the timer on regeneration', () => {
+    const first = previewInvitation(1, 10_000);
+    const second = previewInvitation(2, 38_000);
+    expect(first.expiresAt).toBe(610);
+    expect(second.expiresAt).toBe(638);
+    expect(first.link).not.toBe(second.link);
+    expect(isCloneLink(first.link)).toBe(false);
+    expect(isCloneLink(second.link)).toBe(false);
   });
   it('keeps a device session available on transient failures only', () => {
     expect(canRetry({ code: 'PAIRING_NETWORK' })).toBe(true);

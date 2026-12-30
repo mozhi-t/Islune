@@ -260,8 +260,10 @@ svg {
   background: var(--accent-soft);
   margin-bottom: 6px;
 }
-.spin {
-  animation: spin 1s linear infinite;
+@media (prefers-reduced-motion: no-preference) {
+  .spin {
+    animation: spin 1s linear infinite;
+  }
 }
 .action-group {
   display: flex;

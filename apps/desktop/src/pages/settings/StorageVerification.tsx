@@ -17,6 +17,7 @@ const steps = {
   syncCheck: ['检查同步目录', '请检查凭据的列举和读取权限。'],
   checkRoot: ['检查客户端根秘钥', '请确认系统凭据存储可用，并核对根秘钥来自此存储桶。'],
   changeRoot: ['迁移本地数据库并更换根秘钥', '请检查本地磁盘空间和数据目录的访问权限。'],
+  previewRestart: ['模拟重启并准备首次同步', ''],
   syncPlan: ['准备首次同步', '请检查对象存储连接和访问权限。'],
   trySnapshot: ['正在尝试从快照同步', '请检查快照目录的读取权限。'],
   downloadSnapshot: ['下载云端快照', '请检查网络、读取权限和本地磁盘空间。'],
@@ -103,6 +104,7 @@ const previewPassphrase = 'Islune-Demo-Passphrase';
 async function runPreview(
   request: Request,
   update: (progress: Progress) => void,
+  clone: boolean,
 ): Promise<Outcome> {
   async function stage(step: Step, count?: Progress['count'], duration = 400) {
     update({ step, count });
@@ -133,6 +135,7 @@ async function runPreview(
       };
     case 'confirmSync':
       await stage('changeRoot', undefined, 650);
+      if (clone) await stage('previewRestart', undefined, 650);
       await stage('trySnapshot');
       await stage('downloadSnapshot');
       await stage('applySnapshot');
@@ -166,12 +169,13 @@ export function StorageVerification({
   onRefresh,
 }: {
   resume?: boolean;
-  preview?: boolean;
+  preview?: boolean | { clone: LocalDataChoice };
   cloudKeyBackupEnabled?: boolean;
   passphraseSet?: boolean;
   onClose: () => void;
   onRefresh?: () => void;
 }) {
+  const clonePreview = typeof preview === 'object' ? preview.clone : undefined;
   const running = useRef(false);
   const started = useRef(false);
   const job = useRef<string>(crypto.randomUUID());
@@ -229,7 +233,7 @@ export function StorageVerification({
       };
       let outcome: Outcome;
       if (preview) {
-        outcome = await runPreview(request, update);
+        outcome = await runPreview(request, update, !!clonePreview);
       } else {
         unsubscribe = await listen<Progress & { id: string }>(
           'storage-verification-progress',
@@ -289,6 +293,15 @@ export function StorageVerification({
   useEffect(() => {
     if (started.current) return;
     started.current = true;
+    if (clonePreview) {
+      void execute({
+        action: 'confirmSync',
+        changesRoot: true,
+        vaultId: 'clone-preview',
+        localData: clonePreview,
+      });
+      return;
+    }
     if (preview || !resume) {
       void execute({ action: 'begin' });
       return;
@@ -362,7 +375,15 @@ export function StorageVerification({
       onOpenChange={(open) => {
         if (!open) void close();
       }}
-      title={preview ? '验证存储源（预演）' : paired ? '快速配置同步' : '验证存储源'}
+      title={
+        clonePreview
+          ? '快速配置同步（预演）'
+          : preview
+            ? '验证存储源（预演）'
+            : paired
+              ? '快速配置同步'
+              : '验证存储源'
+      }
     >
       <div
         className="storage-verification"
@@ -527,7 +548,7 @@ export function StorageVerification({
                     </>
                   )}
                 </p>
-                {!!view.conflicts && (
+                {!clonePreview && !!view.conflicts && (
                   <p>
                     还有 {view.conflicts} 条记录需要你选择版本，可在「同步与备份 →
                     需要你决定的冲突」处理。
@@ -618,6 +639,7 @@ export function StorageVerification({
             </Button>
           ))}
         {view.kind === 'complete' &&
+          !clonePreview &&
           !view.passphraseSaved &&
           !view.alreadyVerified &&
           (preview || !passphraseSet) && (

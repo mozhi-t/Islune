@@ -956,14 +956,6 @@
     stroke: currentColor;
   }
 }
-@keyframes roll-digit {
-  from {
-    transform: translateY(100%);
-  }
-  to {
-    transform: translateY(0);
-  }
-}
 @keyframes change-verse {
   from {
     opacity: 0;
@@ -971,9 +963,6 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .rolling-digit[data-previous] {
-    animation: roll-digit 240ms var(--ease-out);
-  }
   .verse > span {
     animation: change-verse 240ms var(--ease-out);
   }
@@ -1166,17 +1155,6 @@
 .elapsed-value b .integer-slot {
   display: inline-block;
   overflow: hidden;
-}
-.rolling-digit {
-  display: block;
-  font-style: normal;
-  position: relative;
-}
-.rolling-digit[data-previous]::before {
-  position: absolute;
-  bottom: 100%;
-  left: 0;
-  content: attr(data-previous);
 }
 .elapsed-value b > span:where(:not(.integer-slot)) {
   display: inline-block;

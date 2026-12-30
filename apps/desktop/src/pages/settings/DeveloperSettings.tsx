@@ -16,6 +16,7 @@ import {
 } from '@islune/ui';
 import { Copy } from 'lucide-react';
 import { QueryError } from '../../components/QueryState';
+import { SyncClone } from '../../components/sync-clone/SyncClone';
 import { settings } from '../../services/core';
 import { displayDesktopVersion } from '../../services/desktop-version';
 import { StartupPreview } from '../../app/StartupGate';
@@ -37,10 +38,10 @@ const developerOptions = queryOptions({
   },
 });
 
-export function useDeveloperPreview() {
+export function useDeveloperOptions() {
   return useQuery({
     ...developerOptions,
-    select: ({ enabled, preview }) => enabled && preview,
+    select: ({ enabled, preview }) => ({ enabled, preview: enabled && preview }),
     enabled: isTauri(),
   });
 }
@@ -48,10 +49,11 @@ export function useDeveloperPreview() {
 export function DeveloperSettings() {
   const desktop = isTauri();
   const client = useQueryClient();
-  const preference = useQuery({ ...developerOptions, enabled: desktop });
+  const preference = useDeveloperOptions();
   const [startupPreview, setStartupPreview] = useState(false);
   const closeStartupPreview = useCallback(() => setStartupPreview(false), []);
   const [verificationOpen, setVerificationOpen] = useState(false);
+  const [cloneOpen, setCloneOpen] = useState(false);
   const [pluginPreview, setPluginPreview] = useState<PreviewOutcome>();
   const save = useMutation({
     mutationFn: ({ key, value }: { key: keyof typeof keys; value: boolean }) =>
@@ -150,6 +152,15 @@ export function DeveloperSettings() {
           </Button>
         </SettingRow>
         <SettingRow
+          id="setting-preview-sync-clone"
+          title="预演克隆同步配置"
+          description="用预设链接和核对码体验两台设备的配对与首次同步。无需配置存储源。"
+        >
+          <Button variant="outline" disabled={disabled} onClick={() => setCloneOpen(true)}>
+            预演克隆
+          </Button>
+        </SettingRow>
+        <SettingRow
           id="setting-preview-storage-verification"
           title="存储源验证"
           description={
@@ -168,6 +179,7 @@ export function DeveloperSettings() {
         </SettingRow>
       </SettingGroup>
       {startupPreview && <StartupPreview onClose={closeStartupPreview} />}
+      {cloneOpen && <SyncClone mode="preview" onClose={() => setCloneOpen(false)} />}
       {verificationOpen && (
         <StorageVerification preview onClose={() => setVerificationOpen(false)} />
       )}

@@ -15,7 +15,7 @@ import StorageMaintenance from '../../app/StorageMaintenance';
 import type { StoragePreview } from '../../app/storage-preview';
 import { flushAll } from '../../services/autosave';
 import { call } from '../../services/core';
-import { useDeveloperPreview } from './DeveloperSettings';
+import { useDeveloperOptions } from './DeveloperSettings';
 import { PrivacyPasswordSettings } from './PrivacyPasswordSettings';
 
 interface PrivacyStatus {
@@ -49,7 +49,7 @@ export function PrivacySettings() {
     queryFn: () => call<PrivacyStatus>('privacy_status'),
     enabled: desktop,
   });
-  const previewMode = useDeveloperPreview().data === true;
+  const previewMode = useDeveloperOptions().data?.preview === true;
   const [capturePreview, setCapturePreview] = useState<boolean>();
   const [encryptionPreview, setEncryptionPreview] = useState<boolean>();
   const [captureBusy, setCaptureBusy] = useState(false);

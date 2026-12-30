@@ -4,6 +4,7 @@ import { flushAll } from '../../services/autosave';
 import { canRetry, isCloneLink, prefix, receive, stages, type LocalData } from './protocol';
 import { QrScanner } from './QrScanner';
 import { Remaining, useRemaining, VerificationCode } from './PairingStatus';
+import { previewCode, previewInvitation } from './preview';
 
 type Screen =
   'input' | 'connecting' | 'waiting' | 'verifying' | 'choose' | 'discard' | 'restarting';
@@ -15,13 +16,16 @@ interface RequestSent {
 export function JoinDialog({
   initialLink = '',
   fresh,
+  onPreviewSync,
   onClose,
 }: {
   initialLink?: string;
   fresh?: boolean;
+  onPreviewSync?: (choice: LocalData) => void;
   onClose: () => void;
 }) {
-  const [link, setLink] = useState(initialLink);
+  const preview = !!onPreviewSync;
+  const [link, setLink] = useState(() => (preview ? previewInvitation().link : initialLink));
   const [screen, setScreen] = useState<Screen>('input');
   const [request, setRequest] = useState<RequestSent>();
   const [progress, setProgress] = useState('');
@@ -52,7 +56,7 @@ export function JoinDialog({
     disconnect();
     setRequest(undefined);
     setRetry(null);
-    setLink('');
+    setLink(preview ? previewInvitation().link : '');
     setError('');
     setScreen('input');
   }
@@ -63,6 +67,11 @@ export function JoinDialog({
   }
 
   async function connect() {
+    if (preview) {
+      setRequest({ code: previewCode, expiresAt: previewInvitation().expiresAt });
+      setScreen('waiting');
+      return;
+    }
     const value = link.trim();
     if (!isCloneLink(value)) {
       setError('请粘贴完整的 Islune 同步链接。');
@@ -94,6 +103,12 @@ export function JoinDialog({
   }
 
   async function apply(localData?: LocalData) {
+    if (onPreviewSync) {
+      if (localData) return onPreviewSync(localData);
+      setProgress(stages.connection);
+      setScreen('verifying');
+      return;
+    }
     if (sending.current || !session.current) return;
     sending.current = true;
     setError('');
@@ -137,10 +152,20 @@ export function JoinDialog({
   }
 
   useEffect(() => {
-    if (screen !== 'waiting' || expired || error) return;
+    if (preview || screen !== 'waiting' || expired || error) return;
     const timer = window.setInterval(() => void check(), 2200);
     return () => window.clearInterval(timer);
-  }, [screen, expired, error]);
+  }, [preview, screen, expired, error]);
+
+  useEffect(() => {
+    if (!preview || screen !== 'verifying') return;
+    const steps = [stages.bucket, stages.key, stages.checkRoot];
+    const timers = steps.map((step, index) =>
+      window.setTimeout(() => setProgress(step), 500 * (index + 1)),
+    );
+    timers.push(window.setTimeout(() => setScreen('choose'), 500 * (steps.length + 1)));
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [preview, screen]);
 
   function changeLink(next: string) {
     disconnect();
@@ -152,15 +177,15 @@ export function JoinDialog({
   return (
     <Dialog
       open
-      title={choosing ? '如何处理本地数据？' : '快速配置同步'}
+      title={(choosing ? '如何处理本地数据？' : '快速配置同步') + (preview ? '（预演）' : '')}
       closeButtonVariant="outline"
       dismissable={!busy}
       onOpenChange={(open) => {
         if (!open && !busy) onClose();
       }}
-      headingActions={remaining !== null && !busy ? <Remaining seconds={remaining} /> : undefined}
     >
       <div className="clone-panel">
+        {remaining !== null && !busy && <Remaining seconds={remaining} />}
         {busy ? (
           <div className="clone-status" role="status">
             <h3>{progress}</h3>
@@ -169,7 +194,11 @@ export function JoinDialog({
                 <ProgressBar.Fill />
               </ProgressBar.Track>
             </ProgressBar>
-            <p>请保持网络连接。完成验证后，Islune 将重启并自动同步。</p>
+            <p>
+              {preview
+                ? '正在使用演示数据模拟验证，不会连接真实存储源。'
+                : '请保持网络连接。完成验证后，Islune 将重启并自动同步。'}
+            </p>
           </div>
         ) : expired ? (
           <p role="alert">同步链接已过期，请在源设备重新生成。</p>
@@ -179,6 +208,7 @@ export function JoinDialog({
               <Textarea
                 rows={3}
                 value={link}
+                readOnly={preview}
                 placeholder={prefix + '…'}
                 maxLength={2048}
                 autoComplete="off"
@@ -187,14 +217,24 @@ export function JoinDialog({
                 onChange={(event) => changeLink(event.target.value)}
               />
             </Field>
-            <QrScanner onLink={changeLink} disabled={busy} />
-            <p className="clone-caption">
-              仅使用自己设备生成的链接。连接后请在源设备核对数字并授权。
-              {fresh ? '授权后将直接创建数据库并同步。' : '如有本地数据，你可以先选择如何处理。'}
-            </p>
+            {preview ? (
+              <p className="clone-caption">
+                已填入演示链接。点击「连接源设备」即可预演，无需扫码或使用其他设备。
+              </p>
+            ) : (
+              <>
+                <QrScanner onLink={changeLink} disabled={busy} />
+                <p className="clone-caption">
+                  仅使用自己设备生成的链接。连接后请在源设备核对数字并授权。
+                  {fresh
+                    ? '授权后将直接创建数据库并同步。'
+                    : '如有本地数据，你可以先选择如何处理。'}
+                </p>
+              </>
+            )}
           </>
         ) : !error && screen === 'waiting' && request ? (
-          <VerificationCode code={request.code} />
+          <VerificationCode code={request.code} preview={preview} />
         ) : !error && choosing ? (
           <div className="storage-verification-content">
             <h3>{screen === 'discard' ? '确定仅使用云端数据？' : '根秘钥已验证'}</h3>
@@ -203,7 +243,11 @@ export function JoinDialog({
                 ? '本地独有的记录、附件和插件数据不会合并到新数据库。'
                 : '合并会将本地独有的记录和主页布局同步到云端，冲突内容留待你选择。舍弃后将只使用云端数据。'}
             </p>
-            <p>Islune 将重启并更换根秘钥。原数据库会保留 7 天，可在「数据管理」中查看。</p>
+            <p>
+              {preview
+                ? '两种选择都使用演示数据，不会重启、换钥或改动本地数据库。'
+                : 'Islune 将重启并更换根秘钥。原数据库会保留 7 天，可在「数据管理」中查看。'}
+            </p>
           </div>
         ) : null}
         {!expired && error && (
@@ -228,6 +272,10 @@ export function JoinDialog({
           ) : screen === 'input' ? (
             <Button variant="primary" disabled={!link.trim()} onClick={() => void connect()}>
               连接源设备
+            </Button>
+          ) : preview && screen === 'waiting' ? (
+            <Button variant="primary" onClick={() => void apply()}>
+              模拟授权
             </Button>
           ) : screen === 'choose' ? (
             <>

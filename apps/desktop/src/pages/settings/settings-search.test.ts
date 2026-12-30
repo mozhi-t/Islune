@@ -32,3 +32,11 @@ it.each(['快速配置同步', '换机', '二维码', '同步链接'])(
     });
   },
 );
+
+it('finds the clone rehearsal in developer settings', () => {
+  expect(findSettings('预演克隆', false)[0]).toMatchObject({
+    section: 'about',
+    subpage: 'developer',
+    id: 'setting-preview-sync-clone',
+  });
+});

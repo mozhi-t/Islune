@@ -2477,11 +2477,143 @@ async function cloneFixture(page: Page, configured = true, incoming = false) {
   await expect(page.getByRole('button', { name: '开始克隆' })).toBeVisible();
 }
 
+async function expectPreviewOnly(page: Page) {
+  expect(
+    await page.evaluate(() => ({
+      clone: Reflect.get(window, 'pairingMock').calls,
+      storage: Reflect.get(window, '__storagePreviewCalls'),
+      config: sessionStorage.getItem('sync.config'),
+    })),
+  ).toEqual({ clone: [], storage: [], config: null });
+}
+
+test('sync clone developer preview works without a source or the preview-only preference', async ({
+  page,
+}, testInfo) => {
+  await cloneFixture(page, false);
+  await page.goto('/settings?section=about&page=developer');
+  const launch = page.getByRole('button', { name: '预演克隆', exact: true });
+  await expect(launch).toBeDisabled();
+  await page.getByRole('switch', { name: '开发者模式' }).press('Space');
+  await expect(launch).toBeEnabled();
+  await expect(page.getByRole('switch', { name: '仅预演设置动效' })).not.toBeChecked();
+  await launch.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAccessibleName('克隆同步配置（预演）');
+  await expect(dialog.getByRole('switch')).toHaveCount(0);
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click();
+  await page
+    .getByRole('navigation', { name: '设置分类' })
+    .getByRole('button', { name: '同步与备份' })
+    .click();
+  const start = page.getByRole('button', { name: '开始克隆' });
+  await start.click();
+  const toggle = dialog.getByRole('switch', { name: '预演模式' });
+  await expect(toggle).toBeChecked();
+  const source = dialog.getByRole('button', { name: /我是源设备/ });
+  await expect(source).toBeEnabled();
+  await dialog.screenshot({
+    path: testInfo.outputPath('preview-roles.png'),
+    animations: 'disabled',
+  });
+  await toggle.press('Space');
+  await expect(source).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: /我是新设备/ })).toBeEnabled();
+  await toggle.press('Space');
+  await source.click();
+  await expect(dialog).toHaveAccessibleName('分享同步配置（预演）');
+  const link = dialog.getByRole('textbox', { name: '同步链接' });
+  await expect(link).toHaveValue(/^islune:\/\/sync\/clone\/preview\/1\//);
+  await expect(dialog.getByRole('img', { name: '同步配置二维码' })).toBeVisible();
+  await expect(dialog.locator('.dialog-body').getByRole('timer')).toBeVisible();
+  await dialog.screenshot({
+    path: testInfo.outputPath('preview-share.png'),
+    animations: 'disabled',
+  });
+  await dialog.getByRole('button', { name: '重新生成' }).click();
+  await expect(link).toHaveValue(/^islune:\/\/sync\/clone\/preview\/2\//);
+  await dialog.getByRole('button', { name: '模拟设备连接' }).click();
+  await expect(dialog).toContainText('1601 4855');
+  await dialog.getByRole('button', { name: '允许连接' }).click();
+  await expect(dialog).toContainText('分享预演完成');
+  await expect(dialog.getByRole('timer')).toHaveCount(0);
+  await dialog.getByRole('button', { name: '完成' }).click();
+  await start.click();
+  await source.click();
+  await dialog.getByRole('button', { name: '取消分享' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expectPreviewOnly(page);
+});
+
+test('sync clone rehearses authorization, migration and first sync entirely with preset data', async ({
+  page,
+}, testInfo) => {
+  await cloneFixture(page, false);
+  await page.evaluate(() => sessionStorage.setItem('ui.developerMode', 'true'));
+  await page.reload();
+  await page.getByRole('button', { name: '开始克隆' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: /我是新设备/ }).click();
+  await expect(dialog).toHaveAccessibleName('快速配置同步（预演）');
+  const link = dialog.getByRole('textbox', { name: '同步链接' });
+  await expect(link).toHaveValue(/^islune:\/\/sync\/clone\/preview\//);
+  await expect(link).not.toBeEditable();
+  await expect(dialog.locator('input[type=file],video')).toHaveCount(0);
+  await dialog.getByRole('button', { name: '连接源设备' }).click();
+  await expect(dialog.locator('.dialog-body').getByRole('timer')).toBeVisible();
+  await expect(dialog).toContainText('1601 4855');
+  await dialog.screenshot({
+    path: testInfo.outputPath('preview-wait.png'),
+    animations: 'disabled',
+  });
+  await dialog.getByRole('button', { name: '模拟授权' }).click();
+  await expect(dialog.getByRole('progressbar')).toBeVisible();
+  await dialog.getByRole('button', { name: '舍弃本地数据' }).click();
+  await expect(dialog.getByRole('button', { name: '确认舍弃' })).toBeVisible();
+  await dialog.getByRole('button', { name: '返回' }).click();
+  await dialog.getByRole('button', { name: '合并并同步' }).click();
+  await expect(dialog.getByText('模拟重启并准备首次同步')).toBeVisible();
+  await expect(dialog.locator('[role=progressbar][aria-valuenow]')).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: '首次同步完成' })).toBeVisible();
+  await dialog.getByRole('button', { name: '完成' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('switch', { name: '自动同步', exact: true })).not.toBeChecked();
+  await expectPreviewOnly(page);
+});
+
+test('sync clone keeps configured developer sessions live unless preview is selected', async ({
+  page,
+}) => {
+  await cloneFixture(page);
+  await page.evaluate(() => sessionStorage.setItem('ui.developerMode', 'true'));
+  await page.reload();
+  const start = page.getByRole('button', { name: '开始克隆' });
+  const dialog = page.getByRole('dialog');
+  await start.click();
+  await expect(dialog.getByRole('switch', { name: '预演模式' })).not.toBeChecked();
+  await expect(dialog.getByRole('button', { name: /我是源设备/ })).toBeEnabled();
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click();
+  await page.evaluate(() => sessionStorage.setItem('ui.developer.previewTransitions', 'true'));
+  await page.reload();
+  await start.click();
+  await expect(dialog).toHaveAccessibleName('克隆同步配置（预演）');
+  await expect(dialog.getByRole('switch')).toHaveCount(0);
+  await dialog.getByRole('button', { name: /我是源设备/ }).click();
+  await expect(dialog.getByRole('button', { name: '模拟设备连接' })).toBeVisible();
+  await dialog.getByRole('button', { name: '取消分享' }).click();
+  await expectPreviewOnly(page);
+});
+
 test('sync clone settings and roles, encrypted link, QR and one approval', async ({
   page,
 }, testInfo) => {
   await cloneFixture(page);
   const group = page.getByRole('region', { name: '同步设置', exact: true });
+  await expect(group.locator('.setting-row > div:first-child > strong')).toHaveText([
+    '自动同步',
+    '同步间隔（分钟）',
+    '克隆同步配置',
+  ]);
   await group.screenshot({
     path: testInfo.outputPath('clone-settings.png'),
     animations: 'disabled',
@@ -2494,7 +2626,7 @@ test('sync clone settings and roles, encrypted link, QR and one approval', async
   expect((await target.boundingBox())!.x).toBeGreaterThan((await source.boundingBox())!.x);
   await dialog.screenshot({ path: testInfo.outputPath('roles.png'), animations: 'disabled' });
   await source.click();
-  await expect(dialog.getByRole('timer')).toContainText(/剩余 (10:00|09:5[0-9])/);
+  await expect(dialog.getByRole('timer')).toHaveAccessibleName(/剩余时间 (10:00|09:5[0-9])/);
   const invite = dialog.getByRole('textbox', { name: '同步链接' });
   await expect(invite).toHaveValue(sampleInvite + '1');
   const qr = dialog.getByRole('img', { name: '同步配置二维码' });
@@ -2514,13 +2646,100 @@ test('sync clone settings and roles, encrypted link, QR and one approval', async
   await dialog.getByRole('button', { name: '允许连接' }).click();
   await expect(dialog).toContainText('设备已绑定');
   await expect(invite).toHaveCount(0);
+  await expect(dialog.getByRole('timer')).toHaveCount(0);
   await dialog.getByRole('button', { name: '完成' }).click();
   await expect(dialog).toHaveCount(0);
+});
+
+test('sync clone centers the countdown and rolls only changed digits across minute boundaries', async ({
+  page,
+}, testInfo) => {
+  await cloneFixture(page);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const start = new Date(2026, 11, 29, 12).getTime();
+  await page.clock.setFixedTime(start);
+  await page.evaluate(() => {
+    Reflect.get(window, 'pairingMock').ttl = 62;
+  });
+  await page.getByRole('button', { name: '开始克隆' }).click();
+  await page.getByRole('button', { name: /我是源设备/ }).click();
+  const dialog = page.getByRole('dialog');
+  const timer = dialog.getByRole('timer');
+  const spinner = dialog.getByText('等待设备连接', { exact: true }).locator('svg');
+  await expect(spinner).toHaveCSS('animation-duration', '1s');
+  await expect(spinner).toHaveCSS('animation-timing-function', 'linear');
+  await expect(dialog.locator('.dialog-header').getByRole('timer')).toHaveCount(0);
+  await expect(dialog.locator('.dialog-body').getByRole('timer')).toBeVisible();
+  const value = timer.locator('.clone-time-value');
+  const changed = value.locator('.rolling-digit[data-previous]');
+  await expect(timer).toHaveAccessibleName('剩余时间 01:02');
+  await expect(changed).toHaveCount(0);
+  const width = await value.evaluate((el) => el.offsetWidth);
+  const checkPosition = async () => {
+    // The dialog changes height as the QR loads. Compare positions in a single frame.
+    const layout = await dialog.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const digits = el.querySelector('.clone-time-value')!;
+      const time = digits.getBoundingClientRect();
+      const header = el.querySelector('.dialog-header')!.getBoundingClientRect();
+      const input = el.querySelector('.clone-link')!.getBoundingClientRect();
+      return {
+        belowHeader: el.querySelector('.clone-time')!.getBoundingClientRect().top - header.bottom,
+        offset: Math.abs(time.x + time.width / 2 - (box.x + box.width / 2)),
+        gap: input.top - time.bottom,
+        font: parseFloat(getComputedStyle(digits).fontSize),
+      };
+    });
+    expect(layout.offset).toBeLessThan(1);
+    expect(layout.belowHeader).toBeGreaterThanOrEqual(0);
+    expect(layout.gap).toBeGreaterThan(0);
+    expect(layout.font).toBeGreaterThanOrEqual(36);
+  };
+  await checkPosition();
+  await page.clock.setFixedTime(start + 1000);
+  await expect(value).toHaveText('01:01');
+  await expect(changed).toHaveCount(1);
+  await expect(changed).toHaveAttribute('data-previous', '2');
+  await expect(changed).toHaveCSS('animation-name', 'roll-digit');
+  await page.clock.setFixedTime(start + 2000);
+  await expect(value).toHaveText('01:00');
+  await expect(timer).toHaveAttribute('data-urgent', 'true');
+  await page.clock.setFixedTime(start + 3000);
+  await expect(value).toHaveText('00:59');
+  await expect(changed).toHaveText(['0', '5', '9']);
+  expect(await value.evaluate((el) => el.offsetWidth)).toBe(width);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(spinner).toHaveCSS('animation-name', 'none');
+  await page.clock.setFixedTime(start + 4000);
+  await expect(value).toHaveText('00:58');
+  await expect(changed.last()).toHaveCSS('animation-name', 'none');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(spinner).toHaveCSS('animation-name', 'spin');
+  await expect(spinner).toHaveCSS('animation-duration', '1s');
+  await expect(changed).toHaveCount(0);
+  await page.clock.setFixedTime(start + 5000);
+  await expect(value).toHaveText('00:57');
+  await expect(changed).toHaveCount(1);
+  await expect(changed).toHaveCSS('animation-name', 'roll-digit');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const viewport of [
+    { width: 780, height: 600 },
+    { width: 420, height: 660 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await checkPosition();
+    await expect(dialog.getByRole('img', { name: '同步配置二维码' })).toBeInViewport({ ratio: 1 });
+  }
+  await dialog.screenshot({
+    path: testInfo.outputPath('countdown-small.png'),
+    animations: 'disabled',
+  });
 });
 
 test('sync clone reads its own QR image, retries and protects existing data', async ({
   page,
 }, testInfo) => {
+  await page.setViewportSize({ width: 780, height: 600 });
   await cloneFixture(page);
   const start = page.getByRole('button', { name: '开始克隆' });
   const dialog = page.getByRole('dialog');
@@ -2538,6 +2757,7 @@ test('sync clone reads its own QR image, retries and protects existing data', as
   await expect(dialog.getByRole('textbox', { name: '同步链接' })).toHaveValue(sampleInvite + '1');
   await dialog.getByRole('button', { name: '连接源设备' }).click();
   await expect(dialog).toContainText('等待源设备授权');
+  await expect(dialog.getByRole('timer')).toHaveAccessibleName(/剩余时间 (10:00|09:5[0-9])/);
   await dialog.screenshot({ path: testInfo.outputPath('waiting.png'), animations: 'disabled' });
   await page.evaluate(() => {
     Object.assign(Reflect.get(window, 'pairingMock'), { phase: 'authorized', fail: true });
@@ -2590,6 +2810,7 @@ test('sync clone expiration hides the QR and supports a fresh invitation', async
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('img', { name: '同步配置二维码' })).toBeVisible();
   await expect(dialog).toContainText('同步链接已过期');
+  await expect(dialog.getByRole('timer')).toHaveAccessibleName('剩余时间 00:00');
   await expect(dialog.getByRole('textbox')).toHaveCount(0);
   await page.evaluate(() => {
     Reflect.get(window, 'pairingMock').ttl = 600;

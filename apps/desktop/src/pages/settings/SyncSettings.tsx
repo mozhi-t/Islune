@@ -9,7 +9,7 @@ import { QueryError } from '../../components/QueryState';
 import { flushSave, registerSave } from '../../services/autosave';
 import { call } from '../../services/core';
 import { useAppStore } from '../../stores/app';
-import { useDeveloperPreview } from './DeveloperSettings';
+import { useDeveloperOptions } from './DeveloperSettings';
 import { StorageVerification } from './StorageVerification';
 import {
   StorageSourceSettings,
@@ -162,10 +162,11 @@ function IntervalSetting({
 export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStatus> }) {
   const store = useAppStore();
   const client = useQueryClient();
-  const previewPreference = useDeveloperPreview();
-  const previewMode = previewPreference.data === true;
+  const developer = useDeveloperOptions();
+  const previewMode = developer.data?.preview === true;
   const config = status.data?.config;
   const sourceVerified = config?.storageSourceVerification?.state === 'healthy';
+  const canShare = !!status.data?.configured && sourceVerified;
   const sourceAvailable =
     !!status.data?.configured && !!config?.storageSourceEnabled && sourceVerified;
   const cloudBackupUnavailable = sourceVerified
@@ -343,11 +344,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
     <>
       <section className="settings-panel surface sync-settings">
         <QueryError retryVariant="outline" error={status.error} retry={status.refetch} />
-        <QueryError
-          retryVariant="outline"
-          error={previewPreference.error}
-          retry={previewPreference.refetch}
-        />
+        <QueryError retryVariant="outline" error={developer.error} retry={developer.refetch} />
         {status.data && config && (
           <>
             <StorageSourceSettings
@@ -357,7 +354,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
               enabled={sourceAvailable}
               verified={sourceVerified}
               busy={busy}
-              verifyDisabled={!previewPreference.isSuccess}
+              verifyDisabled={!developer.isSuccess}
               onVerify={() => setVerification(previewMode ? 'preview' : 'new')}
               onToggle={(enabled) => void toggleSource(enabled)}
               onDelete={() => void deleteSource()}
@@ -374,19 +371,6 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
               }}
             />
             <SettingGroup title="同步设置">
-              <SettingRow
-                id="setting-sync-clone"
-                title="克隆同步配置"
-                description="通过链接或二维码，让新设备加入已有同步。"
-              >
-                <Button
-                  variant="outline"
-                  disabled={!!busy || !!verification}
-                  onClick={() => setCloning(true)}
-                >
-                  <CopyPlus size={14} aria-hidden /> 开始克隆
-                </Button>
-              </SettingRow>
               <SettingRow
                 id="setting-sync-enabled"
                 title="自动同步"
@@ -417,6 +401,19 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
                 disabled={!!operation || !sourceAvailable}
                 onCommit={saveSyncInterval}
               />
+              <SettingRow
+                id="setting-sync-clone"
+                title="克隆同步配置"
+                description="通过链接或二维码，让新设备加入已有同步。"
+              >
+                <Button
+                  variant="outline"
+                  disabled={!!busy || !!verification || developer.isLoading || developer.isError}
+                  onClick={() => setCloning(true)}
+                >
+                  <CopyPlus size={14} aria-hidden /> 开始克隆
+                </Button>
+              </SettingRow>
             </SettingGroup>
           </>
         )}
@@ -699,7 +696,8 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
       </section>
       {cloning && (
         <SyncClone
-          canShare={!!status.data?.configured && sourceVerified}
+          mode={previewMode ? 'preview' : developer.data?.enabled ? 'developer' : 'live'}
+          canShare={canShare}
           onClose={() => setCloning(false)}
         />
       )}

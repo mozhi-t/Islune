@@ -1653,7 +1653,15 @@
   line-height: 1.6;
 }
 
-.clone-time,
+.clone-time {
+  display: grid;
+  justify-self: center;
+  justify-items: center;
+  gap: 2px;
+  color: var(--accent);
+}
+
+.clone-time-label,
 .clone-waiting {
   display: inline-flex;
   align-items: center;
@@ -1661,10 +1669,28 @@
   color: var(--accent);
   font-size: 14px;
   font-weight: 500;
+}
+
+.clone-time-label {
+  color: var(--muted);
+}
+
+.clone-time-value {
+  display: flex;
+  overflow: hidden;
+  font-size: clamp(36px, 7.5vw, 44px);
+  line-height: 1.1;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.clone-time-value .rolling-digit {
+  width: 0.62em;
 }
 
 .clone-time[data-urgent],
+.clone-time[data-urgent] .clone-time-label,
 .clone-status > .clone-warning {
   color: var(--danger);
 }
@@ -1707,6 +1733,7 @@
 }
 
 .clone-link-row .clone-link {
+  flex: 1;
   min-width: 0;
   text-overflow: ellipsis;
   font-family: var(--font-mono, ui-monospace, monospace);
@@ -1717,6 +1744,14 @@
 .clone-waiting,
 .clone-qr {
   justify-self: center;
+}
+
+.islune-dialog-container:has(.clone-qr) {
+  padding-block: 16px;
+}
+
+.dialog-content:has(.clone-qr) {
+  max-height: calc(100dvh - 32px);
 }
 
 .clone-qr {
@@ -1760,7 +1795,38 @@
   border-radius: var(--radius);
 }
 
+@media (max-height: 700px) {
+  /* Keep dense invitation codes at their full size on short desktop windows. */
+  .clone-time {
+    gap: 0;
+  }
+
+  .clone-time-value {
+    font-size: 36px;
+  }
+
+  .dialog-content:has(.clone-qr) .dialog-header {
+    padding-block: 12px 2px;
+  }
+
+  .dialog-content:has(.clone-qr) .dialog-body {
+    padding-bottom: 8px;
+  }
+
+  .dialog-content:has(.clone-qr) .dialog-footer {
+    padding-block: 10px;
+  }
+
+  .clone-panel:has(> .clone-qr) {
+    gap: 6px;
+  }
+}
+
 @media (max-width: 480px) {
+  .dialog-content:has(.clone-qr) .dialog-footer .islune-button {
+    padding-inline: 12px;
+  }
+
   .clone-roles {
     gap: 8px;
   }
@@ -1768,9 +1834,6 @@
   .clone-roles .islune-button.clone-role {
     padding-inline: 8px;
     min-height: 164px;
-  }
-  .clone-link-row {
-    flex-wrap: wrap;
   }
 }
 

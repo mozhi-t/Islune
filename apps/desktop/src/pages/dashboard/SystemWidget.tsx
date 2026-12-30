@@ -28,6 +28,7 @@ import { themeMode } from '@islune/ui/appearance';
 import { useDesktopPreferences, useSetDesktopPreferences } from '../../shell/appearance';
 import { Button, ProgressCircle } from '@islune/ui';
 import { notificationsQuery } from '../../components/NotificationCenter';
+import { RollingDigit } from '../../components/RollingDigit';
 import { call } from '../../services/core';
 import { flushAll } from '../../services/autosave';
 import { useAppStore } from '../../stores/app';
@@ -291,15 +292,6 @@ function Periods() {
         );
       })}
     </div>
-  );
-}
-function RollingDigit({ value }: { value: string }) {
-  const [pair, setPair] = useState({ current: value, previous: '' });
-  if (pair.current !== value) setPair({ current: value, previous: pair.current });
-  return (
-    <i className="rolling-digit" key={value} data-previous={pair.previous || undefined}>
-      {value}
-    </i>
   );
 }
 function Year({
