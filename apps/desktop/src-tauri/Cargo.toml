@@ -8,7 +8,7 @@ default-run = "islune"
 
 [lib]
 name = "islune_core"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -16,7 +16,6 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-dialog = "2"
-tauri-plugin-notification = "2"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-autostart = "2"
@@ -38,7 +37,7 @@ hkdf = "0.12"
 ring = "0.17"
 hex = "0.4"
 percent-encoding = "2"
-pulldown-cmark = "0.13"
+pulldown-cmark = { version = "0.13", default-features = false }
 cap-std = "3"
 tempfile = "3"
 async-trait = "0.1"
@@ -60,6 +59,9 @@ jsonschema = { version = "0.33", default-features = false }
 ed25519-dalek = "2"
 scoped-tls = "1.0.1"
 
+[target.'cfg(not(windows))'.dependencies]
+tauri-plugin-notification = "2"
+
 [target.'cfg(windows)'.dependencies]
 tauri-winrt-notification = "0.8"
 windows-registry = "0.6"
@@ -78,5 +80,6 @@ keyring = { version = "3", features = ["apple-native"] }
 keyring = { version = "3", features = ["linux-native-sync-persistent", "crypto-rust"] }
 
 [features]
-default = []
+# Leave default unspecified so Cargo and Tauri dev (--no-default-features)
+# build the same library when the custom protocol is off.
 custom-protocol = ["tauri/custom-protocol"]

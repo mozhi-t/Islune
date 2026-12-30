@@ -235,12 +235,6 @@ importers:
       react-dom:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
-      react-grid-layout:
-        specifier: 2.3.0
-        version: 2.3.0(patch_hash=59d220e688a5de9ed54fd291dec76f7e1534a7938f60d54462365592081e66c2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      react-resizable:
-        specifier: ^3.0.0
-        version: 3.2.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react-router:
         specifier: ^7.0.0
         version: 7.18.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

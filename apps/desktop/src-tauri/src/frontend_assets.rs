@@ -10,8 +10,14 @@ use tauri::{
     utils::assets::{AssetKey, AssetsIter, CspHash},
 };
 
+// Both processes load the same external frontend. A second, default
+// generate_context! would embed dist and relink the DLL after every Vite build.
+pub(super) fn context() -> tauri::Context<tauri::Wry> {
+    tauri::generate_context!(assets = FrontendAssets::default())
+}
+
 #[derive(Default)]
-pub struct FrontendAssets(OnceLock<FrontendDirectory>);
+struct FrontendAssets(OnceLock<FrontendDirectory>);
 
 struct FrontendDirectory {
     root: PathBuf,
