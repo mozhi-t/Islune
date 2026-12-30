@@ -42,9 +42,8 @@ pulldown-cmark = "0.13"
 cap-std = "3"
 tempfile = "3"
 async-trait = "0.1"
-aws-config = { version = "1", features = ["behavior-version-latest"] }
-aws-sdk-s3 = "1"
-aws-credential-types = "1"
+aws-config.workspace = true
+aws-sdk-s3.workspace = true
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 chacha20poly1305 = "0.10"
@@ -54,7 +53,7 @@ base64 = "0.22"
 data-encoding = "2"
 zeroize = { version = "1", features = ["derive"] }
 extism = { version = "1.41", default-features = false }
-zip = { version = "2.4", default-features = false, features = ["deflate"] }
+zip.workspace = true
 flate2 = "1"
 semver = "1"
 jsonschema = { version = "0.33", default-features = false }
