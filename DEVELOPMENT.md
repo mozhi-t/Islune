@@ -80,6 +80,19 @@ $env:ISLUNE_TEST_PLUGINS = (Resolve-Path '../IsluneOther/Islune-plugins/plugins/
 pnpm test:database:beta
 ```
 
+### Android 原生数据库回归
+
+按[移动端开发说明](apps/mobile/README.md)设置 Android SDK、NDK、Rust 目标和编译环境，启动独立测试模拟器。用 `adb devices` 确认序列号后执行 `pnpm test:database:android emulator-5554`，替换为测试模拟器的序列号。脚本选择 x86_64 或 arm64 目标，编译共享 Rust 测试，在独立临时目录中运行数据库和备份用例。它不安装客户端，也不读取应用数据。桌面端的云端存储源切换和开发者模式仍在桌面测试中验证。
+
+需要在同一模拟器加载五个已构建的官方 WASM、验证 Windows 版 beta.2 归档或运行一万条笔记基准时，可分别运行以下命令。生成旧版样本需要本机桌面构建环境。不要连接个人设备。
+
+```powershell
+pnpm test:database:plugins ../IsluneOther/Islune-plugins emulator-5554
+$env:ISLUNE_TEST_PLUGINS = (Resolve-Path '../IsluneOther/Islune-plugins/plugins/official').Path
+pnpm test:database:beta emulator-5554
+pnpm test:database:android emulator-5554 performance
+```
+
 ## 构建和测试示例插件
 
 ```powershell

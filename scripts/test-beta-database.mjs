@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const release = '881de31f69acf77afdde9ce65fc2da85876e5627'; // v0.1.1-beta.2
+const [emulator] = process.argv.slice(2);
 const dir = mkdtempSync(join(tmpdir(), 'islune-beta-'));
 const source = join(dir, 'source');
 const archive = join(dir, 'source.tar');
@@ -47,12 +48,21 @@ try {
     process.env.ISLUNE_BETA_TARGET ?? target,
   );
   readFileSync(join(dir, 'history.json'));
-  cargo(
-    resolve('Cargo.toml'),
-    'core::database::migrations::tests::upgrade_released_database',
-    target,
-  );
-  if (readFileSync(join(dir, 'verified'), 'utf8') !== 'ok') throw new Error('Missing test result');
+  if (emulator) {
+    execFileSync(
+      process.execPath,
+      ['scripts/test-android-database.mjs', emulator, 'beta'],
+      options,
+    );
+  } else {
+    cargo(
+      resolve('Cargo.toml'),
+      'core::database::migrations::tests::upgrade_released_database',
+      target,
+    );
+    if (readFileSync(join(dir, 'verified'), 'utf8') !== 'ok')
+      throw new Error('Missing test result');
+  }
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

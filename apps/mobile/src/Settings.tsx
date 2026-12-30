@@ -26,6 +26,11 @@ import {
 } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { PluginManifest } from '@islune/plugin-protocol';
+import {
+  BackupActions,
+  snapshotLabel,
+  type BackupEntry,
+} from '../../desktop/src/components/BackupActions';
 import { PluginDataControls } from '../../desktop/src/plugin-system/PluginData';
 import {
   call,
@@ -632,6 +637,10 @@ const size = (bytes: number) =>
   bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1048576).toFixed(1)} MB`;
 
 function Data({ notify }: { notify: Notify }) {
+  const backups = useQuery({
+    queryKey: ['mobile-data', 'backups'],
+    queryFn: () => call<BackupEntry[]>('backup_list'),
+  });
   const info = useQuery({ queryKey: ['mobile-data'], queryFn: () => call<DataInfo>('data_info') });
   const [busy, setBusy] = useState('');
   const [integrity, setIntegrity] = useState('');
@@ -754,6 +763,38 @@ function Data({ notify }: { notify: Notify }) {
             导出密钥
           </Button>
         </Row>
+        <QueryError error={backups.error} retry={backups.refetch} />
+        {backups.data?.map((backup) => {
+          const time = new Date(backup.createdAt).toLocaleString('zh-CN');
+          const scope = backup.snapshotKind
+            ? `${snapshotLabel(backup.snapshotKind)} · 仅数据库`
+            : '本机备份 · 数据库与附件';
+          return (
+            <Row key={backup.id} title={time} description={`${scope} · ${size(backup.size)}`}>
+              <div className="mobile-backup-actions">
+                <BackupActions
+                  backup={backup}
+                  disabled={!!busy}
+                  restoring={busy === backup.id}
+                  onRestore={() =>
+                    run(backup.id, async () => {
+                      await call('backup_restore', { backupId: backup.id });
+                      await backups.refetch();
+                      notify('备份已恢复');
+                    })
+                  }
+                  onDeleteSnapshot={() =>
+                    run('deleteSnapshot', async () => {
+                      await call('backup_delete_snapshot', { backupId: backup.id });
+                      await backups.refetch();
+                      notify('快照已删除');
+                    })
+                  }
+                />
+              </div>
+            </Row>
+          );
+        })}
       </Group>
       <Dialog
         open={!!scan}

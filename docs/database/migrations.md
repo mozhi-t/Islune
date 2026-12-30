@@ -33,7 +33,7 @@
 4. 结构、数据、版本和迁移记录一起提交。失败后保留旧库与已完成的安全快照。SQLite 在下一次打开时恢复未完成的回滚日志或 WAL，Core 再按已提交版本重试。插件包切换前，宿主先将完整安装日志落盘并原子发布，已有恢复记录不能被覆盖。启动时忽略未发布的临时文件，按数据库中已提交的安装状态和版本完成或撤销目录切换。旧客户端留下的截断日志以 `.incomplete` 保留，不根据残缺内容移动插件目录。启动时独立核对插件登记，缺失或不一致的包保留数据并暂停运行。
 5. [恢复归档](../sync/backup.md)时先升级独立副本，使用当前设备的插件和授权校验转换。版本检查、转换或备份失败不会替换正在使用的库。恢复先轮换设备 ID，再调用插件迁移。原有待上传操作保留各自的身份和修订关系，插件回调创建的业务记录从新设备的序号 1 开始。
 
-磁盘空间需容纳安全快照、重建中的表、索引及 SQLite 日志。遇到 `MIGRATION_BACKUP_FAILED` 或 `DATABASE_FULL`，释放其他空间后再启动。不要删除正在使用的 `-wal`、`-shm` 或 `-journal` 文件。安全快照和归档中的旧值可能含有敏感信息，按工作区同等保护。迁移快照引用本机附件，不能单独用作跨设备完整备份。确认完整备份可用后，可从桌面端的备份历史中逐份删除本机快照。
+磁盘空间需容纳安全快照、重建中的表、索引及 SQLite 日志。遇到 `MIGRATION_BACKUP_FAILED` 或 `DATABASE_FULL`，释放其他空间后再启动。不要删除正在使用的 `-wal`、`-shm` 或 `-journal` 文件。安全快照和归档中的旧值可能含有敏感信息，按工作区同等保护。迁移快照引用本机附件，不能单独用作跨设备完整备份。确认完整备份可用后，可从两端的备份历史中逐份删除本机快照。
 
 ## 兼容范围和回退
 
@@ -53,8 +53,9 @@
 ## 验证
 
 - `pnpm test` 检查 SQL 编号、历史基线、SDK 和 CLI 的升级契约。
+- `pnpm test:database:android emulator-5554` 在独立测试模拟器内运行共享 Core 的迁移、恢复和快照保护用例。还可使用[真实旧版样本和官方插件](../../DEVELOPMENT.md#android-原生数据库回归)。
 - `pnpm test:rust` 包括跨版本升级、失败回滚、子进程中断、模拟磁盘满、旧库备份、恢复和同步快照。测试全部在临时目录运行。
 - `pnpm test:database:beta` 在完整 Git 检出中编译已发布的 beta.2，使用当时的注册与写入逻辑构造全库，再由当前版本直接打开和恢复。还可通过 `ISLUNE_TEST_PLUGINS` 加载官方插件对照新装、升级、恢复和同步回放的结果。
-- `pnpm test:e2e --grep "migration snapshots explain"` 检查本机备份范围与确认操作。Windows 的[驱动和构建准备](../../DEVELOPMENT.md)包括桌面 debug 程序与 focus-timer 示例包。用 `pnpm test:desktop:windows -Spec tests/e2e/native/database-migration.e2e.mjs` 验证真实安装、回滚、重试、恢复和重启。用 `pnpm test:desktop:windows -Spec tests/e2e/native/storage.e2e.mjs` 核对升级前快照归入备份占用，删除后不再计入。
+- `pnpm test:e2e:mobile` 与 `pnpm test:e2e --grep "migration snapshots explain"` 检查本机备份范围与确认操作。Windows 的[驱动和构建准备](../../DEVELOPMENT.md)包括桌面 debug 程序与 focus-timer 示例包。用 `pnpm test:desktop:windows -Spec tests/e2e/native/database-migration.e2e.mjs` 验证真实安装、回滚、重试、恢复和重启。用 `pnpm test:desktop:windows -Spec tests/e2e/native/storage.e2e.mjs` 核对升级前快照归入备份占用，删除后不再计入。
 - `./scripts/test-sync.ps1` 启动隔离的本地 MinIO 测试两台设备、迟到操作、网络重试和加密备份。
 - 在完整的官方插件检出中完成 `pnpm build` 后，按[集成测试步骤](../../DEVELOPMENT.md#验证数据库升级)运行 `pnpm test:database:plugins <插件仓库目录>`。测试从 Git 读取各历史版本的声明，加载当前 WASM，比较实际建表、旧库重装、旧记录回放和恢复结果。CI 的 Database compatibility 工作流可手动指定 `plugins_ref` 做跨仓验证。

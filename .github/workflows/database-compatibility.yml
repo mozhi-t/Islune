@@ -5,15 +5,20 @@ on:
     branches: [dev, main]
     paths:
       - 'apps/desktop/src-tauri/**'
+      - 'apps/mobile/src-tauri/**'
       - 'packages/plugin-*/**'
       - 'tests/database-schema.test.ts'
       - 'apps/desktop/src/pages/settings/SyncSettings.tsx'
       - 'apps/desktop/src/components/BackupActions.tsx'
       - 'tests/e2e/native/database-migration.e2e.mjs'
+      - 'apps/mobile/src/Settings.tsx'
+      - 'tests/e2e/mobile/backup.spec.ts'
       - 'tests/e2e/browser/settings-groups.spec.ts'
+      - 'tests/e2e/playwright.mobile.config.ts'
       - 'tests/fixtures/database/**'
       - 'scripts/test-beta-database.mjs'
       - 'scripts/test-plugin-databases.mjs'
+      - 'scripts/test-android-database.mjs'
       - 'docs/plugin-development/migrations.md'
       - 'scripts/check-migration-history.mjs'
       - '.github/workflows/database-compatibility.yml'
@@ -60,8 +65,10 @@ jobs:
       - run: git diff --exit-code packages/plugin-protocol/schemas
       - run: pnpm --filter @islune/plugin-protocol typecheck
       - run: pnpm --filter @islune/plugin-sdk typecheck
+      - run: pnpm exec vitest run tests/database-schema.test.ts tests/plugin-system.test.ts tests/mobile-ipc-contract.test.ts packages/plugin-protocol
       - run: pnpm exec playwright install --with-deps chromium --only-shell
       - run: pnpm test:e2e --grep "migration snapshots explain"
+      - run: pnpm test:e2e:mobile
 
   desktop:
     strategy:
@@ -125,3 +132,36 @@ jobs:
         if: runner.os == 'Windows' && github.event_name == 'workflow_dispatch'
         shell: pwsh
         run: ./scripts/test-sync.ps1 -Port 21642
+
+  android:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [aarch64-linux-android, x86_64-linux-android]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - run: npm install --global pnpm@12.6.0
+      - run: pnpm install --frozen-lockfile
+      - name: Check the Android client and shared Core tests
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          rustup target add "$TARGET"
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          export NDK_HOME="$ANDROID_NDK_HOME"
+          export PATH="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
+          key="${TARGET//-/_}"
+          export "CC_${key}=${TARGET}29-clang"
+          export "AR_${key}=llvm-ar"
+          export "CARGO_TARGET_${key^^}_LINKER=${TARGET}29-clang"
+          cargo check -p islune-mobile --locked --tests --target "$TARGET"
+          cargo check -p islune-mobile --locked --target "$TARGET"

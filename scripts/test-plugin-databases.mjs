@@ -4,8 +4,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-const [checkout] = process.argv.slice(2);
-if (!checkout) throw new Error('Usage: pnpm test:database:plugins <Islune-plugins checkout>');
+const [checkout, emulator] = process.argv.slice(2);
+if (!checkout)
+  throw new Error('Usage: pnpm test:database:plugins <Islune-plugins checkout> [emulator-<port>]');
 const source = resolve(checkout);
 const plugins = join(source, 'plugins/official');
 const dir = mkdtempSync(join(tmpdir(), 'islune-plugin-history-'));
@@ -22,17 +23,19 @@ try {
   writeFileSync(history, json);
   execFileSync(
     process.execPath,
-    [
-      'scripts/rust.mjs',
-      'test',
-      '-p',
-      'islune',
-      '--lib',
-      '--locked',
-      '--',
-      '--ignored',
-      'core::database::package_schema_tests',
-    ],
+    emulator
+      ? ['scripts/test-android-database.mjs', emulator, 'plugins']
+      : [
+          'scripts/rust.mjs',
+          'test',
+          '-p',
+          'islune',
+          '--lib',
+          '--locked',
+          '--',
+          '--ignored',
+          'core::database::package_schema_tests',
+        ],
     {
       stdio: 'inherit',
       env: {

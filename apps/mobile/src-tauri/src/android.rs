@@ -253,6 +253,8 @@ pub(super) fn run() {
                 data::data_integrity,
                 data::cache_clear,
                 data::attachment_cleanup,
+                data::backup_list,
+                data::backup_delete_snapshot,
                 data::backup_export,
                 data::backup_pick,
                 data::backup_restore,

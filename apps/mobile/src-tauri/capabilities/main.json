@@ -14,6 +14,8 @@
     "allow-data-integrity",
     "allow-cache-clear",
     "allow-attachment-cleanup",
+    "allow-backup-list",
+    "allow-backup-delete-snapshot",
     "allow-backup-export",
     "allow-backup-pick",
     "allow-backup-restore",
