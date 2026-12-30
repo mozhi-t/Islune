@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use super::{
     Database, now,
     query::{self, TableAccess},
-    schema::quote,
+    schema::{TableSpec, quote},
     sync,
 };
 use crate::core::error::{CoreError, CoreResult};
@@ -47,6 +47,43 @@ pub(crate) fn purge_in_transaction(
     purge_row(connection, plugin_id, &table, &before, time)
 }
 
+// A purge also removes recovery copies made before a column or table
+// rename. Look up aliases through the owner's registry, never a prefix match.
+pub(super) fn forget_retired(
+    connection: &rusqlite::Connection,
+    plugin_id: &str,
+    logical: &str,
+    id: &str,
+) -> CoreResult<()> {
+    connection.execute(
+        "DELETE FROM core_retired_data WHERE plugin_id=?1 AND record_id=?3
+         AND table_name IN (
+            SELECT ?2 UNION ALL
+            SELECT substr(a.physical_name, length(p.db_namespace)+2)
+            FROM core_plugin_aliases a JOIN core_plugins p ON p.id=a.plugin_id
+            WHERE a.plugin_id=?1 AND a.logical_name=?2
+         )",
+        params![plugin_id, logical, id],
+    )?;
+    Ok(())
+}
+
+pub(super) fn scrub_fields(table: &TableSpec, row: &mut serde_json::Map<String, Value>) {
+    for column in table.columns.iter().skip(5) {
+        if table
+            .retention
+            .as_ref()
+            .is_some_and(|rule| column.name == "purged_at" || rule.preserve.contains(&column.name))
+        {
+            continue;
+        }
+        row.insert(
+            column.name.clone(),
+            column.default.clone().unwrap_or_default(),
+        );
+    }
+}
+
 pub(crate) fn purge_row(
     connection: &rusqlite::Connection,
     plugin_id: &str,
@@ -60,23 +97,12 @@ pub(crate) fn purge_row(
         cleared.insert("deleted_at".into(), json!(time));
     }
     let base = before["version"].as_i64().unwrap_or(0);
-    for column in &table.spec.columns {
-        if !["id", "created_at", "updated_at", "deleted_at", "version"]
-            .contains(&column.name.as_str())
-        {
-            cleared.insert(
-                column.name.clone(),
-                column.default.clone().unwrap_or(Value::Null),
-            );
-        }
-    }
+    forget_retired(connection, plugin_id, &table.spec.name, id)?;
+    scrub_fields(&table.spec, &mut cleared);
     cleared.insert("updated_at".into(), json!(time));
     cleared.insert("version".into(), json!(super::next_version(base)?));
     if let Some(rule) = &table.spec.retention {
         cleared.insert("purged_at".into(), json!(time));
-        for field in &rule.preserve {
-            cleared.insert(field.clone(), before[field].clone());
-        }
         if rule.tombstone {
             let row = Value::Object(cleared);
             query::insert_row(connection, table, row.as_object().unwrap(), true)?;
@@ -155,6 +181,8 @@ pub(super) fn purge_plugin_data(connection: &rusqlite::Connection, id: &str) -> 
         "core_search",
         "core_search_keys",
         "core_plugin_storage",
+        "core_retired_data",
+        "core_sync_adoption_records",
         "core_notifications",
         "core_notification_jobs",
     ] {
@@ -459,14 +487,8 @@ impl Database {
         let encoded =
             encoded.ok_or_else(|| CoreError::new("CONFLICT_NOT_FOUND", "冲突不存在或已经解决"))?;
         let remote: crate::core::sync_core::SyncChange = serde_json::from_str(&encoded)?;
-        let table = if remote.plugin_id == "core.dashboard"
-            && remote.table_name == "core_dashboards"
-        {
-            dashboard_access()?
-        } else {
-            let logical:String=transaction.query_row("SELECT logical_name FROM core_plugin_tables WHERE physical_name=?1 AND plugin_id=?2",params![remote.table_name,remote.plugin_id],|row|row.get(0))?;
-            query::access(&transaction, &remote.plugin_id, &logical)?
-        };
+        let table = sync::conflict_table(&transaction, &remote)?;
+        let (plugin, _) = sync::identity(&remote);
         let local_row = query::read_rows(
             &transaction,
             &table,
@@ -478,28 +500,26 @@ impl Database {
         .next();
         let head: String = transaction.query_row(
             "SELECT revision FROM core_record_heads WHERE table_name=?1 AND record_id=?2",
-            params![remote.table_name, remote.record_id],
+            params![table.physical, remote.record_id],
             |row| row.get(0),
         )?;
         let local = if let Some(row) = local_row {
             row
         } else {
-            let encoded: String = transaction.query_row(
-                "SELECT payload FROM core_sync_changes WHERE new_revision=?1",
-                [&head],
-                |row| row.get(0),
-            )?;
-            serde_json::from_str(&encoded)?
+            sync::head_row(&transaction, &table, &head)?
         };
         let base = local["version"].as_i64().unwrap_or(0);
         let mut selected = if use_remote {
-            sync::normalize_remote(&transaction, &table, &remote)?
+            sync::select_remote(&transaction, &table, &remote, &local)?
         } else {
             local.clone()
         };
         selected["version"] = json!(super::next_version(base)?);
         selected["updated_at"] = json!(now());
-        if let Some(hook) = &table.spec.on_write {
+        if table.spec.retention.is_some() && !selected["purged_at"].is_null() {
+            forget_retired(&transaction, plugin, &table.spec.name, &remote.record_id)?;
+            scrub_fields(&table.spec, selected.as_object_mut().unwrap());
+        } else if let Some(hook) = &table.spec.on_write {
             let mut fields = selected
                 .as_object()
                 .cloned()
@@ -513,7 +533,7 @@ impl Database {
             }
             let output = query::before_write(
                 &transaction,
-                &remote.plugin_id,
+                plugin,
                 &table,
                 hook,
                 json!({
@@ -524,7 +544,7 @@ impl Database {
                 selected[key] = value;
             }
         }
-        query::project_before_update(&transaction, &remote.plugin_id, &table, &local)?;
+        query::project_before_update(&transaction, plugin, &table, &local)?;
         query::insert_row(
             &transaction,
             &table,
@@ -533,12 +553,12 @@ impl Database {
                 .ok_or_else(|| CoreError::new("INVALID_DATA", "冲突内容无效"))?,
             true,
         )?;
-        query::index_record(&transaction, &remote.plugin_id, &table, &selected)?;
+        query::index_record(&transaction, plugin, &table, &selected)?;
         let mut revisions = vec![head, remote.new_revision.clone()];
         {
             let mut statement=transaction.prepare("SELECT remote_revision FROM core_sync_conflicts WHERE table_name=?1 AND record_id=?2 AND resolved_at IS NULL")?;
             for revision in statement
-                .query_map(params![remote.table_name, remote.record_id], |row| {
+                .query_map(params![table.physical, remote.record_id], |row| {
                     row.get::<_, String>(0)
                 })?
             {
@@ -549,7 +569,7 @@ impl Database {
         revisions.dedup();
         sync::append_resolving_change(
             &transaction,
-            &remote.plugin_id,
+            plugin,
             &table,
             if selected["deleted_at"].is_null() {
                 "update"
@@ -560,7 +580,7 @@ impl Database {
             base,
             revisions,
         )?;
-        transaction.execute("UPDATE core_sync_conflicts SET resolved_at=?3,resolution=?4 WHERE table_name=?1 AND record_id=?2 AND resolved_at IS NULL",params![remote.table_name,remote.record_id,now(),if use_remote{"remote"}else{"local"}])?;
+        transaction.execute("UPDATE core_sync_conflicts SET resolved_at=?3,resolution=?4 WHERE table_name=?1 AND record_id=?2 AND resolved_at IS NULL",params![table.physical,remote.record_id,now(),if use_remote{"remote"}else{"local"}])?;
         transaction.commit()?;
         Ok(selected)
     }

@@ -17,6 +17,7 @@ impl SyncConfig {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 mod key_protection;
 mod network;
 #[cfg(not(target_os = "android"))]
@@ -1279,8 +1280,17 @@ fn local_backup_restores_database_and_attachment_and_rotates_device() {
         b"attachment content"
     );
     let history = service.list_backups().unwrap();
-    assert_eq!(history.len(), 1);
-    assert_eq!(history[0].id, safety.id);
+    assert_eq!(history.len(), 2);
+    assert!(
+        history
+            .iter()
+            .any(|r| r.snapshot_kind.is_none() && r.id == safety.id)
+    );
+    assert!(
+        history
+            .iter()
+            .any(|r| r.snapshot_kind == Some(SnapshotKind::Restore))
+    );
 }
 
 #[test]
@@ -1594,6 +1604,7 @@ fn corrupt_sync_configuration_disables_cloud_without_blocking_local_data() {
     );
 }
 
+#[cfg(not(target_os = "android"))]
 #[test]
 #[ignore = "Requires local MinIO and ISLUNE_TEST_S3_ENDPOINT/BUCKET/ACCESS_KEY/SECRET_KEY environment variables"]
 fn minio_two_device_encrypted_sync_and_remote_backup_restore() {
@@ -2691,5 +2702,267 @@ fn minio_legacy_attachment_migrates_and_later_reclaims_its_chunks() {
                 .is_some()
         );
         assert_eq!(sender.sync_now().await.unwrap().attachments_downloaded, 0);
+    });
+}
+
+#[test]
+fn local_migration_snapshots_are_restorable_but_external_raw_databases_are_not() {
+    let key = crate::core::vault::VaultKey::new(
+        uuid::Uuid::new_v4().to_string(),
+        encryption::random_key(),
+    )
+    .unwrap();
+    let (directory, db, service) = keyed_workspace(Arc::new(key));
+    let file = format!("pre-migration-{}.db", uuid::Uuid::new_v4());
+    let path = directory.path().join("user_data").join(&file);
+    let outside = directory.path().join(&file);
+    db.set_setting("sentinel", serde_json::json!("before"))
+        .unwrap();
+    db.create_backup(&path).unwrap();
+    std::fs::copy(&path, &outside).unwrap();
+    db.set_setting("sentinel", serde_json::json!("after"))
+        .unwrap();
+    let history = service.list_backups().unwrap();
+    assert_eq!(history.len(), 1);
+    assert_eq!(Path::new(&history[0].path), path);
+    assert_eq!(history[0].snapshot_kind, Some(SnapshotKind::Migration));
+    let encoded = serde_json::to_value(&history[0]).unwrap();
+    assert_eq!(encoded["snapshotKind"], "migration");
+    // An imported registry entry cannot claim to be a host-owned snapshot.
+    assert!(
+        serde_json::from_value::<BackupRecord>(encoded)
+            .unwrap()
+            .snapshot_kind
+            .is_none()
+    );
+    for id in [
+        "workspace",
+        "pre-restore-bad",
+        &format!("../{}", history[0].id),
+        &history[0].path,
+    ] {
+        assert!(service.delete_local_snapshot(id).is_err());
+    }
+    {
+        let _busy = service.operation_gate.try_lock().unwrap();
+        assert!(service.delete_local_snapshot(&history[0].id).is_err());
+    }
+    assert!(path.is_file() && outside.is_file());
+    runtime(async {
+        assert!(
+            service
+                .restore_backup(RestoreRequest {
+                    path: outside.to_string_lossy().into_owned()
+                })
+                .await
+                .is_err()
+        );
+        assert_eq!(db.get_setting("sentinel").unwrap(), "after");
+        let safety = service
+            .restore_backup(RestoreRequest {
+                path: history[0].path.clone(),
+            })
+            .await
+            .unwrap();
+        assert!(Path::new(&safety.path).is_file());
+        assert_eq!(db.get_setting("sentinel").unwrap(), "before");
+        let restored = service
+            .list_backups()
+            .unwrap()
+            .into_iter()
+            .find(|record| record.snapshot_kind == Some(SnapshotKind::Restore))
+            .unwrap();
+        assert!(service.delete_local_snapshot(&safety.id).is_err());
+        service.delete_local_snapshot(&history[0].id).unwrap();
+        assert!(service.delete_local_snapshot(&history[0].id).is_err());
+        assert!(!path.exists() && outside.is_file() && Path::new(&safety.path).is_file());
+        assert!(Path::new(&restored.path).is_file());
+        service
+            .restore_backup(RestoreRequest {
+                path: restored.path.clone(),
+            })
+            .await
+            .unwrap();
+        assert_eq!(db.get_setting("sentinel").unwrap(), "after");
+        service.delete_local_snapshot(&restored.id).unwrap();
+        assert!(!Path::new(&restored.path).exists());
+    });
+}
+
+#[test]
+fn local_snapshot_deletion_refuses_another_vault_and_future_versions() {
+    let workspace = || {
+        keyed_workspace(Arc::new(
+            crate::core::vault::VaultKey::new(
+                uuid::Uuid::new_v4().to_string(),
+                encryption::random_key(),
+            )
+            .unwrap(),
+        ))
+    };
+    let (dir, db, service) = workspace();
+    let (_other, foreign, _) = workspace();
+    for (kind, source) in [("pre-restore", &foreign), ("pre-migration", &db)] {
+        let id = format!("{kind}-{}", uuid::Uuid::new_v4());
+        let snapshot = dir.path().join("user_data").join(format!("{id}.db"));
+        source.create_backup(&snapshot).unwrap();
+        if kind == "pre-migration" {
+            let c = crate::core::database::cipher::open_keyed(
+                &snapshot,
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
+                db.vault.as_deref().unwrap(),
+            )
+            .unwrap();
+            c.execute(
+                "UPDATE core_meta SET value='99999' WHERE key='core_schema_version'",
+                [],
+            )
+            .unwrap();
+        }
+        assert!(service.list_backups().unwrap().is_empty());
+        assert!(service.delete_local_snapshot(&id).is_err());
+        assert!(snapshot.is_file());
+    }
+}
+
+fn mixed_version_directory() -> (
+    &'static str,
+    serde_json::Value,
+    serde_json::Value,
+    serde_json::Value,
+) {
+    let id = "org.example.directory";
+    let metadata = json!({"id":id,"name":"Directory","version":"1.0.0","dbNamespace":"directory","permissions":["storage.own"]});
+    let v1 = json!({"schemaVersion":1,"tables":[{"name":"users","columns":[{"name":"number","type":"TEXT"}]}]});
+    let v3 = json!({"schemaVersion":3,"syncFrom":1,"tables":[{"name":"people","columns":[{"name":"score","type":"INTEGER"}]}],"migrations":[
+        {"to":2,"steps":[{"op":"renameTable","from":"users","to":"people"},{"op":"renameColumn","table":"people","from":"number","to":"score"}]},
+        {"to":3,"steps":[{"op":"set","table":"people","column":"score","value":{"kind":"column","column":"score","cast":"INTEGER"}}]}
+    ]});
+    (id, metadata, v1, v3)
+}
+
+#[test]
+#[ignore = "Requires the isolated loopback MinIO test server and ISLUNE_TEST_S3_* variables"]
+fn minio_mixed_schema_devices_resume_without_reuploading_migrations() {
+    runtime(async {
+        let ((_old_root, old, sender), (_new_root, current, receiver), _config) =
+            minio_pair().await;
+        let (id, metadata, v1, v3) = mixed_version_directory();
+        old.register_plugin(&metadata, &v1).unwrap();
+        current.register_plugin(&metadata, &v3).unwrap();
+        old.dispatch(
+            id,
+            "insert",
+            json!({"table":"users","values":{"id":"a","number":"41"}}),
+        )
+        .unwrap();
+        sender.sync_now().await.unwrap();
+        receiver.sync_now().await.unwrap();
+        let score = |db: &Database| {
+            db.dispatch(id, "select", json!({"table":"people"}))
+                .unwrap()[0]["score"]
+                .clone()
+        };
+        assert_eq!(score(&current), 41);
+        current.dispatch(id,"update",json!({"table":"people","where":{"id":"a"},"expectedVersion":1,"values":{"score":42}})).unwrap();
+        create_note(&current, "unrelated record");
+        receiver.sync_now().await.unwrap();
+        assert!(sender.sync_now().await.unwrap().deferred >= 1);
+        assert_eq!(note_record(&old, "n1")["title"], "unrelated record");
+        assert_eq!(
+            old.dispatch(id, "select", json!({"table":"users"}))
+                .unwrap()[0]["number"],
+            "41"
+        );
+        old.lock()
+            .unwrap()
+            .execute(
+                "UPDATE core_sync_inbox SET received_at='2000-01-01T00:00:00Z'",
+                [],
+            )
+            .unwrap();
+        old.register_plugin(&metadata, &v3).unwrap();
+        assert!(old.pending_sync_changes().unwrap().is_empty());
+        sender.sync_now().await.unwrap();
+        assert_eq!(score(&old), 42);
+        assert!(old.sync_conflicts().unwrap().as_array().unwrap().is_empty());
+        assert!(
+            !old.lock()
+                .unwrap()
+                .prepare("SELECT 1 FROM core_sync_inbox")
+                .unwrap()
+                .exists([])
+                .unwrap()
+        );
+        old.dispatch(
+            id,
+            "update",
+            json!({"table":"people","where":{"id":"a"},"expectedVersion":2,"values":{"score":43}}),
+        )
+        .unwrap();
+        sender.sync_now().await.unwrap();
+        receiver.sync_now().await.unwrap();
+        assert_eq!(score(&current), 43);
+        assert_eq!(receiver.sync_now().await.unwrap().applied, 0);
+    });
+}
+
+#[cfg(not(target_os = "android"))]
+#[test]
+#[ignore = "Requires the isolated loopback MinIO test server and ISLUNE_TEST_S3_* variables"]
+fn minio_storage_merge_uploads_other_records_while_waiting_for_a_newer_package() {
+    runtime(async {
+        let ((_old_root, old, joining), (_current_root, current, cloud), _) = minio_pair().await;
+        let (id, metadata, v1, v3) = mixed_version_directory();
+        old.register_plugin(&metadata, &v1).unwrap();
+        current.register_plugin(&metadata, &v3).unwrap();
+        old.dispatch(
+            id,
+            "insert",
+            json!({"table":"users","values":{"id":"same","number":"41"}}),
+        )
+        .unwrap();
+        create_note(&old, "ready");
+        Database::stage_storage_adoption(&old.lock().unwrap(), true).unwrap();
+        current
+            .dispatch(
+                id,
+                "insert",
+                json!({"table":"people","values":{"id":"same","score":9}}),
+            )
+            .unwrap();
+        cloud.sync_now().await.unwrap();
+        let partial = joining.sync_now().await.unwrap();
+        assert_eq!(
+            partial.issues.unwrap().first_code,
+            "STORAGE_MERGE_REMOTE_PENDING"
+        );
+        assert_eq!(partial.uploaded, 1);
+        assert!(old.storage_merge_pending().unwrap());
+        assert_eq!(joining.sync_now().await.unwrap().uploaded, 0);
+        cloud.sync_now().await.unwrap();
+        assert_eq!(note_record(&current, "n1")["title"], "ready");
+
+        old.register_plugin(&metadata, &v3).unwrap();
+        let merged = joining.sync_now().await.unwrap();
+        assert!(merged.issues.is_none());
+        assert_eq!(merged.conflicts, 1);
+        assert!(!old.storage_merge_pending().unwrap());
+        let conflict = record_conflict(&old, "same");
+        assert_eq!(conflict["adoptionLocal"], true);
+        old.resolve_sync_conflict(conflict["id"].as_str().unwrap(), true)
+            .unwrap();
+        assert_eq!(joining.sync_now().await.unwrap().uploaded, 1);
+        cloud.sync_now().await.unwrap();
+        let row = current
+            .dispatch(
+                id,
+                "select",
+                json!({"table":"people","where":{"id":"same"}}),
+            )
+            .unwrap();
+        assert_eq!(row[0]["score"], 41);
+        assert_eq!(cloud.sync_now().await.unwrap().applied, 0);
+        assert_eq!(current.sync_conflicts().unwrap(), json!([]));
     });
 }

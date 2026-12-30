@@ -214,8 +214,39 @@ async function syncFixture(page: Page, configured = true) {
               return shortcuts;
             }
             case 'plugin_list':
-            case 'backup_list':
               return [];
+            case 'backup_list':
+              return sessionStorage.getItem('test.migrationSnapshot')
+                ? [
+                    {
+                      id: 'migration',
+                      path: 'demo/pre-migration-test.db',
+                      size: 2097152,
+                      createdAt: '2026-12-26T12:00:00Z',
+                      snapshotKind: 'migration',
+                    },
+                    {
+                      id: 'restore',
+                      path: 'demo/pre-restore-test.db',
+                      size: 3145728,
+                      createdAt: '2026-12-26T09:00:00Z',
+                      snapshotKind: 'restore',
+                    },
+                    {
+                      id: 'archive',
+                      path: 'demo/demo.islune-backup',
+                      size: 7340032,
+                      createdAt: '2026-12-25T09:10:00Z',
+                    },
+                  ].filter((record) => record.id !== document.documentElement.dataset.deletedId)
+                : [];
+            case 'backup_delete_snapshot':
+              document.documentElement.dataset.deletedSnapshot = JSON.stringify(args);
+              document.documentElement.dataset.deletedId = String(args.backupId);
+              return;
+            case 'backup_restore':
+              document.documentElement.dataset.restoredPath = args.path ?? '';
+              return {};
             case 'sync_status':
               return status();
             case 'recovery_export':
@@ -318,7 +349,8 @@ async function syncFixture(page: Page, configured = true) {
               if (health.state !== 'healthy') throw { message: health.message };
               progress(args.jobId, 'initialize');
               progress(args.jobId, 'firstSync', [0, 2]);
-              await new Promise((resolve) => setTimeout(resolve, 450));
+              const firstSync = (window as Window & { __firstSync?: Promise<void> }).__firstSync;
+              await (firstSync ?? new Promise((resolve) => setTimeout(resolve, 450)));
               verify(true);
               return { state: 'synced', conflicts: 0 };
             case 'sync_configure': {
@@ -374,6 +406,49 @@ async function syncFixture(page: Page, configured = true) {
     });
   }, configured);
 }
+
+test('migration snapshots explain what will be restored before replacing data', async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => sessionStorage.setItem('test.migrationSnapshot', '1'));
+  await syncFixture(page, false);
+  await page.goto('/settings?section=sync');
+  const group = page.getByRole('region', { name: '历史备份', exact: true });
+  const restore = group.getByRole('button', { name: '恢复', exact: true });
+  await expect(restore).toHaveCount(3);
+  await expect(group.getByText(/恢复前快照 · 仅数据库/)).toBeVisible();
+  await expect(group.getByText(/升级前快照 · 仅数据库/)).toBeVisible();
+  await expect(group.getByText(/本地加密备份/)).toHaveCount(1);
+  await group.screenshot({
+    path: testInfo.outputPath('local-backups.png'),
+    animations: 'disabled',
+  });
+  const remove = group.getByRole('button', { name: /删除升级前快照/ });
+  await expect(remove).toHaveCount(1);
+  await remove.click();
+  await expect(page.getByText(/将永久删除/)).toBeVisible();
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(page.locator('html')).not.toHaveAttribute('data-deleted-snapshot');
+  await restore.first().click();
+  await expect(page.getByText(/附件沿用本机文件/)).toBeVisible();
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(page.locator('html')).not.toHaveAttribute('data-restored-path');
+  await restore.first().click();
+  await page.getByRole('button', { name: '恢复备份', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-restored-path',
+    'demo/pre-migration-test.db',
+  );
+  await remove.click();
+  await page.getByRole('button', { name: '删除快照', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-deleted-snapshot',
+    JSON.stringify({ backupId: 'migration' }),
+  );
+  await expect(remove).toHaveCount(0);
+  await expect(group.getByRole('button', { name: /删除恢复前快照/ })).toHaveCount(1);
+});
 
 async function waitForStorageSheet(page: Page) {
   await page.waitForFunction(() => {
@@ -1080,6 +1155,11 @@ test('shortcuts record in place, preserve conflicting bindings and activate save
   await expect(notificationRow.getByText('已用于「撤销 / 重做」')).toBeVisible();
   await page.keyboard.press('Control+Shift+F10');
   await expect(notificationRow.getByText('快捷键服务暂不可用')).toBeVisible();
+  const resetNotification = notificationRow.getByRole('button', {
+    name: '重置打开通知中心快捷键',
+  });
+  // The error can render before the save releases the shortcut controls.
+  await expect(resetNotification).toBeEnabled();
   await page.keyboard.press('Control+Shift+8');
   await expect(notification).toHaveText('Ctrl / ⌘ + Shift + 8');
   const activeToasts = page.locator('[data-slot="toast"]:not([data-exiting])');
@@ -1108,9 +1188,6 @@ test('shortcuts record in place, preserve conflicting bindings and activate save
   await close.click();
   await page.keyboard.press('Control+Alt+d');
   await expect(close).toHaveText('Ctrl / ⌘ + Alt + D');
-  const resetNotification = notificationRow.getByRole('button', {
-    name: '重置打开通知中心快捷键',
-  });
   await resetNotification.click();
   await expect(notificationRow.getByText('默认快捷键已用于「关闭当前页面」')).toBeVisible();
   await expect(notification).toHaveText('Ctrl / ⌘ + Shift + 8');
@@ -1845,6 +1922,14 @@ test('storage source can be added, verified, disabled, enabled and deleted', asy
   await expect(sync).toBeDisabled();
   await expect(autoCloud).toBeDisabled();
   await expect(cloudInterval).toBeDisabled();
+  // Hold completion until the in-progress assertions have observed the inactive source.
+  await page.evaluate(() => {
+    Object.assign(window, {
+      __firstSync: new Promise<void>((resolve) =>
+        window.addEventListener('complete-first-sync', () => resolve(), { once: true }),
+      ),
+    });
+  });
   await verifySource.click();
   const flow = page.getByRole('dialog', { name: '验证存储源' });
   await expect(flow.getByText('正在验证配置，请稍候')).toBeVisible();
@@ -1858,6 +1943,7 @@ test('storage source can be added, verified, disabled, enabled and deleted', asy
       () => JSON.parse(sessionStorage.getItem('sync.config')!).storageSourceEnabled,
     ),
   ).toBe(false);
+  await page.evaluate(() => window.dispatchEvent(new Event('complete-first-sync')));
   await expect(flow.getByRole('heading', { name: '首次同步完成' })).toBeVisible();
   await expect(flow.locator('.dialog-footer')).toHaveCSS('border-top-width', '1px');
   await flow.getByRole('button', { name: '设置保护口令' }).click();

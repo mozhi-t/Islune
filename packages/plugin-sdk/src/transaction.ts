@@ -83,3 +83,26 @@ export function procedure<T>(body: (tx: TransactionContext, event: T) => unknown
     });
   }
 }
+
+/** Input of the top-level migrate entrypoint inside the host transaction. */
+export type MigrationEvent = {
+  previousVersion: number;
+  version: number;
+  timezone: string | null;
+  now: string;
+};
+
+export type UpgradeContext = Pick<
+  TransactionContext,
+  'select' | 'scan' | 'setting' | 'local' | 'hash' | 'occurrences'
+>;
+export type UpgradeRecord = {
+  previousVersion: number;
+  table: string;
+  row: Readonly<DataRow>;
+};
+
+/** Return only the business fields to patch. Core controls identity and revisions. */
+export function upgradeRecord(body: (tx: UpgradeContext, event: UpgradeRecord) => DataRow | null) {
+  procedure<{ payload: UpgradeRecord }>((tx, { payload }) => body(tx, payload));
+}

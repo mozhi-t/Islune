@@ -2,7 +2,10 @@ use super::{
     manifest::{PluginManifest, invalid, safe_relative_path},
     publisher,
 };
-use crate::core::error::{CoreError, CoreResult};
+use crate::core::{
+    database::cipher,
+    error::{CoreError, CoreResult},
+};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Serialize};
@@ -144,9 +147,7 @@ fn prepare_bytes(
             return Err(invalid("插件文件大小不匹配"));
         }
         checksums.insert(name.to_string(), hex::encode(Sha256::digest(&data)));
-        let mut output = File::create(&destination)?;
-        output.write_all(&data)?;
-        output.sync_all()?;
+        write_staged_file(&destination, &data)?;
     }
     inspect_staging(
         staging,
@@ -205,7 +206,7 @@ pub(super) fn prepare_cached(
         }
         let path = staging.path().join(name);
         fs::create_dir_all(path.parent().unwrap())?;
-        fs::write(path, &data)?;
+        write_staged_file(&path, &data)?;
         checksums.insert(name.clone(), digest);
     }
     // An unsigned package can only be recovered against a receipt recorded at explicit install.
@@ -270,6 +271,23 @@ fn inspect_staging(
     } else {
         json!({"schemaVersion":1,"tables":[]})
     };
+    let layout = crate::core::database::schema::normalize_schema(&schema)?;
+    if !layout.migrations.is_empty() && manifest.system_version == "1.0" {
+        return Err(invalid("数据库迁移需要插件系统 1.1 或更高版本"));
+    }
+    if manifest.system_version != "1.0"
+        && layout.procedures.contains_key("upgradeRecord")
+        && layout.migrations.is_empty()
+    {
+        return Err(invalid("upgradeRecord 需要声明 migrations"));
+    }
+    if (!layout.tables.is_empty()
+        || !layout.migrations.is_empty()
+        || layout.exports().next().is_some())
+        && !manifest.permissions.iter().any(|p| p == "storage.own")
+    {
+        return Err(invalid("数据库声明需要 storage.own 权限"));
+    }
     let signature_path = staging.path().join("signature.json");
     let mut warnings = vec![];
     let (signature, signer_key) = if signature_path.is_file() {
@@ -375,11 +393,37 @@ pub struct InstallJournal {
     pub operation: String,
 }
 
-pub fn write_journal(path: &Path, journal: &InstallJournal) -> CoreResult<()> {
+fn write_staged_file(path: &Path, bytes: &[u8]) -> CoreResult<()> {
     let mut file = File::create(path)?;
-    file.write_all(&serde_json::to_vec(journal)?)?;
+    file.write_all(bytes)?;
     file.sync_all()?;
-    Ok(())
+    cipher::sync_parent(path)
+}
+
+// Recovery reads only complete .json files. Never truncate a pending operation,
+// even if another process manages to start an install for the same package.
+pub fn write_journal(path: &Path, journal: &InstallJournal) -> CoreResult<()> {
+    let directory = path.parent().ok_or_else(|| invalid("插件恢复目录无效"))?;
+    let mut file = tempfile::NamedTempFile::new_in(directory)?;
+    file.write_all(&serde_json::to_vec(journal)?)?;
+    file.as_file().sync_all()?;
+    cipher::publish(file, path, false)
+}
+
+pub fn remove_journal(path: &Path) -> CoreResult<()> {
+    fs::remove_file(path)?;
+    cipher::sync_parent(path)
+}
+
+// Commit directory changes before the corresponding SQLite commit, and finish
+// rollback moves before dropping the recovery record.
+pub fn move_entry(source: &Path, destination: &Path) -> CoreResult<()> {
+    #[cfg(windows)]
+    cipher::move_file(source, destination, false)?;
+    #[cfg(not(windows))]
+    fs::rename(source, destination)?;
+    cipher::sync_parent(destination)?;
+    cipher::sync_parent(source)
 }
 
 pub fn safe_remove_directory(root: &Path, target: &Path) -> CoreResult<()> {
@@ -392,7 +436,7 @@ pub fn safe_remove_directory(root: &Path, target: &Path) -> CoreResult<()> {
         return Err(invalid("插件清理路径超出安装目录"));
     }
     fs::remove_dir_all(target)?;
-    Ok(())
+    cipher::sync_parent(target)
 }
 
 #[cfg(test)]

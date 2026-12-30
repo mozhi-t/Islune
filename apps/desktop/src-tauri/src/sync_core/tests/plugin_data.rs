@@ -182,6 +182,7 @@ fn minio_plugin_data_consent_full_and_selective_downloads() {
     });
 }
 
+#[cfg(not(target_os = "android"))]
 #[test]
 #[ignore = "Requires isolated loopback MinIO"]
 fn minio_plugin_data_user_choice_updates_deletions_and_conflicts() {
@@ -250,6 +251,7 @@ fn minio_plugin_data_user_choice_updates_deletions_and_conflicts() {
     });
 }
 
+#[cfg(not(target_os = "android"))]
 #[test]
 #[ignore = "Requires isolated loopback MinIO"]
 fn minio_plugin_data_retries_interrupted_download_and_retires_only_superseded_chunks() {
@@ -318,6 +320,7 @@ fn minio_plugin_data_retries_interrupted_download_and_retires_only_superseded_ch
     });
 }
 
+#[cfg(not(target_os = "android"))]
 #[test]
 #[ignore = "Requires isolated loopback MinIO"]
 fn minio_plugin_data_bootstraps_empty_and_uninstalled_folders_and_honors_local_policy() {

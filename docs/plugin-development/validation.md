@@ -3,10 +3,13 @@
 按[开发入门](getting-started.md)准备编译工具后，在仓库根目录运行以下命令，验证示例插件从源码到安装包的完整流程。
 
 ```powershell
+pnpm plugin check-schema plugins/examples/focus-timer
 pnpm plugin build plugins/examples/focus-timer
 pnpm plugin validate plugins/examples/focus-timer
 pnpm plugin pack plugins/examples/focus-timer
 ```
+
+修改数据库时先准备[上一版结构与迁移规则](migrations.md)。`check-schema` 会自动查找 `database/schema.previous.json`。用 `--previous-schema <路径>` 检查跨版本升级。
 
 在 Islune 中开启第三方安装，导入 `plugins/examples/focus-timer/dist/` 下的 `.islune-plugin` 文件。使用测试数据完成以下检查。
 

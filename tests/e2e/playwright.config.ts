@@ -22,8 +22,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'pnpm dev:web',
-    cwd: root,
+    // Keep Vite in Playwright's process group so teardown also closes its pipes on Linux.
+    command: 'node node_modules/vite/bin/vite.js --host 127.0.0.1',
+    cwd: join(root, 'apps/desktop'),
     url: 'http://127.0.0.1:1590',
     reuseExistingServer: !process.env.CI,
     timeout: 90000,

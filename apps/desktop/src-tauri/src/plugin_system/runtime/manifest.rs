@@ -85,7 +85,9 @@ static SCHEMA: std::sync::LazyLock<jsonschema::Validator> = std::sync::LazyLock:
 });
 
 pub(crate) fn supports_system(version: &str) -> bool {
-    MANIFEST_SCHEMA["properties"]["systemVersion"]["const"] == version
+    MANIFEST_SCHEMA["properties"]["systemVersion"]["enum"]
+        .as_array()
+        .is_some_and(|versions| versions.iter().any(|v| v == version))
 }
 
 pub(crate) fn valid_id(id: &str) -> bool {

@@ -163,7 +163,7 @@ await web.database.transaction([
 
 ## 声明的执行时机
 
-- 修改表定义时递增 schemaVersion。仅在新版本能直接接收旧数据时声明 syncFrom。宿主不会隐式删除旧表和列。
+- 修改表定义时递增 `schemaVersion`，按[数据迁移指南](migrations.md)声明重命名、转换和废弃步骤。用 `syncFrom` 声明经过验证的最早记录版本。
 - `search` 指定标题和正文列，空对象关闭索引。升级时改变声明会重建该表的搜索内容。未声明的表不自动索引。
 - `beforeUpdate` 将更新前的记录映射到本插件的另一张表，左侧是目标字段。写入随原事务提交。可用 `setting` 指定布尔开关，显式为 false 时暂停。同步重放不会再次生成副本。
 - `notification` 支持带时区的时间戳和本地日期。仅日期值使用 localTime，默认午夜。filter 中每个字段需命中自身的候选值之一。advance 是提前量字段，乘以 unitMinutes 后限制在 0 至 365 天之间。停用插件或撤销授权会停止生成提醒。
@@ -204,7 +204,7 @@ export function return_book() {
 | 表的 `onIndex`                  | 本地写入或同步应用后收到 `{ table, row }`。可用 `tx.replace` 或 `tx.upsert` 维护声明了 `derived: true` 的表。派生表不能直接写入或被远端记录覆盖。                  |
 | 顶层 `migrate`                  | 旧数据升级时收到 `previousVersion`、`version`、`now` 和 `timezone`。回调失败会回滚升级。停用或缺少存储权限时延迟到重新启用并授权后执行。                           |
 | 顶层 `maintenance`              | 定期执行，收到 `now`、`timezone` 和是否有通知权限的 `notifications`。可返回 `{ notifications: [{ resource, id, at, title, body, persistent }] }`。各插件独立回滚。 |
-| `procedures.upgradeRecord`      | 接收旧版本同步记录时，以只读模式传入 `payload: { previousVersion, table, row }`，返回兼容字段。签名原文保持不变。                                                  |
+| `procedures.upgradeRecord`      | 本地迁移和接收旧同步记录时，以只读模式传入 `payload: { previousVersion, table, row }`，返回业务字段补丁。签名原文保持不变。                                        |
 | `procedures.capture`            | 快速收集窗口按启用状态和权限列出目标，传入 `payload: { text }`，插件自行决定如何保存并返回 `{ id }`。                                                              |
 | `procedures.recent`             | 命令面板只读查询最近访问。返回包含 `id`、`title` 和可选的 `pageId`、`payload` 的数组。                                                                             |
 | `procedures.attachmentMetadata` | 保存附件时只读查询展示名称。根据 `name`、`resourceId`、`mimeType` 和 `date` 返回可选的 `prefix`。                                                                  |

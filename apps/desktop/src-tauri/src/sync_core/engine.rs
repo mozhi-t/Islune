@@ -651,10 +651,11 @@ impl SyncCore {
             .await?;
         }
         self.replay_inbox(&mut report, &mut failures)?;
+        let mut pending_merge = 0;
         if !matches!(mode, FirstSync::Receive) && failures.0.is_none() {
             if matches!(mode, FirstSync::Merge) {
                 progress("mergeLocal", None);
-                self.db.merge_storage_adoption()?;
+                pending_merge = self.db.merge_storage_adoption()?;
             }
             if attachment_failures.0.is_none() {
                 progress("uploadAttachments", None);
@@ -696,6 +697,13 @@ impl SyncCore {
             }
         }
         report.conflicts = self.status()?.conflicts;
+        if pending_merge != 0 {
+            report.deferred += pending_merge;
+            failures.remember(CoreError::new(
+                "STORAGE_MERGE_REMOTE_PENDING",
+                format!("已保留 {pending_merge} 条待合并的本地记录。请检查相关插件、授权和冲突后重试，其他记录已继续同步"),
+            ));
+        }
         failures.combine(attachment_failures);
         if failures.0.is_none()
             && let FirstSync::Seed { device, .. } = mode
@@ -714,11 +722,22 @@ impl SyncCore {
     }
 
     fn already_received(&self, device: &str, sequence: i64, operation: &str) -> CoreResult<bool> {
-        let existing: Option<String> = self.db.connection.lock().map_err(|_| poisoned())?.query_row(
-            "SELECT operation_id FROM core_sync_received WHERE device_id=?1 AND sequence=?2
-             UNION ALL SELECT operation_id FROM core_sync_changes WHERE device_id=?1 AND sequence=?2 LIMIT 1",
-            params![device,sequence], |row| row.get(0),
-        ).optional()?;
+        let existing: Option<String> = self
+            .db
+            .connection
+            .lock()
+            .map_err(|_| poisoned())?
+            .query_row(
+                "SELECT operation_id FROM core_sync_received WHERE device_id=?1 AND sequence=?2
+             UNION ALL SELECT operation_id FROM core_sync_changes WHERE device_id=?1 AND sequence=?2
+             UNION ALL SELECT operation_id FROM core_sync_inbox WHERE
+               json_extract(CASE WHEN json_valid(payload) THEN payload END,'$.device_id')=?1 AND
+               json_extract(CASE WHEN json_valid(payload) THEN payload END,'$.sequence')=?2
+             LIMIT 1",
+                params![device, sequence],
+                |row| row.get(0),
+            )
+            .optional()?;
         match existing {
             Some(id) if id != operation => Err(sequence_collision()),
             Some(_) => Ok(true),

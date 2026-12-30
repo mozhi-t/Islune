@@ -1,0 +1,51 @@
+-- Frozen CORE_SCHEMA from v0.1.1-beta.1 and v0.1.1-beta.2.
+CREATE TABLE IF NOT EXISTS core_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_note_block_versions(
+    document_id TEXT NOT NULL,block_id TEXT NOT NULL,revision INTEGER NOT NULL,
+    PRIMARY KEY(document_id,block_id)
+);
+CREATE TABLE IF NOT EXISTS core_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_plugin_storage(plugin_id TEXT NOT NULL,kind TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(plugin_id,kind,key));
+CREATE TABLE IF NOT EXISTS core_plugins(id TEXT PRIMARY KEY,name TEXT NOT NULL,version TEXT NOT NULL,api_version TEXT NOT NULL,db_namespace TEXT NOT NULL UNIQUE,manifest TEXT NOT NULL,schema_json TEXT NOT NULL,schema_version INTEGER NOT NULL,enabled INTEGER NOT NULL DEFAULT 1,installed INTEGER NOT NULL DEFAULT 1,official INTEGER NOT NULL DEFAULT 0,installed_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_plugin_tables(physical_name TEXT PRIMARY KEY,plugin_id TEXT NOT NULL REFERENCES core_plugins(id),logical_name TEXT NOT NULL,schema_json TEXT NOT NULL,schema_version INTEGER NOT NULL,UNIQUE(plugin_id,logical_name));
+CREATE TABLE IF NOT EXISTS core_plugin_permissions(plugin_id TEXT NOT NULL REFERENCES core_plugins(id),permission TEXT NOT NULL,granted INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL,PRIMARY KEY(plugin_id,permission));
+CREATE TABLE IF NOT EXISTS core_plugin_migrations(plugin_id TEXT NOT NULL REFERENCES core_plugins(id),version INTEGER NOT NULL,checksum TEXT NOT NULL,applied_at TEXT NOT NULL,PRIMARY KEY(plugin_id,version));
+CREATE TABLE IF NOT EXISTS core_dashboards(id TEXT PRIMARY KEY,name TEXT NOT NULL,layouts TEXT NOT NULL DEFAULT '{}',created_at TEXT NOT NULL,updated_at TEXT NOT NULL,deleted_at TEXT,version INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS core_widget_instances(id TEXT PRIMARY KEY,dashboard_id TEXT NOT NULL REFERENCES core_dashboards(id),plugin_id TEXT NOT NULL,widget_type TEXT NOT NULL,configuration TEXT NOT NULL DEFAULT '{}',layout TEXT NOT NULL DEFAULT '{}',created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_resource_links(id TEXT PRIMARY KEY,source_plugin_id TEXT NOT NULL,source_type TEXT NOT NULL,source_id TEXT NOT NULL,target_plugin_id TEXT NOT NULL,target_type TEXT NOT NULL,target_id TEXT NOT NULL,created_at TEXT NOT NULL,deleted_at TEXT);
+CREATE TABLE IF NOT EXISTS core_attachments(id TEXT PRIMARY KEY,plugin_id TEXT NOT NULL,name TEXT NOT NULL,path TEXT NOT NULL,mime_type TEXT,size INTEGER NOT NULL,sha256 TEXT NOT NULL,created_at TEXT NOT NULL,deleted_at TEXT);
+CREATE TABLE IF NOT EXISTS core_notifications(id TEXT PRIMARY KEY,plugin_id TEXT NOT NULL,title TEXT NOT NULL,body TEXT NOT NULL,resource_ref TEXT,read_at TEXT,created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_notification_jobs(id TEXT PRIMARY KEY,plugin_id TEXT NOT NULL,resource_id TEXT NOT NULL,scheduled_at TEXT NOT NULL,payload TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'pending',delivered_at TEXT);
+CREATE TABLE IF NOT EXISTS core_sync_devices(id TEXT PRIMARY KEY,name TEXT NOT NULL DEFAULT '',last_seen_at TEXT NOT NULL,retired_at TEXT);
+CREATE TABLE IF NOT EXISTS core_sync_changes(id TEXT PRIMARY KEY,operation_id TEXT NOT NULL UNIQUE,device_id TEXT NOT NULL,sequence INTEGER NOT NULL,plugin_id TEXT NOT NULL,table_name TEXT NOT NULL,record_id TEXT NOT NULL,action TEXT NOT NULL,payload TEXT NOT NULL,base_version INTEGER NOT NULL,version INTEGER NOT NULL,parent_revision TEXT,new_revision TEXT NOT NULL,schema_version INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,synced_at TEXT,UNIQUE(device_id,sequence));
+CREATE INDEX IF NOT EXISTS idx_sync_pending ON core_sync_changes(synced_at,device_id,sequence);
+CREATE TABLE IF NOT EXISTS core_sync_resolutions(operation_id TEXT PRIMARY KEY,resolved_revisions TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_sync_adoption_records(plugin_id TEXT NOT NULL,table_name TEXT NOT NULL,record_id TEXT NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(plugin_id,table_name,record_id));
+CREATE TABLE IF NOT EXISTS core_record_heads(table_name TEXT NOT NULL,record_id TEXT NOT NULL,revision TEXT NOT NULL,tombstone INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(table_name,record_id));
+CREATE INDEX IF NOT EXISTS idx_sync_head_revision ON core_record_heads(revision);
+CREATE TABLE IF NOT EXISTS core_sync_cursors(device_id TEXT PRIMARY KEY,sequence INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_sync_bootstrap_cursors(device_id TEXT PRIMARY KEY,sequence INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS core_sync_attachment_state(path TEXT PRIMARY KEY,sha256 TEXT NOT NULL,remote_manifest TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_sync_attachment_receipts(object_key TEXT PRIMARY KEY,received_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_sync_conflicts(id TEXT PRIMARY KEY,operation_id TEXT NOT NULL UNIQUE,plugin_id TEXT NOT NULL,table_name TEXT NOT NULL,record_id TEXT NOT NULL,local_revision TEXT,remote_revision TEXT NOT NULL,payload TEXT NOT NULL,created_at TEXT NOT NULL,resolved_at TEXT,resolution TEXT);
+CREATE TABLE IF NOT EXISTS core_sync_inbox(operation_id TEXT PRIMARY KEY,payload TEXT NOT NULL,reason TEXT NOT NULL,received_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_sync_inbox_received ON core_sync_inbox(received_at,operation_id);
+CREATE INDEX IF NOT EXISTS idx_sync_revision ON core_sync_changes(new_revision);
+CREATE INDEX IF NOT EXISTS idx_sync_attachment_path ON core_attachments(path,deleted_at);
+CREATE TABLE IF NOT EXISTS core_sync_inbox_retry(operation_id TEXT PRIMARY KEY REFERENCES core_sync_inbox(operation_id) ON DELETE CASCADE, attempts INTEGER NOT NULL, next_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS core_sync_received(device_id TEXT NOT NULL,sequence INTEGER NOT NULL,operation_id TEXT NOT NULL,PRIMARY KEY(device_id,sequence));
+CREATE TABLE IF NOT EXISTS core_sync_history_repair(device_id TEXT NOT NULL,sequence INTEGER NOT NULL,operation_id TEXT,next_at INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(device_id,sequence));
+CREATE INDEX IF NOT EXISTS idx_sync_history_repair_due ON core_sync_history_repair(next_at,device_id,sequence);
+CREATE TABLE IF NOT EXISTS core_sync_compacted(scope TEXT NOT NULL,device_id TEXT NOT NULL,sequence INTEGER NOT NULL,PRIMARY KEY(scope,device_id));
+CREATE INDEX IF NOT EXISTS idx_sync_compacted_device ON core_sync_compacted(device_id,sequence);
+CREATE TABLE IF NOT EXISTS core_sync_attachment_catalogs(object_key TEXT PRIMARY KEY,etag TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS core_sync_attachment_legacy(object_key TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS core_sync_attachment_objects(object_key TEXT PRIMARY KEY,path TEXT NOT NULL,manifest TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_sync_attachment_objects_path ON core_sync_attachment_objects(path);
+CREATE TABLE IF NOT EXISTS core_sync_attachment_gc(object_key TEXT PRIMARY KEY,chunks TEXT NOT NULL,remove_manifest INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS core_sync_attachment_tombstones(object_key TEXT NOT NULL,id TEXT NOT NULL,deleted_at TEXT NOT NULL,PRIMARY KEY(object_key,id));
+CREATE INDEX IF NOT EXISTS idx_sync_attachment_tombstone_id ON core_sync_attachment_tombstones(id);
+CREATE TABLE IF NOT EXISTS core_backup_records(id TEXT PRIMARY KEY,path TEXT NOT NULL,provider TEXT NOT NULL DEFAULT 'local',size INTEGER NOT NULL DEFAULT 0,checksum TEXT,created_at TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'complete');
+CREATE VIRTUAL TABLE IF NOT EXISTS core_search USING fts5(plugin_id UNINDEXED,table_name UNINDEXED,record_id UNINDEXED,title,body);
+CREATE TABLE IF NOT EXISTS core_search_keys(search_rowid INTEGER PRIMARY KEY,plugin_id TEXT NOT NULL,table_name TEXT NOT NULL,record_id TEXT NOT NULL,UNIQUE(plugin_id,table_name,record_id));
+INSERT OR IGNORE INTO core_meta(key,value) VALUES('core_schema_version','1');

@@ -42,6 +42,38 @@ fn setup() -> (tempfile::TempDir, Arc<Database>, PluginManager) {
 }
 
 #[test]
+fn upgrade_record_runs_only_as_part_of_a_versioned_migration() {
+    let (temp, _, manager) = setup();
+    let mut manifest = manifest("1.2.0");
+    manifest["systemVersion"] = json!("1.1");
+    let mut database = schema(2);
+    database["procedures"] = json!({"upgradeRecord":"upgrade_record"});
+    let path = package(temp.path(), &manifest, &database);
+    assert!(
+        manager
+            .inspect(&path)
+            .err()
+            .unwrap()
+            .message
+            .contains("migrations")
+    );
+    database["migrations"] = json!([{"to":2,"steps":[]}]);
+    manager
+        .inspect(&package(temp.path(), &manifest, &database))
+        .unwrap();
+    manifest["systemVersion"] = json!("1.0");
+    let path = package(temp.path(), &manifest, &database);
+    assert!(
+        manager
+            .inspect(&path)
+            .err()
+            .unwrap()
+            .message
+            .contains("1.1")
+    );
+}
+
+#[test]
 fn market_uses_valid_local_packages_and_detects_newer_versions() {
     let (temp, db, manager) = setup();
     assert_eq!(manager.market_catalog().unwrap()["allowThirdParty"], false);
@@ -150,6 +182,74 @@ fn failed_upgrade_restores_previous_files_and_database() {
             .install(&original, &["storage.own".into()], true)
             .is_err()
     );
+}
+
+#[test]
+fn install_journal_ignores_interrupted_writes_and_preserves_pending_recovery() {
+    let (temp, db, manager) = setup();
+    let package = package(temp.path(), &manifest("1.0.0"), &schema(1));
+    manager
+        .install(&package, &["storage.own".into()], true)
+        .unwrap();
+    drop(manager);
+    let root = temp.path().join("plugins");
+    let directory = root.join(".journal");
+    let journal = directory.join("com.example.test.json");
+    let mut interrupted = tempfile::NamedTempFile::new_in(&directory).unwrap();
+    interrupted
+        .write_all(br#"{"id":"com.example.test","#)
+        .unwrap();
+    interrupted.as_file().sync_all().unwrap();
+    assert!(!journal.exists());
+    let mut record = InstallJournal {
+        id: "com.example.test".into(),
+        version: "2.0.0".into(),
+        old_exists: true,
+        rollback_name: "pending-install".into(),
+        operation: "install".into(),
+    };
+    super::installer::write_journal(&journal, &record).unwrap();
+    let expected = serde_json::to_vec(&record).unwrap();
+    record.operation = "uninstall".into();
+    assert!(super::installer::write_journal(&journal, &record).is_err());
+    assert_eq!(fs::read(&journal).unwrap(), expected);
+
+    // Power loss just after publication: no files have moved, and the old
+    // package is still authoritative. The temporary fragment is not a journal.
+    let manager = PluginManager::new(root.clone(), db).unwrap();
+    assert_eq!(manager.list().unwrap()[0]["version"], "1.0.0");
+    assert!(root.join("com.example.test/engine.wasm").is_file());
+    assert!(!journal.exists());
+}
+
+#[test]
+fn install_journal_recovers_from_a_torn_legacy_record_without_guessing_paths() {
+    let (temp, db, manager) = setup();
+    let package = package(temp.path(), &manifest("1.0.0"), &schema(1));
+    manager
+        .install(&package, &["storage.own".into()], true)
+        .unwrap();
+    drop(manager);
+    let root = temp.path().join("plugins");
+    let directory = root.join(".journal");
+    let journal = directory.join("com.example.test.json");
+    let fragment = br#"{"id":"com.example.test","operation":"uninstall""#;
+    fs::write(&journal, fragment).unwrap();
+    let manager = PluginManager::new(root.clone(), db.clone()).unwrap();
+    assert_eq!(manager.list().unwrap()[0]["version"], "1.0.0");
+    assert!(!journal.exists());
+    let saved = fs::read_dir(&directory)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    assert_eq!(saved.extension().unwrap(), "incomplete");
+    assert_eq!(fs::read(&saved).unwrap(), fragment);
+    drop(manager);
+    let manager = PluginManager::new(root, db).unwrap();
+    assert_eq!(manager.list().unwrap()[0]["version"], "1.0.0");
+    assert!(saved.is_file());
 }
 
 #[test]
@@ -750,8 +850,7 @@ fn external_resource_actions_run_inside_the_plugin() {
 
 // A third-party package with no dependency on a desktop route or a catalog plugin.
 // Build a tiny guest in memory so CI can exercise the ABI without an external compiler.
-#[test]
-fn third_party_procedures_commit_rollback_and_respect_grants() {
+fn install_transaction_guest(root: &Path, id: &str) {
     fn buffer(text: &str) -> String {
         let mut instructions = format!("(local.set $p (call $alloc (i64.const {})))", text.len());
         for (offset, byte) in text.bytes().enumerate() {
@@ -761,9 +860,7 @@ fn third_party_procedures_commit_rollback_and_respect_grants() {
         }
         instructions
     }
-    let (temp, db, _manager) = setup();
-    let id = "com.example.test";
-    let dir = temp.path().join("plugins").join(id);
+    let dir = root.join("plugins").join(id);
     fs::create_dir_all(&dir).unwrap();
     let mut module = String::from(
         r#"(module
@@ -786,6 +883,61 @@ fn third_party_procedures_commit_rollback_and_respect_grants() {
     }
     module.push(')');
     fs::write(dir.join("engine.wasm"), module).unwrap();
+}
+
+#[test]
+fn restoring_a_package_migration_never_reuses_the_backup_devices_sequence() {
+    let (temp, db, _manager) = setup();
+    let id = "com.example.test";
+    install_transaction_guest(temp.path(), id);
+    db.register_plugin(&manifest("1.0.0"), &schema(1)).unwrap();
+    let insert = |key: &str| {
+        db.dispatch(id, "insert", json!({"table":"items","values":{"id":key}}))
+            .unwrap()
+    };
+    insert("original");
+    let original = db.pending_sync_changes().unwrap().remove(0);
+    let backup = temp.path().join("before.db");
+    db.create_backup(&backup).unwrap();
+
+    let mut spec = schema(2);
+    spec["migrate"] = json!("abort");
+    let mut package = manifest("2.0.0");
+    package["systemVersion"] = json!("1.1");
+    assert_eq!(
+        db.register_plugin(&package, &spec).unwrap_err().code,
+        "REJECTED"
+    );
+    assert_eq!(
+        db.pending_sync_changes().unwrap(),
+        std::slice::from_ref(&original)
+    );
+    spec["migrate"] = json!("add");
+    db.register_plugin(&package, &spec).unwrap();
+    let live = db.pending_sync_changes().unwrap();
+    assert_eq!(live.len(), 2);
+    assert_eq!(live[1].record_id, "add");
+    assert_eq!(live[1].device_id, original.device_id);
+    assert_eq!(live[1].sequence, 2);
+
+    db.restore_from_backup(&backup).unwrap();
+    insert("after");
+    let changes = db.pending_sync_changes().unwrap();
+    assert_eq!(changes.len(), 3);
+    let find = |id: &str| changes.iter().find(|c| c.record_id == id).unwrap();
+    assert_eq!(*find("original"), original);
+    let migrated = find("add");
+    assert_ne!(migrated.device_id, original.device_id);
+    assert_eq!(migrated.sequence, 1);
+    assert_eq!(migrated.device_id, find("after").device_id);
+    assert_eq!(find("after").sequence, 2);
+}
+
+#[test]
+fn third_party_procedures_commit_rollback_and_respect_grants() {
+    let (temp, db, _manager) = setup();
+    let id = "com.example.test";
+    install_transaction_guest(temp.path(), id);
     let mut spec = schema(1);
     spec["procedures"] = json!({"commit":"add","rollback":"abort"});
     db.register_plugin(&manifest("1.0.0"), &spec).unwrap();
@@ -1249,6 +1401,7 @@ fn developer_mode_limits_catalog_signatures_to_the_official_source() {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 #[test]
 fn developer_mode_rechecks_install_update_activation_and_offline_restore() {
     use super::publisher::{DEVELOPMENT_KEY_ID, DEVELOPMENT_PUBLIC_KEY, SOURCE};
@@ -1633,4 +1786,60 @@ fn new_workspace_restores_data_but_has_no_executable_or_grants_until_install() {
             .unwrap()[0]["title"],
         "kept"
     );
+}
+
+#[test]
+fn broken_installation_keeps_data_and_signer_for_same_version_repair() {
+    let (temp, db, manager) = setup();
+    let id = "com.example.test";
+    let path = package(temp.path(), &manifest("1.0.0"), &schema(1));
+    let grants = vec!["storage.own".into()];
+    manager.install(&path, &grants, true).unwrap();
+    let receipt = db.package_receipt(id).unwrap().unwrap();
+    db.dispatch(
+        id,
+        "insert",
+        json!({"table":"items","values":{"id":"one","title":"keep"}}),
+    )
+    .unwrap();
+    drop(manager);
+    let root = temp.path().join("plugins");
+    fs::remove_file(root.join(id).join("engine.wasm")).unwrap();
+    let manager = PluginManager::new(root, db.clone()).unwrap();
+    assert!(!db.plugin_install_record(id).unwrap().unwrap().installed);
+    assert_eq!(db.package_receipt(id).unwrap(), Some(receipt));
+    assert_eq!(db.plugin_permissions(id).unwrap(), grants);
+    assert!(db.dispatch(id, "select", json!({"table":"items"})).is_err());
+    manager.install(&path, &grants, true).unwrap();
+    assert_eq!(
+        db.dispatch(id, "select", json!({"table":"items"})).unwrap()[0]["title"],
+        "keep"
+    );
+}
+
+#[test]
+fn migration_contract_is_checked_before_swapping_guest_files() {
+    let (temp, db, manager) = setup();
+    let current = package(temp.path(), &manifest("1.0.0"), &schema(1));
+    manager
+        .install(&current, &["storage.own".into()], true)
+        .unwrap();
+    let mut next = schema(2);
+    next["migrations"] = json!([{"to":2,"steps":[]}]);
+    let mut metadata = manifest("1.1.0");
+    let old_system = package(temp.path(), &metadata, &next);
+    assert!(manager.inspect(&old_system).is_err());
+    metadata["systemVersion"] = json!("1.1");
+    metadata["permissions"] = json!([]);
+    assert!(
+        manager
+            .inspect(&package(temp.path(), &metadata, &next))
+            .is_err()
+    );
+    metadata["permissions"] = json!(["storage.own"]);
+    let new_system = package(temp.path(), &metadata, &next);
+    manager
+        .install(&new_system, &["storage.own".into()], true)
+        .unwrap();
+    assert_eq!(db.plugin_list().unwrap()[0]["schemaVersion"], 2);
 }

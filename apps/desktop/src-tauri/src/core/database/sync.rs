@@ -1,15 +1,14 @@
-use std::{path::Path, time::Duration};
+#[cfg(not(target_os = "android"))]
+use std::path::Path;
 
-use rusqlite::{
-    Connection, OpenFlags, OptionalExtension, TransactionBehavior, backup::Backup, params,
-};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::{
-    Database, cipher, now,
+    Database, now,
     query::{self, TableAccess},
-    schema, settings,
+    schema,
 };
 use crate::core::{
     error::{CoreError, CoreResult},
@@ -20,6 +19,9 @@ use crate::core::{
 mod adoption;
 #[cfg(not(target_os = "android"))]
 mod bootstrap;
+mod compat;
+use compat::{Route, route};
+pub(super) use compat::{identity, reconcile_conflicts, select_remote};
 
 pub(crate) fn append_change(
     connection: &Connection,
@@ -97,11 +99,11 @@ pub(super) fn append_resolving_change(
         "UPDATE core_meta SET value=?1 WHERE key='sync_sequence'",
         [sequence.to_string()],
     )?;
-    update_head(connection, &change)?;
+    update_head(connection, &change, &table.physical)?;
     Ok(())
 }
 
-fn update_head(connection: &Connection, change: &SyncChange) -> CoreResult<()> {
+fn update_head(connection: &Connection, change: &SyncChange, physical: &str) -> CoreResult<()> {
     // When a head from an already archived range is replaced, only its lineage
     // is needed locally. Until then conflict resolution may need its row snapshot.
     connection.execute(
@@ -109,9 +111,9 @@ fn update_head(connection: &Connection, change: &SyncChange) -> CoreResult<()> {
          WHERE new_revision=(SELECT revision FROM core_record_heads WHERE table_name=?1 AND record_id=?2)
          AND new_revision<>?3 AND synced_at IS NOT NULL AND payload<>'null'
          AND EXISTS (SELECT 1 FROM core_sync_compacted a WHERE a.device_id=core_sync_changes.device_id AND a.sequence>=core_sync_changes.sequence)",
-        params![change.table_name,change.record_id,change.new_revision],
+        params![physical,change.record_id,change.new_revision],
     )?;
-    connection.execute("INSERT INTO core_record_heads(table_name,record_id,revision,tombstone) VALUES(?1,?2,?3,?4) ON CONFLICT(table_name,record_id) DO UPDATE SET revision=excluded.revision,tombstone=excluded.tombstone",params![change.table_name,change.record_id,change.new_revision,change.action=="delete"])?;
+    connection.execute("INSERT INTO core_record_heads(table_name,record_id,revision,tombstone) VALUES(?1,?2,?3,?4) ON CONFLICT(table_name,record_id) DO UPDATE SET revision=excluded.revision,tombstone=excluded.tombstone",params![physical,change.record_id,change.new_revision,change.action=="delete"])?;
     Ok(())
 }
 
@@ -163,6 +165,27 @@ fn change_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<SyncChange> {
     })
 }
 
+pub(super) fn conflict_table(c: &Connection, change: &SyncChange) -> CoreResult<Box<TableAccess>> {
+    match route(c, change)? {
+        Route::Active(table) => Ok(table),
+        _ => Err(CoreError::new(
+            "PLUGIN_UNAVAILABLE",
+            "当前无法处理此版本的冲突记录，请更新并启用相关插件",
+        )),
+    }
+}
+
+pub(super) fn head_row(c: &Connection, table: &TableAccess, revision: &str) -> CoreResult<Value> {
+    let change = c.query_row(
+        "SELECT operation_id,device_id,sequence,plugin_id,table_name,record_id,action,payload,
+        base_version,version,parent_revision,new_revision,created_at,schema_version,'[]'
+        FROM core_sync_changes WHERE new_revision=?1",
+        [revision],
+        change_from_row,
+    )?;
+    compat::project(c, table, &change).map(|(row, _)| row)
+}
+
 impl Database {
     pub fn pending_sync_changes(&self) -> CoreResult<Vec<SyncChange>> {
         let connection = self.lock()?;
@@ -190,69 +213,54 @@ impl Database {
         validate_change(change)?;
         let mut connection = self.lock()?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let duplicate = transaction
-            .query_row(
-                "SELECT 1 FROM core_sync_changes WHERE operation_id=?1",
+        if compat::duplicate(&transaction, change)? {
+            transaction.execute(
+                "DELETE FROM core_sync_inbox WHERE operation_id=?1",
                 [&change.operation_id],
-                |_| Ok(()),
-            )
-            .optional()?
-            .is_some();
-        if duplicate {
+            )?;
+            transaction.commit()?;
             return Ok(RemoteApplyOutcome::Duplicate);
         }
-        // A sequence may never be reused for different content, even after a device reconnects.
-        if transaction
-            .query_row(
-                "SELECT 1 FROM core_sync_changes WHERE device_id=?1 AND sequence=?2",
-                params![change.device_id, change.sequence],
-                |_| Ok(()),
-            )
-            .optional()?
-            .is_some()
-        {
-            return Err(CoreError::new(
-                "INVALID_SYNC_CHANGE",
-                "设备序号重复但操作不同",
-            ));
-        }
-        let is_dashboard =
-            change.plugin_id == "core.dashboard" && change.table_name == "core_dashboards";
-        let registered: Option<(String, i64, bool, Option<i64>)> = if is_dashboard {
-            Some(("dashboards".into(), 1, true, None))
-        } else {
-            transaction.query_row("SELECT t.logical_name,t.schema_version,p.installed AND ((json_extract(t.schema_json,'$.onIndex') IS NULL AND json_extract(p.schema_json,'$.procedures.upgradeRecord') IS NULL) OR (p.enabled=1 AND EXISTS(SELECT 1 FROM core_plugin_permissions g WHERE g.plugin_id=p.id AND g.permission='storage.own' AND g.granted=1))),json_extract(p.schema_json,'$.syncFrom') FROM core_plugin_tables t JOIN core_plugins p ON p.id=t.plugin_id WHERE t.plugin_id=?1 AND t.physical_name=?2",params![change.plugin_id,change.table_name],|row|Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?))).optional()?
+        let table = match route(&transaction, change)? {
+            Route::Active(table) => table,
+            Route::Deferred(reason) => {
+                defer(&transaction, change, reason)?;
+                transaction.commit()?;
+                return Ok(RemoteApplyOutcome::Deferred);
+            }
+            Route::Retired(version) => {
+                compat::archive(&transaction, change, version)?;
+                store_change(&transaction, change, Some(&now()))?;
+                transaction.execute(
+                    "DELETE FROM core_sync_inbox WHERE operation_id=?1",
+                    [&change.operation_id],
+                )?;
+                transaction.commit()?;
+                return Ok(RemoteApplyOutcome::Applied);
+            }
         };
-        let Some((logical, schema_version, true, sync_from)) = registered else {
-            defer(&transaction, change, "plugin_unavailable")?;
-            transaction.commit()?;
-            return Ok(RemoteApplyOutcome::Deferred);
+        let (plugin, _) = identity(change);
+        let (normalized, archive) = match compat::project(&transaction, &table, change) {
+            Ok(row) => row,
+            Err(err)
+                if change.schema_version < table.schema_version && compat::recoverable(&err) =>
+            {
+                log::warn!("Deferred history conversion for {plugin}: {}", err.code);
+                defer(&transaction, change, "schema_conversion_failed")?;
+                transaction.commit()?;
+                return Ok(RemoteApplyOutcome::Deferred);
+            }
+            Err(err) => return Err(err),
         };
-        if !compatible_schema(change, schema_version, sync_from) {
-            defer(&transaction, change, "schema_version_mismatch")?;
-            transaction.commit()?;
-            return Ok(RemoteApplyOutcome::Deferred);
-        }
-        let table = if is_dashboard {
-            super::records::dashboard_access()?
-        } else {
-            query::access(&transaction, &change.plugin_id, &logical)?
-        };
-        let normalized = normalize_remote(&transaction, &table, change)?;
-        let object = normalized
-            .as_object()
-            .ok_or_else(|| CoreError::new("INVALID_SYNC_CHANGE", "同步记录必须是对象"))?;
-        query::validate_values(&table, object, true)?;
         let local: Option<String> = transaction
             .query_row(
                 "SELECT revision FROM core_record_heads WHERE table_name=?1 AND record_id=?2",
-                params![change.table_name, change.record_id],
+                params![table.physical, change.record_id],
                 |row| row.get(0),
             )
             .optional()?;
         let time = now();
-        let already_resolved:bool=transaction.query_row("SELECT EXISTS(SELECT 1 FROM core_sync_resolutions r JOIN core_sync_changes c ON c.operation_id=r.operation_id, json_each(r.resolved_revisions) resolved WHERE c.table_name=?1 AND c.record_id=?2 AND resolved.value=?3)",params![change.table_name,change.record_id,change.new_revision],|row|row.get(0))?;
-        if already_resolved {
+        if compat::already_resolved(&transaction, plugin, &table, change)? {
             // A resolution can arrive before one of the branches it references.
             // Preserve that late operation as history without reopening the conflict.
             store_change(&transaction, change, Some(&time))?;
@@ -282,7 +290,7 @@ impl Database {
             return Ok(RemoteApplyOutcome::Deferred);
         }
         if local != change.parent_revision && !resolves_current {
-            transaction.execute("INSERT INTO core_sync_conflicts(id,operation_id,plugin_id,table_name,record_id,local_revision,remote_revision,payload,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",params![Uuid::new_v4().to_string(),change.operation_id,change.plugin_id,change.table_name,change.record_id,local,change.new_revision,serde_json::to_string(change)?,time])?;
+            transaction.execute("INSERT INTO core_sync_conflicts(id,operation_id,plugin_id,table_name,record_id,local_revision,remote_revision,payload,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",params![Uuid::new_v4().to_string(),change.operation_id,plugin,table.physical,change.record_id,local,change.new_revision,serde_json::to_string(change)?,time])?;
             store_change(&transaction, change, Some(&time))?;
             transaction.execute(
                 "DELETE FROM core_sync_inbox WHERE operation_id=?1",
@@ -294,7 +302,7 @@ impl Database {
         // Keep the remote operation in history without overwriting local projections.
         if table.spec.derived == Some(true) {
             store_change(&transaction, change, Some(&time))?;
-            update_head(&transaction, change)?;
+            update_head(&transaction, change, &table.physical)?;
             transaction.execute(
                 "DELETE FROM core_sync_inbox WHERE operation_id=?1",
                 [&change.operation_id],
@@ -302,12 +310,37 @@ impl Database {
             transaction.commit()?;
             return Ok(RemoteApplyOutcome::Applied);
         }
-        query::insert_row(&transaction, &table, object, true)?;
-        query::index_record(&transaction, &change.plugin_id, &table, &normalized)?;
+        transaction.execute_batch("SAVEPOINT remote_row;")?;
+        if archive {
+            compat::archive(&transaction, change, table.schema_version)?;
+        }
+        if let Err(error) = compat::apply_row(&transaction, plugin, &table, &normalized) {
+            if compat::recoverable(&error)
+                && (change.schema_version < table.schema_version
+                    || matches!(
+                        error.code.as_str(),
+                        "PLUGIN_UNAVAILABLE" | "DATABASE_CONSTRAINT"
+                    ))
+            {
+                transaction.execute_batch("ROLLBACK TO remote_row; RELEASE remote_row;")?;
+                // A unique key may become available after another device's delete.
+                // Keep retrying without blocking unrelated operations in this stream.
+                let reason = if error.code == "DATABASE_CONSTRAINT" {
+                    "constraint_conflict"
+                } else {
+                    "schema_conversion_failed"
+                };
+                defer(&transaction, change, reason)?;
+                transaction.commit()?;
+                return Ok(RemoteApplyOutcome::Deferred);
+            }
+            return Err(error);
+        }
+        transaction.execute_batch("RELEASE remote_row;")?;
         store_change(&transaction, change, Some(&time))?;
-        update_head(&transaction, change)?;
+        update_head(&transaction, change, &table.physical)?;
         for revision in &change.resolved_revisions {
-            transaction.execute("UPDATE core_sync_conflicts SET resolved_at=?2,resolution='remote-resolution' WHERE remote_revision=?1 AND resolved_at IS NULL",params![revision,time])?;
+            transaction.execute("UPDATE core_sync_conflicts SET resolved_at=?2,resolution='remote-resolution' WHERE remote_revision=?1 AND resolved_at IS NULL AND plugin_id=?3 AND table_name=?4 AND record_id=?5",params![revision,time,plugin,table.physical,change.record_id])?;
         }
         transaction.execute(
             "DELETE FROM core_sync_inbox WHERE operation_id=?1",
@@ -329,7 +362,7 @@ impl Database {
              LEFT JOIN core_sync_inbox_retry r USING(operation_id)
              WHERE (
                  (r.next_at IS NULL OR r.next_at <= ?1)
-                 AND (i.received_at >= ?2 OR i.reason NOT IN ('plugin_unavailable','schema_version_mismatch'))
+                 AND (i.received_at >= ?2 OR i.reason NOT IN ('plugin_unavailable','schema_version_mismatch','schema_conversion_failed'))
              ) OR (
                  i.reason='missing_parent_revision' AND EXISTS (
                      SELECT 1 FROM core_sync_changes c WHERE c.new_revision=
@@ -467,303 +500,7 @@ impl Database {
         Ok(applied)
     }
 
-    pub fn create_backup(&self, path: &Path) -> CoreResult<()> {
-        if let Some(parent) = path
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())
-        {
-            std::fs::create_dir_all(parent)?;
-        }
-        let connection = self.lock()?;
-        if connection
-            .path()
-            .is_some_and(|source| same_file(Path::new(source), path))
-        {
-            return Err(CoreError::new(
-                "INVALID_ARGUMENT",
-                "备份位置不能是当前数据库",
-            ));
-        }
-        if let Some(vault) = self.vault.as_ref().filter(|_| self.encrypted) {
-            let source = connection
-                .path()
-                .filter(|name| !name.is_empty())
-                .ok_or_else(|| CoreError::new("DATABASE_UNAVAILABLE", "无法定位数据库"))?
-                .to_owned();
-            drop(connection);
-            let reader =
-                cipher::open_keyed(Path::new(&source), OpenFlags::SQLITE_OPEN_READ_ONLY, vault)?;
-            reader.busy_timeout(Duration::from_secs(5))?;
-            reader.execute_batch("BEGIN; SELECT count(*) FROM sqlite_schema;")?;
-            return self.write_snapshot(&reader, path);
-        }
-        self.write_snapshot(&connection, path)
-    }
-
-    pub(super) fn write_snapshot(&self, source: &Connection, path: &Path) -> CoreResult<()> {
-        self.write_snapshot_from(source, path, self.encrypted)
-    }
-
-    fn write_snapshot_from(
-        &self,
-        source: &Connection,
-        path: &Path,
-        source_encrypted: bool,
-    ) -> CoreResult<()> {
-        let parent = path
-            .parent()
-            .filter(|path| !path.as_os_str().is_empty())
-            .unwrap_or(Path::new("."));
-        let temporary = tempfile::NamedTempFile::new_in(parent)?;
-        if let Some(vault) = self.vault.as_ref().filter(|_| !source_encrypted) {
-            cipher::export_to(source, temporary.path(), Some(vault), |_| {})?;
-        } else {
-            let mut target = match &self.vault {
-                Some(vault) => {
-                    cipher::open_keyed(temporary.path(), OpenFlags::SQLITE_OPEN_READ_WRITE, vault)?
-                }
-                None => Connection::open(temporary.path())?,
-            };
-            target.execute_batch("PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;")?;
-            {
-                let backup = Backup::new(source, &mut target)?;
-                backup.run_to_completion(128, Duration::from_millis(2), None)?;
-            }
-            target.close().map_err(|(_, error)| error)?;
-        }
-        if let Some(vault) = &self.vault {
-            let reopened =
-                cipher::open_keyed(temporary.path(), OpenFlags::SQLITE_OPEN_READ_ONLY, vault)?;
-            cipher::check_vault(&reopened, vault)?;
-            cipher::validate_encrypted(&reopened)?;
-        } else {
-            cipher::validate(&Connection::open_with_flags(
-                temporary.path(),
-                OpenFlags::SQLITE_OPEN_READ_ONLY,
-            )?)?;
-        }
-        temporary.as_file().sync_all()?;
-        cipher::publish(temporary, path, false)?;
-        Ok(())
-    }
-
-    #[cfg(test)]
-    pub fn restore_from_backup(&self, path: &Path) -> CoreResult<()> {
-        self.restore_with_safety(path, None, None)
-    }
-
-    pub(crate) fn restore_with_safety(
-        &self,
-        path: &Path,
-        safety_created_at: Option<&str>,
-        preferences_override: Option<&Value>,
-    ) -> CoreResult<()> {
-        let source = match &self.vault {
-            Some(vault) => cipher::open_keyed(path, OpenFlags::SQLITE_OPEN_READ_ONLY, vault)?,
-            None => Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?,
-        };
-        Self::validate_restore_source(&source)?;
-        let packages = Self::local_packages(&*self.lock()?)?;
-        let stage = if let Some(vault) = &self.vault {
-            cipher::check_vault(&source, vault)?;
-            let directory = tempfile::tempdir_in(path.parent().unwrap_or(Path::new(".")))?;
-            let staged_path = directory.path().join("restore.db");
-            self.write_snapshot_from(&source, &staged_path, true)?;
-            let staged = Self::open_keyed(&staged_path, vault.clone())?;
-            let _engines = super::procedures::Pool::for_restore(self, &staged)?;
-            staged.restore_local_packages(&packages)?;
-            Self::reset_restore_state(&mut *staged.lock()?, safety_created_at)?;
-            cipher::validate(&*staged.lock()?)?;
-            Some((staged, directory))
-        } else {
-            None
-        };
-        let mut connection = self.lock()?;
-        if connection
-            .path()
-            .is_some_and(|active| same_file(Path::new(active), path))
-        {
-            return Err(CoreError::new(
-                "INVALID_ARGUMENT",
-                "恢复来源不能是当前数据库",
-            ));
-        }
-        if Self::local_packages(&connection)? != packages {
-            return Err(CoreError::new(
-                "PLUGIN_CHANGED",
-                "恢复期间本机插件发生变化，请重试",
-            ));
-        }
-        // Include writes committed between packaging the archive and replacing the live data.
-        if let Some(active) = connection.path().filter(|path| !path.is_empty()) {
-            let safety_path =
-                Path::new(active).with_file_name(format!("pre-restore-{}.db", Uuid::new_v4()));
-            self.write_snapshot(&connection, &safety_path)?;
-            log::info!("Pre-restore safety snapshot: {}", safety_path.display());
-        }
-        let sync_preferences = match preferences_override {
-            Some(value) => value.clone(),
-            None => settings::read_app(&connection, "sync.preferences")?,
-        };
-        // A backup must not opt this installation into development signing or previews.
-        let developer_mode = settings::read_app(&connection, settings::DEVELOPER_MODE)? == true;
-        let preview = settings::read_app(&connection, settings::DEVELOPER_PREVIEW)? == true;
-        let restore_local_settings = |target: &Connection| -> CoreResult<()> {
-            let time = now();
-            settings::write_app(target, "sync.preferences", &sync_preferences, &time)?;
-            settings::write_app(
-                target,
-                settings::DEVELOPER_MODE,
-                &json!(developer_mode),
-                &time,
-            )?;
-            settings::write_app(target, settings::DEVELOPER_PREVIEW, &json!(preview), &time)
-        };
-        {
-            let mut staged_connection = stage
-                .as_ref()
-                .map(|(staged, _)| staged.lock())
-                .transpose()?;
-            if let Some(staged) = staged_connection.as_mut() {
-                let tx = staged.transaction_with_behavior(TransactionBehavior::Immediate)?;
-                restore_local_settings(&tx)?;
-                let privacy_password: Option<String> = connection
-                    .query_row(
-                        "SELECT value FROM core_meta WHERE key=?1",
-                        [super::PRIVACY_PASSWORD_KEY],
-                        |row| row.get(0),
-                    )
-                    .optional()?;
-                tx.execute(
-                    "DELETE FROM core_meta WHERE key=?1",
-                    [super::PRIVACY_PASSWORD_KEY],
-                )?;
-                if let Some(value) = privacy_password {
-                    tx.execute(
-                        "INSERT INTO core_meta(key,value) VALUES(?1,?2)",
-                        params![super::PRIVACY_PASSWORD_KEY, value],
-                    )?;
-                }
-                tx.commit()?;
-            }
-            let temporary = if let Some(staged) =
-                staged_connection.as_deref().filter(|_| !self.encrypted)
-            {
-                let (_, directory) = stage.as_ref().expect("staged restore");
-                let path = directory.path().join("restore-plain.db");
-                std::fs::File::create(&path)?;
-                cipher::export_to(staged, &path, None, |_| {})?;
-                let plain = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-                cipher::validate(&plain)?;
-                Some(plain)
-            } else {
-                None
-            };
-            let backup = Backup::new(
-                temporary
-                    .as_ref()
-                    .or(staged_connection.as_deref())
-                    .unwrap_or(&source),
-                &mut connection,
-            )?;
-            backup.run_to_completion(128, Duration::from_millis(2), None)?;
-        }
-        Self::configure(&connection, self.encrypted)?;
-        if stage.is_none() {
-            schema::init_core(&connection)?;
-            restore_local_settings(&connection)?;
-            Self::reset_restore_state(&mut connection, safety_created_at)?;
-            drop(connection);
-            self.restore_local_packages(&packages)?;
-        }
-        Ok(())
-    }
-
-    pub(crate) fn validate_restore_source(source: &Connection) -> CoreResult<()> {
-        source.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY;")?;
-        cipher::validate(source)?;
-        let version: Option<String> = source
-            .query_row(
-                "SELECT value FROM core_meta WHERE key='core_schema_version'",
-                [],
-                |row| row.get(0),
-            )
-            .optional()?;
-        if version.as_deref() != Some("1") {
-            return Err(CoreError::new("INVALID_BACKUP", "备份数据库版本不受支持"));
-        }
-        let unsafe_objects: i64 = source.query_row(
-            "SELECT count(*) FROM sqlite_schema WHERE type IN ('trigger','view')",
-            [],
-            |row| row.get(0),
-        )?;
-        if unsafe_objects > 0 {
-            return Err(CoreError::new(
-                "INVALID_BACKUP",
-                "备份包含未经允许的数据库对象",
-            ));
-        }
-        // Verify registry before replacing live data. No SQL supplied by a backup is executed.
-        {
-            let mut by_owner =
-                std::collections::HashMap::<String, Vec<super::schema::TableSpec>>::new();
-            let mut statement = source.prepare("SELECT t.physical_name,t.schema_json,p.db_namespace FROM core_plugin_tables t JOIN core_plugins p ON p.id=t.plugin_id")?;
-            for item in statement.query_map([], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                ))
-            })? {
-                let (physical, encoded, namespace) = item?;
-                schema::identifier(&physical)?;
-                schema::identifier(&namespace)?;
-                let table: super::schema::TableSpec = serde_json::from_str(&encoded)?;
-                if physical.starts_with("core_")
-                    || physical != format!("{namespace}_{}", table.name)
-                {
-                    return Err(CoreError::new("INVALID_BACKUP", "备份的数据表所有权不正确"));
-                }
-                by_owner.entry(namespace).or_default().push(table);
-            }
-            for tables in by_owner.into_values() {
-                schema::normalize_schema(&json!({"schemaVersion":1,"tables":tables}))?;
-            }
-        }
-        Ok(())
-    }
-
-    fn reset_restore_state(
-        connection: &mut Connection,
-        safety_created_at: Option<&str>,
-    ) -> CoreResult<()> {
-        let transaction = connection.transaction()?;
-        transaction.execute("INSERT INTO core_meta(key,value) VALUES('device_id',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",[Uuid::new_v4().to_string()])?;
-        transaction.execute("INSERT INTO core_meta(key,value) VALUES('sync_sequence','0') ON CONFLICT(key) DO UPDATE SET value='0'",[])?;
-        // Keep the snapshot's unuploaded operations with their original identity.
-        // Later writes use the fresh identity, while these fill missing ancestors.
-        Self::reset_sync_remote_state(&transaction)?;
-        // Backup contents never grant a different device permission to publish files.
-        transaction.execute("DELETE FROM core_plugin_data", [])?;
-        if let Some(created_at) = safety_created_at {
-            transaction.execute("INSERT INTO core_meta(key,value) VALUES('last_backup_at',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [created_at])?;
-        }
-        transaction.commit()?;
-        Ok(())
-    }
-
-    pub(crate) fn reset_restored_workspace(&self) -> CoreResult<()> {
-        self.restore_local_packages(&[])?;
-        let mut connection = self.lock()?;
-        Self::reset_restore_state(&mut connection, None)?;
-        connection.execute(
-            "DELETE FROM core_meta WHERE key=?1",
-            [super::PRIVACY_PASSWORD_KEY],
-        )?;
-        Ok(())
-    }
-
-    fn reset_plugin_data_remote(connection: &Connection) -> CoreResult<()> {
+    pub(super) fn reset_plugin_data_remote(connection: &Connection) -> CoreResult<()> {
         // Catalog ETags, pending reads and object cleanup belong to a single
         // storage namespace, even when both buckets share the same vault key.
         connection.execute_batch(
@@ -797,40 +534,6 @@ impl Database {
         )?;
         Ok(())
     }
-}
-
-/// Keep the authenticated envelope untouched, including its original version and payload.
-pub(super) fn normalize_remote(
-    c: &Connection,
-    table: &query::TableAccess,
-    change: &SyncChange,
-) -> CoreResult<Value> {
-    let mut record = change.payload.clone();
-    if change.schema_version < table.schema_version && table.spec.derived != Some(true) {
-        let extra = super::procedures::metadata(
-            c,
-            &change.plugin_id,
-            "upgradeRecord",
-            json!({"previousVersion":change.schema_version,"table":table.spec.name,"row":record}),
-        )?;
-        if let Some(fields) = extra.as_object() {
-            query::validate_values(table, fields, false)?;
-            if fields.contains_key("id") {
-                return Err(CoreError::new("INVALID_SYNC_CHANGE", "不可修改同步标识"));
-            }
-            if let Some(row) = record.as_object_mut() {
-                row.extend(fields.clone());
-            }
-        }
-    }
-    Ok(record)
-}
-
-fn compatible_schema(change: &SyncChange, schema_version: i64, sync_from: Option<i64>) -> bool {
-    if let Some(minimum) = sync_from {
-        return (minimum..=schema_version).contains(&change.schema_version);
-    }
-    change.schema_version == schema_version
 }
 
 fn validate_change(change: &SyncChange) -> CoreResult<()> {
@@ -888,13 +591,17 @@ fn defer(connection: &Connection, change: &SyncChange, reason: &str) -> CoreResu
 pub(super) fn wake_plugin_inbox(connection: &Connection, plugin: Option<&str>) -> CoreResult<()> {
     let mut wake = connection.prepare(
         "UPDATE core_sync_inbox SET reason='plugin_registry_changed'
-         WHERE reason IN ('plugin_unavailable','schema_version_mismatch') AND EXISTS (
+         WHERE reason IN ('plugin_unavailable','schema_version_mismatch','schema_conversion_failed','constraint_conflict') AND EXISTS (
              SELECT 1 FROM core_plugins p WHERE p.installed=1 AND (?1 IS NULL OR p.id=?1)
-             AND p.id=json_extract(CASE WHEN json_valid(payload) THEN payload ELSE '{}' END,'$.plugin_id')
+             AND json_extract(CASE WHEN json_valid(payload) THEN payload END,'$.plugin_id') IN (
+                 SELECT p.id UNION ALL SELECT value->>0 FROM json_each(?2) WHERE value->>1=p.id
+             )
          ) RETURNING operation_id",
     )?;
     let operations = wake
-        .query_map([plugin], |row| row.get::<_, String>(0))?
+        .query_map(params![plugin, compat::LEGACY_IDENTITIES], |row| {
+            row.get::<_, String>(0)
+        })?
         .collect::<Result<Vec<_>, _>>()?;
     let mut clear =
         connection.prepare("DELETE FROM core_sync_inbox_retry WHERE operation_id=?1")?;
@@ -902,11 +609,4 @@ pub(super) fn wake_plugin_inbox(connection: &Connection, plugin: Option<&str>) -
         clear.execute([operation])?;
     }
     Ok(())
-}
-
-fn same_file(first: &Path, second: &Path) -> bool {
-    match (first.canonicalize(), second.canonicalize()) {
-        (Ok(first), Ok(second)) => first == second,
-        _ => first == second,
-    }
 }

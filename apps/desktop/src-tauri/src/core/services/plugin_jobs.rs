@@ -20,7 +20,13 @@ fn bounded_identifier(value: &str) -> CoreResult<()> {
 
 impl CoreServices {
     pub(super) fn initialize_plugin_jobs(&self) -> CoreResult<()> {
-        self.db.connection.lock().map_err(|_|unavailable())?.execute_batch("CREATE TABLE IF NOT EXISTS core_plugin_jobs(id TEXT PRIMARY KEY,plugin_id TEXT NOT NULL,job_id TEXT NOT NULL,kind TEXT NOT NULL DEFAULT 'scheduler',entrypoint TEXT NOT NULL,payload TEXT NOT NULL,available_at TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'pending',attempts INTEGER NOT NULL DEFAULT 0,claimed_at TEXT,completed_at TEXT,UNIQUE(plugin_id,job_id)); CREATE INDEX IF NOT EXISTS idx_plugin_jobs_due ON core_plugin_jobs(status,available_at); CREATE TABLE IF NOT EXISTS core_event_subscriptions(plugin_id TEXT NOT NULL,topic TEXT NOT NULL,entrypoint TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(plugin_id,topic,entrypoint)); CREATE TABLE IF NOT EXISTS core_events(id TEXT PRIMARY KEY,plugin_id TEXT NOT NULL,topic TEXT NOT NULL,payload TEXT NOT NULL,created_at TEXT NOT NULL); UPDATE core_plugin_jobs SET status='pending' WHERE status='running';")?;
+        self.db
+            .connection
+            .lock()
+            .map_err(|_| unavailable())?
+            .execute_batch(
+                "UPDATE core_plugin_jobs SET status='pending' WHERE status='running';",
+            )?;
         Ok(())
     }
 

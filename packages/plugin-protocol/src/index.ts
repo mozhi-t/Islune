@@ -3,6 +3,7 @@ import settingsSchema from '../schemas/settings.schema.json' with { type: 'json'
 
 import { PLUGIN_SYSTEM } from '@islune/plugin-protocol/system';
 export { PLUGIN_SYSTEM };
+export * from '@islune/plugin-protocol/database';
 export const API_VERSION = '1.x' as const;
 export const permissions = [
   'storage.own',
@@ -192,7 +193,7 @@ export const ManifestSchema = z
     name: z.string().min(1).max(100),
     version: z.string().regex(/^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/),
     apiVersion: z.literal(API_VERSION),
-    systemVersion: z.literal(PLUGIN_SYSTEM.version),
+    systemVersion: z.enum(['1.0', PLUGIN_SYSTEM.version]),
     description: z.string().max(2000).optional(),
     author: z.string().max(200).optional(),
     dbNamespace: z.string().regex(/^[a-z][a-z0-9_]{1,31}$/),

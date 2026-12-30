@@ -509,6 +509,11 @@ body {
   font-weight: 630;
 }
 .settings-link-copy small,
+.mobile-backup-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
 .mobile-setting-row p {
   color: var(--mobile-secondary);
   font-size: 13px;

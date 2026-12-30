@@ -1,6 +1,6 @@
 # SQLite schema
 
-Islune uses one `workspace.db`. `Database::open` enables WAL, foreign keys, a five-second busy timeout, SQLite length limits, and Core migrations. Each package registers its schema at installation. A fresh workspace starts without plugin tables. Legacy fixture definitions only compile in tests. When restoring an older database, matching installed packages can reapply newer schema declarations.
+Islune uses one `workspace.db`. `Database::open` enables WAL, foreign keys, a five-second busy timeout, SQLite length limits, and Core migrations. Each package registers its schema at installation. A fresh workspace starts without plugin tables. The [migration runner](migrations.md) applies the same ordered Core migrations to fresh and upgraded workspaces. Restore migrates a staged copy and reconciles it with local package declarations before replacing the active database.
 
 All business tables have `id TEXT PRIMARY KEY`, `created_at`, `updated_at`, nullable `deleted_at`, and integer `version`. JSON fields are physically TEXT and decoded by DatabaseAPI; amounts use integer minor units. Each package owns its [definitions, indexes, policies and sync compatibility floor](../plugin-development/data.md) in `database/schema.json`. The host validates the declarations and applies them under the plugin namespace.
 

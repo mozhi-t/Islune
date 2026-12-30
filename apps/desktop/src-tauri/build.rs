@@ -126,6 +126,7 @@ fn main() {
             "backup_configure",
             "backup_now",
             "backup_list",
+            "backup_delete_snapshot",
             "backup_restore",
             "backup_export",
             "recovery_export",

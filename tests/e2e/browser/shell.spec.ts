@@ -487,13 +487,21 @@ test('desktop renders official settings in the same sheet using the app font', a
   await sheet.evaluate((element) => {
     const initialLeft = element.getBoundingClientRect().left;
     Reflect.set(window, 'settingsSheetSlidOut', false);
+    // The fake clock can deliver its next frame after the sheet has unmounted.
+    // Sample the same physical displacement on the exit mutation as well.
+    const displaced = () => {
+      if (!element.isConnected) return true;
+      if (element.getBoundingClientRect().left <= initialLeft + 1) return false;
+      Reflect.set(window, 'settingsSheetSlidOut', true);
+      return true;
+    };
+    const observer = new MutationObserver(() => {
+      if (displaced()) observer.disconnect();
+    });
+    observer.observe(element.parentElement!, { attributes: true });
     const sample = () => {
-      if (!element.isConnected) return;
-      if (element.getBoundingClientRect().left > initialLeft + 1) {
-        Reflect.set(window, 'settingsSheetSlidOut', true);
-      } else {
-        requestAnimationFrame(sample);
-      }
+      if (displaced()) observer.disconnect();
+      else requestAnimationFrame(sample);
     };
     requestAnimationFrame(sample);
   });

@@ -138,7 +138,13 @@ fn engine(c: &Connection, id: &str, depth: usize) -> CoreResult<EngineLease> {
         return Err(invalid("无效的插件路径"));
     }
     let root = pool.root.join(id);
-    let path = root.join(file).canonicalize()?;
+    let path = root.join(file).canonicalize().map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            CoreError::new("PLUGIN_UNAVAILABLE", "缺少本机插件文件，请重新安装插件")
+        } else {
+            error.into()
+        }
+    })?;
     if root.canonicalize()?.parent() != Some(pool.root.as_path())
         || !path.starts_with(root.canonicalize()?)
     {
@@ -326,17 +332,34 @@ pub(super) fn migrate(c: &Connection, id: &str, previous: Option<i64>) -> CoreRe
         c.execute("INSERT OR IGNORE INTO core_plugin_storage(plugin_id,kind,key,value,updated_at) VALUES(?1,'migration','from',?2,?3)",params![id,version.to_string(),now()])?;
     }
     use rusqlite::OptionalExtension;
-    let pending:Option<(String,String,i64)>=c.query_row("SELECT s.value,json_extract(p.schema_json,'$.migrate'),p.schema_version FROM core_plugin_storage s JOIN core_plugins p ON p.id=s.plugin_id JOIN core_plugin_permissions g ON g.plugin_id=p.id AND g.permission='storage.own' AND g.granted=1 WHERE s.plugin_id=?1 AND s.kind='migration' AND s.key='from' AND p.installed=1 AND p.enabled=1 AND json_extract(p.schema_json,'$.migrate') IS NOT NULL",[id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
-    if let Some((from, entry, version)) = pending {
-        let zone = settings::read_app(c, "general.preferences")?
-            .get("timezone")
-            .cloned();
-        run(
-            c,
-            id,
-            &entry,
-            json!({"previousVersion":from.parse::<i64>().unwrap_or(0),"version":version,"timezone":zone,"now":now()}),
-        )?;
+    let pending:Option<(String,String)>=c.query_row(
+        "SELECT s.value,p.schema_json FROM core_plugin_storage s
+         JOIN core_plugins p ON p.id=s.plugin_id
+         JOIN core_plugin_permissions g ON g.plugin_id=p.id AND g.permission='storage.own' AND g.granted=1
+         WHERE s.plugin_id=?1 AND s.kind='migration' AND s.key='from' AND p.installed=1 AND p.enabled=1",
+        [id],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
+    if let Some((from, raw)) = pending {
+        let spec: schema::SchemaSpec = serde_json::from_str(&raw)?;
+        let version = spec.schema_version;
+        let from = from
+            .parse::<i64>()
+            .ok()
+            .filter(|v| (1..version).contains(v))
+            .ok_or_else(|| invalid("待迁移的插件版本无效"))?;
+        if super::plugin_migrations::hooks::needs_projection(&spec) {
+            super::plugin_migrations::hooks::rebuild(c, id, from, &spec)?;
+        }
+        if let Some(entry) = spec.migrate {
+            let zone = settings::read_app(c, "general.preferences")?
+                .get("timezone")
+                .cloned();
+            run(
+                c,
+                id,
+                &entry,
+                json!({"previousVersion":from,"version":version,"timezone":zone,"now":now()}),
+            )?;
+        }
         c.execute("DELETE FROM core_plugin_storage WHERE plugin_id=?1 AND kind='migration' AND key='from'",[id])?;
     }
     Ok(())

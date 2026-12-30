@@ -250,6 +250,7 @@ impl SyncCore {
                     let _temporary = temporary;
                     let mut prepared = backup::prepare_restore(&file, &vault)?;
                     db.import_sync_baseline(&prepared.database_path, None, merge_local)?;
+                    let _publication = db.lock_attachments()?;
                     if let Err(error) =
                         backup::restore_attachments(&mut prepared, &data_dir, &db, &|_, _| {})
                     {

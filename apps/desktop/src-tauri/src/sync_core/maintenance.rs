@@ -350,7 +350,7 @@ impl SyncCore {
                 return Err(unsafe_store());
             }
         }
-        // Online pre-restore snapshots live next to the active database. Accept
+        // Online pre-restore and pre-migration snapshots live next to the active database. Accept
         // only the application's fixed safety directory, never a stored DB path.
         let database_path = connection.path().ok_or_else(unsafe_store)?;
         let database_parent = Path::new(database_path).parent().ok_or_else(unsafe_store)?;
@@ -363,7 +363,9 @@ impl SyncCore {
         for entry in data.entries()? {
             let name = PathBuf::from(entry?.file_name());
             let text = name.to_string_lossy().to_ascii_lowercase();
-            if text.starts_with("pre-restore-") && text.ends_with(".db") {
+            if (text.starts_with("pre-restore-") || text.starts_with("pre-migration-"))
+                && text.ends_with(".db")
+            {
                 if snapshots.len() >= MAX_SNAPSHOTS {
                     return Err(unsafe_store());
                 }

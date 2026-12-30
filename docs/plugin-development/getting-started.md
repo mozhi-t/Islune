@@ -1,6 +1,6 @@
 # 开发插件
 
-先了解 [Islune Plugin System 1.0](system.md) 的版本、权限和运行方式。
+先了解 [Islune Plugin System 1.1](system.md) 的版本、权限和运行方式。
 
 独立插件由清单、WASM 逻辑和可选的界面组成。你可以单独构建和更新插件，无需重新编译 Islune。
 
@@ -17,7 +17,7 @@ pnpm plugin validate plugins/examples/my-plugin
 pnpm plugin pack plugins/examples/my-plugin
 ```
 
-在 Islune 的「设置 → 插件」中开启第三方安装，从 `plugins/examples/my-plugin/dist/` 导入 `.islune-plugin` 文件。确认来源和请求的权限后安装。更新插件时递增清单中的 `version`，数据结构变化时还需递增 `schemaVersion`。卸载时默认保留数据，重新安装使用相同 ID 和命名空间的插件后可继续读取。
+在 Islune 的「设置 → 插件」中开启第三方安装，从 `plugins/examples/my-plugin/dist/` 导入 `.islune-plugin` 文件。确认来源和请求的权限后安装。更新插件时递增清单中的 `version`，数据结构变化时还需递增 `schemaVersion` 并验证[升级与旧记录回放](migrations.md)。卸载时默认保留数据，重新安装使用相同 ID 和命名空间的插件后可继续读取。
 
 ## 申请收录到官方插件市场
 

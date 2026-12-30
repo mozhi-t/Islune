@@ -131,7 +131,9 @@ fn database_category(name: &str, directory: bool) -> Category {
         .is_some_and(|suffix| matches!(suffix, "" | "-wal" | "-shm" | "-journal"));
     if is_current {
         Category::Database
-    } else if name.ends_with(".db") && name.starts_with("pre-restore-") {
+    } else if name.ends_with(".db")
+        && (name.starts_with("pre-restore-") || name.starts_with("pre-migration-"))
+    {
         Category::Backups
     } else {
         Category::Other

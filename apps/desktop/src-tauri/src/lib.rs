@@ -385,6 +385,7 @@ pub fn run() {
                 commands::sync::backup_configure,
                 commands::sync::backup_now,
                 commands::sync::backup_list,
+                commands::sync::backup_delete_snapshot,
                 commands::sync::backup_restore,
                 commands::sync::backup_export,
                 commands::sync::recovery_export,

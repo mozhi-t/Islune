@@ -1,4 +1,4 @@
-# Islune Plugin System 1.0
+# Islune Plugin System 1.1
 
 ## 责任边界
 
@@ -11,11 +11,13 @@
 
 ## 版本与界面
 
+宿主仍可安装 1.0 包。声明 [数据库迁移](migrations.md) 的插件使用 `systemVersion: "1.1"` 并请求 `storage.own`。旧宿主会在安装前拒绝不支持的系统版本。包版本 `version`、数据版本 `schemaVersion` 和同步兼容下限 `syncFrom` 各自独立。
+
 清单中的 `version` 是插件作者维护的语义化版本，`systemVersion` 标识目标系统，`apiVersion` 标识通信协议。以下是清单片段。
 
 ```json
 {
-  "systemVersion": "1.0",
+  "systemVersion": "1.1",
   "apiVersion": "1.x",
   "entrypoints": {
     "wasm": "engine.wasm",

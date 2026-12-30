@@ -11,6 +11,8 @@ fn main() {
                 "data_integrity",
                 "cache_clear",
                 "attachment_cleanup",
+                "backup_list",
+                "backup_delete_snapshot",
                 "backup_export",
                 "backup_pick",
                 "backup_restore",

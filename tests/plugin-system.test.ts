@@ -41,7 +41,7 @@ it('keeps product IDs out of desktop, mobile and shared UI runtime paths', () =>
 });
 
 it('keeps the system version separate from plugin releases', () => {
-  expect(PLUGIN_SYSTEM).toEqual({ name: 'Islune Plugin System', version: '1.0' });
+  expect(PLUGIN_SYSTEM).toEqual({ name: 'Islune Plugin System', version: '1.1' });
 });
 
 it('builds the desktop app without knowing any plugin packages or catalog files', () => {

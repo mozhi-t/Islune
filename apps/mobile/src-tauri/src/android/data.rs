@@ -87,6 +87,38 @@ pub(super) async fn attachment_cleanup(
     .await
 }
 
+// Android may restore a private backup by its opaque ID. Keep internal
+// paths in the host and use the same vault-scoped list as desktop.
+#[tauri::command]
+pub(super) async fn backup_list(state: State<'_, AppState>) -> CoreResult<Value> {
+    let sync = state.sync.clone();
+    blocking(move || {
+        let items = sync
+            .list_backups()?
+            .into_iter()
+            .map(|record| {
+                json!({
+                    "id":record.id,
+                    "createdAt":record.created_at,
+                    "size":record.size,
+                    "snapshotKind":record.snapshot_kind,
+                })
+            })
+            .collect();
+        Ok(Value::Array(items))
+    })
+    .await
+}
+
+#[tauri::command]
+pub(super) async fn backup_delete_snapshot(
+    state: State<'_, AppState>,
+    backup_id: String,
+) -> CoreResult<()> {
+    let sync = state.sync.clone();
+    blocking(move || sync.delete_local_snapshot(&backup_id)).await
+}
+
 #[tauri::command]
 pub(super) async fn backup_export(
     state: State<'_, AppState>,
@@ -132,19 +164,33 @@ pub(super) fn backup_cancel(state: State<'_, AppState>) -> CoreResult<()> {
 pub(super) async fn backup_restore(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
+    backup_id: Option<String>,
 ) -> CoreResult<()> {
-    let file = state
-        .staged_backup
-        .lock()
-        .map_err(|_| service_unavailable())?
-        .take()
-        .ok_or_else(|| CoreError::new("NO_BACKUP", "请先选择备份文件"))?;
-    state
-        .sync
-        .restore_backup(RestoreRequest {
-            path: file.path().to_string_lossy().into_owned(),
+    if let Some(id) = backup_id {
+        let sync = state.sync.clone();
+        let path = blocking(move || {
+            sync.list_backups()?
+                .into_iter()
+                .find(|record| record.id == id)
+                .map(|record| record.path)
+                .ok_or_else(|| CoreError::new("NO_BACKUP", "本机备份已不可用，请刷新后重试"))
         })
         .await?;
+        state.sync.restore_backup(RestoreRequest { path }).await?;
+    } else {
+        let file = state
+            .staged_backup
+            .lock()
+            .map_err(|_| service_unavailable())?
+            .take()
+            .ok_or_else(|| CoreError::new("NO_BACKUP", "请先选择备份文件"))?;
+        state
+            .sync
+            .restore_backup(RestoreRequest {
+                path: file.path().to_string_lossy().into_owned(),
+            })
+            .await?;
+    }
     state.plugins.reload_after_restore()?;
     let _ = app.emit("plugins-changed", ());
     let _ = app.emit("data-changed", ());

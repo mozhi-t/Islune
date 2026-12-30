@@ -393,7 +393,7 @@ async function validatePlugins(directory, tag) {
       );
     }
     requireCondition(
-      item.systemVersion === schema.properties.systemVersion.const,
+      schema.properties.systemVersion.enum.includes(item.systemVersion),
       'Unsupported plugin system version for ' + id + '.',
     );
     const path = join(directory, item.asset);

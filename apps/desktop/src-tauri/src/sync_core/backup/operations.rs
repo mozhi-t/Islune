@@ -1,15 +1,28 @@
 //! Local and primary-source backups, listing and guarded restore.
 use super::super::{
-    BackupRecord, CoreError, CoreResult, RestoreRequest, SyncConfig, SyncCore, backup,
-    backup_file_name, backup_prefix, busy, encryption, poisoned,
+    BackupRecord, CoreError, CoreResult, RestoreRequest, SnapshotKind, SyncConfig, SyncCore,
+    backup, backup_file_name, backup_prefix, busy, encryption, poisoned,
 };
-use crate::storage::write_json_atomic;
+use crate::{
+    core::database::{DATABASE_DIRECTORY, cipher},
+    storage::{metadata, write_json_atomic},
+};
 use rusqlite::OptionalExtension;
 use std::{
     fs,
     path::{Path, PathBuf},
 };
 use zeroize::Zeroizing;
+
+fn snapshot_kind(id: &str) -> Option<SnapshotKind> {
+    let (kind, suffix) = if let Some(suffix) = id.strip_prefix("pre-migration-") {
+        (SnapshotKind::Migration, suffix)
+    } else {
+        (SnapshotKind::Restore, id.strip_prefix("pre-restore-")?)
+    };
+    let uuid = uuid::Uuid::parse_str(suffix).ok()?;
+    (uuid.get_version_num() == 4 && uuid.to_string() == suffix).then_some(kind)
+}
 
 impl SyncCore {
     pub async fn backup_now(&self) -> CoreResult<BackupRecord> {
@@ -123,8 +136,74 @@ impl SyncCore {
         let directory = self.data_dir.join("backups");
         let mut records = self.read_backup_records()?;
         records.retain(|record| is_managed_backup(record, &directory));
+        let directory = self.data_dir.join(DATABASE_DIRECTORY);
+        if metadata(&directory)?.is_some_and(|m| m.is_dir()) {
+            for entry in fs::read_dir(&directory)? {
+                let path = entry?.path();
+                if let Ok(Some(record)) = self.safety_snapshot(&path) {
+                    records.push(record);
+                }
+            }
+        }
         records.sort_by(|a, b| b.created_at.cmp(&a.created_at));
         Ok(records)
+    }
+
+    /// The caller supplies an opaque snapshot ID, never an arbitrary path or
+    /// a backup catalog entry. Serialize with restore, migration and cleanup.
+    pub fn delete_local_snapshot(&self, id: &str) -> CoreResult<()> {
+        let missing =
+            || CoreError::new("SNAPSHOT_UNAVAILABLE", "本机快照不存在或与当前工作区不匹配");
+        snapshot_kind(id).ok_or_else(missing)?;
+        let _operation = self.operation_gate.try_lock().map_err(|_| busy())?;
+        let _connection = self.db.lock()?;
+        let path = self
+            .data_dir
+            .join(DATABASE_DIRECTORY)
+            .join(format!("{id}.db"));
+        self.safety_snapshot(&path)?.ok_or_else(missing)?;
+        fs::remove_file(path)?;
+        Ok(())
+    }
+
+    // A database-only safety snapshot reuses the live vault's attachments.
+    // Keep it local and separate from scheduled full archives and cloud uploads.
+    fn safety_snapshot(&self, path: &Path) -> CoreResult<Option<BackupRecord>> {
+        let Some(vault) = self.db.vault.as_ref() else {
+            return Ok(None);
+        };
+        let directory = self.data_dir.join(DATABASE_DIRECTORY);
+        let Some(id) = path.file_stem().and_then(|s| s.to_str()) else {
+            return Ok(None);
+        };
+        let Some(kind) = snapshot_kind(id) else {
+            return Ok(None);
+        };
+        if path.parent() != Some(&directory)
+            || path.extension().is_none_or(|s| s != "db")
+            || !metadata(&directory)?.is_some_and(|m| m.is_dir())
+        {
+            return Ok(None);
+        }
+        let Some(file) = metadata(path)?.filter(|m| m.is_file()) else {
+            return Ok(None);
+        };
+        let reader = cipher::open_local(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+            vault,
+            true,
+        )?;
+        drop(reader);
+        Ok(Some(BackupRecord {
+            snapshot_kind: Some(kind),
+            id: id.to_owned(),
+            path: path.to_string_lossy().into_owned(),
+            size: file.len(),
+            created_at: chrono::DateTime::<chrono::Utc>::from(file.modified()?).to_rfc3339(),
+            vault_id: vault.id.clone(),
+            remote_key: None,
+        }))
     }
 
     fn read_backup_records(&self) -> CoreResult<Vec<BackupRecord>> {
@@ -251,6 +330,15 @@ impl SyncCore {
             } else {
                 PathBuf::from(&request.path)
             };
+            if self.safety_snapshot(&source)?.is_some() {
+                report("正在为当前数据创建安全备份", 70);
+                let safety = self.save_local_backup()?;
+                report("正在校验并恢复本机快照", 80);
+                self.db
+                    .restore_with_safety(&source, Some(&safety.created_at), None, || Ok(()))?;
+                report("恢复完成", 100);
+                return Ok(safety);
+            }
             let key_invalid =
                 || CoreError::new("BACKUP_KEY_INVALID", "根秘钥与此备份不匹配，请重新输入");
             let material = recovery_key
@@ -281,15 +369,24 @@ impl SyncCore {
             let preferences = paused.as_ref().map(serde_json::to_value).transpose()?;
             report("正在为当前数据创建安全备份", 70);
             let safety = self.save_local_backup()?;
-            backup::restore_attachments(&mut prepared, &self.data_dir, &self.db, report)?;
-            let snapshot = local_snapshot.as_deref().unwrap_or(&prepared.database_path);
-            report("正在恢复本地数据库", 95);
+            let snapshot = local_snapshot.unwrap_or_else(|| prepared.database_path.clone());
+            report("正在校验并升级备份中的数据库", 78);
             {
                 let mut active_config = self.config.lock().map_err(|_| poisoned())?;
                 self.db.restore_with_safety(
-                    snapshot,
+                    &snapshot,
                     Some(&safety.created_at),
                     preferences.as_ref(),
+                    || {
+                        backup::restore_attachments(
+                            &mut prepared,
+                            &self.data_dir,
+                            &self.db,
+                            report,
+                        )?;
+                        report("正在恢复本地数据库", 95);
+                        Ok(())
+                    },
                 )?;
                 if let Some(config) = paused {
                     *active_config = config;

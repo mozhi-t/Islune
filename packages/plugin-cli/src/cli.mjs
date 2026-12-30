@@ -13,6 +13,7 @@ import {
   ManifestSchema,
   WidgetsFileSchema,
   parsePluginSettings,
+  parseDatabaseSchema,
   PLUGIN_SYSTEM,
 } from '@islune/plugin-protocol';
 
@@ -53,7 +54,11 @@ async function manifestAt(dir) {
     source.contributes = { ...source.contributes, widgets };
   }
   const manifest = ManifestSchema.parse(source);
-  if (manifest.id.startsWith('app.islune.') || manifest.dbNamespace.startsWith('core'))
+  if (
+    manifest.id.startsWith('app.islune.') ||
+    manifest.dbNamespace.startsWith('core') ||
+    ['sqlite', 'main', 'temp'].includes(manifest.dbNamespace)
+  )
     throw new Error('The official namespace is reserved.');
   return manifest;
 }
@@ -80,6 +85,69 @@ function exec(file, childArgs, cwd) {
   });
 }
 
+async function readDatabaseSchema(dir, manifest) {
+  const file = join(dir, 'database/schema.json');
+  const source = await readFile(file).catch((error) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
+  if (source && source.length > 256 * 1024) throw new Error('Database schema exceeds 256 KiB.');
+  const baseline = option('previous-schema');
+  if (args.includes('--previous-schema') && (!baseline || baseline.startsWith('--')))
+    throw new Error('Missing --previous-schema path.');
+  const previous = baseline
+    ? await json(resolve(invocationRoot, baseline))
+    : await json(join(dir, 'database/schema.previous.json')).catch((error) => {
+        if (error.code === 'ENOENT') return undefined;
+        throw error;
+      });
+  const schema = parseDatabaseSchema(
+    source ? JSON.parse(source.toString('utf8')) : { schemaVersion: 1, tables: [] },
+    previous,
+  );
+  if (schema.migrations?.length && manifest.systemVersion === '1.0')
+    throw new Error('Database migrations require systemVersion 1.1.');
+  if (
+    manifest.systemVersion !== '1.0' &&
+    schema.procedures?.upgradeRecord &&
+    !schema.migrations?.length
+  )
+    throw new Error('upgradeRecord requires migrations.');
+  if (
+    (schema.tables.length ||
+      schema.migrations?.length ||
+      schema.maintenance ||
+      schema.migrate ||
+      Object.keys(schema.procedures ?? {}).length) &&
+    !manifest.permissions.includes('storage.own')
+  )
+    throw new Error('Database declarations require storage.own.');
+  const names = new Set(schema.tables.map((t) => t.name));
+  for (const step of (schema.migrations ?? []).flatMap((m) => m.steps)) {
+    if (step.op === 'renameTable') names.add(step.from);
+    if (step.op === 'retireTable') names.add(step.table);
+  }
+  for (const logical of names) {
+    const name = manifest.dbNamespace + '_' + logical;
+    if (name.length > 64 || /^(core|sqlite|main|temp)_/.test(name))
+      throw new Error('Reserved or oversized physical table name ' + name);
+  }
+  return schema;
+}
+
+function checkHooks(schema, exported) {
+  const hooks = [
+    schema.migrate,
+    schema.maintenance,
+    ...Object.values(schema.procedures ?? {}),
+    ...schema.tables.flatMap((table) => [table.onWrite, table.onIndex]),
+  ];
+  for (const hook of hooks) {
+    if (hook !== undefined && !exported.includes(hook))
+      throw new Error('Missing transaction entrypoint: ' + hook);
+  }
+}
+
 async function validate(dir, requireWasm = true) {
   const manifest = await manifestAt(dir);
   const settings = await readFile(join(dir, 'settings.json')).catch((error) => {
@@ -90,38 +158,24 @@ async function validate(dir, requireWasm = true) {
     if (settings.length > 128 * 1024) throw new Error('Settings declaration exceeds 128 KiB.');
     parsePluginSettings(JSON.parse(settings.toString('utf8')), manifest.entrypoints.actions);
   }
+  const schema = await readDatabaseSchema(dir, manifest);
   if (requireWasm) {
     const wasm = await readFile(join(dir, manifest.entrypoints.wasm));
     if (!wasm.subarray(0, 8).equals(Buffer.from([0, 97, 115, 109, 1, 0, 0, 0])))
       throw new Error('The logic entrypoint is not WebAssembly. Run build first.');
+    checkHooks(
+      schema,
+      WebAssembly.Module.exports(new WebAssembly.Module(wasm))
+        .filter((item) => item.kind === 'function')
+        .map((item) => item.name),
+    );
   }
   if (manifest.entrypoints.ui) await stat(join(dir, manifest.entrypoints.ui));
-  const schemaPath = join(dir, 'database/schema.json');
-  const schema = await json(schemaPath).catch((error) => {
-    if (error.code === 'ENOENT') return { schemaVersion: 1, tables: [] };
-    throw error;
-  });
-  if (
-    !Number.isSafeInteger(schema.schemaVersion) ||
-    schema.schemaVersion < 1 ||
-    !Array.isArray(schema.tables)
-  )
-    throw new Error('Invalid database schema.');
-  for (const table of schema.tables) {
-    if (!/^[a-z][a-z0-9_]{0,62}$/.test(table.name) || !Array.isArray(table.columns))
-      throw new Error('Invalid table declaration.');
-    for (const column of table.columns)
-      if (
-        !/^[a-z][a-z0-9_]{0,62}$/.test(column.name) ||
-        !['TEXT', 'INTEGER', 'REAL', 'JSON'].includes(column.type)
-      )
-        throw new Error('Invalid column declaration.');
-  }
-  return manifest;
+  return { manifest, schema };
 }
 
 async function compile(dir) {
-  const manifest = await validate(dir, false);
+  const { manifest, schema } = await validate(dir, false);
   await mkdir(join(dir, '.build'), { recursive: true });
   await mkdir(dirname(join(dir, manifest.entrypoints.wasm)), { recursive: true });
   // ESM metadata exposes entrypoint exports without executing untrusted JS.
@@ -143,20 +197,7 @@ async function compile(dir) {
   assertExportContract(exported, declarations, manifest);
   const compilerInterface = join(dir, '.build/plugin.d.ts');
   await writeFile(compilerInterface, hostInterface(declarations));
-  const schema = await json(join(dir, 'database/schema.json')).catch((error) => {
-    if (error.code === 'ENOENT') return { tables: [] };
-    throw error;
-  });
-  const hooks = [
-    schema.migrate,
-    schema.maintenance,
-    ...Object.values(schema.procedures ?? {}),
-    ...schema.tables.flatMap((table) => [table.onWrite, table.onIndex]),
-  ];
-  for (const hook of hooks) {
-    if (hook !== undefined && !exported.includes(hook))
-      throw new Error(`Missing transaction entrypoint: ${hook}`);
-  }
+  checkHooks(schema, exported);
   const compiled = await transform(bundle.outputFiles[0].text, {
     format: 'cjs',
     target: 'es2020',
@@ -194,6 +235,7 @@ async function compile(dir) {
 }
 
 async function collect(dir, path, files) {
+  if (path === 'database/schema.previous.json') return;
   if (!safePath(path)) throw new Error(`Unsafe package path: ${path}`);
   const absolute = join(dir, path);
   const info = await lstat(absolute);
@@ -209,7 +251,7 @@ async function collect(dir, path, files) {
 }
 
 async function pack(dir) {
-  const manifest = await validate(dir);
+  const { manifest } = await validate(dir);
   const files = {};
   for (const path of [
     'manifest.json',
@@ -416,6 +458,7 @@ async function development(dir) {
     const path = event.filename.replaceAll('\\', '/');
     if (
       !path.startsWith('src/') &&
+      !path.startsWith('database/') &&
       !['manifest.json', 'settings.json', 'widgets.json'].includes(path)
     )
       continue;
@@ -434,14 +477,18 @@ async function development(dir) {
 try {
   if (command === 'create') await create(directory);
   else if (command === 'build') await compile(directory);
-  else if (command === 'validate') {
-    const manifest = await validate(directory);
+  else if (command === 'check-schema') {
+    const manifest = await manifestAt(directory);
+    const schema = await readDatabaseSchema(directory, manifest);
+    console.log('Valid database schema ' + manifest.id + ' v' + schema.schemaVersion);
+  } else if (command === 'validate') {
+    const { manifest } = await validate(directory);
     console.log(`Valid ${manifest.id}@${manifest.version}`);
   } else if (command === 'pack') await pack(directory);
   else if (command === 'dev') await development(directory);
   else
     console.log(
-      'islune-plugin <create|dev|build|validate|pack> [directory] [--ui] [--out file] [--id com.example.plugin] [--sign-key key.pem --key-id publisher]',
+      'islune-plugin <create|dev|build|check-schema|validate|pack> [directory] [--previous-schema file] [--ui] [--out file] [--id com.example.plugin] [--sign-key key.pem --key-id publisher]',
     );
 } catch (error) {
   console.error(error.message);

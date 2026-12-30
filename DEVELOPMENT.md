@@ -70,6 +70,29 @@ Windows 的 GPU 硬件加速偏好存在程序控制目录的 `rendering.json` �
 
 Rust 默认跳过标有 `#[ignore]` 的测试。插件、同步和性能测试的运行方式见下文和[性能基线](docs/performance.md)。
 
+## 验证数据库升级
+
+参见[核心迁移规范](docs/database/migrations.md)和[插件数据迁移](docs/plugin-development/migrations.md)。运行 `node scripts/check-migration-history.mjs <目标分支提交>` 核对已发布历史，再运行 `pnpm test:rust`。在完整 Git 检出中运行 `pnpm test:database:beta`，可在临时目录编译 `v0.1.1-beta.2`，使用当时的客户端写入数据，验证直接升级和旧库恢复。验证官方插件时，请完整检出含新版 SDK 的插件仓库。测试会读取各次提交的历史结构，验证保留数据后重装及跨设备回放。先在插件仓库执行 `pnpm build`，回到主仓库执行以下命令。将路径改为本机检出的目录。
+
+```powershell
+pnpm test:database:plugins ../IsluneOther/Islune-plugins
+$env:ISLUNE_TEST_PLUGINS = (Resolve-Path '../IsluneOther/Islune-plugins/plugins/official').Path
+pnpm test:database:beta
+```
+
+### Android 原生数据库回归
+
+按[移动端开发说明](apps/mobile/README.md)设置 Android SDK、NDK、Rust 目标和编译环境，启动独立测试模拟器。用 `adb devices` 确认序列号后执行 `pnpm test:database:android emulator-5554`，替换为测试模拟器的序列号。脚本选择 x86_64 或 arm64 目标，编译共享 Rust 测试，在独立临时目录中运行数据库和备份用例。它不安装客户端，也不读取应用数据。桌面端的云端存储源切换和开发者模式仍在桌面测试中验证。
+
+需要在同一模拟器加载五个已构建的官方 WASM、验证 Windows 版 beta.2 归档或运行一万条笔记基准时，可分别运行以下命令。生成旧版样本需要本机桌面构建环境。不要连接个人设备。
+
+```powershell
+pnpm test:database:plugins ../IsluneOther/Islune-plugins emulator-5554
+$env:ISLUNE_TEST_PLUGINS = (Resolve-Path '../IsluneOther/Islune-plugins/plugins/official').Path
+pnpm test:database:beta emulator-5554
+pnpm test:database:android emulator-5554 performance
+```
+
 ## 构建和测试示例插件
 
 ```powershell
