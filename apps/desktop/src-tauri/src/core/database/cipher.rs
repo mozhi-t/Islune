@@ -42,6 +42,7 @@ pub(crate) fn open_local(
         connection
     };
     check_vault(&connection, key)?;
+    super::migrations::version(&connection)?;
     Ok(connection)
 }
 
@@ -224,14 +225,14 @@ pub(crate) fn replace_path(source: &Path, destination: &Path) -> CoreResult<()> 
 }
 
 #[cfg(windows)]
-fn move_file(source: &Path, path: &Path, replace: bool) -> CoreResult<()> {
+pub(crate) fn move_file(source: &Path, path: &Path, replace: bool) -> CoreResult<()> {
     use std::{io, os::windows::ffi::OsStrExt};
     use windows_sys::Win32::Storage::FileSystem::{
         MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
     };
     let source: Vec<u16> = source.as_os_str().encode_wide().chain(Some(0)).collect();
     let target: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
-    // Both paths are on the same filesystem and the staged database is closed and synced.
+    // The source and destination must be on the same filesystem.
     let flags = MOVEFILE_WRITE_THROUGH
         | if replace {
             MOVEFILE_REPLACE_EXISTING

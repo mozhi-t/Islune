@@ -134,6 +134,23 @@ fn attachment_cleanup_preserves_references_only_in_restore_safety_snapshot() {
 }
 
 #[test]
+fn attachment_cleanup_protects_references_in_migration_snapshots() {
+    let (directory, db, service) = workspace();
+    let (path, file) = blob(directory.path(), b"migration data", true);
+    protect(&db, &path, false);
+    db.create_backup(&directory.path().join("user_data/pre-migration-test.db"))
+        .unwrap();
+    db.lock()
+        .unwrap()
+        .execute("DELETE FROM core_attachments", [])
+        .unwrap();
+    let report = service.cleanup_orphan_attachments(false).unwrap();
+    assert_eq!(report.retained_snapshots, 1);
+    assert_eq!(report.protected_files, 1);
+    assert!(file.exists());
+}
+
+#[test]
 fn attachment_cleanup_validated_local_sqlite_backup_protects_history() {
     let (directory, db, service) = workspace();
     let (path, file) = blob(directory.path(), b"local db backup", true);

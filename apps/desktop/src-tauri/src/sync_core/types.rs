@@ -175,10 +175,20 @@ pub struct SyncIssueSummary {
     pub first_message: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SnapshotKind {
+    Migration,
+    Restore,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BackupRecord {
     pub id: String,
+    // Only the local vault scanner can designate a private database snapshot.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub snapshot_kind: Option<SnapshotKind>,
     pub path: String,
     pub created_at: String,
     pub size: u64,

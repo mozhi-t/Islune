@@ -78,6 +78,7 @@
     "allow-backup-configure",
     "allow-backup-now",
     "allow-backup-list",
+    "allow-backup-delete-snapshot",
     "allow-backup-restore",
     "allow-backup-export",
     "allow-recovery-export",

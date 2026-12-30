@@ -222,7 +222,7 @@ impl SyncCore {
         )
     }
 
-    #[cfg(not(target_os = "android"))]
+    #[cfg(any(test, not(target_os = "android")))]
     pub(crate) fn export_root_key(&self) -> CoreResult<String> {
         let json = Zeroizing::new(self.export_recovery_key(None)?);
         encryption::display_root_key(&json)

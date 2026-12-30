@@ -186,6 +186,16 @@ pub async fn backup_list(
     }
 }
 #[tauri::command]
+pub async fn backup_delete_snapshot(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+    backup_id: String,
+) -> CoreResult<()> {
+    let sync = state.sync.clone();
+    super::blocking(move || sync.delete_local_snapshot(&backup_id)).await
+}
+
+#[tauri::command]
 pub async fn backup_restore(
     _activity: crate::storage_maintenance::Activity,
     window: WebviewWindow,

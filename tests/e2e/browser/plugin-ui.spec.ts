@@ -104,7 +104,8 @@ test('bundled plugin uses shared controls, custom UI and dialogs under the nativ
   const restingMaterial = await circle.evaluate(
     (element) => getComputedStyle(element).backgroundColor,
   );
-  await page.mouse.move(bounds.x + 28, bounds.y + 28);
+  // The confirmation backdrop may still intercept the pointer during its exit.
+  await circle.hover({ position: { x: 28, y: 28 } });
   await page.mouse.down();
   await expect(circle).toHaveAttribute('data-pressed', 'true');
   await expect(circle).toHaveCSS('background-color', restingMaterial);

@@ -19,6 +19,18 @@ impl CoreError {
 impl From<rusqlite::Error> for CoreError {
     fn from(error: rusqlite::Error) -> Self {
         log::error!("SQLite operation failed: {error}");
+        if error.sqlite_error_code() == Some(rusqlite::ErrorCode::ConstraintViolation) {
+            return Self::new(
+                "DATABASE_CONSTRAINT",
+                "数据不满足字段或唯一索引约束，已取消写入",
+            );
+        }
+        if error.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull) {
+            return Self::new(
+                "DATABASE_FULL",
+                "磁盘空间不足，数据库更改未完成。请释放空间后重试",
+            );
+        }
         Self::new("DATABASE_ERROR", "数据库操作失败，请重试并检查日志")
     }
 }

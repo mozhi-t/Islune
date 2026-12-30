@@ -57,6 +57,7 @@ fn legacy_and_tagged_requests_share_the_same_endpoint_and_keyring_slot() {
     assert!(serde_json::from_value::<SyncConfig>(unsupported).is_err());
 }
 
+#[cfg(not(target_os = "android"))]
 #[test]
 fn recovering_a_primary_preserves_the_workspace_and_other_sources() {
     let (_dir, db, core) = workspace();

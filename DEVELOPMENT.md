@@ -70,6 +70,16 @@ Windows 的 GPU 硬件加速偏好存在程序控制目录的 `rendering.json` �
 
 Rust 默认跳过标有 `#[ignore]` 的测试。插件、同步和性能测试的运行方式见下文和[性能基线](docs/performance.md)。
 
+## 验证数据库升级
+
+参见[核心迁移规范](docs/database/migrations.md)和[插件数据迁移](docs/plugin-development/migrations.md)。运行 `node scripts/check-migration-history.mjs <目标分支提交>` 核对已发布历史，再运行 `pnpm test:rust`。在完整 Git 检出中运行 `pnpm test:database:beta`，可在临时目录编译 `v0.1.1-beta.2`，使用当时的客户端写入数据，验证直接升级和旧库恢复。验证官方插件时，请完整检出含新版 SDK 的插件仓库。测试会读取各次提交的历史结构，验证保留数据后重装及跨设备回放。先在插件仓库执行 `pnpm build`，回到主仓库执行以下命令。将路径改为本机检出的目录。
+
+```powershell
+pnpm test:database:plugins ../IsluneOther/Islune-plugins
+$env:ISLUNE_TEST_PLUGINS = (Resolve-Path '../IsluneOther/Islune-plugins/plugins/official').Path
+pnpm test:database:beta
+```
+
 ## 构建和测试示例插件
 
 ```powershell

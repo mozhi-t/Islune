@@ -3,6 +3,7 @@ import { useMutation, useMutationState, useQuery, useQueryClient } from '@tansta
 import { CopyPlus, RefreshCw, Upload } from 'lucide-react';
 import { Button, confirmDialog, SettingGroup, SettingRow, Toggle } from '@islune/ui';
 import { Link } from 'react-router';
+import { BackupActions, snapshotLabel, type BackupEntry } from '../../components/BackupActions';
 import { SyncClone } from '../../components/sync-clone/SyncClone';
 import { NumberStepper } from '../../components/NumberStepper';
 import { QueryError } from '../../components/QueryState';
@@ -52,11 +53,8 @@ interface SyncIssueSummary {
 interface SyncReport {
   issues: SyncIssueSummary | null;
 }
-interface Backup {
-  id: string;
+interface Backup extends BackupEntry {
   path: string;
-  createdAt: string;
-  size: number;
 }
 interface Conflict {
   id: string;
@@ -659,32 +657,36 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
               <SettingRow
                 key={b.id}
                 title={new Date(b.createdAt).toLocaleString('zh-CN')}
-                description={`${(b.size / 1024 / 1024).toFixed(2)} MB · ${remote ? '云端' : '本地'}加密备份`}
+                description={
+                  b.snapshotKind
+                    ? `${snapshotLabel(b.snapshotKind)} · 仅数据库 · ${(b.size / 1024 / 1024).toFixed(2)} MB`
+                    : `${(b.size / 1024 / 1024).toFixed(2)} MB · ${remote ? '云端' : '本地'}加密备份`
+                }
               >
-                <Button
-                  variant="outline"
+                <BackupActions
+                  backup={b}
                   disabled={!!busy}
-                  onClick={async () => {
-                    const path = b.path;
-                    if (
-                      await confirmDialog({
-                        title: '恢复这份备份？',
-                        description: '将先备份当前数据，然后以此备份替换当前数据。',
-                        confirmLabel: '恢复备份',
-                      })
+                  onRestore={() =>
+                    run(
+                      'restore',
+                      async () => {
+                        await call('backup_restore', { path: b.path });
+                        await client.invalidateQueries();
+                      },
+                      '备份已恢复',
                     )
-                      await run(
-                        'restore',
-                        async () => {
-                          await call('backup_restore', { path });
-                          await client.invalidateQueries();
-                        },
-                        '备份已恢复',
-                      );
-                  }}
-                >
-                  恢复
-                </Button>
+                  }
+                  onDeleteSnapshot={
+                    remote
+                      ? undefined
+                      : () =>
+                          run(
+                            'deleteSnapshot',
+                            () => call('backup_delete_snapshot', { backupId: b.id }),
+                            '快照已删除',
+                          )
+                  }
+                />
               </SettingRow>
             ))
           ) : (

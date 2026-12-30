@@ -1,5 +1,7 @@
+use super::super::cipher;
 use super::*;
 use crate::core::vault::VaultKey;
+use rusqlite::OpenFlags;
 
 const COPY_SYNC_STATE: &str = "
     INSERT INTO main.core_sync_resolutions SELECT * FROM sync_source.core_sync_resolutions;
@@ -131,35 +133,37 @@ fn restore_records(connection: &Connection) -> CoreResult<()> {
     for row in statement.query_map([], change_from_row)? {
         let change = row?;
         validate_change(&change)?;
-        let table = if change.plugin_id == "core.dashboard"
-            && change.table_name == "core_dashboards"
-        {
-            super::super::records::dashboard_access()?
-        } else {
-            let registered: Option<(String, i64, Option<i64>)> = connection
-                    .query_row(
-                        "SELECT t.logical_name,t.schema_version,json_extract(p.schema_json,'$.syncFrom') FROM core_plugin_tables t
-                 JOIN core_plugins p ON p.id=t.plugin_id
-                 WHERE t.physical_name=?1 AND t.plugin_id=?2 AND p.installed=1",
-                        params![change.table_name, change.plugin_id],
-                        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-                    )
-                    .optional()?;
-            let (logical, version, sync_from) = registered.ok_or_else(invalid_baseline)?;
-            if !compatible_schema(&change, version, sync_from) {
-                return Err(invalid_baseline());
+        let table = match route(connection, &change)? {
+            Route::Active(table) => table,
+            Route::Retired(version) => {
+                compat::archive(connection, &change, version)?;
+                continue;
             }
-            query::access(connection, &change.plugin_id, &logical)?
+            // Let bootstrap fall back to incremental replay. A snapshot must
+            // never acknowledge a head this device cannot actually materialize.
+            Route::Deferred(_) => return Err(invalid_baseline()),
         };
-        if table.spec.derived == Some(true) {
-            continue;
+        let (plugin, _) = identity(&change);
+        if table.physical != change.table_name || plugin != change.plugin_id {
+            connection.execute(
+                "UPDATE core_record_heads SET table_name=?1 WHERE revision=?2",
+                params![table.physical, change.new_revision],
+            )?;
+            connection.execute(
+                "UPDATE core_sync_conflicts SET table_name=?1,plugin_id=?2
+                WHERE table_name=?3 AND plugin_id=?4",
+                params![table.physical, plugin, change.table_name, change.plugin_id],
+            )?;
         }
-        let normalized = super::normalize_remote(connection, &table, &change)?;
-        let values = normalized.as_object().ok_or_else(invalid_baseline)?;
-        query::insert_row(connection, &table, values, true)?;
-        query::index_record(connection, &change.plugin_id, &table, &normalized)?;
+        if table.spec.derived != Some(true) {
+            let (normalized, archive) = compat::project(connection, &table, &change)?;
+            if archive {
+                compat::archive(connection, &change, table.schema_version)?;
+            }
+            compat::apply_row(connection, plugin, &table, &normalized)?;
+        }
     }
-    Ok(())
+    compat::reconcile_conflicts(connection, None)
 }
 
 fn restore_attachment_metadata(connection: &Connection) -> CoreResult<()> {
@@ -237,8 +241,8 @@ impl Database {
                 return Err(invalid_baseline());
             }
             cipher::validate_page_authentication(&candidate)?;
-            Self::validate_restore_source(&candidate)?;
         }
+        Self::validate_restore_source(&candidate)?;
         let source_namespace = meta(&candidate, "sync_storage_namespace")?;
         let method = if snapshot_object.is_some() { "A" } else { "B" };
         drop(candidate);

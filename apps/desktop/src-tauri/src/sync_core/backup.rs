@@ -245,6 +245,7 @@ pub(super) fn create(
     temporary.as_file().sync_all()?;
     cipher::publish(temporary, destination, false)?;
     Ok(BackupRecord {
+        snapshot_kind: None,
         id,
         path: destination.to_string_lossy().into_owned(),
         created_at,
@@ -290,18 +291,34 @@ pub(super) fn prepare_restore_with_key(
     }
     let mut encrypted = vec![0; length];
     file.read_exact(&mut encrypted)?;
-    let manifest: Manifest = serde_json::from_slice(
-        &encryption::open(key, &encrypted, b"islune-backup-manifest-v1")
-            .map_err(|_| key_required())?,
-    )?;
-    if expected_vault.is_some_and(|id| id != manifest.vault_id) {
-        return Err(key_required());
+    // Authenticate first, then inspect only the version. A future manifest
+    // may no longer have any of the v2 fields used to restore files.
+    #[derive(Deserialize)]
+    struct ArchiveVersion {
+        format: u64,
     }
-    if manifest.format != 2 {
+    let plaintext = Zeroizing::new(
+        encryption::open(key, &encrypted, b"islune-backup-manifest-v1")
+            .map_err(|_| key_required())?,
+    );
+    let version: ArchiveVersion = serde_json::from_slice(&plaintext)?;
+    if version.format != 2 {
         return Err(CoreError::new(
             "UNSUPPORTED_BACKUP_FORMAT",
-            "备份格式不受支持",
+            if version.format > 2 {
+                format!(
+                    "备份格式版本 {} 高于当前支持的版本 2，请升级客户端后再恢复",
+                    version.format
+                )
+            } else {
+                "此旧备份格式不受支持，请先使用支持它的客户端重新导出加密备份".into()
+            },
         ));
+    }
+    let manifest: Manifest = serde_json::from_slice(&plaintext)?;
+    drop(plaintext);
+    if expected_vault.is_some_and(|id| id != manifest.vault_id) {
+        return Err(key_required());
     }
     if manifest.files.len() > 100_001 || uuid::Uuid::parse_str(&manifest.id).is_err() {
         return Err(encryption::authentication_error());
@@ -443,7 +460,8 @@ fn read_chunk(
     )?))
 }
 
-pub(crate) fn restore_attachments(
+// Caller holds the publication mutex through the final database swap.
+pub(super) fn restore_attachments(
     prepared: &mut PreparedRestore,
     data_dir: &Path,
     db: &Database,
@@ -477,7 +495,6 @@ pub(crate) fn restore_attachments(
             written += bytes.len() as u64;
             report("正在恢复附件", fraction(written, total, 82, 10));
         }
-        let _publication = db.lock_attachments()?;
         staged.publish(data_dir, &relative, entry.size, &entry.sha256)?;
     }
     Ok(())
@@ -489,8 +506,9 @@ pub(crate) fn restore_new_workspace(
     mut prepared: PreparedRestore,
     vault: Arc<VaultKey>,
 ) -> CoreResult<Database> {
-    let stage = Database::open_keyed(&prepared.database_path, vault.clone())?;
+    let stage = Database::open_staged(&prepared.database_path, Some(vault.clone()))?;
     stage.reset_restored_workspace()?;
+    let _publication = stage.lock_attachments()?;
     restore_attachments(&mut prepared, data_dir, &stage, &|_, _| {})?;
     stage.create_backup(target)?;
     Database::open_keyed(target, vault)
@@ -570,7 +588,7 @@ fn encrypted_backup_restores_into_new_and_existing_databases() {
 
 #[cfg(test)]
 #[test]
-fn rejects_plaintext_snapshot_archive_version() {
+fn rejects_plaintext_and_future_archives_before_interpreting_their_files() {
     let directory = tempfile::tempdir().unwrap();
     let key = VaultKey::new(uuid::Uuid::new_v4().to_string(), encryption::random_key()).unwrap();
     let manifest = Manifest {
@@ -580,21 +598,28 @@ fn rejects_plaintext_snapshot_archive_version() {
         created_at: chrono::Utc::now().to_rfc3339(),
         files: vec![],
     };
-    let sealed = encryption::seal(
-        &key.root,
-        &serde_json::to_vec(&manifest).unwrap(),
-        b"islune-backup-manifest-v1",
-    )
-    .unwrap();
-    let archive = directory.path().join("unsupported.islune-backup");
-    let mut file = File::create(&archive).unwrap();
-    file.write_all(MAGIC).unwrap();
-    file.write_all(&(sealed.len() as u32).to_le_bytes())
+    for (manifest, hint) in [
+        (serde_json::to_value(manifest).unwrap(), "重新导出"),
+        (
+            serde_json::json!({"format": 42, "layout": "unknown"}),
+            "升级客户端",
+        ),
+    ] {
+        let sealed = encryption::seal(
+            &key.root,
+            &serde_json::to_vec(&manifest).unwrap(),
+            b"islune-backup-manifest-v1",
+        )
         .unwrap();
-    file.write_all(&sealed).unwrap();
-    drop(file);
-    assert_eq!(
-        prepare_restore(&archive, &key).err().unwrap().code,
-        "UNSUPPORTED_BACKUP_FORMAT"
-    );
+        let archive = directory.path().join("unsupported.islune-backup");
+        let mut file = File::create(&archive).unwrap();
+        file.write_all(MAGIC).unwrap();
+        file.write_all(&(sealed.len() as u32).to_le_bytes())
+            .unwrap();
+        file.write_all(&sealed).unwrap();
+        drop(file);
+        let error = prepare_restore(&archive, &key).err().unwrap();
+        assert_eq!(error.code, "UNSUPPORTED_BACKUP_FORMAT");
+        assert!(error.message.contains(hint));
+    }
 }

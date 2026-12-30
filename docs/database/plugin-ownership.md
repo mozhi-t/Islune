@@ -9,3 +9,5 @@ Queries validate registered column names, values, sort keys and limits, then bin
 Cross-plugin requests go through ResourceAPI. Providers declare `contributes.resources` entries with a resource `type`, logical `table`, allowed `actions`, and optionally public `fields`. Consumers require `resources.read` / `resources.write` or a specific `resources.<provider>.<type>.<action>` grant. Providers must be installed and enabled. Exports can expose less than the underlying row.
 
 Uninstall retains ownership, schema and user data by default, permitting a later reinstall. Explicit data purging emits tombstones. An uninstalled plugin cannot use the service, and incoming changes for it remain in the deferred inbox.
+
+The host validates [declarative migrations](../plugin-development/migrations.md) against the stored schema and ownership registry. Old physical names remain reserved for routing signed historical records. A retired table or column is removed from plugin access after its data is archived in Core. Reinstallation must match the retained namespace and migration history. Missing code and revoked storage grants prevent execution of migration callbacks.

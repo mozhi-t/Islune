@@ -1,8 +1,12 @@
+mod backup;
 pub(crate) mod cipher;
+mod migrations;
 mod packages;
+mod plugin_migrations;
 pub(crate) mod procedures;
 pub(crate) mod query;
 pub(crate) mod records;
+mod registration;
 pub(crate) mod schema;
 pub(crate) mod settings;
 mod sync;
@@ -27,8 +31,6 @@ use std::{
 use chrono::Utc;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
-use uuid::Uuid;
 
 use crate::core::{
     error::{CoreError, CoreResult},
@@ -69,6 +71,7 @@ pub(crate) struct PluginInstallRecord {
     pub version: String,
     pub installed: bool,
     pub managed: bool,
+    pub legacy_builtin: bool,
 }
 
 pub(crate) fn now() -> String {
@@ -95,16 +98,41 @@ impl Database {
         {
             std::fs::create_dir_all(parent)?;
         }
-        let connection = Connection::open(path)?;
-        Self::configure(&connection, false)?;
-        Self::initialize_schema(&connection)?;
-        Ok(Self {
+        Self::connect(Connection::open(path)?, None, false, true, false)
+    }
+
+    fn unconfigured(connection: Connection, vault: Option<Arc<VaultKey>>, encrypted: bool) -> Self {
+        Self {
             connection: Mutex::new(connection),
-            vault: None,
-            encrypted: false,
+            vault,
+            encrypted,
             attachment_publication: Mutex::new(()),
             plugin_data: Default::default(),
-        })
+        }
+    }
+
+    fn connect(
+        connection: Connection,
+        vault: Option<Arc<VaultKey>>,
+        encrypted: bool,
+        allow_new: bool,
+        staged: bool,
+    ) -> CoreResult<Self> {
+        let db = Self::unconfigured(connection, vault, encrypted);
+        db.initialize_schema(allow_new, staged)?;
+        plugin_migrations::verify_registry(&*db.lock()?)?;
+        Self::configure(&*db.lock()?, encrypted)?;
+        Ok(db)
+    }
+
+    pub(crate) fn open_staged(path: &Path, vault: Option<Arc<VaultKey>>) -> CoreResult<Self> {
+        let flags = OpenFlags::SQLITE_OPEN_READ_WRITE;
+        let connection = match &vault {
+            Some(key) => cipher::open_local(path, flags, key, true)?,
+            None => Connection::open_with_flags(path, flags)?,
+        };
+        let encrypted = vault.is_some();
+        Self::connect(connection, vault, encrypted, false, true)
     }
 
     pub(crate) fn open_keyed(path: &Path, vault: Arc<VaultKey>) -> CoreResult<Self> {
@@ -118,15 +146,7 @@ impl Database {
     ) -> CoreResult<Self> {
         let connection =
             cipher::open_local(path, OpenFlags::SQLITE_OPEN_READ_WRITE, &vault, encrypted)?;
-        Self::configure(&connection, encrypted)?;
-        Self::initialize_schema(&connection)?;
-        Ok(Self {
-            connection: Mutex::new(connection),
-            vault: Some(vault),
-            encrypted,
-            attachment_publication: Mutex::new(()),
-            plugin_data: Default::default(),
-        })
+        Self::connect(connection, Some(vault), encrypted, false, false)
     }
 
     pub(crate) fn initialize_keyed(path: &Path, vault: Arc<VaultKey>) -> CoreResult<Self> {
@@ -138,31 +158,14 @@ impl Database {
         let connection =
             cipher::open_keyed(temporary.path(), OpenFlags::SQLITE_OPEN_READ_WRITE, &vault)?;
         connection.execute_batch("PRAGMA synchronous=FULL; PRAGMA journal_mode=DELETE;")?;
-        Self::initialize_schema(&connection)?;
-        connection.execute(
-            "INSERT INTO core_meta(key,value) VALUES('sync_vault_id',?1)",
-            [&vault.id],
-        )?;
+        let db = Self::unconfigured(connection, Some(vault.clone()), true);
+        db.initialize_schema(true, false)?;
+        let connection = db.connection.into_inner().map_err(|_| lock_error())?;
         cipher::validate_encrypted(&connection)?;
         connection.close().map_err(|(_, error)| error)?;
         temporary.as_file().sync_all()?;
         cipher::publish(temporary, path, false)?;
         Self::open_keyed(path, vault)
-    }
-
-    fn initialize_schema(connection: &Connection) -> CoreResult<()> {
-        schema::init_core(connection)?;
-        connection.execute(
-            "INSERT OR IGNORE INTO core_meta(key,value) VALUES('device_id',?1)",
-            [Uuid::new_v4().to_string()],
-        )?;
-        connection.execute(
-            "INSERT OR IGNORE INTO core_meta(key,value) VALUES('sync_sequence','0')",
-            [],
-        )?;
-        let time = now();
-        connection.execute("INSERT OR IGNORE INTO core_dashboards(id,name,layouts,created_at,updated_at) VALUES('default','主页','{}',?1,?1)", [&time])?;
-        Ok(())
     }
 
     fn configure(connection: &Connection, encrypted: bool) -> CoreResult<()> {
@@ -187,302 +190,6 @@ impl Database {
 
     pub(crate) fn lock_attachments(&self) -> CoreResult<MutexGuard<'_, ()>> {
         self.attachment_publication.lock().map_err(|_| lock_error())
-    }
-
-    #[cfg(test)]
-    pub fn register_plugin(&self, manifest: &Value, schema: &Value) -> CoreResult<()> {
-        self.register_inner(
-            manifest,
-            schema,
-            None,
-            None,
-            Registration {
-                managed: false,
-                receipt: None,
-                restored_state: None,
-            },
-        )
-    }
-
-    #[cfg(test)]
-    pub fn register_plugin_with_grants(
-        &self,
-        manifest: &Value,
-        schema: &Value,
-        permissions: &[String],
-        settings: Option<&Value>,
-    ) -> CoreResult<()> {
-        self.register_inner(
-            manifest,
-            schema,
-            Some(permissions),
-            settings,
-            Registration {
-                managed: false,
-                receipt: None,
-                restored_state: None,
-            },
-        )
-    }
-
-    #[cfg(test)]
-    pub(crate) fn register_catalog_package(
-        &self,
-        manifest: &Value,
-        schema: &Value,
-        permissions: &[String],
-        settings: Option<&Value>,
-    ) -> CoreResult<()> {
-        self.register_inner(
-            manifest,
-            schema,
-            Some(permissions),
-            settings,
-            Registration {
-                managed: true,
-                receipt: None,
-                restored_state: None,
-            },
-        )
-    }
-    pub(crate) fn package_receipt(&self, id: &str) -> CoreResult<Option<PackageReceipt>> {
-        let raw: Option<String> = self
-            .lock()?
-            .query_row(
-                "SELECT value FROM core_meta WHERE key=?1",
-                [format!("plugin.receipt.{id}")],
-                |row| row.get(0),
-            )
-            .optional()?;
-        raw.map(|value| serde_json::from_str(&value).map_err(Into::into))
-            .transpose()
-    }
-
-    pub(crate) fn plugin_install_record(
-        &self,
-        id: &str,
-    ) -> CoreResult<Option<PluginInstallRecord>> {
-        Ok(self
-            .lock()?
-            .query_row(
-                "SELECT version, installed, official, db_namespace FROM core_plugins WHERE id=?1",
-                [id],
-                |row| {
-                    Ok(PluginInstallRecord {
-                        version: row.get(0)?,
-                        installed: row.get(1)?,
-                        managed: row.get(2)?,
-                        namespace: row.get(3)?,
-                    })
-                },
-            )
-            .optional()?)
-    }
-
-    pub(crate) fn register_inner(
-        &self,
-        manifest: &Value,
-        raw_schema: &Value,
-        grants: Option<&[String]>,
-        package_settings: Option<&Value>,
-        registration: Registration<'_>,
-    ) -> CoreResult<()> {
-        let Registration {
-            managed,
-            receipt,
-            restored_state,
-        } = registration;
-        let id = manifest["id"]
-            .as_str()
-            .ok_or_else(|| schema::invalid("插件缺少 ID"))?;
-        if id.len() > 128
-            || id.is_empty()
-            || !id.bytes().all(|c| {
-                c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'.' | b'-' | b'_')
-            })
-        {
-            return Err(schema::invalid("插件 ID 无效"));
-        }
-        let namespace = manifest["dbNamespace"]
-            .as_str()
-            .ok_or_else(|| schema::invalid("插件缺少数据库命名空间"))?;
-        schema::identifier(namespace)?;
-        if ["core", "sqlite", "main", "temp"].contains(&namespace) {
-            return Err(schema::invalid("数据库命名空间被保留"));
-        }
-        if managed != crate::core::plugin::publisher::owns(id)
-            || (!managed && crate::core::plugin::publisher::reserved(id))
-        {
-            return Err(CoreError::new(
-                "PERMISSION_DENIED",
-                "插件身份与发布者签名不符",
-            ));
-        }
-        let name = manifest["name"]
-            .as_str()
-            .filter(|value| !value.trim().is_empty() && value.len() <= 256)
-            .ok_or_else(|| schema::invalid("插件名称无效"))?;
-        let version = manifest["version"]
-            .as_str()
-            .filter(|value| !value.is_empty() && value.len() <= 64)
-            .ok_or_else(|| schema::invalid("插件版本无效"))?;
-        let api = manifest["apiVersion"].as_str().unwrap_or("1.x");
-        if !(api == "1" || api.starts_with("1.")) {
-            return Err(CoreError::new("INCOMPATIBLE_API", "插件 API 版本不兼容"));
-        }
-        let requested = declared_permissions(manifest)?;
-        if grants.is_some_and(|permissions| {
-            permissions
-                .iter()
-                .any(|permission| !requested.contains(permission))
-        }) {
-            return Err(CoreError::new(
-                "PERMISSION_DENIED",
-                "不能授予插件未声明的权限",
-            ));
-        }
-        let schema = schema::normalize_schema(raw_schema)?;
-        let encoded = serde_json::to_string(&schema)?;
-        let checksum = hex::encode(Sha256::digest(encoded.as_bytes()));
-        let mut connection = self.lock()?;
-        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let existing: Option<(String, String, i64)> = transaction
-            .query_row(
-                "SELECT db_namespace,schema_json,installed FROM core_plugins WHERE id=?1",
-                [id],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-            )
-            .optional()?;
-        if existing
-            .as_ref()
-            .is_some_and(|(previous, _, _)| previous != namespace)
-        {
-            return Err(schema::invalid("已注册插件不能改变数据库命名空间"));
-        }
-        let collision: Option<String> = transaction
-            .query_row(
-                "SELECT id FROM core_plugins WHERE db_namespace=?1 AND id<>?2",
-                params![namespace, id],
-                |row| row.get(0),
-            )
-            .optional()?;
-        if collision.is_some() {
-            return Err(schema::invalid("数据库命名空间已被其他插件使用"));
-        }
-        let previous = existing
-            .as_ref()
-            .map(|(_, encoded, _)| serde_json::from_str::<schema::SchemaSpec>(encoded))
-            .transpose()?;
-        if let Some(previous) = &previous
-            && previous.schema_version == schema.schema_version
-            && serde_json::to_string(previous)? != encoded
-        {
-            return Err(schema::invalid("修改 Schema 必须增加 schemaVersion"));
-        }
-        let time = now();
-        // Reinstalling reactivates a plugin. Upgrades preserve its enabled state.
-        transaction.execute(
-            "INSERT INTO core_plugins(id,name,version,api_version,db_namespace,manifest,schema_json,schema_version,official,installed_at,updated_at)
-             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?10)
-             ON CONFLICT(id) DO UPDATE SET name=excluded.name,version=excluded.version,
-                 api_version=excluded.api_version,manifest=excluded.manifest,official=excluded.official,
-                 schema_json=excluded.schema_json,schema_version=excluded.schema_version,
-                 enabled=CASE WHEN core_plugins.installed=0 THEN 1 ELSE core_plugins.enabled END,
-                 installed=1,updated_at=excluded.updated_at",
-             params![id,name,version,api,namespace,serde_json::to_string(manifest)?,encoded,schema.schema_version,
-                     managed,time],
-        )?;
-        // Registering a local package (including an offline installation)
-        // supersedes the placeholder restored from a different device.
-        transaction.execute(
-            "DELETE FROM core_meta WHERE key='plugin.restore-only.'||?1",
-            [id],
-        )?;
-        if let Some((installed, enabled)) = restored_state {
-            transaction.execute(
-                "UPDATE core_plugins SET installed=?2, enabled=?3 WHERE id=?1",
-                params![id, installed, enabled],
-            )?;
-        }
-        if let Some(receipt) = receipt {
-            transaction.execute(
-                "INSERT OR REPLACE INTO core_meta(key,value) VALUES(?1,?2)",
-                params![
-                    format!("plugin.receipt.{id}"),
-                    serde_json::to_string(receipt)?
-                ],
-            )?;
-        }
-        schema::install_schema(&transaction, id, namespace, &schema, previous.as_ref())?;
-        if let Some(old) = &previous {
-            for table in &schema.tables {
-                if old
-                    .tables
-                    .iter()
-                    .any(|t| t.name == table.name && t.search != table.search)
-                {
-                    query::reindex(&transaction, id, &table.name)?;
-                }
-            }
-        }
-        let encoded_settings = package_settings.map(serde_json::to_string).transpose()?;
-        transaction.execute(
-            "UPDATE core_plugins SET settings_json=?2 WHERE id=?1",
-            params![id, encoded_settings],
-        )?;
-        settings::reconcile(
-            &transaction,
-            id,
-            package_settings.unwrap_or(&settings::empty()),
-            package_settings.is_some(),
-        )?;
-        transaction.execute("INSERT OR IGNORE INTO core_plugin_migrations(plugin_id,version,checksum,applied_at) VALUES(?1,?2,?3,?4)",params![id,schema.schema_version,checksum,time])?;
-        transaction.execute("UPDATE core_plugin_permissions SET granted=0,updated_at=?2 WHERE plugin_id=?1 AND permission NOT IN (SELECT value FROM json_each(?3))",params![id,time,serde_json::to_string(&requested)?])?;
-        for permission in &requested {
-            let granted = grants
-                .map(|permissions| permissions.contains(permission))
-                .unwrap_or(existing.is_none());
-            transaction.execute("INSERT OR IGNORE INTO core_plugin_permissions(plugin_id,permission,granted,updated_at) VALUES(?1,?2,?3,?4)",params![id,permission,granted,time])?;
-        }
-        if let Some(grants) = grants {
-            set_grants(&transaction, id, grants, &time)?;
-        }
-        if !requested.iter().any(|p| p == "storage.own")
-            || grants.is_some_and(|permissions| !permissions.iter().any(|p| p == "storage.own"))
-        {
-            self.plugin_data.revoke(&transaction, id)?;
-        }
-        if restored_state.is_some_and(|(installed, _)| !installed) {
-            transaction.commit()?;
-            return Ok(());
-        }
-        if schema.exports().next().is_some() {
-            if !requested.iter().any(|p| p == "storage.own") {
-                return Err(schema::invalid("插件事务需要声明 storage.own"));
-            }
-            procedures::prepare(&transaction, id, &schema)?;
-            if schema.migrate.is_some() {
-                procedures::migrate(
-                    &transaction,
-                    id,
-                    previous
-                        .as_ref()
-                        .map(|v| v.schema_version)
-                        .filter(|v| *v < schema.schema_version),
-                )?;
-            }
-        }
-        if existing
-            .as_ref()
-            .is_none_or(|(_, _, installed)| *installed == 0)
-            || previous
-                .as_ref()
-                .is_some_and(|old| old.schema_version != schema.schema_version)
-        {
-            sync::wake_plugin_inbox(&transaction, Some(id))?;
-        }
-        transaction.commit()?;
-        Ok(())
     }
 
     // Preserve catalog metadata for packages the user can re-enable, even when
@@ -557,11 +264,9 @@ impl Database {
     }
 
     pub fn set_plugin_enabled(&self, id: &str, enabled: bool) -> CoreResult<()> {
-        let mut guard = self.lock()?;
-        let tx = guard.transaction()?;
-        self.update_plugin_enabled(&tx, id, enabled)?;
-        tx.commit()?;
-        Ok(())
+        self.plugin_transaction(&mut *self.lock()?, id, false, enabled, |tx| {
+            self.update_plugin_enabled(tx, id, enabled)
+        })
     }
 
     fn update_plugin_enabled(
@@ -621,31 +326,36 @@ impl Database {
     }
 
     pub fn set_plugin_permissions(&self, id: &str, permissions: &[String]) -> CoreResult<()> {
-        let mut connection = self.lock()?;
-        let transaction = connection.transaction()?;
-        let manifest: String = transaction
-            .query_row(
-                "SELECT manifest FROM core_plugins WHERE id=?1 AND installed=1",
-                [id],
-                |row| row.get(0),
-            )
-            .optional()?
-            .ok_or_else(|| CoreError::new("PLUGIN_NOT_FOUND", "插件尚未安装"))?;
-        let requested = declared_permissions(&serde_json::from_str(&manifest)?)?;
-        if permissions
-            .iter()
-            .any(|permission| !requested.contains(permission))
-        {
-            return Err(CoreError::new("PERMISSION_DENIED", "不能授予未声明的权限"));
-        }
-        set_grants(&transaction, id, permissions, &now())?;
-        if !permissions.iter().any(|p| p == "storage.own") {
-            self.plugin_data.revoke(&transaction, id)?;
-        }
-        procedures::migrate(&transaction, id, None)?;
-        sync::wake_plugin_inbox(&transaction, Some(id))?;
-        transaction.commit()?;
-        Ok(())
+        self.plugin_transaction(
+            &mut *self.lock()?,
+            id,
+            false,
+            permissions.iter().any(|p| p == "storage.own"),
+            |transaction| {
+                let manifest: String = transaction
+                    .query_row(
+                        "SELECT manifest FROM core_plugins WHERE id=?1 AND installed=1",
+                        [id],
+                        |row| row.get(0),
+                    )
+                    .optional()?
+                    .ok_or_else(|| CoreError::new("PLUGIN_NOT_FOUND", "插件尚未安装"))?;
+                let requested = declared_permissions(&serde_json::from_str(&manifest)?)?;
+                if permissions
+                    .iter()
+                    .any(|permission| !requested.contains(permission))
+                {
+                    return Err(CoreError::new("PERMISSION_DENIED", "不能授予未声明的权限"));
+                }
+                set_grants(transaction, id, permissions, &now())?;
+                if !permissions.iter().any(|p| p == "storage.own") {
+                    self.plugin_data.revoke(transaction, id)?;
+                }
+                procedures::migrate(transaction, id, None)?;
+                sync::wake_plugin_inbox(transaction, Some(id))?;
+                Ok(())
+            },
+        )
     }
 
     pub fn remove_plugin(&self, id: &str, purge: bool) -> CoreResult<()> {

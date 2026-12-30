@@ -50,6 +50,7 @@ for (const name of [
   ...[
     'system',
     'data',
+    'migrations',
     'permissions',
     'widgets',
     'sdk',
@@ -66,7 +67,7 @@ await writeFile(
     PLUGIN_SYSTEM.name +
     ' ' +
     PLUGIN_SYSTEM.version +
-    '\n\nNode 24+ and pnpm 12.6.0 are required. Install Extism JS and Binaryen on PATH or use the Windows setup script.\n\n    pnpm install\n    pnpm plugin create plugins/example --id org.example.library --ui\n    pnpm install\n    pnpm plugin build plugins/example\n    pnpm plugin validate plugins/example\n    pnpm plugin pack plugins/example\n\n[Development guide](docs/plugin-development/system.md)\n',
+    '\n\nNode 24+ and pnpm 12.6.0 are required. Install Extism JS and Binaryen on PATH or use the Windows setup script.\n\n    pnpm install\n    pnpm plugin create plugins/example --id org.example.library --ui\n    pnpm install\n    pnpm plugin check-schema plugins/example\n    pnpm plugin build plugins/example\n    pnpm plugin validate plugins/example\n    pnpm plugin pack plugins/example\n\n[Development guide](docs/plugin-development/system.md)\n',
 );
 // Reuse the audited resolutions, letting pnpm prune non-SDK importers.
 await copy('pnpm-lock.yaml');

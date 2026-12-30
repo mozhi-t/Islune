@@ -1155,8 +1155,14 @@
       "styles": "./ui/recipes.css",
       "note": "列出换钥迁移保留的旧数据库及距离自动清理的天数。"
     },
+    "apps/desktop/src/components/BackupActions.tsx#BackupActions": {
+      "presentation": ["Button", "Trash2"],
+      "styles": "./ui/recipes.css",
+      "note": "桌面和移动端共用备份恢复与本机安全快照删除确认。"
+    },
     "apps/desktop/src/pages/settings/SyncSettings.tsx#SyncSettings": {
       "presentation": [
+        "BackupActions",
         "Button",
         "CopyPlus",
         "IntervalSetting",
@@ -1339,7 +1345,8 @@
     "apps/desktop/src/pages/settings/StorageSourceSettings.tsx": "c04c94454e332758dd61949a0b8bfc70a0d137d8bcf0e41a2f4deb35b1c2c77f",
     "apps/desktop/src/pages/settings/StorageVerification.tsx": "04eccbd82f56856e736470dd99a11ba6c0b216a3b937f2a59929561dcf139825",
     "apps/desktop/src/pages/settings/RetainedDatabases.tsx": "5686d8300a257f5a5eba8ba7026f804f2590894f5428fc30a57923f94d2cd9fc",
-    "apps/desktop/src/pages/settings/SyncSettings.tsx": "c00d1b1c5f518eddf054fd1a3ed6555e24fa2089f19a6e0a6a939cf2254231d1",
+    "apps/desktop/src/components/BackupActions.tsx": "7ac4d40cbb5662db8e896fa3db909296b2413ed5b1966feb72850b9410110ad6",
+    "apps/desktop/src/pages/settings/SyncSettings.tsx": "ac3ba02c2d66818ac221bf36916baf1b04a0fe5a4bc4e2d62eb378520e23a7b5",
     "apps/desktop/src/shell/CommandPalette.tsx": "69d23ba46dbdf7513b04c0ef592f85a108ac9914647113767bb7835d8b3ab156",
     "apps/desktop/src/shell/WindowChrome.tsx": "fa208b925f2fe60886bba9a1f8a8a0ba2b6e594a74d44ecf1b3890b22ea26af6",
     "apps/desktop/src/app/PrivacyGate.tsx": "03d09bc8a72960aaf7c9c43ed006840a626d95a2607a199ae1e6763056ae0cee",

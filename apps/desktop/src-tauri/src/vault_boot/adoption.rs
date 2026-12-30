@@ -233,8 +233,11 @@ impl Workspace {
         )?;
         cipher::export_to(&source, stage.path(), Some(target), |_| {})?;
         {
-            let mut staged =
-                cipher::open_keyed(stage.path(), OpenFlags::SQLITE_OPEN_READ_WRITE, target)?;
+            let mut staged = Database::migrate_staged_connection(cipher::open_keyed(
+                stage.path(),
+                OpenFlags::SQLITE_OPEN_READ_WRITE,
+                target,
+            )?)?;
             let transaction = staged.transaction()?;
             transaction.execute(
                 "UPDATE core_meta SET value=?1 WHERE key='sync_vault_id'",

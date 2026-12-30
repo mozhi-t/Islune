@@ -41,6 +41,8 @@ impl Database {
         }
         Ok(connection.query_row(
             "SELECT EXISTS(SELECT 1 FROM core_attachments WHERE deleted_at IS NULL)
+               OR EXISTS(SELECT 1 FROM core_sync_adoption_records)
+               OR EXISTS(SELECT 1 FROM core_retired_data)
                OR EXISTS(SELECT 1 FROM core_plugin_storage)
                OR EXISTS(SELECT 1 FROM core_plugin_data)
                OR EXISTS(SELECT 1 FROM core_dashboards WHERE layouts <> '{}' OR deleted_at IS NOT NULL)",
@@ -50,7 +52,16 @@ impl Database {
     }
 
     pub(crate) fn stage_storage_adoption(connection: &Connection, merge: bool) -> CoreResult<()> {
-        connection.execute_batch("DELETE FROM core_sync_adoption_records;")?;
+        if merge
+            && connection
+                .prepare("SELECT 1 FROM core_sync_adoption_records LIMIT 1")?
+                .exists([])?
+        {
+            return Err(CoreError::new(
+                "STORAGE_MERGE_PENDING",
+                "上一次合并仍有未处理的本地数据，已保留原记录",
+            ));
+        }
         if merge {
             stage_records(
                 connection,
@@ -74,8 +85,10 @@ impl Database {
         }
         if !merge {
             connection.execute_batch(
-                "DELETE FROM core_attachments;
+                "DELETE FROM core_sync_adoption_records;
+                 DELETE FROM core_attachments;
                  DELETE FROM core_plugin_storage;
+                 DELETE FROM core_retired_data;
                  DELETE FROM core_plugin_data;
                  DELETE FROM core_resource_links;
                  DELETE FROM core_notification_jobs;
@@ -246,90 +259,107 @@ impl Database {
         Ok(())
     }
 
-    pub(crate) fn merge_storage_adoption(&self) -> CoreResult<()> {
+    /// Merge independent records even if a different plugin has newer wire
+    /// data or needs an engine. A parked row retains its original local copy.
+    pub(crate) fn merge_storage_adoption(&self) -> CoreResult<usize> {
         let mut connection = self.lock()?;
-        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        {
-            let mut statement = transaction.prepare(
-                "SELECT plugin_id,table_name,record_id,payload FROM core_sync_adoption_records ORDER BY plugin_id,table_name,record_id",
-            )?;
-            let rows = statement.query_map([], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, String>(3)?,
-                ))
-            })?;
-            for row in rows {
-                let (plugin, logical, id, encoded) = row?;
-                let dashboard = plugin == DASHBOARD;
-                let table = if dashboard {
-                    super::super::records::dashboard_access()?
-                } else {
-                    query::access(&transaction, &plugin, &logical)?
-                };
-                let pending: bool = transaction.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM core_sync_inbox
-                         WHERE json_extract(payload,'$.table_name')=?1
-                         AND json_extract(payload,'$.record_id')=?2
-                         AND json_extract(payload,'$.plugin_id')=?3)",
-                    params![table.physical, id, plugin],
-                    |row| row.get(0),
-                )?;
-                if pending {
-                    return Err(CoreError::new(
-                        "STORAGE_MERGE_REMOTE_PENDING",
-                        "部分远端记录尚未应用。请更新相关插件后重试，本地记录仍保留。",
-                    ));
-                }
-                let mut local: Value = serde_json::from_str(&encoded)?;
-                let cloud = query::read_rows(
-                    &transaction,
-                    &table,
-                    &json!({"where":{"id":id},"limit":1}),
-                    true,
-                    1,
+        let mut tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut deferred = 0;
+        let mut cursor = (String::new(), String::new(), String::new());
+        loop {
+            let row: Option<(String, String, String, String)> = tx
+                .prepare_cached(
+                    "SELECT plugin_id,table_name,record_id,payload FROM core_sync_adoption_records
+                 WHERE (plugin_id,table_name,record_id)>(?1,?2,?3)
+                 ORDER BY plugin_id,table_name,record_id LIMIT 1",
                 )?
-                .into_iter()
-                .next();
-                let head: Option<String> = transaction.query_row(
-                    "SELECT revision FROM core_record_heads WHERE table_name=?1 AND record_id=?2",
-                    params![table.physical, id],
-                    |row| row.get(0),
-                ).optional()?;
-                if (!dashboard || head.is_some())
-                    && cloud
-                        .as_ref()
-                        .is_some_and(|cloud| same_plugin_data(cloud, &local))
-                {
-                    continue;
+                .query_row(params![cursor.0, cursor.1, cursor.2], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+                })
+                .optional()?;
+            let Some((plugin, logical, id, encoded)) = row else {
+                break;
+            };
+            cursor = (plugin, logical, id);
+            let (plugin, logical, id) = &cursor;
+            let table = if plugin == DASHBOARD {
+                super::super::records::dashboard_access()?
+            } else {
+                query::access(&tx, plugin, logical)?
+            };
+            if compat::pending_for_record(&tx, plugin, &table, id)?
+                || (table.spec.on_index.is_some() && compat::active_schema(&tx, plugin)?.is_none())
+            {
+                deferred += 1;
+                continue;
+            }
+            let savepoint = tx.savepoint()?;
+            match merge_adoption_record(&savepoint, plugin, &table, id, &encoded) {
+                Ok(()) => {
+                    savepoint.execute(
+                        "DELETE FROM core_sync_adoption_records WHERE plugin_id=?1 AND table_name=?2 AND record_id=?3",
+                        params![plugin,logical,id],
+                    )?;
+                    savepoint.commit()?;
                 }
-                if let Some(head) = head {
-                    save_adoption_conflict(&transaction, &plugin, &table, &id, &head, local)?;
-                } else if cloud.is_some() && !dashboard {
-                    // A row created locally while adoption is pending must have a sync head.
-                    return Err(CoreError::new(
-                        "STORAGE_MERGE_UNTRACKED",
-                        "此记录缺少同步版本，迁移前的记录仍保留",
-                    ));
-                } else {
-                    local["version"] = json!(1);
-                    let action = if local["deleted_at"].is_null() {
-                        "insert"
-                    } else {
-                        "delete"
-                    };
-                    query::insert_row(&transaction, &table, local.as_object().unwrap(), dashboard)?;
-                    query::index_record(&transaction, &plugin, &table, &local)?;
-                    append_change(&transaction, &plugin, &table, action, &local, 0)?;
+                Err(err) if compat::recoverable(&err) => {
+                    // Roll back partially updated projections, including onIndex writes.
+                    savepoint.finish()?;
+                    deferred += 1;
                 }
+                Err(err) => return Err(err),
             }
         }
-        transaction.execute("DELETE FROM core_sync_adoption_records", [])?;
-        transaction.commit()?;
-        Ok(())
+        tx.commit()?;
+        Ok(deferred)
     }
+}
+
+fn merge_adoption_record(
+    db: &Connection,
+    plugin: &str,
+    table: &TableAccess,
+    id: &str,
+    encoded: &str,
+) -> CoreResult<()> {
+    let dashboard = plugin == DASHBOARD;
+    let mut local: Value = serde_json::from_str(encoded)?;
+    if local["id"].as_str() != Some(id) {
+        return Err(schema::invalid("暂存记录标识不一致"));
+    }
+    let cloud = query::read_rows(db, table, &json!({"where":{"id":id},"limit":1}), true, 1)?.pop();
+    let head: Option<String> = db
+        .query_row(
+            "SELECT revision FROM core_record_heads WHERE table_name=?1 AND record_id=?2",
+            params![table.physical, id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if (!dashboard || head.is_some())
+        && cloud
+            .as_ref()
+            .is_some_and(|cloud| same_plugin_data(cloud, &local))
+    {
+        return Ok(());
+    }
+    if let Some(head) = head {
+        return save_adoption_conflict(db, plugin, table, id, &head, local);
+    }
+    if cloud.is_some() && !dashboard {
+        return Err(CoreError::new(
+            "STORAGE_MERGE_UNTRACKED",
+            "此记录缺少同步版本，迁移前的记录仍保留",
+        ));
+    }
+    local["version"] = json!(1);
+    let action = if local["deleted_at"].is_null() {
+        "insert"
+    } else {
+        "delete"
+    };
+    query::insert_row(db, table, local.as_object().unwrap(), dashboard)?;
+    query::index_record(db, plugin, table, &local)?;
+    append_change(db, plugin, table, action, &local, 0)
 }
 
 fn rotate_sync_device(connection: &Connection, device: &str) -> CoreResult<()> {
@@ -403,7 +433,7 @@ fn queue_seed_records(
     let physical = schema::quote(&table.physical);
     let tombstones = {
         let mut statement = connection.prepare(&format!(
-            "SELECT c.payload FROM core_record_heads h JOIN core_sync_changes c ON c.new_revision=h.revision
+            "SELECT h.revision FROM core_record_heads h JOIN core_sync_changes c ON c.new_revision=h.revision
              WHERE h.table_name=?1 AND h.tombstone=1 AND NOT EXISTS(SELECT 1 FROM {physical} t WHERE t.id=h.record_id)"
         ))?;
         statement
@@ -430,7 +460,7 @@ fn queue_seed_records(
                     SELECT revision FROM core_record_heads WHERE table_name=?1 AND record_id=?2
                     UNION
                     SELECT c.parent_revision FROM core_sync_changes c JOIN ancestors a ON c.new_revision=a.revision
-                    WHERE c.parent_revision IS NOT NULL AND c.table_name=?1 AND c.record_id=?2
+                    WHERE c.parent_revision IS NOT NULL AND c.record_id=?2
                     LIMIT 128
                  ) SELECT revision FROM ancestors",
             )?;
@@ -460,8 +490,8 @@ fn queue_seed_records(
         )
     };
     visit_records(connection, table, filter, send)?;
-    for payload in tombstones {
-        send(serde_json::from_str(&payload)?)?;
+    for revision in tombstones {
+        send(head_row(connection, table, &revision)?)?;
     }
     Ok(())
 }

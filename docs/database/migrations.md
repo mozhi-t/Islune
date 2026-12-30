@@ -1,13 +1,60 @@
-# Migrations and transaction boundaries
+# 工作区数据库升级
 
-Plugin Schema is JSON: `{ "schemaVersion": 1, "tables": [{ "name": "items", "columns": [{ "name": "title", "type": "TEXT", "notNull": true, "default": "" }] }] }`. Types are TEXT, INTEGER, REAL and JSON. Core injects identity, timestamps, tombstone and version columns. Amounts must use INTEGER.
+桌面端和 Android 共用 [Rust Core](../../apps/desktop/src-tauri/src/core/database)。业务表、同步队列、配置和搜索索引在同一个 SQLite 工作区中。附件和插件私有文件仍由各自的存储服务管理。
 
-Installation validates the complete schema and persistent namespace, creates owned tables, records the schema checksum and version, and applies explicit grants inside an IMMEDIATE transaction. Updates may add tables and columns; new required columns need defaults. Removing tables/columns, changing existing types or nullability, downgrading versions, or changing schema without advancing `schemaVersion` is rejected. Destructive migrations require a future explicit conversion protocol; arbitrary migration SQL is not accepted.
+## 版本与边界
 
-Each business mutation, automatic document/board revision, monotonically increasing device sequence, operation payload and record head commits together. Any error rolls everything back. Remote application performs schema/ownership validation but creates no local operation; operation IDs and device sequences are unique. Missing plugins, incompatible schemas and missing parent revisions remain in the durable inbox for replay. Concurrent versions retain both payloads and require user resolution. Resolution emits a new operation referencing all resolved heads.
+| 位置                                         | 含义                                                                     |
+| -------------------------------------------- | ------------------------------------------------------------------------ |
+| `core_meta.core_schema_version`              | Core 当前版本，现为 3。值存储在 `key='core_schema_version'` 的记录中     |
+| `core_migrations`                            | 已完成步骤的序号、SQL 的 SHA-256 和完成时间                              |
+| `core_plugins.schema_version`、`schema_json` | 每个插件独立的版本和规范化声明                                           |
+| `core_plugin_migrations`                     | 已安装的目标结构摘要及跨版本时执行的中间步骤摘要                         |
+| `core_plugin_tables`、`core_plugin_aliases`  | 逻辑表的所有权、物理名称和仍需接收历史记录的旧表名                       |
+| `core_retired_data`                          | 仅 Core 可用的旧值和废弃表数据。保留原版本、记录 ID 和可用的远端修订标识 |
+| 同步变更的 `schema_version`                  | 产生该记录时插件使用的结构版本。主页布局单独维护版本                     |
+| 备份清单的 `format`                          | 加密归档容器格式，现为 2                                                 |
 
-New local databases use SQLCipher by default. Startup loads the Vault key before opening the existing database in its recorded format. On desktop, switching the format exports to a temporary database on the same volume and verifies it before an atomic replacement. The maintenance record allows startup to resume a replacement interrupted before the Vault binding update.
+`PRAGMA user_version` 保留给数据库文件原有用途。插件包的 SemVer、插件系统版本及每条记录的业务版本分别管理。迁移已有记录不增加业务版本，也不改变记录 ID、时间、父修订或待上传操作。
 
-Database snapshots stay encrypted. They use the SQLite Online Backup API between keyed connections or SQLCipher export from a plaintext connection. Restore validates and upgrades the staged database before acquiring the active writer lock, then creates an encrypted `pre-restore-<uuid>.db` while holding that lock. Restored data uses a new device identity, sequence and received cursors. Pending snapshot operations retain their original IDs so remote devices can receive missing parent revisions. Islune Sync Core handles attachment packaging and archive encryption.
+## 支持的起点
 
-Tests cover ownership and SQL injection attempts, grants and disablement, integer money, schema rollback, business/outbox atomicity, revisions and tombstones, stale-editor version rejection with unchanged data/history/outbox, deterministic pagination through tied sort values in both directions, invalid offset rejection, duplicate and conflicting remote changes, deferred replay, backup/restore, scoped storage, resource fields and official schema registration. On the initial development machine execution was blocked by the missing MSVC `link.exe`; rustfmt syntax parsing passed. Run `cargo test -p islune database::tests` after installing the C++ build tools.
+1. `001.sql` 取自 `v0.1.1-beta.1` 和 `v0.1.1-beta.2` 的 Core 建表定义。空工作区从此步骤开始，再写入设备标识、序号和初始主页。
+2. 已发布的 v1 和后续开发版都标记为 1。`002.sql` 和 `legacy.rs` 识别新旧设置表，转换旧分组设置及插件设置，统一注册表、搜索键、插件文件状态和后台任务。无可执行文件的旧内置插件只保留数据。
+3. `003.sql` 增加私有归档、历史表名映射和收件箱索引。旧段落版本缓存移入归档。Core 按已登记的插件结构纠正早期追加字段造成的默认值、字段位置和索引差异，不启动 WASM。
+
+旧库缺少版本、设备身份、关键列或包含无法识别的扩展时停止升级。高版本返回 `DATABASE_TOO_NEW`，插件数据高于可用包返回 `PLUGIN_DATABASE_TOO_NEW`。不要手工降低版本、删除迁移记录或用新空库覆盖原文件。检查日志后先升级客户端或插件，必要时从完整备份恢复。
+
+## 升级与恢复顺序
+
+1. 打开已有文件并验证密钥、Vault 绑定、版本、迁移记录和支持的结构。进入正常 WAL 写入前完成升级判断。
+2. 需要升级时持有应用写锁，在原目录创建 `pre-migration-<uuid>.db`。使用已有的在线备份或 SQLCipher 导出逻辑，即使本机选择明文存储，带 Vault 的安全快照仍然加密。验证快照并刷盘后才开始修改。新建空库和可丢弃的恢复暂存库跳过这份副本。
+3. 在 `synchronous=FULL` 的 `BEGIN IMMEDIATE` 事务内执行所有缺失步骤。比较 `data_version`，阻止备份期间其他连接提交的更改被遗漏。重建 Core 父表时只在未对外提供服务的连接上关闭外键检查。提交前核验外键、完整性、注册表及从空库运行相同步骤得到的 Core 表和索引。
+4. 结构、数据、版本和迁移记录一起提交。失败后保留旧库与已完成的安全快照。SQLite 在下一次打开时恢复未完成的回滚日志或 WAL，Core 再按已提交版本重试。插件包切换前，宿主先将完整安装日志落盘并原子发布，已有恢复记录不能被覆盖。启动时忽略未发布的临时文件，按数据库中已提交的安装状态和版本完成或撤销目录切换。旧客户端留下的截断日志以 `.incomplete` 保留，不根据残缺内容移动插件目录。启动时独立核对插件登记，缺失或不一致的包保留数据并暂停运行。
+5. [恢复归档](../sync/backup.md)时先升级独立副本，使用当前设备的插件和授权校验转换。版本检查、转换或备份失败不会替换正在使用的库。恢复先轮换设备 ID，再调用插件迁移。原有待上传操作保留各自的身份和修订关系，插件回调创建的业务记录从新设备的序号 1 开始。
+
+磁盘空间需容纳安全快照、重建中的表、索引及 SQLite 日志。遇到 `MIGRATION_BACKUP_FAILED` 或 `DATABASE_FULL`，释放其他空间后再启动。不要删除正在使用的 `-wal`、`-shm` 或 `-journal` 文件。安全快照和归档中的旧值可能含有敏感信息，按工作区同等保护。迁移快照引用本机附件，不能单独用作跨设备完整备份。确认完整备份可用后，可从桌面端的备份历史中逐份删除本机快照。
+
+## 兼容范围和回退
+
+- 多设备通过[同步协议](../sync/protocol.md)交换记录。不要让多个客户端直接共用或复制正在写入的 SQLite 文件。旧版本程序无法预知新版本结构，回退程序前应退出应用，并使用与旧程序匹配的完整备份和密钥。
+- 本机迁移包含插件停用和保留数据卸载时留下的表。只执行宿主可验证的声明式步骤，需执行插件代码的转换等到有安装包且获得授权后再运行。备份中独有的插件只恢复数据，不能自动授予权限或提供代码。
+- 升级后先核对插件记录数量、附件和待处理冲突，再恢复多端使用。若升级反复失败，保留原文件和快照，记录报错代码、客户端、插件和结构版本。不要发送数据库、密钥或同步记录原文。
+- 从快照恢复也会执行当前版本需要的迁移。若转换规则本身有误，先使用修复包。不要用同一份有误的规则反复恢复，也不要把快照当作撤销单条业务操作的工具。
+
+## 添加下一个版本
+
+在 [migrations](../../apps/desktop/src-tauri/src/core/database/migrations) 中添加下一个连续编号的 SQL 文件，如 `004.sql`，在 `STEPS` 末尾注册 `Migration::sql(include_str!("004.sql"))`。需要程序化转换时，为该步骤增加单独函数，通过 `Migration { sql, apply }` 注册。执行函数接收现有事务连接和脚本，禁止自行提交、访问网络、修改外部文件或调用插件。系统从步骤数得到当前版本。
+
+已发布脚本只追加。脚本摘要统一 LF 换行，PR 检查还会对比目标分支的原文件。程序化转换应保留相应的历史输入测试。只改插件时使用[插件迁移声明](../plugin-development/migrations.md)，无需修改 Core 版本。
+
+变更已有表时显式列出来源和目标列，先转换，再检查行数、唯一性、空值和外键。只有确认旧值已有可恢复副本后才移除原列。清理归档须另写迁移，明确支持的最低同步版本、备份范围和用户删除意图。不可根据设备离线时长推断旧记录不会再出现。
+
+## 验证
+
+- `pnpm test` 检查 SQL 编号、历史基线、SDK 和 CLI 的升级契约。
+- `pnpm test:rust` 包括跨版本升级、失败回滚、子进程中断、模拟磁盘满、旧库备份、恢复和同步快照。测试全部在临时目录运行。
+- `pnpm test:database:beta` 在完整 Git 检出中编译已发布的 beta.2，使用当时的注册与写入逻辑构造全库，再由当前版本直接打开和恢复。还可通过 `ISLUNE_TEST_PLUGINS` 加载官方插件对照新装、升级、恢复和同步回放的结果。
+- `pnpm test:e2e --grep "migration snapshots explain"` 检查本机备份范围与确认操作。Windows 的[驱动和构建准备](../../DEVELOPMENT.md)包括桌面 debug 程序与 focus-timer 示例包。用 `pnpm test:desktop:windows -Spec tests/e2e/native/database-migration.e2e.mjs` 验证真实安装、回滚、重试、恢复和重启。用 `pnpm test:desktop:windows -Spec tests/e2e/native/storage.e2e.mjs` 核对升级前快照归入备份占用，删除后不再计入。
+- `./scripts/test-sync.ps1` 启动隔离的本地 MinIO 测试两台设备、迟到操作、网络重试和加密备份。
+- 在完整的官方插件检出中完成 `pnpm build` 后，按[集成测试步骤](../../DEVELOPMENT.md#验证数据库升级)运行 `pnpm test:database:plugins <插件仓库目录>`。测试从 Git 读取各历史版本的声明，加载当前 WASM，比较实际建表、旧库重装、旧记录回放和恢复结果。CI 的 Database compatibility 工作流可手动指定 `plugins_ref` 做跨仓验证。

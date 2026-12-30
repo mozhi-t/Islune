@@ -95,6 +95,7 @@ impl PluginManager {
             search_gate: Mutex::new(()),
         };
         manager.recover_installations()?;
+        manager.quarantine_missing_packages()?;
         manager.refresh_registry()?;
         Ok(manager)
     }
@@ -428,7 +429,11 @@ impl PluginManager {
         }
         let previous =
             semver::Version::parse(&old.version).map_err(|_| invalid("已安装版本无效"))?;
-        if next < previous || (old.installed && next == previous) {
+        // Built-ins predating signed packages had an unrelated version sequence.
+        // The publisher, namespace and independent data version are still checked.
+        let adopt_builtin =
+            old.legacy_builtin && package.managed && intent == InstallIntent::Explicit;
+        if (next < previous && !adopt_builtin) || (old.installed && next == previous) {
             return if intent == InstallIntent::Background {
                 Ok(InstallPlan::Skip)
             } else {
@@ -471,14 +476,12 @@ impl PluginManager {
         self.deactivate(&manifest.id)?;
         installer::write_journal(&journal_path, &journal)?;
         if journal.old_exists {
-            fs::rename(&destination, &rollback)?;
+            installer::move_entry(&destination, &rollback)?;
         }
-        if let Err(error) = fs::rename(package.staging.path(), &destination) {
-            if journal.old_exists {
-                fs::rename(&rollback, &destination)?;
-            }
-            fs::remove_file(&journal_path)?;
-            return Err(error.into());
+        if let Err(error) = installer::move_entry(package.staging.path(), &destination) {
+            // The rename may have succeeded before the directory flush failed.
+            self.recover_installations()?;
+            return Err(error);
         }
         self._procedures.invalidate(&manifest.id)?;
         let registration = self.database.register_inner(
@@ -495,9 +498,12 @@ impl PluginManager {
         if let Err(error) = registration {
             installer::safe_remove_directory(&self.root, &destination)?;
             if journal.old_exists {
-                fs::rename(&rollback, &destination)?;
+                installer::move_entry(&rollback, &destination)?;
             }
-            fs::remove_file(&journal_path)?;
+            // A failing migration may already have loaded the staged engine.
+            // Never reuse it against the restored package and rolled-back schema.
+            self._procedures.invalidate(&manifest.id)?;
+            installer::remove_journal(&journal_path)?;
             return Err(error);
         }
         self.instances
@@ -507,10 +513,10 @@ impl PluginManager {
         self.clear_bindings_and_errors(&manifest.id)?;
         self.refresh_registry()?;
         // The database commit is authoritative. Cleanup can be retried during startup.
-        if let Err(error) = self.finish_files(&journal, &rollback).and_then(|()| {
-            fs::remove_file(&journal_path)?;
-            Ok(())
-        }) {
+        if let Err(error) = self
+            .finish_files(&journal, &rollback)
+            .and_then(|()| installer::remove_journal(&journal_path))
+        {
             log::warn!("Plugin install cleanup deferred: {error}");
         }
         progress(100);
@@ -660,21 +666,21 @@ impl PluginManager {
         };
         installer::write_journal(&journal_path, &journal)?;
         if has_files {
-            fs::rename(&destination, &rollback)?;
+            installer::move_entry(&destination, &rollback)?;
         }
         if let Err(error) = self.database.remove_plugin(id, purge) {
             if has_files {
-                fs::rename(&rollback, &destination)?;
+                installer::move_entry(&rollback, &destination)?;
             }
-            fs::remove_file(journal_path)?;
+            installer::remove_journal(&journal_path)?;
             return Err(error);
         }
         self.release_runtime(id)?;
         self.refresh_registry()?;
-        if let Err(error) = self.finish_files(&journal, &rollback).and_then(|()| {
-            fs::remove_file(journal_path)?;
-            Ok(())
-        }) {
+        if let Err(error) = self
+            .finish_files(&journal, &rollback)
+            .and_then(|()| installer::remove_journal(&journal_path))
+        {
             log::warn!("Plugin uninstall cleanup deferred: {error}");
         }
         Ok(())
@@ -689,7 +695,7 @@ impl PluginManager {
         if journal.operation == "uninstall-cache" {
             if rollback.exists() {
                 installer::safe_remove_directory(&self.root, &cached)?;
-                fs::rename(rollback, cached)?;
+                installer::move_entry(rollback, &cached)?;
             }
         } else {
             installer::safe_remove_directory(&self.root, rollback)?;
@@ -929,7 +935,40 @@ impl PluginManager {
         self.bindings.lock().map_err(lock_error)?.clear();
         self.instances.lock().map_err(lock_error)?.clear();
         self.errors.lock().map_err(lock_error)?.clear();
+        self.quarantine_missing_packages()?;
         self.refresh_registry()
+    }
+
+    // Run only after crash recovery has reconciled an interrupted file swap.
+    // Without the installed engine an old registry must not accept sync writes
+    // or be allowed to run maintenance. Preserve data, grants and signer receipt.
+    fn quarantine_missing_packages(&self) -> CoreResult<()> {
+        if let Some(plugins) = self.database.plugin_list()?.as_array() {
+            for plugin in plugins {
+                let Some(id) = plugin["id"].as_str() else {
+                    continue;
+                };
+                if !plugin["entrypoints"]["wasm"].is_string() {
+                    continue;
+                }
+                let valid = self.read_manifest(id).is_ok_and(|manifest| {
+                    manifest.id == id
+                        && plugin["version"] == manifest.version
+                        && plugin["dbNamespace"] == manifest.db_namespace
+                        && plugin["entrypoints"]["wasm"] == manifest.entrypoints.wasm
+                        && self
+                            .root
+                            .join(id)
+                            .join(&manifest.entrypoints.wasm)
+                            .is_file()
+                });
+                if !valid {
+                    log::warn!("Plugin {id} is missing or inconsistent. Keeping its data offline.");
+                    self.database.remove_plugin(id, false)?;
+                }
+            }
+        }
+        Ok(())
     }
 
     fn refresh_registry(&self) -> CoreResult<()> {
@@ -962,7 +1001,19 @@ impl PluginManager {
             if path.extension().and_then(|s| s.to_str()) != Some("json") {
                 continue;
             }
-            let journal: InstallJournal = serde_json::from_slice(&fs::read(&path)?)?;
+            let journal: InstallJournal = match serde_json::from_slice(&fs::read(&path)?) {
+                Ok(journal) => journal,
+                Err(error) if error.is_eof() => {
+                    // Earlier clients wrote JSON in place before moving any files.
+                    // Preserve a torn write without inferring a rollback path from it.
+                    // Startup independently checks each package against the database.
+                    let saved = path.with_extension(format!("{}.incomplete", uuid::Uuid::new_v4()));
+                    installer::move_entry(&path, &saved)?;
+                    log::warn!("Preserved an incomplete plugin installation journal");
+                    continue;
+                }
+                Err(error) => return Err(error.into()),
+            };
             safe_relative_path(&journal.id)?;
             safe_relative_path(&journal.rollback_name)?;
             if journal.id.contains('/')
@@ -989,11 +1040,11 @@ impl PluginManager {
                 self.finish_files(&journal, &old)?;
             } else if old.exists() {
                 installer::safe_remove_directory(&self.root, &current)?;
-                fs::rename(old, current)?;
+                installer::move_entry(&old, &current)?;
             } else if !journal.old_exists {
                 installer::safe_remove_directory(&self.root, &current)?;
             }
-            fs::remove_file(path)?;
+            installer::remove_journal(&path)?;
         }
         Ok(())
     }

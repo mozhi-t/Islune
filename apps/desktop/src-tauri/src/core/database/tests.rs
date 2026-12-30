@@ -722,7 +722,9 @@ fn removing_an_overlapping_plugin_namespace_keeps_developer_options() {
     db.remove_plugin(manifest["id"].as_str().unwrap(), true)
         .unwrap();
     assert_eq!(db.get_setting("ui.developer.color").unwrap(), Value::Null);
-    assert!(db.developer_mode().unwrap());
+    assert_eq!(db.get_setting(DEVELOPER_MODE).unwrap(), true);
+    // The setting survives removal, but Android always disables developer mode.
+    assert_eq!(db.developer_mode().unwrap(), !cfg!(target_os = "android"));
     assert_eq!(db.get_setting(DEVELOPER_PREVIEW).unwrap(), true);
 }
 

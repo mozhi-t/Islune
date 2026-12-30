@@ -23,7 +23,7 @@ impl Database {
     ) -> CoreResult<Vec<InstalledPackage>> {
         let mut query = connection.prepare(
             "SELECT id,manifest,schema_json,settings_json,official,enabled,installed,(SELECT value FROM core_meta WHERE key='plugin.receipt.'||core_plugins.id)
-             FROM core_plugins WHERE json_type(manifest,'$.entrypoints.wasm')='text'
+             FROM core_plugins WHERE (installed=1 OR json_type(manifest,'$.entrypoints.wasm')='text')
              AND NOT EXISTS(SELECT 1 FROM core_meta WHERE key='plugin.restore-only.'||core_plugins.id)
              ORDER BY id"
         )?;
@@ -53,12 +53,14 @@ impl Database {
 
     pub(super) fn restore_local_packages(&self, packages: &[InstalledPackage]) -> CoreResult<()> {
         // Backup-only packages keep their data but cannot supply executable code or grants.
-        self.lock()?.execute_batch("DELETE FROM core_meta WHERE key GLOB 'plugin.receipt.*';
+        self.lock()?.execute_batch(
+            "DELETE FROM core_meta WHERE key GLOB 'plugin.receipt.*';
             DELETE FROM core_meta WHERE key GLOB 'plugin.restore-only.*';
             INSERT INTO core_meta(key,value) SELECT 'plugin.restore-only.'||id,'1'
-            FROM core_plugins WHERE json_type(manifest,'$.entrypoints.wasm')='text';
-            UPDATE core_plugins SET enabled=0,installed=0 WHERE json_type(manifest,'$.entrypoints.wasm')='text';
-            UPDATE core_plugin_permissions SET granted=0 WHERE plugin_id IN (SELECT id FROM core_plugins WHERE installed=0);")?;
+            FROM core_plugins;
+            UPDATE core_plugins SET enabled=0,installed=0;
+            UPDATE core_plugin_permissions SET granted=0;",
+        )?;
         for package in packages {
             // An offline package has no active engine. Defer any migration of restored data until reinstall.
             let offline_schema: Option<String> = if package.installed {
@@ -116,4 +118,36 @@ fn restore_reapplies_package_schema_without_granting_new_permissions() {
         7
     );
     assert_eq!(db.plugin_permissions(id).unwrap(), vec!["storage.own"]);
+}
+
+#[cfg(test)]
+#[test]
+fn a_backup_cannot_activate_a_package_by_omitting_its_engine() {
+    use serde_json::json;
+    let dir = tempfile::tempdir().unwrap();
+    let source = Database::open(&dir.path().join("source.db")).unwrap();
+    let id = "org.example.offline";
+    let manifest = json!({"id":id,"name":"Saved","dbNamespace":"saved","version":"1.0.0","permissions":["storage.own"]});
+    let schema = json!({"schemaVersion":1,"tables":[{"name":"data","columns":[]}]});
+    source.register_plugin(&manifest, &schema).unwrap();
+    source
+        .dispatch(id, "insert", json!({"table":"data","values":{"id":"keep"}}))
+        .unwrap();
+    let backup = dir.path().join("old.db");
+    source.create_backup(&backup).unwrap();
+    let live = Database::open(&dir.path().join("live.db")).unwrap();
+    live.restore_from_backup(&backup).unwrap();
+    assert!(live.plugin_list().unwrap().as_array().unwrap().is_empty());
+    assert!(live.plugin_permissions(id).unwrap().is_empty());
+    assert!(
+        live.dispatch(id, "select", json!({"table":"data"}))
+            .is_err()
+    );
+    live.register_plugin_with_grants(&manifest, &schema, &["storage.own".into()], None)
+        .unwrap();
+    assert_eq!(
+        live.dispatch(id, "select", json!({"table":"data"}))
+            .unwrap()[0]["id"],
+        "keep"
+    );
 }
