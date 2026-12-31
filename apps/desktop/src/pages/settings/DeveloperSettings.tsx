@@ -1,5 +1,5 @@
 import { toast } from '../../services/feedback';
-import { useCallback, useState } from 'react';
+import { lazy, Suspense, useCallback, useState } from 'react';
 import { getVersion } from '@tauri-apps/api/app';
 import { isTauri } from '@tauri-apps/api/core';
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -20,9 +20,11 @@ import { SyncClone } from '../../components/sync-clone/SyncClone';
 import { settings } from '../../services/core';
 import { displayDesktopVersion } from '../../services/desktop-version';
 import { StartupPreview } from '../../app/StartupGate';
+import { useAppStore } from '../../stores/app';
 import { StorageVerification } from './StorageVerification';
 import { CatalogPluginUpdatePreview, type PreviewOutcome } from '../plugins/CatalogPluginUpdates';
 
+const SetupPreview = lazy(() => import('../../app/onboarding/SetupPreview'));
 const keys = {
   enabled: 'ui.developerMode',
   preview: 'ui.developer.previewTransitions',
@@ -51,6 +53,8 @@ export function DeveloperSettings() {
   const client = useQueryClient();
   const preference = useDeveloperOptions();
   const [startupPreview, setStartupPreview] = useState(false);
+  const [setupPreview, setSetupPreview] = useState(false);
+  const closeSetupPreview = useCallback(() => setSetupPreview(false), []);
   const closeStartupPreview = useCallback(() => setStartupPreview(false), []);
   const [verificationOpen, setVerificationOpen] = useState(false);
   const [cloneOpen, setCloneOpen] = useState(false);
@@ -110,6 +114,22 @@ export function DeveloperSettings() {
             disabled={disabled}
             onChange={(value) => save.mutate({ key: 'preview', value })}
           />
+        </SettingRow>
+        <SettingRow
+          id="setting-preview-onboarding"
+          title="初始化引导与新手教程"
+          description="用演示数据体验首次设置、存储源验证和插件安装。预演不会修改配置。"
+        >
+          <Button variant="outline" disabled={disabled} onClick={() => setSetupPreview(true)}>
+            预演引导
+          </Button>
+          <Button
+            variant="outline"
+            disabled={disabled}
+            onClick={() => useAppStore.setState({ tour: 'preview' })}
+          >
+            预演教程
+          </Button>
         </SettingRow>
         <SettingRow
           id="setting-preview-startup"
@@ -179,6 +199,11 @@ export function DeveloperSettings() {
         </SettingRow>
       </SettingGroup>
       {startupPreview && <StartupPreview onClose={closeStartupPreview} />}
+      {setupPreview && (
+        <Suspense>
+          <SetupPreview onClose={closeSetupPreview} />
+        </Suspense>
+      )}
       {cloneOpen && <SyncClone mode="preview" onClose={() => setCloneOpen(false)} />}
       {verificationOpen && (
         <StorageVerification preview onClose={() => setVerificationOpen(false)} />

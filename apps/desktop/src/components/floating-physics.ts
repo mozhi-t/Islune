@@ -7,6 +7,9 @@ export class FloatingSpring {
     this.value = this.target = value;
   }
   step(seconds: number, response = 0.42, damping = 0.74) {
+    // The first frame timestamp can precede the click that opened the toolbar.
+    // Integrating backwards makes the tools and the tour frame jump out and back.
+    if (seconds <= 0) return this.value === this.target && this.velocity === 0;
     const omega = (2 * Math.PI) / response;
     const frequency = omega * Math.sqrt(1 - damping * damping);
     const a = this.value - this.target;

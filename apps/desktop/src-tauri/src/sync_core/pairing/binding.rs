@@ -9,7 +9,7 @@ use super::{
 };
 use crate::{
     core::vault::VaultKey,
-    vault_boot::{AdoptionPhase, LocalDataChoice, StorageAdoption, Unlock, Workspace},
+    vault_boot::{AdoptionPhase, FirstRun, LocalDataChoice, StorageAdoption, Unlock, Workspace},
 };
 use reqwest::{Client, Url};
 use serde::{Deserialize, Serialize};
@@ -251,12 +251,13 @@ impl Verified {
         workspace: &Workspace,
         secrets: Arc<dyn SecretStore>,
         job: Uuid,
+        first_run: FirstRun,
     ) -> CoreResult<()> {
         self.check_saved_key(secrets.as_ref())?;
         let key = VaultKey::new(self.key.id.clone(), self.key.root.clone())?;
         let db = workspace.unlock(secrets.as_ref(), Unlock::Recovery { key, backup: None })?;
         let core = SyncCore::with_secrets(workspace.root.clone(), Arc::new(db), secrets)?;
-        core.db.set_setting("onboarding.completed", true.into())?;
+        first_run.start(&core.db, "storage")?;
         self.schedule(&core, job, None)?;
         Ok(())
     }

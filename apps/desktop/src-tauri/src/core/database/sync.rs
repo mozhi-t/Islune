@@ -482,6 +482,34 @@ impl Database {
         Ok(())
     }
 
+    // New devices may have no plugin tables yet. Their authenticated changes
+    // are waiting in the inbox until the matching package registers its schema.
+    #[cfg(not(target_os = "android"))]
+    pub(crate) fn synced_plugin_ids(&self) -> CoreResult<Vec<String>> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "WITH owners(id) AS (
+                SELECT plugin_id FROM core_sync_changes WHERE synced_at IS NOT NULL
+                UNION SELECT json_extract(CASE WHEN json_valid(payload) THEN payload END,'$.plugin_id')
+                    FROM core_sync_inbox
+                UNION SELECT plugin_id FROM core_plugin_data WHERE remote=1
+                UNION SELECT CASE WHEN tile.type='object' THEN tile.value->>'pluginId' END
+                    FROM core_dashboards d
+                    JOIN core_record_heads h ON h.table_name='core_dashboards' AND h.record_id=d.id
+                    JOIN core_sync_changes c ON c.new_revision=h.revision
+                    CROSS JOIN json_each(CASE WHEN json_valid(d.layouts) THEN d.layouts END,'$.board') tile
+                    WHERE d.deleted_at IS NULL AND c.synced_at IS NOT NULL
+            )
+            SELECT DISTINCT coalesce(aliases.value->>1, owners.id)
+            FROM owners LEFT JOIN json_each(?1) aliases ON aliases.value->>0=owners.id
+            WHERE typeof(owners.id)='text' AND owners.id NOT IN ('', 'core.dashboard', 'system')
+            ORDER BY 1",
+        )?;
+        Ok(statement
+            .query_map([compat::LEGACY_IDENTITIES], |row| row.get(0))?
+            .collect::<Result<Vec<_>, _>>()?)
+    }
+
     pub fn replay_deferred_changes(&self) -> CoreResult<usize> {
         let changes = {
             let connection = self.lock()?;

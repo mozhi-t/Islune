@@ -1,5 +1,6 @@
 import { PLUGIN_SYSTEM } from '@islune/plugin-protocol/system';
 import { prepareCardDissolve } from '../../app/card-particles';
+import { useMarketTourLauncher } from '../../app/onboarding/useMarketTour';
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 import { isTauri } from '@tauri-apps/api/core';
@@ -53,6 +54,7 @@ type ManagementPanel =
 
 export default function Plugins() {
   const native = isTauri();
+  const launchMarketTour = useMarketTourLauncher();
   const location = useLocation();
   const client = useQueryClient();
   const notify = useAppStore((state) => state.notify);
@@ -150,6 +152,7 @@ export default function Plugins() {
     });
   }
   function openMarket() {
+    launchMarketTour();
     if (!native)
       window.open('/?window=marketplace', 'islune-marketplace', 'popup,width=900,height=680');
     else void run(() => call('plugin_market_open'));

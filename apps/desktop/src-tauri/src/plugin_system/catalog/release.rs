@@ -19,7 +19,9 @@ struct CatalogEntry {
     name: String,
     name_en: String,
     version: Version,
-    system_version: String,
+    // Early v2 releases predate the plugin system declaration. Recognize them
+    // for diagnostics, but never guess a version or offer their packages.
+    system_version: Option<String>,
     description: String,
     minimum_host_version: Version,
 }
@@ -115,7 +117,9 @@ fn with_catalog(manifest: ReleaseManifest, catalog: Option<&[u8]>) -> CoreResult
             id: entry.id,
             name: entry.name,
             version: entry.version,
-            system_version: entry.system_version,
+            system_version: entry.system_version.ok_or_else(|| {
+                failure("当前发布的插件未声明插件系统版本，暂时无法安装。请等待兼容版本发布。")
+            })?,
             host_version_range: VersionReq::STAR,
             minimum_host_version: Some(entry.minimum_host_version),
             asset: item.asset,
@@ -191,6 +195,21 @@ mod tests {
         assert!(bounded.supports_host(&Version::parse("0.1.1-beta.1").unwrap()));
         assert!(bounded.supports_host(&Version::new(0, 1, 1)));
         assert_eq!(bounded.changes_en.as_ref().unwrap().added, ["Added"]);
+    }
+
+    #[test]
+    fn releases_without_system_versions_are_identified_but_never_offered() {
+        let (mut manifest, catalog) = batch();
+        let mut catalog: Value = serde_json::from_slice(&catalog).unwrap();
+        for document in [&mut manifest, &mut catalog] {
+            for item in document["plugins"].as_array_mut().unwrap() {
+                item.as_object_mut().unwrap().remove("systemVersion");
+            }
+        }
+        let bytes = serde_json::to_vec(&catalog).unwrap();
+        manifest["officialCatalogSha256"] = json!(hex::encode(Sha256::digest(&bytes)));
+        let result = parse_manifest(manifest, Some(&bytes), None);
+        assert!(result.is_err_and(|error| error.message.contains("未声明插件系统版本")));
     }
 
     #[test]

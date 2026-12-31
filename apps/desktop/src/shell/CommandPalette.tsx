@@ -21,6 +21,7 @@ import type {
 } from '@islune/plugin-protocol';
 import { call, type PluginInfo } from '../services/core';
 import { useAppStore } from '../stores/app';
+import { PanelTour } from '../app/onboarding/PanelTour';
 import { useNavigation } from '../plugin-system/registry';
 import { pluginPagePath } from '../components/PluginContributions';
 import { pluginManagementPath } from '../pages/plugins/plugin-management';
@@ -74,7 +75,16 @@ export function CommandPalette() {
   const preferences = useDesktopPreferences();
   const removeHome = preferences.data?.removeHome === true;
   const root = useRef<HTMLDivElement>(null);
-  const [search, setSearch] = useState('');
+  const [savedSearch, setSearch] = useState('');
+  const [practiceSearch, setPracticeSearch] = useState('');
+  const [lesson, setLesson] = useState(0);
+  const search = store.tour ? practiceSearch : savedSearch;
+  useEffect(() => {
+    if (!store.commandOpen) {
+      setPracticeSearch('');
+      setLesson(0);
+    }
+  }, [store.commandOpen]);
   const [debounced, setDebounced] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -207,7 +217,7 @@ export function CommandPalette() {
     if (target) go(`${target.path}?id=${encodeURIComponent(result.id)}`);
   }
   function keyboard(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+    if (store.tour || event.defaultPrevented || event.nativeEvent.isComposing) return;
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter'].includes(event.key)) return;
     const items = [
       ...(root.current?.querySelectorAll<HTMLButtonElement>(
@@ -264,7 +274,14 @@ export function CommandPalette() {
                 aria-label="搜索内容与命令"
                 autoFocus
                 value={search}
-                onChange={setSearch}
+                onChange={
+                  store.tour
+                    ? (value) => {
+                        setPracticeSearch(value);
+                        setLesson(value.trim() ? 1 : 0);
+                      }
+                    : setSearch
+                }
               >
                 <SearchField.Group>
                   <SearchField.SearchIcon />
@@ -282,7 +299,7 @@ export function CommandPalette() {
                 </SearchField.Group>
               </SearchField>
             </Modal.Header>
-            <Modal.Body className="command-results" aria-busy={!!busy}>
+            <Modal.Body className="command-results" aria-busy={!!busy} inert={!!store.tour}>
               {!query && (
                 <CommandGroup title="快捷操作">
                   <CommandRow
@@ -419,29 +436,51 @@ export function CommandPalette() {
                   </p>
                 )}
             </Modal.Body>
-            <Modal.Footer className="command-footer">
-              <span>
-                <Kbd>
-                  <Kbd.Abbr keyValue="up" />
-                </Kbd>
-                <Kbd>
-                  <Kbd.Abbr keyValue="down" />
-                </Kbd>
-                导航
-              </span>
-              <span>
-                <Kbd>
-                  <Kbd.Content>Enter</Kbd.Content>
-                </Kbd>
-                确认
-              </span>
-              <span>
-                <Kbd>
-                  <Kbd.Content>Esc</Kbd.Content>
-                </Kbd>
-                关闭
-              </span>
-            </Modal.Footer>
+            {store.tour ? (
+              <PanelTour
+                index={lesson}
+                onChange={setLesson}
+                steps={[
+                  {
+                    target: '.command-header .search-field',
+                    title: '试着搜索',
+                    text: '输入「设置」，看看下方有哪些匹配项。你也可以搜索插件页面、记录和命令。',
+                    action: search.trim() ? undefined : '输入关键词',
+                    input: true,
+                  },
+                  {
+                    target: '.command-results',
+                    title: '查看搜索结果',
+                    text: '平时可以按 ↑ ↓ 选择，再按 Enter 打开。练习时只预览结果，点击右上角的叉号或按 Esc 继续。',
+                    action: '点击关闭',
+                  },
+                ]}
+              />
+            ) : (
+              <Modal.Footer className="command-footer">
+                <span>
+                  <Kbd>
+                    <Kbd.Abbr keyValue="up" />
+                  </Kbd>
+                  <Kbd>
+                    <Kbd.Abbr keyValue="down" />
+                  </Kbd>
+                  导航
+                </span>
+                <span>
+                  <Kbd>
+                    <Kbd.Content>Enter</Kbd.Content>
+                  </Kbd>
+                  确认
+                </span>
+                <span>
+                  <Kbd>
+                    <Kbd.Content>Esc</Kbd.Content>
+                  </Kbd>
+                  关闭
+                </span>
+              </Modal.Footer>
+            )}
           </div>
         </Modal.Dialog>
       </Modal.Container>

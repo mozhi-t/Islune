@@ -36,7 +36,9 @@ public static class IsluneChromeProbe {
  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window,int command);
  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+ [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr window,ref Point point);
+ [DllImport("user32.dll")] public static extern bool GetCursorPos(out Point point);
  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
  [DllImport("user32.dll")] public static extern void mouse_event(uint flags,uint x,uint y,uint data,UIntPtr extra);
  [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr window,uint flags);
@@ -68,10 +70,16 @@ if($env:ISLUNE_CHROME_ACTION -eq 'drag' -or $env:ISLUNE_CHROME_ACTION -eq 'resiz
   $taskPoint.x=$taskOuter.right-2;$taskPoint.y=[int](($taskOuter.top+$taskOuter.bottom)/2)
  }
  [void][IsluneChromeProbe]::SetForegroundWindow($taskWindow)
- [void][IsluneChromeProbe]::SetCursorPos($taskPoint.x,$taskPoint.y)
+ if ([IsluneChromeProbe]::GetForegroundWindow() -ne $taskWindow) { throw 'The test window must be in the foreground' }
+ $originalCursor=New-Object IsluneChromeProbe+Point
+ if (![IsluneChromeProbe]::GetCursorPos([ref]$originalCursor)) { throw 'Could not save the cursor position' }
+ if (![IsluneChromeProbe]::SetCursorPos($taskPoint.x,$taskPoint.y)) { throw 'Could not start the test drag' }
  [IsluneChromeProbe]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
  try { for($taskStep=1;$taskStep -le 8;$taskStep++) {Start-Sleep -Milliseconds 30;$taskVertical=if($env:ISLUNE_CHROME_ACTION -eq 'drag'){6*$taskStep}else{0};[void][IsluneChromeProbe]::SetCursorPos(($taskPoint.x+8*$taskStep),($taskPoint.y+$taskVertical))} }
- finally {[IsluneChromeProbe]::mouse_event(4,0,0,0,[UIntPtr]::Zero)}
+ finally {
+  [IsluneChromeProbe]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
+  [void][IsluneChromeProbe]::SetCursorPos($originalCursor.x,$originalCursor.y)
+ }
 }
 $taskRect=New-Object IsluneChromeProbe+Rect
 [void][IsluneChromeProbe]::GetWindowRect($taskWindow,[ref]$taskRect)
@@ -93,10 +101,8 @@ if($env:ISLUNE_CHROME_ACTION -eq 'capture') {
 `;
 
 async function inspect(action = 'read', captureName = 'mica-shell-real.png') {
-  const { stdout } = await execFileAsync(
-    'powershell.exe',
-    ['-NoProfile', '-NonInteractive', '-Command', probe],
-    {
+  const run = (shell) =>
+    execFileAsync(shell, ['-NoProfile', '-NonInteractive', '-Command', probe], {
       windowsHide: true,
       timeout: 20000,
       env: {
@@ -105,8 +111,13 @@ async function inspect(action = 'read', captureName = 'mica-shell-real.png') {
         ISLUNE_CHROME_ACTION: action,
         ISLUNE_CHROME_SCREENSHOT: join(directory, captureName),
       },
-    },
-  );
+    });
+  // Prefer in-process compilation. Windows PowerShell can fail to launch
+  // csc.exe from a medium-integrity WebDriver session.
+  const { stdout } = await run('pwsh.exe').catch((error) => {
+    if (error.code !== 'ENOENT') throw error;
+    return run('powershell.exe');
+  });
   const result = JSON.parse(stdout.trim());
   observations.push({ action, ...result });
   return result;
@@ -144,6 +155,36 @@ describe('the real wallpaper-based Windows window frame', () => {
     await $('h1').waitForDisplayed();
     await mkdir(directory, { recursive: true });
     await inspect('capture');
+  });
+
+  it('drags the onboarding preview over the covered title bar and still accepts button clicks', async () => {
+    await navigate('/settings');
+    await $('button=关于').click();
+    await $('button[aria-label="进入开发者选项"]').click();
+    const mode = $('#setting-developer-mode input');
+    await mode.waitForEnabled();
+    const enabled = await mode.isSelected();
+    if (!enabled) await $('#setting-developer-mode label').click();
+    try {
+      await $('button=预演引导').waitForClickable();
+      await $('button=预演引导').click();
+      await $('.setup-preview [data-step="welcome"]').waitForDisplayed();
+      const before = await inspect();
+      await inspect('drag');
+      const after = await inspect();
+      assert.ok(
+        Math.abs(after.x - before.x) > 20 && Math.abs(after.y - before.y) > 20,
+        'Dragging the welcome screen must move the native window',
+      );
+      assert.deepEqual([after.width, after.height], [before.width, before.height]);
+      await $('.setup-next').click();
+      await $('h1=选择语言').waitForDisplayed();
+      await $('button=退出预演').click();
+      await $('.setup-preview').waitForExist({ reverse: true });
+    } finally {
+      if (await $('.setup-exit').isExisting()) await $('.setup-exit').click();
+      if (!enabled && (await mode.isSelected())) await $('#setting-developer-mode label').click();
+    }
   });
 
   it('maximizes, restores and minimizes using the actual custom buttons', async () => {

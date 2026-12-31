@@ -6,6 +6,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   type ErrorInfo,
@@ -26,14 +27,11 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { listen } from '@tauri-apps/api/event';
 import { isTauri } from '@tauri-apps/api/core';
-import { Bell, ChevronRight, Home, LayoutGrid, Lock, Search } from 'lucide-react';
+import { Bell, Home, LayoutGrid, Lock, Search } from 'lucide-react';
 import { resolveIcon } from '@islune/ui/icons';
 import {
   Button,
-  Dialog,
-  DialogFooter,
   Empty,
-  Switch,
   NavigationItem,
   PageHeader,
   PageLoading,
@@ -47,6 +45,7 @@ import {
   notificationsQuery,
   useNotificationDelivery,
 } from '../components/NotificationCenter';
+import { TourExitContext, startTour, tourReducer } from './onboarding/tourSession';
 import { useAppStore } from '../stores/app';
 import { PluginDataPrompts } from '../plugin-system/PluginData';
 import { CommandPalette, QuickCapture } from '../shell/CommandPalette';
@@ -84,10 +83,11 @@ import { usePluginPreloads } from '../pages/plugins/usePluginPreloads';
 import { createPluginStartupData } from '../pages/plugins/plugin-startup-data';
 import { maxPluginPages, useRetainedPluginPages } from '../pages/plugins/useRetainedPluginPages';
 
+const ProductTour = lazy(() => import('./onboarding/ProductTour'));
 const Dashboard = lazy(() => import('../pages/dashboard/Dashboard'));
 const SettingsPage = lazy(() => import('../pages/settings/Settings'));
 
-import { destinations, useNavigation, resourceTarget } from '../plugin-system/registry';
+import { destinations, resourceTarget } from '../plugin-system/registry';
 function StartupRouteReady({ onReady }: { onReady?: () => void }) {
   useEffect(() => onReady?.(), [onReady]);
   return null;
@@ -232,6 +232,22 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
     };
   }, [client, navigate]);
   const [ready, setReady] = useState(false);
+  const [lesson, send] = useReducer(tourReducer, startTour);
+  const tour = store.tour && ready && !onStartupReady ? { state: lesson, send } : undefined;
+  const beforeTour = useRef(location);
+  useLayoutEffect(() => {
+    if (!store.tour) beforeTour.current = location;
+  }, [store.tour, location]);
+  function finishTour() {
+    setNotificationsOpen(false);
+    if (store.commandOpen) store.setCommand(false);
+    if (store.tour === 'preview' && beforeTour.current.key !== location.key) {
+      const { pathname, search, hash, state } = beforeTour.current;
+      navigate({ pathname, search, hash }, { replace: true, state });
+    }
+    send({ type: 'go', page: 'home' });
+    useAppStore.setState({ tour: null });
+  }
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const openNotifications = useCallback(() => setNotificationsOpen(true), []);
   const unread = useNotificationDelivery();
@@ -472,9 +488,10 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
     };
   }, [client, startupData]);
   useEffect(() => {
+    if (store.tour) return;
     if (removeHome && location.pathname === '/') return;
     store.openTab(location.pathname, activePage.title);
-  }, [location.pathname, removeHome]);
+  }, [location.pathname, removeHome, store.tour]);
   useEffect(() => {
     if (ready && startupReady)
       void settings.set('ui.session', store.tabs).catch((e) => store.notify(e.message, 'error'));
@@ -490,10 +507,11 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {
       if (
+        useAppStore.getState().tour ||
         e.defaultPrevented ||
         e.isComposing ||
         e.repeat ||
-        document.querySelector('[data-backup-restore], .storage-verification')
+        document.querySelector('.setup-shell, [data-backup-restore], .storage-verification')
       )
         return;
       const match = (id: ShortcutId) => matchesShortcut(e, shortcutValue(id, shortcuts.data));
@@ -543,14 +561,14 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
       locking.current = false;
     }
   }
-  return (
+  const app = (
     <div className="app" data-plugin-page={isPluginPage ? '' : undefined}>
       <WindowChrome />
       <aside className="sidebar" aria-label="应用侧栏">
         <nav ref={sidebarNav} aria-label="主要导航">
           {!removeHome && (
             <NavigationItem asChild title="主页" aria-label="主页">
-              <NavLink to="/" end data-nav-key="/">
+              <NavLink to="/" replace={!!tour} end data-nav-key="/">
                 <Home size={20} />
               </NavLink>
             </NavigationItem>
@@ -607,6 +625,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
           <NavigationItem
             className="rail-button"
             aria-label="搜索与命令"
+            data-tour="search"
             title={`搜索与命令 · ${formatShortcut(shortcutValue('search', shortcuts.data))}`}
             onClick={() => store.setCommand(true)}
           >
@@ -615,6 +634,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
           <NavigationItem
             className="rail-button"
             aria-label="通知中心"
+            data-tour="notifications"
             title="通知中心"
             {...navigationIntent('notifications', () => {
               if (!notificationsOpen)
@@ -630,7 +650,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
           <div className="rail-divider" />
           {navigation.slice(-1).map((item) => (
             <NavigationItem key={item.path} asChild title={item.title} aria-label={item.title}>
-              <NavLink to={item.path}>
+              <NavLink to={item.path} replace={!!tour}>
                 <item.icon size={20} />
               </NavLink>
             </NavigationItem>
@@ -650,6 +670,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
                 <Suspense fallback={atHome ? <PageLoading /> : null}>
                   <Dashboard
                     active={atHome}
+                    tour={atHome ? tour : undefined}
                     expand={prefs.data?.expandDashboard === true}
                     onStartupReady={atHome ? onPageReady : undefined}
                     onNotifications={openNotifications}
@@ -775,10 +796,22 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
       <NotificationCenter open={notificationsOpen} onOpenChange={setNotificationsOpen} />
       <CommandPalette />
       <QuickCapture />
-      {ready && !onStartupReady && <IncomingClone />}
-      <Onboarding ready={ready && !onStartupReady} />
+      {ready && !onStartupReady && !store.tour && <IncomingClone />}
+      {tour && store.tour && (
+        <Suspense>
+          <ProductTour
+            session={tour}
+            finish={finishTour}
+            mode={store.tour}
+            home={!removeHome}
+            openPanel={
+              store.commandOpen ? 'search' : notificationsOpen ? 'notifications' : undefined
+            }
+          />
+        </Suspense>
+      )}
       <CatalogPluginUpdateController />
-      {ready && !onStartupReady && <PluginDataPrompts notify={store.notify} />}
+      {ready && !onStartupReady && !store.tour && <PluginDataPrompts notify={store.notify} />}
       <div className="toasts" aria-live="polite">
         {store.toasts.map((t) => (
           <Toast
@@ -795,97 +828,8 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
       </div>
     </div>
   );
+  return <TourExitContext value={tour && finishTour}>{app}</TourExitContext>;
 }
-function Onboarding({ ready }: { ready: boolean }) {
-  const navigation = useNavigation();
-  const store = useAppStore();
-  const navigate = useNavigate();
-  const query = useQuery({
-    queryKey: ['onboarding'],
-    queryFn: () => settings.get<boolean>('onboarding.completed'),
-  });
-  const [step, setStep] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [disabled, setDisabled] = useState<string[]>([]);
-  const open = ready && query.isSuccess && !query.data;
-  async function finish(sync = false) {
-    setBusy(true);
-    try {
-      for (const id of disabled) await call('plugin_enable', { id, enabled: false });
-      await settings.set('onboarding.completed', true);
-      await query.refetch();
-      if (sync) navigate('/settings?section=sync');
-    } catch (e) {
-      store.notify((e as Error).message, 'error');
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={() => {}}
-      title={
-        step === 0 ? '欢迎来到 Islune' : step === 1 ? '让 Islune 适合你' : '你的数据，由你掌握'
-      }
-      description={
-        step === 0
-          ? '把笔记、日程、灵感与生活安排，放在触手可及的地方。'
-          : step === 1
-            ? '选择需要启用的工具，之后可随时调整。'
-            : '所有内容先保存在本机。你可以随时配置加密备份与多设备同步。'
-      }
-    >
-      {step === 0 ? (
-        <div className="welcome-banner">
-          <div>
-            <h2>从今天，理清每一条思绪。</h2>
-            <p>本地优先 · 自由组合 · 安静专注</p>
-          </div>
-        </div>
-      ) : step === 1 ? (
-        <>
-          {navigation.slice(1, -1).map((n) => (
-            <label className="setting-row" key={n.path}>
-              <span>{n.title}</span>
-              <Switch
-                checked={!disabled.includes(n.plugin!)}
-                onChange={(e) =>
-                  setDisabled((v) =>
-                    e.target.checked ? v.filter((id) => id !== n.plugin) : [...v, n.plugin!],
-                  )
-                }
-              />
-            </label>
-          ))}
-        </>
-      ) : (
-        <p className="muted">
-          同步为可选功能，跳过也能完整使用本地功能。你可以在「隐私与数据安全」中查看根秘钥和设置保护口令。
-        </p>
-      )}
-      <DialogFooter>
-        {step > 0 && <Button onClick={() => setStep((v) => v - 1)}>上一步</Button>}
-        {step < 2 ? (
-          <Button variant="primary" onClick={() => setStep((v) => v + 1)}>
-            继续
-            <ChevronRight size={14} />
-          </Button>
-        ) : (
-          <>
-            <Button busy={busy} onClick={() => finish(true)}>
-              配置同步
-            </Button>
-            <Button variant="primary" busy={busy} onClick={() => finish()}>
-              进入主页
-            </Button>
-          </>
-        )}
-      </DialogFooter>
-    </Dialog>
-  );
-}
-
 function PluginPage({ suspended = false }: { suspended?: boolean }) {
   const { pluginId = '', pageId = '' } = useParams();
   const notify = useAppStore((s) => s.notify);

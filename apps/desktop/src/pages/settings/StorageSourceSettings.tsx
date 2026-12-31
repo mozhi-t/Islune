@@ -1,5 +1,15 @@
-import { useId, useState, type FormEvent } from 'react';
-import { Button, Field, Input, Select, SettingGroup, SettingRow, Sheet, Toggle } from '@islune/ui';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  Button,
+  Field,
+  Input,
+  Select,
+  SegmentedControl,
+  SettingGroup,
+  SettingRow,
+  Sheet,
+  Toggle,
+} from '@islune/ui';
 import {
   defaultConnection,
   r2AccountId,
@@ -34,28 +44,12 @@ interface StorageSourceDraft extends StorageSourceConfig {
   secretKey: string;
 }
 
-export function StorageSourceSettings({
-  config,
-  configured,
-  health,
-  enabled,
-  verified,
-  busy,
-  verifyDisabled,
-  onToggle,
-  onDelete,
-  onVerify,
-  onSave,
-}: {
+interface EditorProps {
   config: StorageSourceConfig;
   configured: boolean;
-  health: StorageSourceHealth;
-  enabled: boolean;
   verified: boolean;
   busy: string;
   verifyDisabled: boolean;
-  onToggle: (enabled: boolean) => void;
-  onDelete: () => void;
   onVerify: () => void;
   onSave: (
     draft: StorageSourceConfig,
@@ -63,21 +57,23 @@ export function StorageSourceSettings({
     secretKey: string,
     verify: boolean,
   ) => Promise<void>;
+}
+
+export function StorageSourceSettings({
+  health,
+  enabled,
+  onToggle,
+  onDelete,
+  ...editor
+}: EditorProps & {
+  health: StorageSourceHealth;
+  enabled: boolean;
+  onToggle: (enabled: boolean) => void;
+  onDelete: () => void;
 }) {
-  const formId = useId();
-  const credentialsHeadingId = useId();
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [draft, setDraft] = useState<StorageSourceDraft | null>(null);
-  const [error, setError] = useState('');
-  const saving = busy === 'save-source' || busy === 'verify-source';
+  const { config, configured, verified, busy, verifyDisabled, onVerify } = editor;
   const sourceName = config.storageSourceName || config.bucket;
   const savedProvider = storageProviderFor(config);
-  const provider = draft?.provider;
-  const needsCredentials =
-    !draft?.editing ||
-    provider?.id !== savedProvider.id ||
-    (provider?.id === 'r2' && draft.endpoint !== config.endpoint);
-  const credentialPlaceholder = needsCredentials ? undefined : '留空沿用原值';
   const sourceType = savedProvider.id === 'custom' ? '对象存储（S3）' : savedProvider.name;
   const sourceRegion = storageLocation(savedProvider, config)?.code ?? config.region;
   const description = [
@@ -89,6 +85,112 @@ export function StorageSourceSettings({
   ]
     .filter(Boolean)
     .join(' · ');
+  return (
+    <StorageSourceEditor {...editor}>
+      {(open) => (
+        <SettingGroup id="setting-storage-source" title="存储源设置" padded={!configured}>
+          {configured ? (
+            <>
+              <SettingRow title={sourceName} description={description}>
+                <div className="storage-source-actions">
+                  <span className="storage-source-health" data-state={health.state} role="status">
+                    <span className="storage-source-dot" aria-hidden="true" />
+                    {healthLabels[health.state]}
+                  </span>
+                  {!verified && (
+                    <Button
+                      variant="outline"
+                      disabled={!!busy || verifyDisabled}
+                      onClick={onVerify}
+                    >
+                      验证
+                    </Button>
+                  )}
+                  <Button variant="outline" aria-haspopup="dialog" disabled={!!busy} onClick={open}>
+                    编辑配置
+                  </Button>
+                  <Button
+                    variant="outline"
+                    outlineTone={enabled ? 'danger' : undefined}
+                    aria-haspopup={enabled ? 'dialog' : undefined}
+                    busy={busy === 'toggle-source'}
+                    disabled={!!busy || (!enabled && !verified)}
+                    onClick={() => onToggle(!enabled)}
+                  >
+                    {enabled ? '停用' : '启用'}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    outlineTone="danger"
+                    aria-haspopup="dialog"
+                    busy={busy === 'delete-source'}
+                    disabled={!!busy}
+                    onClick={onDelete}
+                  >
+                    删除
+                  </Button>
+                </div>
+              </SettingRow>
+              {'message' in health && <div className="error-panel">{health.message}</div>}
+            </>
+          ) : (
+            <div className="storage-source-empty">
+              <p>当前还未添加任何存储源，暂无法同步数据或进行云端备份。</p>
+              <p>
+                <Button
+                  variant="ghost"
+                  className="storage-source-link"
+                  aria-label="点击此处立即配置存储源"
+                  aria-haspopup="dialog"
+                  disabled={!!busy}
+                  onClick={open}
+                >
+                  点击此处
+                </Button>
+                立即配置存储源。
+              </p>
+            </div>
+          )}
+        </SettingGroup>
+      )}
+    </StorageSourceEditor>
+  );
+}
+
+export function StorageSourceEditor({
+  config,
+  configured,
+  verified,
+  busy,
+  verifyDisabled,
+  onVerify,
+  onSave,
+  children,
+  verifyOnly = false,
+  defaultOpen = false,
+  preview,
+}: EditorProps & {
+  children: (open: () => void) => ReactNode;
+  verifyOnly?: boolean;
+  defaultOpen?: boolean;
+  preview?: { existing: boolean; onChange: (existing: boolean) => void };
+}) {
+  const sourceName = config.storageSourceName || config.bucket;
+  const savedProvider = storageProviderFor(config);
+  const formId = useId();
+  const credentialsHeadingId = useId();
+  const [sheetOpen, setSheetOpen] = useState(defaultOpen);
+  const [draft, setDraft] = useState<StorageSourceDraft | null>(() =>
+    defaultOpen ? createDraft() : null,
+  );
+  const [error, setError] = useState('');
+  const saving = busy === 'save-source' || busy === 'verify-source';
+  const provider = draft?.provider;
+  const needsCredentials =
+    !draft?.editing ||
+    provider?.id !== savedProvider.id ||
+    (provider?.id === 'r2' && draft.endpoint !== config.endpoint);
+  const credentialPlaceholder = needsCredentials ? undefined : '留空沿用原值';
   const needsVerification =
     !verified ||
     (!!draft &&
@@ -98,9 +200,21 @@ export function StorageSourceSettings({
         draft.pathStyle !== config.pathStyle ||
         !!draft.accessKey ||
         !!draft.secretKey));
-  function open() {
-    setError('');
-    setDraft({
+  function createDraft(): StorageSourceDraft {
+    if (preview) {
+      const provider = storageProviders[0];
+      return {
+        ...defaultConnection(provider),
+        editing: false,
+        storageSourceName: '演示存储源',
+        provider,
+        bucket: 'islune-demo',
+        accountId: '',
+        accessKey: 'demo',
+        secretKey: 'demo',
+      };
+    }
+    return {
       editing: configured,
       storageSourceName: configured ? sourceName : '',
       endpoint: config.endpoint,
@@ -111,7 +225,11 @@ export function StorageSourceSettings({
       accountId: configured ? r2AccountId(config.endpoint) : '',
       accessKey: '',
       secretKey: '',
-    });
+    };
+  }
+  function open() {
+    setError('');
+    setDraft(createDraft());
     setSheetOpen(true);
   }
   function close() {
@@ -156,7 +274,9 @@ export function StorageSourceSettings({
       setError('请同时填写 Access Key 和 Secret Key。');
       return;
     }
-    const verify = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'verify';
+    const verify =
+      verifyOnly ||
+      (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'verify';
     if (verify && verifyDisabled) return;
     try {
       await onSave(
@@ -174,66 +294,7 @@ export function StorageSourceSettings({
 
   return (
     <>
-      <SettingGroup id="setting-storage-source" title="存储源设置" padded={!configured}>
-        {configured ? (
-          <>
-            <SettingRow title={sourceName} description={description}>
-              <div className="storage-source-actions">
-                <span className="storage-source-health" data-state={health.state} role="status">
-                  <span className="storage-source-dot" aria-hidden="true" />
-                  {healthLabels[health.state]}
-                </span>
-                {!verified && (
-                  <Button variant="outline" disabled={!!busy || verifyDisabled} onClick={onVerify}>
-                    验证
-                  </Button>
-                )}
-                <Button variant="outline" aria-haspopup="dialog" disabled={!!busy} onClick={open}>
-                  编辑配置
-                </Button>
-                <Button
-                  variant="outline"
-                  outlineTone={enabled ? 'danger' : undefined}
-                  aria-haspopup={enabled ? 'dialog' : undefined}
-                  busy={busy === 'toggle-source'}
-                  disabled={!!busy || (!enabled && !verified)}
-                  onClick={() => onToggle(!enabled)}
-                >
-                  {enabled ? '停用' : '启用'}
-                </Button>
-                <Button
-                  variant="outline"
-                  outlineTone="danger"
-                  aria-haspopup="dialog"
-                  busy={busy === 'delete-source'}
-                  disabled={!!busy}
-                  onClick={onDelete}
-                >
-                  删除
-                </Button>
-              </div>
-            </SettingRow>
-            {'message' in health && <div className="error-panel">{health.message}</div>}
-          </>
-        ) : (
-          <div className="storage-source-empty">
-            <p>当前还未添加任何存储源，暂无法同步数据或进行云端备份。</p>
-            <p>
-              <Button
-                variant="ghost"
-                className="storage-source-link"
-                aria-label="点击此处立即配置存储源"
-                aria-haspopup="dialog"
-                disabled={!!busy}
-                onClick={open}
-              >
-                点击此处
-              </Button>
-              立即配置存储源。
-            </p>
-          </div>
-        )}
-      </SettingGroup>
+      {children(open)}
       <Sheet
         closeButtonVariant="outline"
         open={sheetOpen}
@@ -253,15 +314,17 @@ export function StorageSourceSettings({
             <Button variant="outline" disabled={saving} onClick={close}>
               取消
             </Button>
-            <Button
-              variant="outline"
-              form={formId}
-              type="submit"
-              busy={busy === 'save-source'}
-              disabled={!!busy || !provider}
-            >
-              保存配置
-            </Button>
+            {!verifyOnly && (
+              <Button
+                variant="outline"
+                form={formId}
+                type="submit"
+                busy={busy === 'save-source'}
+                disabled={!!busy || !provider}
+              >
+                保存配置
+              </Button>
+            )}
             {needsVerification && (
               <Button
                 form={formId}
@@ -280,6 +343,19 @@ export function StorageSourceSettings({
       >
         {draft && (
           <form id={formId} className="storage-source-form" onSubmit={(event) => void save(event)}>
+            {preview && (
+              <SettingRow title="预演场景" description="请使用演示凭据，不会连接存储服务。">
+                <SegmentedControl
+                  label="预演场景"
+                  value={preview.existing ? 'existing' : 'empty'}
+                  options={[
+                    { value: 'empty', label: '空存储桶' },
+                    { value: 'existing', label: '已有数据' },
+                  ]}
+                  onValueChange={(v) => preview.onChange(v === 'existing')}
+                />
+              </SettingRow>
+            )}
             <Field label="存储源">
               <Select
                 disabled={saving}

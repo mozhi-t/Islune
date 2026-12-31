@@ -24,7 +24,7 @@ describe('Installed Release read-only first launch', () => {
   it('opens the real application and validates its default database without completing onboarding', async () => {
     await browser.setTimeout({ script: 60000 });
     await initializeVaultIfNeeded();
-    await $('h1').waitForDisplayed({ timeout: 30000 });
+    await $('[data-step="plugins"]').waitForDisplayed({ timeout: 30000 });
     const info = await readCommand('data_info');
     assert.equal(
       resolve(info.dataDirectory).toLowerCase(),
@@ -35,14 +35,13 @@ describe('Installed Release read-only first launch', () => {
       resolve(info.dataDirectory, 'user_data/workspace.db').toLowerCase(),
     );
     assert.equal(info.attachmentCount, 0);
-    assert.equal(info.pluginCount, 5);
+    assert.equal(info.pluginCount, 0);
     const integrity = await readCommand('data_integrity');
     assert.equal(integrity.ok, true);
     assert.deepEqual(integrity.messages, ['ok']);
     assert.equal(integrity.foreignKeyViolations, 0);
     const text = await $('body').getText();
-    assert.match(text, /Islune/);
-    assert.match(text, /欢迎来到/);
+    assert.match(text, /要预装哪些插件|安装官方插件|检查可用插件/);
     assert.doesNotMatch(text, /创建工作空间|切换工作空间|工作空间列表/);
     const directory = process.env.ISLUNE_RELEASE_REPORT_DIR;
     await browser.saveScreenshot(join(directory, 'release-first-launch.png'));

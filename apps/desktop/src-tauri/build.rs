@@ -71,6 +71,8 @@ fn main() {
             "plugin_market_catalog",
             "plugin_catalog_restore",
             "plugin_catalog_browse",
+            "onboarding_catalog",
+            "onboarding_install_plugin",
             "plugin_catalog_inspect",
             "plugin_catalog_install",
             "plugin_open_market_directory",

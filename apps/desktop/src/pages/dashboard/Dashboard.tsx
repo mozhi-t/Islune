@@ -51,8 +51,14 @@ import { photoSession } from './photos';
 import { DashboardActive, SystemWidget } from './SystemWidget';
 import { pluginIcon, type RegisteredIcons } from '../../plugin-system/registry';
 import { resolveIcon } from '@islune/ui/icons';
-import { WidgetPicker } from './WidgetPicker';
+import { WidgetPicker, WidgetPreview } from './WidgetPicker';
 import { WidgetGrid } from './WidgetGrid';
+import {
+  practiceAction,
+  practiceSnapshot,
+  practicing,
+  type TourSession,
+} from '../../app/onboarding/tourSession';
 import { prepareCardDissolve } from '../../app/card-particles';
 import './dashboard.css';
 
@@ -65,19 +71,26 @@ interface Menu {
 }
 interface Props {
   active: boolean;
+  tour?: TourSession;
   expand: boolean;
   onStartupReady?: () => void;
   onNotifications: () => void;
 }
-function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
+function Dashboard({ active, tour, expand: allowExpand, onStartupReady, onNotifications }: Props) {
+  const practice = tour && practicing(tour.state.page);
+  const snapshot = tour && practiceSnapshot(tour.state);
+  const lessonAction = tour && practiceAction(tour.state);
+  // A full board still has room for the exercise. Only the temporary copy may grow.
+  const expand = allowExpand || !!practice;
   const client = useQueryClient();
   const notify = useAppStore((s) => s.notify);
   const grid = useRef<HTMLDivElement | null>(null);
-  const [editing, setEditing] = useState(false);
+  const [editingBoard, setEditing] = useState(false);
+  const editing = tour ? !!practice : editingBoard;
   const [grownRows, setGrownRows] = useState(0);
-  const [menu, setMenu] = useState<Menu>();
-  const [picker, setPicker] = useState<Widget | 'add'>();
-  const [personal, setPersonal] = useState<Widget>();
+  const [boardMenu, setMenu] = useState<Menu>();
+  const [boardPicker, setPicker] = useState<Widget | 'add'>();
+  const [boardPersonal, setPersonal] = useState<Widget>();
   const [pictures] = useState(photoSession);
   const [configured, setConfigured] = useState<Widget>();
   const [page, setPage] = useState(0);
@@ -167,23 +180,38 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
     () => catalog(contributions.data?.widgets ?? [], available, metrics),
     [available, contributions.data, metrics],
   );
+  const board = snapshot?.board ?? draft;
   const all = useMemo(
     () =>
       migrate(
-        draft ? { board: draft } : (query.data ?? {}),
+        board ? { board } : (query.data ?? {}),
         initial,
         metrics.width,
         metrics,
         list,
         expand,
       ),
-    [draft, query.data, initial, metrics, list, expand],
+    [board, query.data, initial, metrics, list, expand],
   );
   const pages = useMemo(
     () => [...new Set(all.map((w) => w.page ?? 0))].sort((a, b) => a - b),
     [all],
   );
-  const current = pages.includes(page) ? page : (pages[0] ?? 0);
+  const tile = snapshot && all.find((item) => item.instanceId === snapshot.id);
+  const menu = tour
+    ? tile && tour.state.menu && { item: tile, anchor: tour.state.menu }
+    : boardMenu;
+  const picker = tour
+    ? tour.state.picking && lessonAction !== 'text'
+      ? (tile ?? 'add')
+      : undefined
+    : boardPicker;
+  const personal = tour
+    ? tour.state.picking && lessonAction === 'text'
+      ? tile
+      : undefined
+    : boardPersonal;
+  const current = tile?.page ?? (pages.includes(page) ? page : (pages[0] ?? 0));
   const items = useMemo(() => all.filter((w) => (w.page ?? 0) === current), [all, current]);
   const usedRows = useMemo(() => boardContentRows(items, current), [items, current]);
   const boardRows = expand ? Math.max(metrics.rows, usedRows, grownRows) : metrics.rows;
@@ -249,6 +277,10 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
     };
   }, []);
   function edit(open: boolean) {
+    if (tour) {
+      tour.send({ type: 'go', page: open ? 'tools' : 'sidebar' });
+      return;
+    }
     if (!open)
       void flush().catch(() => {
         if (visible.current) setEditing(true);
@@ -270,6 +302,10 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
     if (!editing) void flush().catch(() => {});
   }
   function change(next: Widget[]) {
+    if (tour) {
+      tour.send({ type: 'move', board: next });
+      return;
+    }
     if (
       next.length === all.length &&
       next.every(
@@ -298,7 +334,7 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
     apply(previous);
   }
   useEffect(() => {
-    if (!active || !editing || picker || personal || configured || menu) return;
+    if (tour || !active || !editing || picker || personal || configured || menu) return;
     function keys(e: KeyboardEvent) {
       if (e.defaultPrevented) return;
       if (e.key === 'Escape') edit(false);
@@ -310,6 +346,10 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
   });
+  function openPicker(value: Widget | 'add') {
+    if (tour) tour.send({ type: 'pick' });
+    else setPicker(value);
+  }
   function choose(d: Definition) {
     const old = picker === 'add' ? undefined : picker;
     const rest = items.filter((w) => w.instanceId !== old?.instanceId);
@@ -329,25 +369,36 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
       : (vacancy(tile, rest, old, bounds) ??
         vacancy({ ...tile, ...sized({ w: 2, h: 2 }, d, boardMetrics) }, rest, old, bounds));
     if (!spot) return false;
-    change(old ? all.map((w) => (w.instanceId === old.instanceId ? spot : w)) : [...all, spot]);
-    setPicker(undefined);
+    const board = old
+      ? all.map((w) => (w.instanceId === old.instanceId ? spot : w))
+      : [...all, spot];
+    if (tour) tour.send({ type: 'choose', id: spot.instanceId, board });
+    else {
+      change(board);
+      setPicker(undefined);
+    }
     return true;
   }
   function remove(item: Widget) {
+    if (tour && (tour.state.page !== 'remove' || item !== tile)) return;
     const card = grid.current?.querySelector<HTMLElement>(
       '[data-instance="' + CSS.escape(item.instanceId) + '"]',
     );
     if (card) prepareCardDissolve(card)?.();
-    change(all.filter((w) => w.instanceId !== item.instanceId));
+    if (tour) tour.send({ type: 'remove', id: item.instanceId });
+    else change(all.filter((w) => w.instanceId !== item.instanceId));
   }
   function context(item: Widget, x: number, y: number) {
-    setMenu({ item, anchor: { x, y } });
+    if (tour) tour.send({ type: 'menu', id: item.instanceId, x, y });
+    else setMenu({ item, anchor: { x, y } });
   }
   function plugin(w: Widget) {
     return installed.find((p) => p.enabled && p.id === w.pluginId);
   }
   function body(item: Widget) {
     const d = definition(list, item);
+    // Plugin previews are declarative. A throwaway instance must not start a plugin runtime.
+    if (tile === item && d && d.pluginId !== system) return <WidgetPreview d={d} />;
     if (item.pluginId === system)
       return (
         <SystemWidget
@@ -414,7 +465,9 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
       <PageHeader
         title="主页"
         meta={
-          pages.length > 1 ? (
+          practice ? (
+            <span className="edit-hint">练习模式 · 不会更改主页布局</span>
+          ) : pages.length > 1 ? (
             <div className="board-pages">
               <Button
                 disabled={current === pages[0]}
@@ -441,7 +494,7 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
               <Button
                 aria-label="撤销"
                 title="撤销（Ctrl+Z）"
-                disabled={!history.length}
+                disabled={!!tour || !history.length}
                 onClick={() => step(false)}
               >
                 <Undo2 />
@@ -449,18 +502,19 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
               <Button
                 aria-label="重做"
                 title="重做（Ctrl+Shift+Z）"
-                disabled={!future.length}
+                disabled={!!tour || !future.length}
                 onClick={() => step(true)}
               >
                 <Redo2 />
               </Button>
               <Button
+                disabled={!!tour}
                 onClick={() => change(defaults(available, metrics, contributions.data?.widgets))}
               >
                 <RotateCcw />
                 重置
               </Button>
-              <Button onClick={() => setPicker('add')}>
+              <Button data-tour="add-widget" onClick={() => openPicker('add')}>
                 <Plus />
                 添加组件
               </Button>
@@ -476,6 +530,8 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
         editing={editing}
         expandable={expand}
         selected={selected?.instanceId}
+        practiceId={tile?.instanceId}
+        removable={!tour || tour.state.page === 'remove'}
         onMenu={context}
         onRemove={remove}
         onGrowRows={(rows) =>
@@ -487,7 +543,7 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
       </WidgetGrid>
       {!all.length && (
         <div className="empty-home">
-          <Button onClick={() => setPicker('add')}>
+          <Button onClick={() => openPicker('add')}>
             <Plus />
             添加第一个组件
           </Button>
@@ -497,29 +553,39 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
         open={!!menu}
         anchor={menu?.anchor ?? null}
         onOpenChange={(v) => {
-          if (!v) setMenu(undefined);
+          // The tour controls its own outside clicks and Escape, including clicks on the coach.
+          if (!v && !tour) setMenu(undefined);
         }}
         label="小组件操作"
       >
         {selected && (
           <>
             {selected.pluginId === system && selected.widgetId === 'text' && (
-              <FloatingMenuItem onSelect={() => setPersonal(selected)}>
+              <FloatingMenuItem
+                data-tour="edit-text"
+                disabled={!!tour && lessonAction !== 'text'}
+                onSelect={() => (tour ? tour.send({ type: 'pick' }) : setPersonal(selected))}
+              >
                 <PencilLine />
                 修改文本
               </FloatingMenuItem>
             )}
             {selected.pluginId === system && selected.widgetId === 'photo' && (
-              <FloatingMenuItem onSelect={() => setPersonal(selected)}>
+              <FloatingMenuItem disabled={!!tour} onSelect={() => setPersonal(selected)}>
                 <Images />
                 替换图片
               </FloatingMenuItem>
             )}
-            <FloatingMenuItem onSelect={() => setPicker(selected)}>
+            <FloatingMenuItem
+              data-tour="replace-widget"
+              disabled={!!tour && lessonAction !== 'replace'}
+              onSelect={() => openPicker(selected)}
+            >
               <RefreshCw />
               替换小组件
             </FloatingMenuItem>
             <FloatingMenuItem
+              disabled={!!tour}
               onSelect={() => {
                 const copy = vacancy(
                   { ...selected, instanceId: crypto.randomUUID() },
@@ -535,12 +601,17 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
               复制组件
             </FloatingMenuItem>
             {embeddedEntry(plugin(selected)) && (
-              <FloatingMenuItem onSelect={() => setConfigured(selected)}>
+              <FloatingMenuItem disabled={!!tour} onSelect={() => setConfigured(selected)}>
                 <Settings2 />
                 组件设置
               </FloatingMenuItem>
             )}
-            <FloatingMenuItem className="remove-tile" onSelect={() => remove(selected)}>
+            <FloatingMenuItem
+              data-tour="remove-widget"
+              disabled={!!tour && lessonAction !== 'remove'}
+              className="remove-tile"
+              onSelect={() => remove(selected)}
+            >
               <Trash2 />
               删除小组件
             </FloatingMenuItem>
@@ -552,17 +623,24 @@ function Dashboard({ active, expand, onStartupReady, onNotifications }: Props) {
           definitions={list}
           replace={picker !== 'add'}
           onChoose={choose}
-          close={() => setPicker(undefined)}
+          practice={tour ? { current: tile } : undefined}
+          close={() => (tour ? tour.send({ type: 'dismiss' }) : setPicker(undefined))}
         />
       )}
       {personal && (
         <PersonalDialog
           key={personal.instanceId}
           item={personal}
-          close={() => setPersonal(undefined)}
+          close={() => (tour ? tour.send({ type: 'dismiss' }) : setPersonal(undefined))}
           apply={(settings) => {
-            change(all.map((w) => (w.instanceId === personal.instanceId ? { ...w, settings } : w)));
-            setPersonal(undefined);
+            const next = all.map((w) =>
+              w.instanceId === personal.instanceId ? { ...w, settings } : w,
+            );
+            if (tour) tour.send({ type: 'choose', id: personal.instanceId, board: next });
+            else {
+              change(next);
+              setPersonal(undefined);
+            }
           }}
         />
       )}

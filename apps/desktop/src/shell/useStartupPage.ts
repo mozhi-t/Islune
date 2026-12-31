@@ -21,6 +21,7 @@ export function useStartupPage(
   const [settled, setSettled] = useState(applied || !isTauri());
   const initialLocation = useRef(location.key);
   const redirecting = useRef(false);
+  const lastWritten = useRef<string | null>(null);
   const chosenPage = startupPage(general.data);
   const session = useQuery({
     queryKey: ['startup-session'],
@@ -45,7 +46,8 @@ export function useStartupPage(
     if (settled || general.isPending || (chosenPage === 'last' && session.isPending)) return;
     const atHome = route === '/' && location.key === initialLocation.current;
     if (redirecting.current && atHome) return;
-    if (atHome && entry && entry.plugin && installed.isPending) return;
+    // A saved plugin route cannot be resolved until its navigation entry exists.
+    if (atHome && installed.isPending && (destination !== '/' || session.data?.tabs.length)) return;
     const tabs = session.data?.tabs.filter(
       (tab) =>
         typeof tab?.path === 'string' && navigation.some(({ path }) => path === pathOf(tab.path)),
@@ -86,14 +88,24 @@ export function useStartupPage(
   }, []);
 
   useEffect(() => {
-    if (!isTauri() || !settled || !navigation.some(({ path }) => path === location.pathname))
+    if (
+      useAppStore.getState().tour ||
+      !isTauri() ||
+      !settled ||
+      lastWritten.current === route ||
+      !navigation.some(({ path }) => path === location.pathname)
+    )
       return;
+    lastWritten.current = route;
     pageWrite = pageWrite
       .catch(() => {})
       .then(async () => {
         await settings.set('ui.lastPage', route);
       });
-    void pageWrite.catch(console.error);
+    void pageWrite.catch((error) => {
+      if (lastWritten.current === route) lastWritten.current = null;
+      console.error(error);
+    });
   }, [settled, location.pathname, route, navigation]);
 
   return settled;

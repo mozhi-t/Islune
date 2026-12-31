@@ -1401,44 +1401,83 @@ fn developer_mode_limits_catalog_signatures_to_the_official_source() {
     }
 }
 
+// A CLI-signed empty WASM module. Only the public signature is needed in CI.
+#[cfg(not(target_os = "android"))]
+const DEV_MANIFEST: &[u8] = br#"{"id":"official.development-test","name":"Signing Test","version":"1.0.0","apiVersion":"1.x","systemVersion":"1.0","dbNamespace":"signing_test","entrypoints":{"wasm":"engine.wasm"},"permissions":[],"contributes":{}}"#;
+#[cfg(not(target_os = "android"))]
+const DEV_SIGNATURE: &str =
+    "COqx0nLLcyQ2GC5eTgGmoSbmC57c7vbpnVcDQ1rvtgWfDAJeYXd9+f0xZfMHRyrAKy/nsMuTvWnUqMvcOVkwCQ==";
+#[cfg(not(target_os = "android"))]
+fn development_package(directory: &Path, key_id: &str, signature: &str) -> PathBuf {
+    use sha2::{Digest, Sha256};
+    let wasm = b"\0asm\x01\0\0\0";
+    let path = directory.join("dev.islune-plugin");
+    let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+    let mut files = std::collections::BTreeMap::new();
+    let options = zip::write::SimpleFileOptions::default();
+    for (name, bytes) in [
+        ("manifest.json", DEV_MANIFEST),
+        ("engine.wasm", wasm.as_slice()),
+    ] {
+        zip.start_file(name, options).unwrap();
+        zip.write_all(bytes).unwrap();
+        files.insert(name, hex::encode(Sha256::digest(bytes)));
+    }
+    zip.start_file("signature.json", options).unwrap();
+    serde_json::to_writer(
+        &mut zip,
+        &json!({
+            "algorithm": "Ed25519", "keyId": key_id, "files": files, "signature": signature
+        }),
+    )
+    .unwrap();
+    zip.finish().unwrap();
+    path
+}
+
+#[cfg(not(target_os = "android"))]
+#[test]
+fn onboarding_installs_a_matching_signed_package_only_during_setup() {
+    use super::publisher::DEVELOPMENT_KEY_ID;
+    use crate::plugin_system::catalog::{Package, install_onboarding_package};
+    let (dir, db, manager) = setup();
+    let path = development_package(dir.path(), DEVELOPMENT_KEY_ID, DEV_SIGNATURE);
+    manager.set_developer_mode(true).unwrap();
+    let inspected = manager.inspect(&path).unwrap();
+    let package: Package = serde_json::from_value(json!({
+        "id": inspected.manifest.id, "version": "1.0.0", "name": "Signing Test",
+        "sha256": inspected.sha256, "systemVersion": "1.0", "hostVersionRange": "*",
+        "asset": "dev.islune-plugin", "size": path.metadata().unwrap().len(),
+        "changes": {"added": [], "fixed": [], "other": []},
+    }))
+    .unwrap();
+    let install = || install_onboarding_package(&db, &manager, &path, &package);
+    assert_eq!(install().unwrap_err().code, "PERMISSION_DENIED");
+    db.set_setting("onboarding.completed", false.into())
+        .unwrap();
+    db.set_setting("onboarding.step", json!("storage")).unwrap();
+    assert_eq!(install().unwrap_err().code, "PERMISSION_DENIED");
+    db.set_setting("onboarding.step", json!("plugins")).unwrap();
+    install().unwrap();
+    let installed = manager.list().unwrap();
+    assert_eq!(installed[0]["id"], inspected.manifest.id);
+    assert_eq!(installed[0]["enabled"], true);
+    assert_eq!(installed[0]["managed"], true);
+    db.set_setting("onboarding.completed", true.into()).unwrap();
+    assert_eq!(install().unwrap_err().code, "PERMISSION_DENIED");
+}
+
 #[cfg(not(target_os = "android"))]
 #[test]
 fn developer_mode_rechecks_install_update_activation_and_offline_restore() {
     use super::publisher::{DEVELOPMENT_KEY_ID, DEVELOPMENT_PUBLIC_KEY, SOURCE};
     use crate::core::database::{PackageReceipt, Registration};
-    use sha2::{Digest, Sha256};
 
     let (dir, db, manager) = setup();
     let id = "official.development-test";
-    // A CLI-signed empty WASM module. Only the public signature is needed in CI.
-    let manifest = br#"{"id":"official.development-test","name":"Signing Test","version":"1.0.0","apiVersion":"1.x","systemVersion":"1.0","dbNamespace":"signing_test","entrypoints":{"wasm":"engine.wasm"},"permissions":[],"contributes":{}}"#;
-    let wasm = b"\0asm\x01\0\0\0";
-    let signature =
-        "COqx0nLLcyQ2GC5eTgGmoSbmC57c7vbpnVcDQ1rvtgWfDAJeYXd9+f0xZfMHRyrAKy/nsMuTvWnUqMvcOVkwCQ==";
-    let signed = |key_id: &str, signature: &str| {
-        let path = dir.path().join("dev.islune-plugin");
-        let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
-        let mut files = std::collections::BTreeMap::new();
-        let options = zip::write::SimpleFileOptions::default();
-        for (name, bytes) in [
-            ("manifest.json", manifest.as_slice()),
-            ("engine.wasm", wasm.as_slice()),
-        ] {
-            zip.start_file(name, options).unwrap();
-            zip.write_all(bytes).unwrap();
-            files.insert(name, hex::encode(Sha256::digest(bytes)));
-        }
-        zip.start_file("signature.json", options).unwrap();
-        serde_json::to_writer(
-            &mut zip,
-            &json!({
-                "algorithm": "Ed25519", "keyId": key_id, "files": files, "signature": signature
-            }),
-        )
-        .unwrap();
-        zip.finish().unwrap();
-        path
-    };
+    let manifest = DEV_MANIFEST;
+    let signature = DEV_SIGNATURE;
+    let signed = |key_id: &str, sig: &str| development_package(dir.path(), key_id, sig);
     assert!(!db.developer_mode().unwrap());
     assert!(
         manager

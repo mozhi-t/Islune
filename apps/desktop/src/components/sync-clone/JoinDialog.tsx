@@ -5,6 +5,7 @@ import { canRetry, isCloneLink, prefix, receive, stages, type LocalData } from '
 import { QrScanner } from './QrScanner';
 import { Remaining, useRemaining, VerificationCode } from './PairingStatus';
 import { previewCode, previewInvitation } from './preview';
+import type { SetupPreferences } from '../../app/onboarding/setup';
 
 type Screen =
   'input' | 'connecting' | 'waiting' | 'verifying' | 'choose' | 'discard' | 'restarting';
@@ -15,12 +16,12 @@ interface RequestSent {
 
 export function JoinDialog({
   initialLink = '',
-  fresh,
+  firstRun,
   onPreviewSync,
   onClose,
 }: {
   initialLink?: string;
-  fresh?: boolean;
+  firstRun?: SetupPreferences;
   onPreviewSync?: (choice: LocalData) => void;
   onClose: () => void;
 }) {
@@ -115,10 +116,10 @@ export function JoinDialog({
     setProgress(stages.connection);
     setScreen('verifying');
     try {
-      if (!fresh) await flushAll();
+      if (!firstRun) await flushAll();
       const result = await receive<{ state: 'choose' | 'restarting' }>(
         session.current,
-        { action: 'apply', localData },
+        { action: 'apply', localData, firstRun },
         setProgress,
       );
       if (result.state === 'choose') {
@@ -163,7 +164,12 @@ export function JoinDialog({
     const timers = steps.map((step, index) =>
       window.setTimeout(() => setProgress(step), 500 * (index + 1)),
     );
-    timers.push(window.setTimeout(() => setScreen('choose'), 500 * (steps.length + 1)));
+    timers.push(
+      window.setTimeout(
+        () => (firstRun && onPreviewSync ? onPreviewSync('discard') : setScreen('choose')),
+        500 * (steps.length + 1),
+      ),
+    );
     return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [preview, screen]);
 
@@ -226,12 +232,21 @@ export function JoinDialog({
                 <QrScanner onLink={changeLink} disabled={busy} />
                 <p className="clone-caption">
                   仅使用自己设备生成的链接。连接后请在源设备核对数字并授权。
-                  {fresh
+                  {firstRun
                     ? '授权后将直接创建数据库并同步。'
                     : '如有本地数据，你可以先选择如何处理。'}
                 </p>
               </>
             )}
+            <section className="clone-instructions">
+              <h3>在原设备上操作</h3>
+              <ol>
+                <li>打开「设置 → 同步与备份」，确认存储源已验证。</li>
+                <li>在「克隆同步配置」旁点击「开始克隆」，选择「我是源设备」。</li>
+                <li>复制链接并粘贴到上方，或用本机扫描原设备的二维码。</li>
+                <li>点击「连接源设备」，核对两端数字一致后，在原设备点击「允许连接」。</li>
+              </ol>
+            </section>
           </>
         ) : !error && screen === 'waiting' && request ? (
           <VerificationCode code={request.code} preview={preview} />

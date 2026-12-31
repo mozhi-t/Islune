@@ -12,44 +12,14 @@ import { call } from '../../services/core';
 import { useAppStore } from '../../stores/app';
 import { useDeveloperOptions } from './DeveloperSettings';
 import { StorageVerification } from './StorageVerification';
+import { StorageSourceSettings } from './StorageSourceSettings';
 import {
-  StorageSourceSettings,
-  type StorageSourceConfig,
-  type StorageSourceHealth,
-} from './StorageSourceSettings';
-
-interface Config extends StorageSourceConfig {
-  vaultId: string;
-  storageSourceEnabled: boolean;
-  storageSourceVerification: StorageSourceHealth;
-  enabled: boolean;
-  syncIntervalMinutes: number;
-  localBackupEnabled: boolean;
-  localBackupIntervalHours: number;
-  cloudKeyBackupEnabled: boolean;
-  cloudBackupEnabled: boolean;
-  cloudBackupIntervalHours: number;
-}
-interface Status {
-  config: Config;
-  keyProtection: { passphraseSet: boolean; backedUp: boolean };
-  configured: boolean;
-  storageSourceHealth: StorageSourceHealth;
-  deviceId: string;
-  pendingChanges: number;
-  conflicts: number;
-  lastSyncAt: string | null;
-  lastSyncIssues?: SyncIssueSummary | null;
-  lastBackupAt: string | null;
-  lastCloudBackupAt: string | null;
-  localBackupError?: string | null;
-  cloudBackupError?: string | null;
-  error?: string;
-}
-interface SyncIssueSummary {
-  count: number;
-  firstMessage: string;
-}
+  configureSyncSource,
+  syncStatusKey,
+  type Config,
+  type SyncStatus as Status,
+  type SyncIssueSummary,
+} from './sync-source';
 interface SyncReport {
   issues: SyncIssueSummary | null;
 }
@@ -78,7 +48,7 @@ type BackupScheduleChange = {
 }[keyof BackupSchedule];
 type BackupScheduleUpdate = { vaultId: string; change: BackupScheduleChange };
 type SyncIntervalUpdate = { vaultId: string; minutes: number };
-const syncStatusKey = ['sync.status'];
+
 const syncIntervalKey = ['sync.interval'];
 const syncIntervalSaveId = 'sync.interval';
 const backupScheduleKey = ['backup.schedule'];
@@ -284,10 +254,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
   }
   async function saveSync(config: Config, accessKey = '', secretKey = '') {
     await flushSave(backupScheduleSaveId).catch(() => undefined);
-    const result = await call<Status>('sync_configure', {
-      request: { config, accessKey: accessKey || null, secretKey: secretKey || null },
-      preserveBackupSettings: true,
-    });
+    const result = await configureSyncSource(config, accessKey, secretKey);
     await client.cancelQueries({ queryKey: syncStatusKey });
     client.setQueryData(syncStatusKey, result);
     return result;

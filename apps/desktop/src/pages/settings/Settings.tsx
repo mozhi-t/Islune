@@ -257,7 +257,7 @@ export default function SettingsPage() {
       result.subpage
         ? { section: result.section, page: result.subpage }
         : { section: result.section },
-      { state: { settingsTarget: result.id } },
+      { state: { settingsTarget: result.id }, replace: !!store.tour },
     );
   }
   function changeResultsQuery(q: string) {
@@ -439,7 +439,7 @@ export default function SettingsPage() {
             results={results}
             onQueryChange={resultsPage ? changeResultsQuery : setSuggestionQuery}
             onSelect={openSearchResult}
-            onShowAll={() => setParams({ q: query.trim() })}
+            onShowAll={() => setParams({ q: query.trim() }, { replace: !!store.tour })}
           />
         </div>
         <nav className="settings-nav" aria-label="设置分类">
@@ -448,10 +448,11 @@ export default function SettingsPage() {
               variant="ghost"
               className={!resultsPage && section === id ? 'active' : ''}
               aria-current={!resultsPage && section === id ? 'page' : undefined}
+              data-tour-section={id}
               key={id}
               onClick={() => {
                 setSuggestionQuery('');
-                setParams({ section: id });
+                setParams({ section: id }, { replace: !!store.tour });
               }}
             >
               <Icon size={16} aria-hidden="true" />

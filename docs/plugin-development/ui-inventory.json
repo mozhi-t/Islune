@@ -140,48 +140,26 @@
       "note": "后台应用样式通知和任务跳转。"
     },
     "apps/desktop/src/app/App.tsx#App": {
-      "presentation": [
-        "Button",
-        "Dialog",
-        "DialogFooter",
-        "Empty",
-        "Switch",
-        "NavigationItem",
-        "PageHeader",
-        "Toast",
-        "ToastViewport"
-      ],
+      "presentation": ["Button", "Empty", "NavigationItem", "PageHeader", "Toast", "ToastViewport"],
       "styles": "./ui/recipes.css",
       "note": "应用编排、数据和路由保留在宿主；其导航、通知、空状态、弹窗和引导界面使用开放的组件与样式。"
     },
     "apps/desktop/src/app/App.tsx#CaptureWindow": {
-      "presentation": [
-        "Button",
-        "Dialog",
-        "DialogFooter",
-        "Empty",
-        "Switch",
-        "NavigationItem",
-        "PageHeader",
-        "Toast",
-        "ToastViewport"
-      ],
+      "presentation": ["Button", "Empty", "NavigationItem", "PageHeader", "Toast", "ToastViewport"],
       "styles": "./ui/recipes.css",
       "note": "应用编排、数据和路由保留在宿主；其导航、通知、空状态、弹窗和引导界面使用开放的组件与样式。"
     },
     "apps/desktop/src/app/App.tsx#DesktopApp": {
       "presentation": [
         "Button",
-        "Dialog",
-        "DialogFooter",
         "Empty",
         "IncomingClone",
         "NavigationItem",
         "PageHeader",
         "PageLoading",
-        "Switch",
         "Toast",
-        "ToastViewport"
+        "ToastViewport",
+        "ProductTour"
       ],
       "styles": "./ui/recipes.css",
       "note": "应用编排、数据和路由保留在宿主；其导航、通知、空状态、弹窗和引导界面使用开放的组件与样式。"
@@ -192,7 +170,15 @@
       "note": "宿主负责前台通知投递和本机消息列表。"
     },
     "apps/desktop/src/components/NotificationCenter.tsx#Panel": {
-      "presentation": ["Modal", "Button", "Tabs", "AnimatePresence", "motion", "UpdateProgress"],
+      "presentation": [
+        "Modal",
+        "Button",
+        "Tabs",
+        "AnimatePresence",
+        "motion",
+        "UpdateProgress",
+        "PanelTour"
+      ],
       "styles": "./ui/recipes.css",
       "note": "按阅读状态筛选提醒，显示下载进度和资源操作。"
     },
@@ -209,43 +195,15 @@
       "styles": "./ui/recipes.css",
       "note": "通知测试使用宿主的真实投递渠道。"
     },
-    "apps/desktop/src/app/App.tsx#Onboarding": {
-      "presentation": [
-        "Button",
-        "Dialog",
-        "DialogFooter",
-        "Empty",
-        "Switch",
-        "NavigationItem",
-        "PageHeader",
-        "Toast",
-        "ToastViewport"
-      ],
-      "styles": "./ui/recipes.css",
-      "note": "应用编排、数据和路由保留在宿主；其导航、通知、空状态、弹窗和引导界面使用开放的组件与样式。"
-    },
     "apps/desktop/src/app/App.tsx#PageBoundary": {
-      "presentation": [
-        "Button",
-        "Dialog",
-        "DialogFooter",
-        "Empty",
-        "Switch",
-        "NavigationItem",
-        "PageHeader",
-        "Toast",
-        "ToastViewport"
-      ],
+      "presentation": ["Button", "Empty", "NavigationItem", "PageHeader", "Toast", "ToastViewport"],
       "styles": "./ui/recipes.css",
       "note": "应用编排、数据和路由保留在宿主；其导航、通知、空状态、弹窗和引导界面使用开放的组件与样式。"
     },
     "apps/desktop/src/app/App.tsx#PluginPage": {
       "presentation": [
         "Button",
-        "Dialog",
-        "DialogFooter",
         "Empty",
-        "Switch",
         "NavigationItem",
         "PageHeader",
         "PageLoading",
@@ -292,7 +250,7 @@
         "Checkbox",
         "Field",
         "Input",
-        "JoinDialog",
+        "SetupWizard",
         "RootKeyText",
         "Select",
         "ShieldCheck"
@@ -669,10 +627,13 @@
         "PageLoading",
         "FloatingMenu",
         "FloatingMenuItem",
-        "QueryError"
+        "QueryError",
+        "WidgetPreview",
+        "WidgetPicker",
+        "WidgetGrid"
       ],
       "styles": "./ui/recipes.css",
-      "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
+      "note": "主页编辑和教程练习使用同一套组件库、网格、拖动和菜单。练习布局只保存在内存中。"
     },
     "apps/desktop/src/pages/dashboard/SystemWidget.tsx#Action": {
       "presentation": ["Button"],
@@ -729,13 +690,15 @@
       "styles": "./ui/recipes.css",
       "note": "有边界的网格、四角缩放与落点预览需要共享指针坐标，使用专用布局和共享样式。"
     },
-    "apps/desktop/src/pages/dashboard/WidgetPicker.tsx#Example": {
-      "presentation": ["SystemWidget"],
-      "styles": "./ui/recipes.css",
-      "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
-    },
     "apps/desktop/src/pages/dashboard/WidgetPicker.tsx#WidgetPicker": {
-      "presentation": ["Button", "Dialog", "SegmentedControl"],
+      "presentation": [
+        "Button",
+        "Dialog",
+        "DialogFooter",
+        "SegmentedControl",
+        "WidgetPreview",
+        "PanelTour"
+      ],
       "styles": "./ui/recipes.css",
       "note": "使用共享控件组合主页内容，数据与操作由宿主提供。"
     },
@@ -764,6 +727,7 @@
         "Button",
         "Dialog",
         "DialogFooter",
+        "PanelTour",
         "PhotoGallery",
         "PhotoTray",
         "SegmentedControl",
@@ -861,7 +825,15 @@
       "note": "插件页面、小组件和组件设置等待就绪时使用同一星形加载动画，预加载用的临时页面和暂存页面均隐藏。"
     },
     "apps/desktop/src/pages/plugins/PluginMarketplace.tsx#PluginMarketplace": {
-      "presentation": ["Tabs", "Badge", "Button", "ButtonGroup", "PageLoading", "QueryError"],
+      "presentation": [
+        "Tabs",
+        "Badge",
+        "Button",
+        "ButtonGroup",
+        "PageLoading",
+        "QueryError",
+        "MarketTour"
+      ],
       "styles": "./ui/recipes.css",
       "note": "独立插件市场使用 HeroUI Tabs 与共享组件。"
     },
@@ -965,7 +937,8 @@
         "StartupPreview",
         "StorageVerification",
         "SyncClone",
-        "Toggle"
+        "Toggle",
+        "SetupPreview"
       ],
       "styles": "./ui/recipes.css",
       "note": "开发者模式控制官方插件开发签名的信任、通知测试、动效预演与运行环境诊断。"
@@ -1122,18 +1095,9 @@
       "note": "用 HeroUI 计量条表示占用比例，进入滚动容器可见区时播放填充。"
     },
     "apps/desktop/src/pages/settings/StorageSourceSettings.tsx#StorageSourceSettings": {
-      "presentation": [
-        "Button",
-        "Field",
-        "Input",
-        "Select",
-        "SettingGroup",
-        "SettingRow",
-        "Sheet",
-        "Toggle"
-      ],
+      "presentation": ["Button", "SettingGroup", "SettingRow", "StorageSourceEditor"],
       "styles": "./ui/recipes.css",
-      "note": "底部 Sheet 通过独占一行的 HeroUI Select 分别选择存储源和存储区域。表单与选项使用统一的控件字号，状态圆点与文字使用设置页的共享样式。"
+      "note": "显示存储源状态及验证、修改、停用和删除操作。"
     },
     "apps/desktop/src/pages/settings/StorageVerification.tsx#StorageVerification": {
       "presentation": [
@@ -1184,7 +1148,15 @@
       "note": "用可访问的分组标题组织命令和搜索结果。"
     },
     "apps/desktop/src/shell/CommandPalette.tsx#CommandPalette": {
-      "presentation": ["Button", "CommandGroup", "CommandRow", "Kbd", "Modal", "SearchField"],
+      "presentation": [
+        "Button",
+        "CommandGroup",
+        "CommandRow",
+        "Kbd",
+        "Modal",
+        "PanelTour",
+        "SearchField"
+      ],
       "styles": "./ui/recipes.css",
       "note": "复用 HeroUI 模态、搜索框和按键提示，宿主提供跨组键盘操作和异步搜索。"
     },
@@ -1245,7 +1217,8 @@
         "DialogHost",
         "ToastProvider",
         "PageLoading",
-        "WindowCloseFlow"
+        "WindowCloseFlow",
+        "MainWindow"
       ],
       "styles": "./ui/recipes.css",
       "note": "根据窗口类型装配应用、锁屏及共享弹窗和通知。"
@@ -1284,11 +1257,116 @@
       "presentation": ["NumberStepper", "SettingRow"],
       "styles": "./ui/recipes.css",
       "note": "校验整数范围，步进、回车或失焦后保存有效的同步和备份间隔。"
+    },
+    "apps/desktop/src/main.tsx#DesktopSetup": {
+      "presentation": ["PageLoading", "QueryError", "SetupWizard", "WindowChrome"],
+      "styles": "./ui/recipes.css",
+      "note": "读取本机界面和窗口偏好，再从建库时保存的步骤继续。"
+    },
+    "apps/desktop/src/main.tsx#MainWindow": {
+      "presentation": ["App", "DesktopSetup", "PluginStartupWarning", "QueryError", "StartupGate"],
+      "styles": "./ui/recipes.css",
+      "note": "在解锁后选择首次设置或工作区。设置完成后等待开屏动画结束再启动教程。"
+    },
+    "apps/desktop/src/app/onboarding/SetupWizard.tsx#WelcomeLine": {
+      "presentation": ["UiElement"],
+      "styles": "./ui/recipes.css",
+      "note": "让中英文问候语在同一位置交替显示，读屏时只朗读一次中文。"
+    },
+    "apps/desktop/src/app/onboarding/SetupWizard.tsx#SetupWizard": {
+      "presentation": [
+        "Button",
+        "JoinDialog",
+        "PluginStep",
+        "SegmentedControl",
+        "SetupPage",
+        "StorageStep",
+        "Tabs",
+        "Toggle",
+        "WelcomeLine"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "组合双语欢迎、语言占位、外观、窗口行为和初始化步骤。预演时可拖动背景，选择仅在本次会话中显示。"
+    },
+    "apps/desktop/src/app/onboarding/SetupPreview.tsx#SetupPreview": {
+      "presentation": ["Modal", "SetupWizard", "StartupPreview"],
+      "styles": "./ui/recipes.css",
+      "note": "在开发者选项中模拟建库、同步和安装，再衔接开屏动画与教程。"
+    },
+    "apps/desktop/src/app/onboarding/PluginStep.tsx#PluginStep": {
+      "presentation": ["Button", "Checkbox", "ProgressBar", "SetupPage", "Spinner"],
+      "styles": "./ui/recipes.css",
+      "note": "按需选择官方插件，或根据远端数据恢复缺少的插件。"
+    },
+    "apps/desktop/src/app/onboarding/StorageStep.tsx#StorageStep": {
+      "presentation": [
+        "Button",
+        "JoinDialog",
+        "SetupPage",
+        "StorageSourceEditor",
+        "StorageVerification"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "支持仅在本机使用、验证存储源和从原设备配对。"
+    },
+    "apps/desktop/src/app/onboarding/SetupArtwork.tsx#SetupArtwork": {
+      "presentation": ["IsluneStar", "MiniWindow"],
+      "styles": "./ui/recipes.css",
+      "note": "用品牌图标和 CSS 插图演示当前设置。"
+    },
+    "apps/desktop/src/app/onboarding/SetupArtwork.tsx#MiniWindow": {
+      "presentation": ["UiElement"],
+      "styles": "./ui/recipes.css",
+      "note": "用纯装饰的窗口轮廓说明明暗外观和托盘行为。"
+    },
+    "apps/desktop/src/app/onboarding/SetupPage.tsx#SetupPage": {
+      "presentation": ["Button", "SetupArtwork"],
+      "styles": "./ui/recipes.css",
+      "note": "显示当前步骤、分段进度和前后导航，标题在页面切换后获得焦点。"
+    },
+    "apps/desktop/src/app/onboarding/ProductTour.tsx#ProductTour": {
+      "presentation": ["Spotlight"],
+      "styles": "./ui/recipes.css",
+      "note": "教程通过用户操作推进，最后在窗口中心显示完成卡片。"
+    },
+    "apps/desktop/src/pages/settings/StorageSourceSettings.tsx#StorageSourceEditor": {
+      "presentation": [
+        "Button",
+        "Field",
+        "Input",
+        "SegmentedControl",
+        "Select",
+        "SettingRow",
+        "Sheet",
+        "Toggle"
+      ],
+      "styles": "./ui/recipes.css",
+      "note": "首次设置和同步设置共用存储源表单。预演场景只使用演示配置。"
+    },
+    "apps/desktop/src/app/onboarding/PanelTour.tsx#PanelTour": {
+      "presentation": ["Button", "Keyboard", "MousePointerClick"],
+      "styles": "./ui/recipes.css",
+      "note": "在弹窗的键盘焦点范围内显示分步提示和高亮框，保持可操作区域可见。"
+    },
+    "apps/desktop/src/app/onboarding/MarketTour.tsx#MarketTour": {
+      "presentation": ["Spotlight"],
+      "styles": "./ui/recipes.css",
+      "note": "在独立的插件市场窗口中介绍插件来源、安装入口和插件搜索。"
+    },
+    "apps/desktop/src/app/onboarding/Spotlight.tsx#Spotlight": {
+      "presentation": ["Button"],
+      "styles": "./ui/recipes.css",
+      "note": "全屏 Modal 会阻止操作真实控件。非模态浮窗用圆角框标出目标，提供上一步、下一步和跳过，键盘焦点可在目标和浮窗间切换。"
+    },
+    "apps/desktop/src/pages/dashboard/WidgetPicker.tsx#WidgetPreview": {
+      "presentation": ["SystemWidget"],
+      "styles": "./ui/recipes.css",
+      "note": "组件库和新手练习共用系统组件与插件声明的预览内容。"
     }
   },
   "presentations": {
     "apps/desktop/src/shell/SoftwareUpdate.tsx": "24f64893e1db27e06fca91f6a88d9cb5d42b9416ad7e7830b386461b89ef0951",
-    "apps/desktop/src/components/sync-clone/JoinDialog.tsx": "fd1e621d67d5c292c64725e56ed263fb0978461f778b3d4d917570e7e8716f8f",
+    "apps/desktop/src/components/sync-clone/JoinDialog.tsx": "22fbefe86bfee32e5a9b0d0af878be3c808ea1297861624bcbc552322009b94f",
     "apps/desktop/src/components/RollingDigit.tsx": "789557e15406d8140d282e2edb9ec58dabdb01267111833ffbafbbc93d3202a4",
     "apps/desktop/src/components/sync-clone/PairingStatus.tsx": "2784e6a14e6eaa890d6938b2d1fe4b3011f835c0d2e3b37f803bccb2e33e2d4c",
     "apps/desktop/src/components/sync-clone/QrScanner.tsx": "ddf41c6daf4fd1cd9a47066557dc8649e053a583ac41424ae2111ffd08cf359d",
@@ -1297,17 +1375,17 @@
     "apps/desktop/src/pages/settings/UpdateSettings.tsx": "e6f435662719c68bd0c61d97b7b5682463e17d10ff4f4867853d28c13f9d5acf",
     "apps/desktop/src/pages/plugins/CatalogPluginUpdates.tsx": "4b02daadc9028a5f06580e59431116e1f03ef6843a494811602b50583fba957d",
     "apps/desktop/src/components/NotificationPopup.tsx": "4ec878f8e443fa454cee05968745316f1e4f3593c179903fdaf22b82fec0e153",
-    "apps/desktop/src/components/NotificationCenter.tsx": "04bd2997a3dd4f828f257e5f23fb4f27c3f20c5ee4734693e60ed5b79be656dd",
+    "apps/desktop/src/components/NotificationCenter.tsx": "70cd6577816a64e866f88a8477ff6ac0f95c5d619e99bd4b41d1cee9d56f67e8",
     "apps/desktop/src/pages/plugins/PluginSettingsActions.tsx": "7f27f6bb9442991f4f538dfcd16f59bb82e2d4886ce1a0bfa3e5590b6873332a",
     "apps/desktop/src/shell/WindowCloseFlow.tsx": "a85756a330cf9d48bdcb901e353c61c7d8068509d751f89a643fa168df2ca8bb",
     "apps/desktop/src/pages/settings/GeneralSettings.tsx": "134502fb7b896bded1de600a543ce53139fd9ea5f889b7fbf24a44befeafedfe",
-    "apps/desktop/src/app/App.tsx": "714ee3b1b0d192cf04ba33605dc40bc34bc75376ca53c173ee57d5f62a6d30a0",
+    "apps/desktop/src/app/App.tsx": "220a253f5a7093b08f09f226e0fa8e04811f2cb7bdcd7c76b858d86e9ce7e180",
     "apps/desktop/src/app/DatabaseMaintenanceSteps.tsx": "2a2be3896d39bdd98c925ac5ff52df3118ae33054868f76f28fc92f88eb7d155",
     "apps/desktop/src/pages/settings/PrivacySettings.tsx": "0fb51653490f563ac6c4917b3a9448dc57f8ee3bd8923972d313154a73ad6197",
     "apps/desktop/src/app/MaintenanceProgress.tsx": "ed472f5975a2c1ed30c985113789729e3dad76dce28fa8c60064969c70df704c",
     "apps/desktop/src/app/StorageExitWarning.tsx": "a9c146bf81bfad5ce18080d46cc2af1927f82e0c108c5b5884b25764ed4cfc81",
     "apps/desktop/src/app/StorageMaintenance.tsx": "554e9aef0314cfec8e9244cdd0f23e95bb871b281d4ecb12d0fadcbd6faf12f3",
-    "apps/desktop/src/app/VaultLocked.tsx": "8638669ecdee0a91785fab9333a8ea4b0b9aef0ee8065210c8707545a0c97f66",
+    "apps/desktop/src/app/VaultLocked.tsx": "81d63ff9c0bd90e03a662874b9d1e6fac67c279e57cbb56376c8ee42151b4452",
     "apps/desktop/src/components/DeclarativePlugin.tsx": "398ca860a14ffd2ab1ffa441e377723c2ee0d6c30754b059f1f7130eeea5c9c7",
     "apps/desktop/src/components/PageActions.tsx": "0e319ea5563101291a2a9db14b631b40bbfa1d232362f5a8c175d3a23c3bc525",
     "apps/desktop/src/components/PageHeader.tsx": "092473a14fadaa129145e36353a6c3ac8a19782465a684dbbb135d3542548519",
@@ -1315,47 +1393,57 @@
     "apps/desktop/src/components/RootKeyText.tsx": "ac4b66015409b70ac39ffdbeca85ac40083ad4f9f534e57bbc2cb7a95b7664ce",
     "apps/desktop/src/components/ShortcutSettings.tsx": "9bef2088668e2f51b477f830a9f714275c2b3245592b960aae0767687fde59af",
     "apps/desktop/src/components/StorageDigits.tsx": "3487bbb2964aa6aa777a2354318d9df58ac226738aa93f2b68c54e6324025e1b",
-    "apps/desktop/src/pages/dashboard/Dashboard.tsx": "8db037dd27a0c8b738e0d1dad30bf78e7919139c250e189bc7e5f1bda0a0da04",
+    "apps/desktop/src/pages/dashboard/Dashboard.tsx": "d6b121633e7ea28459fb5cc5877aa6c9ca5305e6da5fb9c4e033d44eb2297fad",
     "apps/desktop/src/pages/dashboard/SystemWidget.tsx": "4007dde851ef5ce7f02723b7a92807023cf7ccd767302a378b925594e6068fa0",
-    "apps/desktop/src/pages/dashboard/WidgetGrid.tsx": "a3ebce395741cf3cb33a1664cdd7478da488e7fa01c67f782a9f12237e4d00f2",
-    "apps/desktop/src/pages/dashboard/WidgetPicker.tsx": "038d4b881c9a8b362c24ae16124dc11315f59954b30ef5283c223b1d20ebc891",
-    "apps/desktop/src/pages/dashboard/PersonalWidgets.tsx": "6d6f493aa01440f1e6bbf067961193b976f4a0d93d504b53392e21a8fec589a1",
+    "apps/desktop/src/pages/dashboard/WidgetGrid.tsx": "ccc94c436ecee015e211af71f4178857aa0fd30a39b552094e0a9dda150d96d8",
+    "apps/desktop/src/pages/dashboard/WidgetPicker.tsx": "9049d3bd3a3c5ebd9134cb8ff8ee75205a89492850a6434bb6d11a796759e195",
+    "apps/desktop/src/pages/dashboard/PersonalWidgets.tsx": "1d103194ca3bbc7ff58dd69fa2a336abb070958400f9e36a41537a0ef11b4782",
     "apps/desktop/src/pages/dashboard/PhotoGallery.tsx": "c608bc8db1826ab68040a434a6d17e652c40010593df70c912c6df04c92e3ed2",
     "apps/desktop/src/pages/plugins/Plugins.tsx": "784d48d11eb08dc5f7282de65a9cb9d4b022cabff18ce354cc2c67ae27ecab99",
     "apps/desktop/src/pages/plugins/PluginControls.tsx": "1caa9d5129eba939274a60097d0b139f25d7fd2aa359e591aeeed00323d26558",
     "apps/desktop/src/pages/plugins/PluginInstall.tsx": "414bedf35b737faa5e9b2dcfa2c9b429c78aebe46386f6cf7286aa3597fcfea2",
     "apps/desktop/src/plugin-system/PluginData.tsx": "dc74a3b3344bb53c31ace7a155220707d62f36ef9dbd69cd125d2535870743db",
     "apps/desktop/src/plugin-system/PluginSurface.tsx": "a320b73f5a07cfb07ee9ddf4e4fbafcad31663f0c6cf0ee9d6e099e6066818f3",
-    "apps/desktop/src/pages/plugins/PluginMarketplace.tsx": "4590ca827da7486f94fdf920c28e119b54c384838d6c09e6284de7017b7dc0b3",
+    "apps/desktop/src/pages/plugins/PluginMarketplace.tsx": "5f35362563ac3913a2e1e225b439cee5c1048a724995dcbce16096e5493640db",
     "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx": "3428cfa292be4b65d648291f1b7c7472f238a31ecc986f2d05069ab953e2c4d6",
     "apps/desktop/src/pages/settings/AboutSettings.tsx": "cd4eaa9ab8589c55f28234ba5170f7f18e6e1156f880237093d42861aee39202",
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "9f63367c567cb6f4af5d90eb5adaa705de4e81d3521487bffbc5cef4e61f86be",
     "apps/desktop/src/pages/settings/AutomaticDisturbSettings.tsx": "62fc08beaee453090f2012243e956b6a09f1f91dea23854dcf32ef78e8a45c1f",
     "apps/desktop/src/pages/settings/BackupRestore.tsx": "ab9d3ded5053b68cbb40510bbcc668be6898cab0a312a90326458a8632926b2f",
-    "apps/desktop/src/pages/settings/DeveloperSettings.tsx": "1432c79b88ef6fb91c10eaa9bc773afea3cbb861e3c1d8183f1b1b6a8e631715",
+    "apps/desktop/src/pages/settings/DeveloperSettings.tsx": "8d0bcc94b1719d15f692a6308fe55941ca72e53830ffc9a5a138e3585d484a0b",
     "apps/desktop/src/pages/settings/NotificationSettings.tsx": "909d39bb4e5d3a4909938ca75d15e731ef278c178e0148977e8d0dfd921ee486",
     "apps/desktop/src/pages/settings/ProtectionPassphraseDialog.tsx": "93a4f106a551e50cea3e3629820900bd1f89efa253bc1eff3d73ccd523106d98",
     "apps/desktop/src/pages/settings/ProtectionPassphraseFields.tsx": "90c05930a79046a0f722dedcb0e762cebf69aa85ad43f90bd65059461a11037d",
     "apps/desktop/src/pages/settings/RootKeySettings.tsx": "c0121e474e4381504000bd10f97f9527b4a823ac8e1d04dc097f49113694917d",
-    "apps/desktop/src/pages/settings/Settings.tsx": "84bbf137612fd917ef0d15728ec7e77629f43cfba7b164d5bba70b4de026167f",
+    "apps/desktop/src/pages/settings/Settings.tsx": "97f151b08b42b7b5c9c6924379691bfbacab8833af48cbfe06073f973c226afa",
     "apps/desktop/src/pages/settings/SettingsContent.tsx": "9bd8b82ebfab025276ccacb8efef94157bff9f43992c6e7812c8cb6d2eade916",
     "apps/desktop/src/pages/settings/SettingsSearch.tsx": "1d7ebe219223845c0254366d7e76cd755826517737880576e1236d1b25adea98",
     "apps/desktop/src/pages/settings/StorageActions.tsx": "2183a62d09584ebe33acbd649f376908deaa6c41bc471ed104818930a1a1ab46",
     "apps/desktop/src/pages/settings/StorageAnalysis.tsx": "db8a701d3bb63178acd2864dc5fe7991cd8d1503afa1c805c45193673d8e8030",
-    "apps/desktop/src/pages/settings/StorageSourceSettings.tsx": "c04c94454e332758dd61949a0b8bfc70a0d137d8bcf0e41a2f4deb35b1c2c77f",
+    "apps/desktop/src/pages/settings/StorageSourceSettings.tsx": "01840a0cdfa758a604a07c7ce0741f453f7168dfc33b5483563bf89629f3ae7f",
     "apps/desktop/src/pages/settings/StorageVerification.tsx": "04eccbd82f56856e736470dd99a11ba6c0b216a3b937f2a59929561dcf139825",
     "apps/desktop/src/pages/settings/RetainedDatabases.tsx": "5686d8300a257f5a5eba8ba7026f804f2590894f5428fc30a57923f94d2cd9fc",
     "apps/desktop/src/components/BackupActions.tsx": "7ac4d40cbb5662db8e896fa3db909296b2413ed5b1966feb72850b9410110ad6",
     "apps/desktop/src/pages/settings/SyncSettings.tsx": "ac3ba02c2d66818ac221bf36916baf1b04a0fe5a4bc4e2d62eb378520e23a7b5",
-    "apps/desktop/src/shell/CommandPalette.tsx": "69d23ba46dbdf7513b04c0ef592f85a108ac9914647113767bb7835d8b3ab156",
+    "apps/desktop/src/shell/CommandPalette.tsx": "4f6c19c1361e167d2017fbdae4fd3a68f9517878211c16b11d2b5146fa093bd5",
     "apps/desktop/src/shell/WindowChrome.tsx": "fa208b925f2fe60886bba9a1f8a8a0ba2b6e594a74d44ecf1b3890b22ea26af6",
     "apps/desktop/src/app/PrivacyGate.tsx": "03d09bc8a72960aaf7c9c43ed006840a626d95a2607a199ae1e6763056ae0cee",
     "apps/desktop/src/components/PrivacyPasswordInput.tsx": "fa3bff354b473591fe75f908a4b06d71c269806fd31815d4d6d4695c52fdfa8e",
-    "apps/desktop/src/app/StartupGate.tsx": "909d6c811aa3536b860217603e9ae4e5d766d1dad273dd3b0c922173739fbac2",
-    "apps/desktop/src/main.tsx": "be0f7488fe9924c9779a1e5389e5fcb4ba0b8709d531a83a1464c83b30b4854e",
+    "apps/desktop/src/app/StartupGate.tsx": "bc9aa1019e0797af9b021c68c34f59a53f47c779bb90e3184d2d1cee15a7b4f6",
+    "apps/desktop/src/main.tsx": "5c47be139f14d643b166fd1d3dac0ce6365f6c617b3b49ba625aff0752e43e21",
     "apps/desktop/src/pages/plugins/usePluginInstallProtection.tsx": "ab8de3538c67b04ab43481f04e475e582ec73e0e5bbe8675446e2e5974ed0583",
     "apps/desktop/src/pages/settings/PrivacyPasswordSettings.tsx": "02674190456c4256f9ad478541e789c499d203ab927a756ef2ba42e272e1bc90",
-    "apps/desktop/src/components/NumberStepper.tsx": "07336ac43da128175998acf1d2aa5d545cc6360f94717446a81681774d8ff5de"
+    "apps/desktop/src/components/NumberStepper.tsx": "07336ac43da128175998acf1d2aa5d545cc6360f94717446a81681774d8ff5de",
+    "apps/desktop/src/app/onboarding/PluginStep.tsx": "0981180b4185612bcd7752de025a98f85a64993898a66fde352acd0a3d05190c",
+    "apps/desktop/src/app/onboarding/ProductTour.tsx": "95a9b570acc8f45b75105ec331f8c44e39d1b73179b0443733fabeb2c428b3ae",
+    "apps/desktop/src/app/onboarding/SetupArtwork.tsx": "6746de180713586cee5693ec7a4f68b67c7b27ec5515146d2167829fd7e93dda",
+    "apps/desktop/src/app/onboarding/SetupPage.tsx": "5685eed444c3f09247b18baf1c19afc144925eeea72153c7cd2d5da495c20d39",
+    "apps/desktop/src/app/onboarding/SetupPreview.tsx": "ea4a6a0d66bf50637681942649e56c826763ee12e9178914761306eb8f4c218e",
+    "apps/desktop/src/app/onboarding/SetupWizard.tsx": "8023028964544c2dfcd358ab3a05f21b54e039bf24791e1a9f24f53c85d1f565",
+    "apps/desktop/src/app/onboarding/StorageStep.tsx": "1499f6f87e471fa6aae6031b3c5fc498ad851dda3d60e7d7baaca17239a588ad",
+    "apps/desktop/src/app/onboarding/MarketTour.tsx": "65816f1b0fb78b3cd4d8fde5e844119f9dba7ef0c8a576dcbebffcb7c67088e5",
+    "apps/desktop/src/app/onboarding/PanelTour.tsx": "3c08a0a3a7bc9c5e9dad558587dbd27ddede7952bea26b04f44a5e9493749fb2",
+    "apps/desktop/src/app/onboarding/Spotlight.tsx": "5df1aa9c58a9562786a9bda17e72e86c04dedd37ce1849fdeb8c3260b2daebca"
   },
   "dependencies": {
     "@tanstack/react-query": {
@@ -1415,7 +1503,10 @@
       "kind": "ui",
       "note": "共享 QRCodeSVG 仅根据传入的文本绘图，不开放配对或存储权限。"
     },
-    "jsqr": { "kind": "runtime", "note": "仅在用户扫码时在本机识别二维码。" }
+    "jsqr": {
+      "kind": "runtime",
+      "note": "仅在用户扫码时在本机识别二维码。"
+    }
   },
   "nativeElements": [
     "a",

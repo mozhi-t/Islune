@@ -3,7 +3,7 @@ import { Button, Checkbox, Field, Input, Select } from '@islune/ui';
 import { ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { RootKeyText, needsProtectionPassphrase } from '../components/RootKeyText';
-import { JoinDialog } from '../components/sync-clone/JoinDialog';
+import SetupWizard from './onboarding/SetupWizard';
 import './vault-locked.css';
 
 interface Status {
@@ -23,6 +23,7 @@ const remoteFields = [
 
 export function VaultLocked() {
   const [cloneLink, setCloneLink] = useState<string | null>(null);
+  const [recovering, setRecovering] = useState(false);
   const [status, setStatus] = useState<Status>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -45,7 +46,12 @@ export function VaultLocked() {
     async function refresh() {
       try {
         const result = await invoke<Status>('vault_status');
-        if (active) setStatus(result);
+        // Keep the current form and its busy indicator until the native handoff.
+        if (active && result.phase === 'locked') {
+          setStatus((current) =>
+            current?.code === result.code && current.message === result.message ? current : result,
+          );
+        }
         if (active && result.code === 'VAULT_NEW' && result.hasCloneLink) {
           const link = await invoke<string | null>('sync_clone_link');
           if (active && link) setCloneLink((current) => current ?? link);
@@ -77,45 +83,39 @@ export function VaultLocked() {
     }
   }
 
-  const starting = !status || status.phase === 'starting';
-  const disabled = busy || starting;
-  const fresh = status?.code === 'VAULT_NEW';
-
+  if (!status) return null;
+  const fresh = status.code === 'VAULT_NEW';
   return (
-    <main className="vault-locked">
-      <header>
-        <ShieldCheck aria-hidden size={26} />
-        <h1>{fresh ? '设置数据库' : '数据库已锁定'}</h1>
-        <p role="status">{status?.message ?? '正在检查数据库'}</p>
-      </header>
-      {error && (
-        <p role="alert" className="vault-locked-error">
-          {error}
-        </p>
+    <>
+      {fresh && (
+        <div hidden={recovering}>
+          <SetupWizard
+            mode="fresh"
+            onRecover={() => setRecovering(true)}
+            invitation={cloneLink}
+            onDismissInvitation={() => setCloneLink(null)}
+          />
+        </div>
       )}
-      {!starting && (
-        <>
+      {(!fresh || recovering) && (
+        <main className="vault-locked">
+          <header>
+            <ShieldCheck aria-hidden size={26} />
+            <h1>{fresh ? '恢复数据库' : '数据库已锁定'}</h1>
+            <p role="status">{status.message}</p>
+          </header>
+          {error && (
+            <p role="alert" className="vault-locked-error">
+              {error}
+            </p>
+          )}
           <div className="vault-locked-actions">
             {fresh && (
-              <Button
-                variant="primary"
-                disabled={disabled}
-                onClick={() => void run('vault_initialize')}
-              >
-                创建数据库
+              <Button variant="primary" disabled={busy} onClick={() => setRecovering(false)}>
+                返回引导
               </Button>
             )}
-            {fresh && (
-              <Button
-                variant="outline"
-                outlineTone="accent"
-                disabled={disabled}
-                onClick={() => setCloneLink('')}
-              >
-                快速配置同步
-              </Button>
-            )}
-            <Button disabled={disabled} onClick={() => void run('vault_retry')}>
+            <Button disabled={busy} onClick={() => void run('vault_retry')}>
               重试解锁
             </Button>
             <Button variant="ghost" onClick={() => void run('application_exit')}>
@@ -149,7 +149,7 @@ export function VaultLocked() {
                   setError('');
                   setRemote((value) => ({ ...value, accessKey: '', secretKey: '' }));
                 }}
-                disabled={disabled}
+                disabled={busy}
               >
                 <option value="paste">粘贴根秘钥</option>
                 <option value="file">根秘钥文件</option>
@@ -159,7 +159,7 @@ export function VaultLocked() {
             </Field>
             {method === 'paste' && (
               <Field label="根秘钥">
-                <RootKeyText value={rootKey} onChange={setRootKey} disabled={disabled} />
+                <RootKeyText value={rootKey} onChange={setRootKey} disabled={busy} />
               </Field>
             )}
             {needsPassphrase && (
@@ -170,7 +170,7 @@ export function VaultLocked() {
                   autoComplete="off"
                   value={passphrase}
                   onChange={(event) => setPassphrase(event.target.value)}
-                  disabled={disabled}
+                  disabled={busy}
                 />
               </Field>
             )}
@@ -184,13 +184,13 @@ export function VaultLocked() {
                       autoComplete="off"
                       value={remote[key]}
                       onChange={(event) => setRemote({ ...remote, [key]: event.target.value })}
-                      disabled={disabled}
+                      disabled={busy}
                     />
                   </Field>
                 ))}
                 <Checkbox
                   checked={remote.pathStyle}
-                  disabled={disabled}
+                  disabled={busy}
                   onChange={(event) => setRemote({ ...remote, pathStyle: event.target.checked })}
                 >
                   使用 Path-style
@@ -199,7 +199,7 @@ export function VaultLocked() {
             )}
             <Checkbox
               checked={withBackup}
-              disabled={disabled}
+              disabled={busy}
               onChange={(event) => setWithBackup(event.target.checked)}
             >
               在新设备上同时恢复本地备份
@@ -211,17 +211,14 @@ export function VaultLocked() {
               <Button
                 type="submit"
                 variant={fresh ? 'default' : 'primary'}
-                disabled={disabled || (method === 'paste' && !rootKey.trim())}
+                disabled={busy || (method === 'paste' && !rootKey.trim())}
               >
                 恢复并解锁
               </Button>
             </div>
           </form>
-        </>
+        </main>
       )}
-      {cloneLink !== null && (
-        <JoinDialog fresh initialLink={cloneLink} onClose={() => setCloneLink(null)} />
-      )}
-    </main>
+    </>
   );
 }

@@ -108,8 +108,10 @@ export function PageActions({
       setPhase(open ? 'open' : 'closed');
     }
     function tick(time: number) {
-      const done = spring.current.step(Math.min((time - previous) / 1000, 0.04));
-      previous = time;
+      // This is an exact spring. Dropping elapsed time on a slow frame leaves
+      // the toolbar and its tour highlight in motion for several extra seconds.
+      const done = spring.current.step((time - previous) / 1000);
+      previous = Math.max(previous, time);
       paint();
       if (done) finish();
       else frame = requestAnimationFrame(tick);

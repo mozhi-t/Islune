@@ -25,6 +25,7 @@ export interface AppToast extends ToastOptions {
   kind: string;
 }
 interface AppState {
+  tour: 'first' | 'preview' | null;
   collapsed: boolean;
   commandOpen: boolean;
   captureOpen: boolean;
@@ -48,6 +49,7 @@ interface AppState {
 }
 const pending = new Set<string>();
 export const useAppStore = create<AppState>((set, get) => ({
+  tour: null,
   collapsed: false,
   commandOpen: false,
   captureOpen: false,

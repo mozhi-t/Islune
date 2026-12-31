@@ -28,6 +28,8 @@
     "allow-plugin-data-folders",
     "allow-plugin-data-decide",
     "allow-plugin-market-open",
+    "allow-onboarding-catalog",
+    "allow-onboarding-install-plugin",
     "allow-plugin-open-market-directory",
     "allow-plugin-updates",
     "allow-plugin-settings-get",

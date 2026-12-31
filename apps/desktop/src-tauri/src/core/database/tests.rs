@@ -610,6 +610,33 @@ fn concurrent_edits_keep_both_payloads() {
     );
 }
 
+#[cfg(not(target_os = "android"))]
+#[test]
+fn setup_finds_synced_widgets_without_records_and_maps_legacy_ids() {
+    let temp = TempDir::new().unwrap();
+    let first = Database::open(&temp.path().join("a")).unwrap();
+    let second = Database::open(&temp.path().join("b")).unwrap();
+    first
+        .save_dashboard(
+            "default",
+            json!({"board":[
+                {"pluginId":"system","widgetId":"clock"},
+                {"pluginId":"official.calendar","widgetId":"agenda"},
+                {"pluginId":"official.task-list","widgetId":"tasks"},
+                {"pluginId":"official.ideas","widgetId":"ideas"},
+            ]}),
+        )
+        .unwrap();
+    assert!(first.synced_plugin_ids().unwrap().is_empty());
+    for change in first.pending_sync_changes().unwrap() {
+        second.apply_remote_change(&change).unwrap();
+    }
+    assert_eq!(
+        second.synced_plugin_ids().unwrap(),
+        ["official.fragments", "official.task-list"]
+    );
+}
+
 #[test]
 fn missing_plugin_changes_replay_after_install() {
     let temp = TempDir::new().unwrap();
@@ -624,14 +651,20 @@ fn missing_plugin_changes_replay_after_install() {
         )
         .unwrap();
     let change = first.pending_sync_changes().unwrap().remove(0);
+    #[cfg(not(target_os = "android"))]
+    assert!(first.synced_plugin_ids().unwrap().is_empty());
     assert_eq!(
         second.apply_remote_change(&change).unwrap(),
         RemoteApplyOutcome::Deferred
     );
+    #[cfg(not(target_os = "android"))]
+    assert_eq!(second.synced_plugin_ids().unwrap(), ["com.example.test"]);
     second
         .register_plugin(&plugin(), &plugin_schema(1))
         .unwrap();
     assert_eq!(second.replay_deferred_changes().unwrap(), 1);
+    #[cfg(not(target_os = "android"))]
+    assert_eq!(second.synced_plugin_ids().unwrap(), ["com.example.test"]);
     assert_eq!(
         second
             .dispatch("com.example.test", "select", json!({"table":"sessions"}))

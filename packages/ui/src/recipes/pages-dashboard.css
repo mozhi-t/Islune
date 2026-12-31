@@ -1497,6 +1497,8 @@
   line-height: 1.28;
 }
 .personal-text .text-measure {
+  /* Read each trial size immediately, even with the global reduced-motion duration. */
+  transition-property: none;
   position: absolute;
   visibility: hidden;
   width: 100%;

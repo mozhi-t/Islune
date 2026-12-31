@@ -1,0 +1,400 @@
+/* Desktop first launch and the same steps inside the developer preview. */
+.setup-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 15px;
+  --ui-font-control: 14px;
+}
+
+.setup {
+  --setup-edge: clamp(32px, 6.8vw, 108px);
+  --setup-blue: light-dark(#236fd4, #72adfa);
+  display: flex;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 50% 63% at 71% 48%, light-dark(#e4efffa6, #2c41655c), transparent),
+    radial-gradient(ellipse 65% 70% at 29% 14%, light-dark(#fae9e370, #63425e29), transparent),
+    var(--surface);
+}
+
+.setup[data-welcome] {
+  --welcome-ease: var(--ease-in-out-quad, cubic-bezier(0.455, 0.03, 0.515, 0.955));
+  background:
+    radial-gradient(ellipse 35% 41% at 60% 42%, light-dark(#f2eaff9c, #7555a225), transparent),
+    radial-gradient(ellipse 32% 40% at 42% 50%, light-dark(#e3f1ffb8, #3349715c), transparent),
+    var(--surface);
+}
+
+.setup .setup-exit {
+  position: absolute;
+  top: 14px;
+  right: 18px;
+  color: var(--muted);
+  z-index: 1;
+}
+
+.setup-stage,
+.setup-footer {
+  width: min(100% - 2 * var(--setup-edge), 1140px);
+  margin-inline: auto;
+}
+
+.setup-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 6%;
+  align-items: center;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding-block: min(8vh, 70px) 20px;
+}
+
+.setup-copy {
+  min-width: 0;
+  padding: 5px;
+}
+
+.setup-copy h1,
+.setup-copy p {
+  margin: 0;
+  text-align: left;
+  text-wrap: pretty;
+}
+.setup-copy h1 {
+  font-weight: 650;
+  font-size: clamp(28px, 3vw, 40px);
+  line-height: 1.3;
+  letter-spacing: -0.025em;
+  outline: none;
+  animation: setup-focus 250ms var(--ease-out) both;
+}
+.setup-copy > p {
+  margin-top: 14px;
+  color: var(--muted);
+  max-width: 29em;
+  text-wrap: balance;
+  font-size: clamp(14px, 1.4vw, 16px);
+  line-height: 1.7;
+  animation: setup-focus 250ms 50ms var(--ease-out) both;
+}
+.setup-copy > p.setup-error {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+.setup[data-welcome] .setup-stage {
+  grid-template-columns: 1fr;
+  padding: 0;
+}
+.setup[data-welcome] .setup-copy {
+  transform: translateY(32px);
+}
+.setup[data-welcome] .setup-copy :is(h1, p) {
+  display: grid;
+  text-align: center;
+  animation: setup-focus 500ms var(--welcome-ease) both;
+}
+.setup[data-welcome] h1 {
+  font-size: clamp(48px, 6vw, 72px);
+  letter-spacing: -0.04em;
+}
+.setup[data-welcome] .setup-copy p {
+  max-width: none;
+  margin-top: 10px;
+  font-size: clamp(30px, 3.3vw, 40px);
+  line-height: 1.45;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  animation-delay: 500ms;
+}
+/* Both translations occupy the same cell so the greeting never reflows. */
+.setup[data-welcome] .setup-copy [lang] {
+  grid-area: 1 / 1;
+  justify-self: center;
+}
+.setup[data-welcome] [lang='en'] {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Each 3s pass blends for its middle second. Offset the second line
+     by 1s so that both directions read from top to bottom. */
+  .setup[data-welcome] .setup-copy [lang] {
+    animation: setup-language 3s 2s var(--welcome-ease) infinite alternate both;
+  }
+  .setup[data-welcome] .setup-copy [lang='en'] {
+    animation-direction: alternate-reverse;
+  }
+  .setup[data-welcome] .setup-copy p [lang] {
+    animation-delay: 3s;
+  }
+}
+@keyframes setup-language {
+  0%,
+  33.333% {
+    opacity: 1;
+    filter: none;
+  }
+  66.667%,
+  100% {
+    opacity: 0;
+    filter: blur(max(8px, 0.18em));
+  }
+}
+.setup[data-welcome] .setup-footer {
+  animation:
+    setup-focus 300ms 1s var(--welcome-ease) backwards,
+    setup-show 1ms 1s step-end backwards;
+}
+@keyframes setup-show {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}
+.setup-footer,
+.setup-actions,
+.setup-progress,
+.setup-toggle,
+.setup-loading,
+.setup-verified,
+.setup-retry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.setup-footer {
+  justify-content: space-between;
+  padding: 16px 5px clamp(26px, 5vh, 60px);
+}
+
+.setup-progress {
+  gap: 6px;
+}
+.setup-progress span {
+  width: clamp(15px, 1.8vw, 26px);
+  height: 4px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--muted) 20%, transparent);
+  transition: background-color 180ms var(--ease-out);
+}
+.setup-progress [data-state='done'] {
+  background: color-mix(in srgb, var(--accent) 46%, var(--surface));
+}
+.setup-progress [data-state='current'] {
+  background: var(--accent);
+}
+.setup-actions .islune-button {
+  height: 42px;
+  padding-inline: 17px;
+  gap: 8px;
+}
+.setup-actions .setup-next {
+  min-width: 110px;
+}
+.setup-options {
+  display: grid;
+  gap: 12px;
+  margin-top: 26px;
+  max-width: 390px;
+  animation: setup-focus 250ms 100ms var(--ease-out) backwards;
+}
+.setup .islune-tabs {
+  width: 100%;
+}
+.setup .islune-tabs [role='tablist'] {
+  width: 100%;
+  border-radius: var(--radius);
+}
+.setup .islune-tabs [role='tab'] {
+  flex: 1;
+  gap: 6px;
+  min-height: 36px;
+  padding-inline: 8px;
+  white-space: nowrap;
+}
+.setup .islune-tabs small {
+  font-size: 11px;
+}
+.setup-toggle {
+  justify-content: space-between;
+  padding: 8px 5px;
+  font-size: 14px;
+}
+.setup .setup-source,
+.setup-verified {
+  justify-content: start;
+  width: 100%;
+  min-height: 50px;
+  height: auto;
+  padding: 12px 16px;
+  gap: 10px;
+  font-size: 14px;
+  white-space: normal;
+  text-align: left;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.setup .setup-source:hover {
+  background: var(--surface-hover);
+}
+.setup .setup-pair {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.setup .setup-verified {
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+.setup-verified strong {
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.setup-source svg,
+.setup-verified > :not(strong) {
+  flex: none;
+}
+.setup-source svg:last-child,
+.setup-verified span {
+  margin-left: auto;
+}
+.setup .setup-recovery {
+  color: var(--muted);
+  font-size: 13px;
+  justify-self: start;
+}
+.setup-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-height: min(27vh, 240px);
+  overflow-y: auto;
+  gap: 10px;
+  padding: 3px;
+}
+.setup-list .islune-checkbox {
+  width: 100%;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.setup-list .islune-checkbox[data-selected] {
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--surface));
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+}
+.setup-list [data-slot='checkbox-control'] {
+  border-width: 1px;
+  border-radius: 5px;
+}
+.setup-list [data-slot='checkbox-control']::before {
+  border-radius: inherit;
+}
+.setup-list .islune-checkbox:not([data-selected]) [data-slot='checkbox-control'] {
+  border-color: color-mix(in srgb, var(--muted) 70%, var(--surface));
+}
+.setup-list .islune-checkbox[data-disabled][data-selected],
+.setup-list .islune-checkbox[data-disabled][data-selected] [data-slot='label'] {
+  opacity: 1;
+  color: var(--text);
+}
+.setup-list .islune-checkbox [data-slot='checkbox-content'] {
+  width: 100%;
+  gap: 9px;
+  padding: 10px;
+}
+.setup-list .islune-checkbox [data-slot='label'] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.setup-list .islune-checkbox[data-hovered]:not([data-disabled]) {
+  border-color: var(--accent);
+}
+.setup-note,
+.setup-retry,
+.setup-install,
+.setup-loading {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.setup-install {
+  display: grid;
+  gap: 8px;
+  color: var(--accent);
+}
+.setup-retry {
+  justify-content: space-between;
+}
+@keyframes setup-focus {
+  from {
+    opacity: 0;
+    filter: blur(7px);
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0);
+  }
+}
+@media (max-width: 900px) {
+  .setup {
+    --setup-edge: 36px;
+  }
+  .setup-stage {
+    grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+    gap: 3%;
+  }
+  .setup .islune-tabs [role='tab'] {
+    padding-inline: 5px;
+  }
+  .setup-actions .islune-button {
+    padding-inline: 12px;
+  }
+}
+@media (max-width: 690px) {
+  .setup {
+    --setup-edge: 20px;
+  }
+  .setup-stage {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    align-content: safe center;
+  }
+  .setup-stage .setup-art {
+    grid-row: 1;
+    width: min(100%, 160px);
+  }
+  .setup-options {
+    max-width: none;
+  }
+  .setup-footer {
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+  .setup-actions {
+    margin-left: auto;
+    flex-wrap: wrap;
+    justify-content: end;
+  }
+  .setup-actions .setup-next {
+    white-space: normal;
+    height: auto;
+    min-height: 42px;
+  }
+}

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useLayoutEffect, useRef, useState } from 'react';
 import { ImagePlus, Minus, Plus } from 'lucide-react';
 import {
   Button,
@@ -14,6 +14,8 @@ import { PhotoImage, PhotoGallery } from './PhotoGallery';
 import { assemblePhoto } from './photo-assembly';
 import { useAppStore } from '../../stores/app';
 import { prepareCardDissolve } from '../../app/card-particles';
+import { PanelTour } from '../../app/onboarding/PanelTour';
+import { TourExitContext } from '../../app/onboarding/tourSession';
 import type { Widget } from './layout';
 import { maxPhotos, photoOptions, photos, readPhoto, type PhotoRef } from './photos';
 
@@ -288,6 +290,8 @@ export function PersonalDialog({
   close: () => void;
 }) {
   const picture = item.widgetId === 'photo';
+  const practicing = !!useContext(TourExitContext) && !picture;
+  const [lesson, setLesson] = useState(0);
   const [text, setText] = useState(
     typeof item.settings.text === 'string' ? item.settings.text : '',
   );
@@ -361,7 +365,10 @@ export function PersonalDialog({
               autoFocus
               rows={4}
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                setText(e.target.value);
+                if (practicing) setLesson(e.target.value.trim() ? 1 : 0);
+              }}
             />
             <div className="text-preview" aria-hidden>
               <TextContent
@@ -429,6 +436,7 @@ export function PersonalDialog({
         <Button onClick={close}>取消</Button>
         <Button
           variant="primary"
+          data-tour={practicing ? 'apply-text' : undefined}
           disabled={busy || (!picture && !text.trim())}
           onClick={() =>
             apply(
@@ -441,6 +449,29 @@ export function PersonalDialog({
           应用
         </Button>
       </DialogFooter>
+      {practicing && (
+        <DialogFooter className="tour-hint-footer">
+          <PanelTour
+            index={lesson}
+            onChange={setLesson}
+            steps={[
+              {
+                target: '.dialog-body',
+                title: '写下想显示的文字',
+                text: '试着输入一句提醒，右侧会实时预览。向下滚动还可以调整字体、字号和对齐方式。',
+                action: text.trim() ? undefined : '输入文字',
+                input: true,
+              },
+              {
+                target: '[data-tour="apply-text"]',
+                title: '预览修改效果',
+                text: '写好后点击「应用」，看看小组件在主页上的效果。这次修改只在练习中显示。',
+                action: '点击应用',
+              },
+            ]}
+          />
+        </DialogFooter>
+      )}
     </Dialog>
   );
 }

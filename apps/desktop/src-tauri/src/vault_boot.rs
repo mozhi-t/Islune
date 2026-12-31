@@ -14,6 +14,11 @@ use zeroize::Zeroizing;
 mod adoption;
 #[cfg(not(target_os = "android"))]
 pub(crate) use adoption::{AdoptionPhase, LocalDataChoice, StorageAdoption};
+#[cfg(not(target_os = "android"))]
+#[path = "vault_boot/onboarding.rs"]
+mod onboarding;
+#[cfg(not(target_os = "android"))]
+pub(crate) use onboarding::FirstRun;
 
 use crate::{
     core::{
@@ -84,6 +89,11 @@ pub(crate) enum Unlock<'a> {
 }
 
 impl Workspace {
+    #[cfg(not(target_os = "android"))]
+    pub(crate) fn has_boot_files(&self) -> bool {
+        self.binding_path().exists() || workspace_database_path(&self.root).exists()
+    }
+
     fn binding_path(&self) -> PathBuf {
         self.root.join("vault.json")
     }

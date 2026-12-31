@@ -84,7 +84,17 @@ export const config = {
     process.env.ISLUNE_DATA_DIR = dataDirectory;
     console.log(`Native E2E data directory: ${dataDirectory}`);
   },
-  async beforeSession() {
+  async beforeSession(_config, _capabilities, specs) {
+    // Each onboarding spec needs a brand-new vault even in a full suite run.
+    // Keep that same directory when the spec restarts the desktop session.
+    if (
+      !dataDirectory &&
+      specs?.some((spec) => /[\\/]onboarding(-source)?\.e2e\.mjs$/.test(spec))
+    ) {
+      dataDirectory = await mkdtemp(join(root, '.test-runtime', 'native-onboarding-'));
+      process.env.ISLUNE_DATA_DIR = dataDirectory;
+      console.log(`First launch data directory: ${dataDirectory}`);
+    }
     for (const port of [4444, 4445])
       if (await portOpen(port))
         throw new Error(

@@ -18,6 +18,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Button, Modal, Tabs, useReducedUiMotion } from '@islune/ui';
 import { call } from '../services/core';
 import { useAppStore } from '../stores/app';
+import { PanelTour } from '../app/onboarding/PanelTour';
 import { UpdateProgress, useSoftwareUpdate } from '../shell/SoftwareUpdate';
 import { dissolveNotices, prepareNoticeSlide } from './notification-motion';
 import './notification-center.css';
@@ -164,9 +165,11 @@ export function NotificationCenter({
 
 function Panel({ close }: { close: () => void }) {
   const { change, open, action, update } = useNoticeActions(close);
+  const touring = useAppStore((s) => !!s.tour);
   const reduced = useReducedUiMotion();
   const transition = { duration: reduced ? 0.1 : 0.18, ease: [0.23, 1, 0.32, 1] } as const;
   const [filter, setFilter] = useState('全部');
+  const [lesson, setLesson] = useState(0);
   const [clearing, setClearing] = useState(false);
   const [dissolving, setDissolving] = useState<{
     rows: Notice[];
@@ -250,13 +253,17 @@ function Panel({ close }: { close: () => void }) {
             variant="outline"
             className="notice-clear"
             title={'清空' + filter + '通知'}
-            disabled={clearing || !visible.length || !!query.error}
+            disabled={touring || clearing || !visible.length || !!query.error}
             onClick={() => void remove(visible.map((n) => n.id))}
           >
             <Trash2 size={16} />
             清空
           </Button>
-          <Button variant="outline" disabled={clearing || !unread} onClick={() => void change()}>
+          <Button
+            variant="outline"
+            disabled={touring || clearing || !unread}
+            onClick={() => void change()}
+          >
             <CheckCheck size={16} />
             全部标记为已读
           </Button>
@@ -283,6 +290,7 @@ function Panel({ close }: { close: () => void }) {
             );
           }
           setFilter(next);
+          if (touring) setLesson(1);
         }}
       >
         <Tabs.ListContainer>
@@ -297,7 +305,13 @@ function Panel({ close }: { close: () => void }) {
           </Tabs.List>
         </Tabs.ListContainer>
         <Tabs.Panel id={filter} className="notice-panel">
-          <motion.div key={filter} ref={list} className="notice-list" inert={clearing} layoutScroll>
+          <motion.div
+            key={filter}
+            ref={list}
+            className="notice-list"
+            inert={touring || clearing}
+            layoutScroll
+          >
             <AnimatePresence initial={false} mode="popLayout">
               {query.error ? (
                 <div className="notice-empty">
@@ -400,6 +414,38 @@ function Panel({ close }: { close: () => void }) {
           </motion.div>
         </Tabs.Panel>
       </Tabs>
+      {touring && (
+        <PanelTour
+          index={lesson}
+          onChange={setLesson}
+          steps={[
+            {
+              target: '.notice-tabs [role="tablist"]',
+              title: '按状态筛选通知',
+              text:
+                filter === '未读'
+                  ? '点击「全部」回到完整列表。切换分类不会把消息标为已读。'
+                  : '点击「未读」查看待处理的提醒。分类旁的数字是通知数量。',
+              action: '切换分类',
+            },
+            {
+              target: '.notice-panel',
+              title: filter === '全部' ? '查看全部通知' : `查看${filter}通知`,
+              text: query.error
+                ? '暂时无法加载通知。可以继续练习，稍后再从侧栏打开通知中心。'
+                : visible.length
+                  ? '点击消息可标为已读或打开相关内容。练习不会更改通知状态。'
+                  : '这个分类暂时没有通知。你可以切换分类，查看本机最近 15 天的提醒。',
+            },
+            {
+              target: '.notice-heading .dialog-close',
+              title: '返回主窗口',
+              text: '「清空」只移除当前分类的通知，标记已读会保留消息。按 Esc 也能关闭。',
+              action: '点击关闭',
+            },
+          ]}
+        />
+      )}
     </>
   );
 }

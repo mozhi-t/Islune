@@ -20,6 +20,8 @@ interface Props {
   editing: boolean;
   expandable?: boolean;
   selected?: string;
+  practiceId?: string;
+  removable?: boolean;
   onRemove: (item: Widget) => void;
   onGrowRows?: (rows: number) => void;
   onChange: (items: Widget[]) => void;
@@ -70,6 +72,8 @@ export function WidgetGrid({
   editing,
   expandable = false,
   selected,
+  practiceId,
+  removable = true,
   onRemove,
   onGrowRows,
   onChange,
@@ -261,6 +265,7 @@ export function WidgetGrid({
     const dx = rawDx;
     const dy = rawDy + scrollDelta;
     const removing =
+      removable &&
       !corner &&
       Math.hypot(rawDx, rawDy) > 5 &&
       clientX >= rect.left &&
@@ -337,6 +342,7 @@ export function WidgetGrid({
                 className="widget"
                 data-id={item.widgetId}
                 data-instance={item.instanceId}
+                data-tour={item.instanceId === practiceId ? 'practice-widget' : undefined}
                 data-plugin={item.pluginId}
                 data-moving={active && !preview.corner}
                 data-active={active}
@@ -370,7 +376,7 @@ export function WidgetGrid({
                     return;
                   }
                   if (!editing || gesture.current) return;
-                  if (e.key === 'Delete') {
+                  if (removable && e.key === 'Delete') {
                     onRemove(item);
                     return;
                   }
@@ -409,12 +415,15 @@ export function WidgetGrid({
       </div>
       <div
         className="trash-haze"
-        data-visible={!!preview && !preview.corner}
+        data-visible={removable && !!preview && !preview.corner}
         data-hot={preview?.removing}
         aria-hidden
       >
         <div ref={trash} className="trash-target">
           <Trash2 size={32} strokeWidth={1.8} />
+          {practiceId && removable && preview && !preview.corner && (
+            <span className="tour-drop-label">{preview.removing ? '松手删除' : '拖到这里'}</span>
+          )}
         </div>
       </div>
     </div>

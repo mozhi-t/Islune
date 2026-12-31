@@ -105,6 +105,7 @@ async function runPreview(
   request: Request,
   update: (progress: Progress) => void,
   clone: boolean,
+  empty: boolean,
 ): Promise<Outcome> {
   async function stage(step: Step, count?: Progress['count'], duration = 400) {
     update({ step, count });
@@ -115,6 +116,11 @@ async function runPreview(
     case 'begin':
       await stage('connection');
       await stage('bucket');
+      if (empty) {
+        await stage('initialize');
+        await stage('seed');
+        return { state: 'ready' };
+      }
       return { state: 'recoveryKey', vaultId: 'verification-preview' };
     case 'recoveryKey':
       await stage('key');
@@ -167,13 +173,15 @@ export function StorageVerification({
   passphraseSet = false,
   onClose,
   onRefresh,
+  onVerified,
 }: {
   resume?: boolean;
-  preview?: boolean | { clone: LocalDataChoice };
+  preview?: boolean | 'empty' | { clone: LocalDataChoice };
   cloudKeyBackupEnabled?: boolean;
   passphraseSet?: boolean;
   onClose: () => void;
   onRefresh?: () => void;
+  onVerified?: () => void;
 }) {
   const clonePreview = typeof preview === 'object' ? preview.clone : undefined;
   const running = useRef(false);
@@ -233,7 +241,7 @@ export function StorageVerification({
       };
       let outcome: Outcome;
       if (preview) {
-        outcome = await runPreview(request, update, !!clonePreview);
+        outcome = await runPreview(request, update, !!clonePreview, preview === 'empty');
       } else {
         unsubscribe = await listen<Progress & { id: string }>(
           'storage-verification-progress',
@@ -255,6 +263,7 @@ export function StorageVerification({
       ) {
         setExitProtected(false);
         setExitWarning('');
+        onVerified?.();
         setView({
           kind: 'complete',
           synchronized: outcome.state === 'synced' || synchronized,
@@ -317,6 +326,7 @@ export function StorageVerification({
         setPaired(!!adoption.paired);
         if (adoption.phase === 'ready') void execute({ action: 'resume' });
         if (adoption.phase === 'complete') {
+          onVerified?.();
           setExitProtected(false);
           setView({ kind: 'complete', synchronized: true });
         }
