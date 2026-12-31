@@ -5,6 +5,8 @@ import { Download, FolderOpen, RefreshCw } from 'lucide-react';
 import { Badge, Button, ButtonGroup, PageLoading, QueryError, Tabs } from '@islune/ui';
 import { call } from '../../services/core';
 import { useAppStore } from '../../stores/app';
+import { MarketTour } from '../../app/onboarding/MarketTour';
+import { useMarketTour } from '../../app/onboarding/useMarketTour';
 import { PluginIdentity, PluginSearch } from './PluginControls';
 import { usePluginInstall } from './PluginInstall';
 import { usePluginInstallProtection } from './usePluginInstallProtection';
@@ -20,6 +22,8 @@ import './plugins.css';
 export default function PluginMarketplace() {
   const native = isTauri();
   const [search, setSearch] = useState('');
+  const [lesson, setLesson] = useMarketTour();
+  const [category, setCategory] = useState('catalog');
   const [busy, setBusy] = useState(false);
   const notify = useAppStore((state) => state.notify);
   const protection = usePluginInstallProtection();
@@ -78,7 +82,13 @@ export default function PluginMarketplace() {
       <h1>插件市场</h1>
       <PluginSearch label="搜索插件" value={search} onChange={setSearch} />
       <QueryError error={plugins.error} retry={plugins.refetch} />
-      <Tabs defaultSelectedKey="catalog">
+      <Tabs
+        selectedKey={category}
+        onSelectionChange={(key) => {
+          setCategory(String(key));
+          if (lesson === 0) setLesson(1);
+        }}
+      >
         <Tabs.ListContainer>
           <Tabs.List aria-label="插件市场分类">
             <Tabs.Tab id="catalog">
@@ -274,6 +284,14 @@ export default function PluginMarketplace() {
           )}
         </Tabs.Panel>
       </Tabs>
+      {lesson !== null && (
+        <MarketTour
+          index={lesson}
+          onChange={setLesson}
+          local={category === 'third'}
+          allowed={allowed}
+        />
+      )}
       {dialog}
       {protection.prompt}
     </main>

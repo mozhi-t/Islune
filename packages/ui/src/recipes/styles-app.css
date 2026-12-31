@@ -1653,6 +1653,28 @@
   line-height: 1.6;
 }
 
+.clone-instructions {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.clone-instructions h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.clone-instructions ol {
+  padding-inline-start: 1.5em;
+  list-style: decimal;
+  color: var(--muted);
+}
+
+.clone-instructions li {
+  margin-top: 5px;
+}
+
 .clone-time {
   display: grid;
   justify-self: center;

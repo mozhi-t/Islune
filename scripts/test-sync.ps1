@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Prepare', 'Start', 'Stop', 'Run', 'Native')]
+    [ValidateSet('Prepare', 'Start', 'Stop', 'Run', 'Native', 'Onboarding')]
     [string]$Action = 'Run',
     [switch]$KeepRunning,
     [ValidateRange(1, 65534)]
@@ -21,7 +21,8 @@ $goVersion = 'go1.24.2'
 $sourceCommit = '0d7408fc9969caf07de6a8c3a84f9fbb10a6739e'
 $testEndpoint = "http://127.0.0.1:$Port"
 # Desktop enrollment starts with an empty bucket. Never share it with another vault.
-$testBucket = if ($Action -eq 'Native') { 'islune-native-' + [Guid]::NewGuid().ToString('N') } else { 'islune-test' }
+$native = $Action -in @('Native', 'Onboarding')
+$testBucket = if ($native) { 'islune-native-' + [Guid]::NewGuid().ToString('N') } else { 'islune-test' }
 
 # Public, disposable credentials. This server binds to loopback only.
 $environmentValues = @{
@@ -202,8 +203,9 @@ try {
     try {
         Push-Location $projectRoot
         try {
-            if ($Action -eq 'Native') {
-                Invoke-CheckedNative pnpm @('test:desktop:windows', '-Spec', 'tests/e2e/native/sync-core.e2e.mjs')
+            if ($native) {
+                $spec = if ($Action -eq 'Onboarding') { 'onboarding-source' } else { 'sync-core' }
+                Invoke-CheckedNative pnpm @('test:desktop:windows', '-Spec', "tests/e2e/native/$spec.e2e.mjs")
             } else {
                 Invoke-CheckedNative node @('scripts/rust.mjs', 'test', '-p', 'islune', 'minio_', '--locked', '--', '--ignored', '--nocapture')
             }

@@ -1,5 +1,6 @@
 import { Channel } from '@tauri-apps/api/core';
 import { call } from '../../services/core';
+import type { SetupPreferences } from '../../app/onboarding/setup';
 
 export const prefix = 'islune://sync/clone/v1/';
 export function isCloneLink(text: string) {
@@ -62,7 +63,7 @@ export type LocalData = 'merge' | 'discard';
 type ReceiveRequest =
   | { action: 'connect'; link: string }
   | { action: 'poll' | 'cancel' }
-  | { action: 'apply'; localData?: LocalData };
+  | { action: 'apply'; localData?: LocalData; firstRun?: SetupPreferences };
 
 export function receive<T>(
   jobId: string,

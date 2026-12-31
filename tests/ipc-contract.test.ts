@@ -30,6 +30,7 @@ it('gates every application IPC command through the Tauri ACL', () => {
   for (const name of ['capture', 'marketplace', 'notification-popup', 'storage-maintenance']) {
     const permissions = JSON.parse(read('capabilities/' + name + '.json')).permissions as string[];
     expect(permissions.filter((p) => p.startsWith('allow-sync-clone-'))).toEqual([]);
+    expect(permissions.filter((p) => p.startsWith('allow-onboarding-'))).toEqual([]);
   }
   expect(JSON.parse(read('tauri.conf.json')).plugins['deep-link'].desktop.schemes).toEqual([
     'islune',

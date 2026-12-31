@@ -1,0 +1,376 @@
+.setup-preview,
+.setup-preview .modal__container,
+.setup-preview .modal__dialog {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  backdrop-filter: none;
+  overflow: hidden;
+}
+.setup-preview .modal__dialog {
+  position: relative;
+  display: block;
+}
+.tour-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 800;
+  pointer-events: none;
+  isolation: isolate;
+}
+.tour-overlay[data-menu='true'] {
+  /* React Aria sets an inline 100000 on the portalled context menu. */
+  z-index: 100001;
+}
+.tour-overlay[data-covered],
+.tour-overlay[inert],
+.tour-overlay[data-waiting] > * {
+  visibility: hidden;
+}
+/* Keep the previous geometry for the return trip. Even a 0.01ms inherited
+   visibility transition can otherwise expose both sets of controls in WebKit. */
+.tour-overlay:is([inert], [data-covered]),
+.tour-overlay:is([inert], [data-covered]) * {
+  transition-property: none;
+}
+.tour-overlay[data-waiting],
+.tour-overlay[data-centered='true'],
+.tour-overlay[data-missing='true'] {
+  background: rgb(13 19 34 / 44%);
+}
+.tour-overlay[data-missing='true'] .tour-panel {
+  left: 50%;
+  top: 50%;
+  translate: none !important;
+  transform: translate(-50%, -50%) !important;
+}
+.tour-overlay[data-missing='true'] > svg {
+  display: none;
+}
+/* The storage editor is a shared sheet portalled above this preview. */
+.setup-preview {
+  z-index: 90;
+}
+.tour-overlay > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.tour-overlay [data-tour-box],
+.tour-panel {
+  transition: none;
+}
+.tour-overlay mask {
+  forced-color-adjust: none;
+}
+.tour-overlay > svg > rect[mask] {
+  fill: rgb(13 19 34 / 44%);
+}
+/* Animate rectangle geometry, supported in both WebView2 and WebKit. */
+.tour-overlay [data-tour-box] {
+  x: var(--tour-x, 0px);
+  y: var(--tour-y, 0px);
+  width: var(--tour-width, 0px);
+  height: var(--tour-height, 0px);
+  rx: calc(var(--radius) - 1px);
+  ry: calc(var(--radius) - 1px);
+}
+.tour-overlay > svg > [data-tour-box]:not(.tour-frame) {
+  fill: none;
+  stroke: color-mix(in srgb, var(--surface) 82%, transparent);
+  stroke-width: 6px;
+}
+.tour-frame {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2px;
+}
+.tour-panel {
+  position: absolute;
+  left: 0;
+  top: 0;
+  container-type: inline-size;
+  pointer-events: auto;
+  outline: none;
+  width: min(352px, 100vw - 28px);
+  max-height: calc(100dvh - 28px);
+  overflow: auto;
+  border-radius: var(--radius);
+  padding: 22px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 16px 60px rgb(0 0 0 / 18%);
+  border: 1px solid var(--border);
+}
+.tour-panel [aria-live] > span {
+  display: block;
+  font-size: 12px;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.tour-copy h2 {
+  margin: 8px 0;
+  font-size: 20px;
+  font-weight: 630;
+}
+.tour-copy p {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.7;
+  /* Keep the footer in place when switching between short instructions. */
+  min-block-size: 3lh;
+  margin: 0;
+  text-wrap: pretty;
+}
+.tour-panel footer {
+  display: flex;
+  align-items: center;
+  margin-top: 20px;
+  gap: 8px;
+}
+.tour-panel footer .islune-button:first-child {
+  margin-right: auto;
+  color: var(--muted);
+}
+.tour-overlay[data-centered='true'] .tour-panel {
+  text-align: center;
+  padding: 28px;
+}
+.tour-check {
+  display: block;
+  width: 46px;
+  height: 46px;
+  margin: 0 auto 14px;
+  padding: 11px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border-radius: 50%;
+}
+.tour-overlay[data-centered='true'] .tour-copy p {
+  min-block-size: 0;
+  text-wrap: balance;
+}
+.tour-overlay[data-centered='true'] footer .islune-button {
+  flex: 1;
+}
+/* Keep dialog lessons in the same focus scope as the controls being taught. */
+.dialog-content:has(.tour-hint) {
+  position: relative;
+  gap: 0;
+}
+.dialog-footer.tour-hint-footer {
+  display: block;
+  border: 0;
+  padding: 0;
+}
+.tour-panel-frame {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 3;
+  pointer-events: none;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--surface) 80%, transparent);
+}
+.tour-hint {
+  flex: 0 0 auto;
+  margin: 12px 16px 16px;
+  padding: 14px 16px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--surface));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface));
+  color: var(--text);
+}
+.notification-center:has(.tour-hint) .notice-tabs {
+  padding-bottom: 4px;
+}
+.tour-hint-heading,
+.tour-hint-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tour-hint-heading {
+  flex-wrap: wrap-reverse;
+  justify-content: space-between;
+}
+.tour-hint-heading span {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+.tour-hint-heading h3 {
+  margin: 0;
+  order: -1;
+  font-size: 16px;
+  font-weight: 630;
+}
+.tour-hint p {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+  margin: 5px 0 0;
+  text-wrap: balance;
+}
+.tour-hint-controls {
+  justify-content: flex-end;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.tour-hint-controls .islune-button:first-child {
+  margin-right: auto;
+  color: var(--muted);
+}
+.tour-hint-footer {
+  container-type: inline-size;
+}
+@container (width > 660px) {
+  .tour-hint-footer .tour-hint {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+  }
+  .tour-hint-footer .tour-hint-controls {
+    flex-shrink: 0;
+    margin: 0 0 0 auto;
+  }
+}
+.tour-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding-inline: 6px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+@container (width < 245px) {
+  .tour-copy h2 {
+    font-size: 18px;
+  }
+  .tour-panel footer {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .tour-panel footer > :last-child {
+    grid-column: 1 / -1;
+    justify-content: center;
+    width: 100%;
+  }
+}
+.dashboard-grid.expandable .dashboard-board:has([data-tour='practice-widget']) {
+  margin-block-end: 12px;
+}
+[data-tour='practice-widget'] {
+  scroll-margin-block: 8px;
+}
+/* The grid retains pointer capture and draws the real drag and trash feedback. */
+body:has(.dashboard-grid[data-drag='true']) .tour-overlay {
+  visibility: hidden;
+}
+.trash-target:has(.tour-drop-label) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 14%);
+}
+.trash-target:has(.tour-drop-label) svg {
+  width: 23px;
+  height: 23px;
+}
+.tour-drop-label {
+  font-size: 13px;
+  font-weight: 550;
+}
+.trash-haze[data-hot='true'] .trash-target:has(.tour-drop-label) {
+  color: var(--danger);
+  border-color: currentColor;
+}
+.example:has(.widget-option:disabled) .example-card {
+  opacity: 0.45;
+}
+@media (forced-colors: active) {
+  .tour-panel-frame {
+    border-color: Highlight;
+  }
+  .tour-frame {
+    stroke: Highlight;
+  }
+  .tour-panel {
+    border: 2px solid Highlight;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.reduce-motion) .tour-panel-frame {
+    transition:
+      transform 250ms var(--ease-in-out),
+      width 250ms var(--ease-in-out),
+      height 250ms var(--ease-in-out);
+  }
+  .tour-overlay[data-travel='direct'],
+  .tour-overlay[data-travel='from-center'] {
+    --tour-x-timing: 250ms var(--ease-in-out);
+    --tour-y-timing: var(--tour-x-timing);
+  }
+  /* Round the corner between a navigation link and a wide settings row. */
+  .tour-overlay[data-travel='vertical-first'] {
+    --tour-x-timing: 180ms 100ms ease-in-out;
+    --tour-y-timing: 180ms ease-in-out;
+  }
+  .tour-overlay[data-travel='horizontal-first'],
+  .tour-overlay[data-travel='cross'] .tour-panel {
+    --tour-x-timing: 180ms ease-in-out;
+    --tour-y-timing: 180ms 100ms ease-in-out;
+  }
+  /* When switching sides, bend the two trajectories in opposite directions. */
+  .tour-overlay[data-travel='cross'] {
+    --tour-x-timing: 180ms 50ms ease-in-out;
+    --tour-y-timing: 180ms ease-in-out;
+  }
+  :root:not(.reduce-motion)
+    .tour-overlay[data-travel]:not([data-travel='from-center'])
+    [data-tour-box] {
+    /* Keep both dimensions on the same curve so square icons stay square. */
+    transition:
+      x var(--tour-x-timing),
+      y var(--tour-y-timing),
+      width var(--tour-x-timing),
+      height var(--tour-x-timing);
+  }
+  :root:not(.reduce-motion) .tour-overlay[data-travel] .tour-panel {
+    transition:
+      translate var(--tour-x-timing),
+      transform var(--tour-y-timing);
+  }
+  :root:not(.reduce-motion) .tour-copy,
+  :root:not(.reduce-motion) .tour-hint p {
+    animation: tour-copy 180ms var(--ease-out) backwards;
+  }
+  :root:not(.reduce-motion) .tour-overlay[data-travel] .tour-copy {
+    animation-delay: 70ms;
+  }
+  :root:not(.reduce-motion) .tour-overlay[data-waiting] .tour-copy {
+    animation-play-state: paused;
+  }
+}
+@keyframes tour-copy {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+  }
+}

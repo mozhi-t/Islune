@@ -43,7 +43,7 @@ export function assertDenied(result, expectedCode) {
     );
 }
 
-export async function initializeVaultIfNeeded() {
+export async function initializeVaultIfNeeded({ addSource = false } = {}) {
   await browser.waitUntil(
     async () => {
       for (const handle of await browser.getWindowHandles()) {
@@ -81,29 +81,38 @@ export async function initializeVaultIfNeeded() {
     'database_request',
     'backup_now',
     'plugin_list',
+    'onboarding_catalog',
+    'onboarding_install_plugin',
     'file_import',
     'plugin:dialog|open',
     'plugin:webview|create_webview_window',
   ]) {
     assertDenied(await invokeResult(command));
   }
-  await $('button=快速配置同步').click();
+  for (const heading of ['h1*=你好', 'h1=选择语言', 'h1=选择外观', 'h1=关闭窗口时']) {
+    await $(heading).waitForDisplayed();
+    await $('.setup-next').waitForClickable();
+    await $('.setup-next').click();
+  }
+  await $('button*=从原设备快速配置').click();
   await $('[role="dialog"] textarea').waitForDisplayed();
+  assert.equal(await $$('.clone-instructions li').length, 4);
   await $('button=取消').click();
   await $('[role="dialog"]').waitForExist({ reverse: true });
-  await $('button=创建数据库').click();
+  await $(addSource ? 'button=添加存储源' : 'button*=仅创建本地数据库').click();
   await browser.waitUntil(
     async () => {
       for (const handle of await browser.getWindowHandles()) {
-        await browser.switchToWindow(handle);
-        if (
-          await browser.execute(
-            () =>
-              window.__ISLUNE_VAULT_LOCKED__ !== true &&
-              Boolean(window.__TAURI_INTERNALS__?.invoke),
+        try {
+          await browser.switchToWindow(handle);
+          if (
+            await browser.execute(
+              () => window.__TAURI_INTERNALS__?.metadata?.currentWindow?.label === 'main',
+            )
           )
-        ) {
-          return true;
+            return true;
+        } catch (error) {
+          if (!/no such window|target window already closed/i.test(error.message)) throw error;
         }
       }
       return false;
@@ -112,9 +121,9 @@ export async function initializeVaultIfNeeded() {
   );
 }
 
-export async function waitForMain() {
+export async function waitForMain(options) {
   await browser.setTimeout({ script: 60000 });
-  await initializeVaultIfNeeded();
+  await initializeVaultIfNeeded(options);
   const information = await invoke('data_info');
   assert.match(
     information.databasePath,
@@ -125,20 +134,27 @@ export async function waitForMain() {
   await recordNativeBaseline();
 }
 
-export async function completeOnboarding() {
+export async function enterOnboardingTour() {
   await waitForMain();
   const completed = await invoke('setting_get', { key: 'onboarding.completed' });
-  if (!completed) {
-    await $('//*[@role="dialog"]//*[contains(text(),"欢迎来到")]').waitForDisplayed();
-    await $('//*[@role="dialog"]//button[normalize-space(.)="继续"]').click();
-    await $('//*[@role="dialog"]//*[contains(text(),"让 Islune 适合你")]').waitForDisplayed();
-    await $('//*[@role="dialog"]//button[normalize-space(.)="继续"]').click();
-    await $('//*[@role="dialog"]//*[contains(text(),"你的数据，由你掌握")]').waitForDisplayed();
-    await $('//*[@role="dialog"]//button[normalize-space(.)="进入主页"]').click();
-    await $('//*[@role="dialog"]//button[normalize-space(.)="进入主页"]').waitForDisplayed({
-      reverse: true,
-    });
+  if (completed !== false) return false;
+  if ((await invoke('setting_get', { key: 'onboarding.step' })) === 'plugins') {
+    await $('[data-step="plugins"]').waitForDisplayed({ timeout: 30000 });
+    await $('.setup-next').waitForClickable({ timeout: 45000 });
+    await $('.setup-next').click();
   }
+  await $('button=进入 Islune').waitForClickable();
+  await $('button=进入 Islune').click();
+  await $('.startup-splash').waitForDisplayed();
+  await $('.tour-panel').waitForDisplayed({ timeout: 30000 });
+  return true;
+}
+
+export async function completeOnboarding() {
+  if (!(await enterOnboardingTour())) return;
+  await $('button=跳过').click();
+  await $('.tour-panel').waitForExist({ reverse: true });
+  await $('.app').waitForDisplayed();
 }
 
 export async function navigate(path) {

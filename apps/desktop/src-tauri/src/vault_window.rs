@@ -21,7 +21,7 @@ use crate::{
         vault::VaultKey,
     },
     state::AppState,
-    vault_boot::{AdoptionPhase, Unlock, Workspace},
+    vault_boot::{AdoptionPhase, FirstRun, Unlock, Workspace},
 };
 
 const LOCKED: &str = "vault-locked";
@@ -107,6 +107,7 @@ pub(crate) async fn initialize_paired(
     app: &AppHandle,
     verified: &crate::core::sync_core::pairing::Verified,
     job: uuid::Uuid,
+    first_run: FirstRun,
 ) -> CoreResult<()> {
     let controller = app.state::<Controller>();
     let _busy = controller
@@ -120,6 +121,7 @@ pub(crate) async fn initialize_paired(
         &controller.workspace,
         std::sync::Arc::new(SystemSecretStore),
         job,
+        first_run,
     )?;
     controller.set_status("starting", "", "正在重新启动并进行首次同步");
     Ok(())
@@ -185,10 +187,18 @@ fn show_locked(app: &AppHandle) {
     if ready(app) || app.get_webview_window(LOCKED).is_some() {
         return;
     }
+    let fresh = can_initialize(app);
     let builder = WebviewWindowBuilder::new(app, LOCKED, WebviewUrl::App("index.html".into()))
-        .title("Islune · 数据库")
-        .inner_size(600., 660.)
-        .min_inner_size(420., 420.)
+        .title(if fresh {
+            "Islune"
+        } else {
+            "Islune · 数据库"
+        })
+        .inner_size(if fresh { 1080. } else { 600. }, 660.)
+        .min_inner_size(
+            if fresh { 780. } else { 420. },
+            if fresh { 600. } else { 420. },
+        )
         .center()
         .initialization_script("window.__ISLUNE_VAULT_LOCKED__ = true;");
     match crate::window_privacy::build(app, builder, true) {
@@ -203,10 +213,12 @@ fn show_locked(app: &AppHandle) {
 
 pub(crate) fn begin(app: &AppHandle) {
     let controller = app.state::<Controller>();
-    if controller
-        .workspace
-        .storage_adoption()
-        .is_ok_and(|job| job.is_none())
+    // Let unlock determine VAULT_NEW before showing any splash on a new device.
+    if controller.workspace.has_boot_files()
+        && controller
+            .workspace
+            .storage_adoption()
+            .is_ok_and(|job| job.is_none())
     {
         match main_builder(app)
             .map(|builder| builder.initialization_script("window.__ISLUNE_STARTUP__ = true;"))
@@ -235,7 +247,10 @@ pub(crate) async fn startup_load(app: AppHandle) -> CoreResult<Option<CoreError>
 
 enum Action {
     Retry,
-    Initialize,
+    Initialize {
+        first_run: FirstRun,
+        add_source: bool,
+    },
     Recover {
         key: VaultKey,
         backup: Option<PathBuf>,
@@ -282,9 +297,16 @@ async fn attempt_locked(app: &AppHandle, action: Action) -> CoreResult<()> {
             };
         }
         let controller = worker.state::<Controller>();
+        let mut setup = None;
         let (unlock, remote) = match action {
             Action::Retry => (Unlock::Retry, None),
-            Action::Initialize => (Unlock::Initialize, None),
+            Action::Initialize {
+                first_run,
+                add_source,
+            } => {
+                setup = Some((first_run, add_source));
+                (Unlock::Initialize, None)
+            }
             Action::Recover {
                 key,
                 ref backup,
@@ -298,6 +320,9 @@ async fn attempt_locked(app: &AppHandle, action: Action) -> CoreResult<()> {
             ),
         };
         let db = controller.workspace.unlock(&SystemSecretStore, unlock)?;
+        if let Some((first_run, add_source)) = setup {
+            first_run.start(&db, if add_source { "add" } else { "plugins" })?;
+        }
         let state = crate::build_state(&worker, controller.workspace.root.clone(), db)?;
         if let Some(remote) = remote {
             let (request, envelope) = *remote;
@@ -433,8 +458,19 @@ pub(crate) async fn vault_retry(app: AppHandle) -> CoreResult<()> {
 }
 
 #[tauri::command]
-pub(crate) async fn vault_initialize(app: AppHandle) -> CoreResult<()> {
-    attempt(&app, Action::Initialize).await
+pub(crate) async fn vault_initialize(
+    app: AppHandle,
+    first_run: FirstRun,
+    add_source: bool,
+) -> CoreResult<()> {
+    attempt(
+        &app,
+        Action::Initialize {
+            first_run,
+            add_source,
+        },
+    )
+    .await
 }
 
 async fn pick(app: &AppHandle, name: &str, extensions: &[&str]) -> CoreResult<PathBuf> {

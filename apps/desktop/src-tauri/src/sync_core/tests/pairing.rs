@@ -102,7 +102,13 @@ fn minio_pairing_authorizes_one_device_and_bootstraps_a_fresh_workspace() {
         let (target_dir, target, store) = local();
         let job = Uuid::new_v4();
         let verified = peer.verify(&|_, _| {}).await.unwrap();
-        verified.initialize(&target, store.clone(), job).unwrap();
+        let first_run = serde_json::from_value(serde_json::json!({
+            "theme":"system", "closeMode":"ask", "reduceMotion":false
+        }))
+        .unwrap();
+        verified
+            .initialize(&target, store.clone(), job, first_run)
+            .unwrap();
         let pending =
             std::fs::read_to_string(target_dir.path().join("sync/storage-adoption.json")).unwrap();
         assert!(!pending.contains(&std::env::var("ISLUNE_TEST_S3_SECRET_KEY").unwrap()));
@@ -115,6 +121,11 @@ fn minio_pairing_authorizes_one_device_and_bootstraps_a_fresh_workspace() {
             "PAIRING_USED"
         );
         let joined = open(&target, store, Unlock::Retry);
+        assert_eq!(
+            joined.db.get_setting("onboarding.completed").unwrap(),
+            false
+        );
+        assert_eq!(joined.db.get_setting("onboarding.step").unwrap(), "storage");
         let config = joined.current_config().unwrap();
         assert_eq!(config.vault_id, owner_status.config.vault_id);
         assert_eq!(
@@ -145,6 +156,11 @@ fn minio_pairing_authorizes_one_device_and_bootstraps_a_fresh_workspace() {
         assert!(!joined.current_config().unwrap().enabled);
         *joined.config.lock().unwrap() = original;
         resume(&joined, job).await;
+        assert_eq!(
+            joined.db.synced_plugin_ids().unwrap(),
+            ["org.example.library"]
+        );
+        assert_eq!(joined.db.get_setting("onboarding.step").unwrap(), "storage");
         owner.sync_now().await.unwrap();
         let (objects, endpoint) = share.cleanup_handle();
         objects.try_remove(endpoint.as_ref()).await.unwrap();

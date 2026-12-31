@@ -1,0 +1,339 @@
+/* Illustrations use the width of the artwork, independent of the host window. */
+.setup-art {
+  position: relative;
+  width: min(100%, 380px);
+  aspect-ratio: 1.3;
+  container-type: inline-size;
+  justify-self: center;
+  pointer-events: none;
+  user-select: none;
+  animation: setup-art-in 300ms 60ms var(--ease-out) backwards;
+}
+.setup-art > *,
+.setup-window > * {
+  position: absolute;
+}
+.setup-paper,
+.setup-blue,
+.setup-window {
+  display: grid;
+  place-items: center;
+  border-radius: 5cqw;
+  corner-shape: var(--ui-corner-shape);
+  box-shadow:
+    0 4cqw 9cqw -3cqw #25477730,
+    0 1cqw 2.8cqw -1cqw #20375921;
+}
+.setup-paper,
+.setup-window {
+  color: var(--setup-blue);
+  background: linear-gradient(140deg, light-dark(white, #393f4c), light-dark(#f8fbff, #2b3039));
+  border: 1px solid light-dark(white, #494e59);
+}
+.setup-blue {
+  background: linear-gradient(145deg, #64abff, #236fdf 77%);
+  color: white;
+  box-shadow:
+    0 3cqw 8cqw -2cqw #135dc345,
+    inset 0 1px 2px #ffffff94;
+}
+.setup-art svg {
+  width: 48%;
+  height: 48%;
+  stroke-width: 1.65;
+}
+.setup-bubble {
+  left: 48%;
+  top: 15%;
+  width: 33%;
+  aspect-ratio: 1.12;
+  border-radius: 7cqw 7cqw 1.5cqw 7cqw;
+  font-weight: 600;
+  font-size: 15cqw;
+  transform: rotate(7deg);
+  animation: setup-reply 400ms 100ms var(--ease-out) backwards;
+}
+.setup-bubble.setup-blue {
+  left: 17%;
+  top: 36%;
+  width: 39%;
+  border-radius: 8cqw 8cqw 8cqw 1.5cqw;
+  transform: rotate(-6deg);
+  animation-delay: 240ms;
+}
+.setup-art .setup-translate {
+  top: 63%;
+  left: 62%;
+  width: 10%;
+  height: auto;
+  color: var(--setup-blue);
+  animation: setup-art-in 300ms 380ms var(--ease-out) backwards;
+}
+.setup-window {
+  top: 25%;
+  left: 16%;
+  width: 61%;
+  aspect-ratio: 1.44;
+  overflow: hidden;
+  border-radius: 4cqw;
+  animation: setup-window-in 400ms 180ms var(--ease-out) backwards;
+}
+.setup-window[data-dark='true'] {
+  left: 30%;
+  top: 14%;
+  background: linear-gradient(145deg, #454d63, #262b3b);
+  color: #ddd;
+  border-color: #495268;
+  animation-delay: 70ms;
+}
+.setup-window > div {
+  display: flex;
+  gap: 1.1cqw;
+  top: 9%;
+  left: 6%;
+}
+.setup-window i {
+  display: block;
+  background: currentColor;
+  border-radius: 1cqw;
+  opacity: 0.22;
+}
+.setup-window > div i {
+  width: 1.8cqw;
+  height: 1.8cqw;
+  border-radius: 50%;
+  opacity: 0.36;
+}
+.setup-window > aside {
+  top: 24%;
+  left: 6%;
+  display: grid;
+  gap: 2cqw;
+}
+.setup-window > aside i {
+  width: 4.6cqw;
+  height: 4.6cqw;
+}
+.setup-window > aside i:first-child {
+  opacity: 0.82;
+}
+.setup-window > section {
+  top: 24%;
+  left: 22%;
+  width: 72%;
+  height: 66%;
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 2cqw;
+}
+.setup-window > section i {
+  border-radius: 1.8cqw;
+  opacity: 0.1;
+}
+.setup-window > section i:nth-child(2),
+.setup-window > section i:nth-child(3) {
+  opacity: 0.2;
+}
+.setup-theme-icon,
+.setup-close,
+.setup-check {
+  width: 18%;
+  aspect-ratio: 1;
+  left: 11%;
+  top: 56%;
+  animation: setup-spin-in 400ms 300ms var(--ease-out) backwards;
+}
+.setup-theme-icon.setup-blue {
+  left: 77%;
+  top: 8%;
+  animation-delay: 160ms;
+}
+.setup-close {
+  left: 68%;
+  top: 16%;
+  width: 14%;
+}
+.setup-tray {
+  display: flex;
+  justify-content: center;
+  gap: 2cqw;
+  bottom: 17%;
+  left: 50%;
+  width: 36%;
+  height: 17%;
+  animation: setup-art-in 400ms 360ms var(--ease-out) backwards;
+}
+.setup-tray i {
+  width: 3cqw;
+  height: 3cqw;
+  background: currentColor;
+  opacity: 0.24;
+  border-radius: 50%;
+}
+.setup-tray .islune-star {
+  width: 10cqw;
+  height: 10cqw;
+  animation: setup-dock 500ms 420ms var(--ease-out) backwards;
+}
+.setup-wire {
+  top: 50%;
+  left: 32%;
+  width: 36%;
+  border-top: 2px dashed color-mix(in srgb, var(--setup-blue) 36%, transparent);
+}
+.setup-wire i {
+  position: absolute;
+  top: -1.2cqw;
+  left: 50%;
+  width: 2cqw;
+  height: 2cqw;
+  background: var(--setup-blue);
+  border-radius: 50%;
+  animation: setup-transfer 1.4s 320ms var(--ease-in-out) 2 both;
+}
+.setup-wire i + i {
+  animation-delay: 460ms;
+}
+.setup-node {
+  width: 31%;
+  aspect-ratio: 1;
+  left: 7%;
+  top: 30%;
+  border-radius: 7cqw;
+  animation: setup-window-in 400ms 80ms var(--ease-out) backwards;
+}
+.setup-node.setup-blue {
+  left: 62%;
+  animation-delay: 180ms;
+}
+.setup-tools {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 3.2cqw;
+  width: 58%;
+  top: 12%;
+  left: 21%;
+}
+.setup-tools > span {
+  aspect-ratio: 1;
+  animation: setup-tool 400ms 120ms var(--ease-out) backwards;
+}
+.setup-tools > span:nth-child(2) {
+  animation-delay: 190ms;
+}
+.setup-tools > span:nth-child(3) {
+  animation-delay: 260ms;
+}
+.setup-tools > span:last-child {
+  animation-delay: 330ms;
+  transform: translate(8%, 8%) rotate(8deg);
+}
+.setup-brand {
+  width: 38%;
+  aspect-ratio: 1;
+  top: 25%;
+  left: 31%;
+  border-radius: 9cqw;
+  animation: setup-spin-in 500ms 140ms var(--ease-out) backwards;
+}
+.setup-brand .islune-star {
+  width: 88%;
+  height: 88%;
+}
+.setup-check {
+  top: 59%;
+  left: 57%;
+  border-radius: 50%;
+  animation-delay: 450ms;
+}
+.setup-orbit {
+  border: 1px solid color-mix(in srgb, var(--setup-blue) 20%, transparent);
+  width: 58%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  top: 12%;
+  left: 21%;
+  animation: setup-ring 700ms 120ms var(--ease-out) backwards;
+}
+.setup-orbit + .setup-orbit {
+  width: 74%;
+  top: 2%;
+  left: 13%;
+  opacity: 0.5;
+  animation-delay: 220ms;
+}
+@keyframes setup-art-in {
+  from {
+    opacity: 0;
+    transform: translateY(9px) scale(0.96);
+  }
+}
+@keyframes setup-reply {
+  from {
+    opacity: 0;
+    transform: translateY(24%) rotate(0) scale(0.92);
+  }
+}
+@keyframes setup-window-in {
+  from {
+    opacity: 0;
+    transform: translate(7%, 15%) scale(0.96);
+  }
+}
+@keyframes setup-spin-in {
+  from {
+    opacity: 0;
+    transform: rotate(-25deg) scale(0.92);
+  }
+}
+@keyframes setup-tool {
+  from {
+    opacity: 0;
+    transform: translate(10%, 24%) rotate(18deg) scale(0.95);
+  }
+}
+@keyframes setup-dock {
+  from {
+    opacity: 0;
+    transform: translate(-140%, -180%) scale(1.3);
+  }
+}
+@keyframes setup-ring {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+@keyframes setup-transfer {
+  0% {
+    opacity: 0;
+    transform: translateX(-640%);
+  }
+  25%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(640%);
+  }
+}
+@keyframes setup-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .setup :is(.setup-art, .setup-art *, .setup-copy > *, .setup-footer) {
+    animation: none !important;
+  }
+  .setup-stage {
+    animation: setup-fade 120ms var(--ease-out);
+  }
+}
+:root.reduce-motion .setup :is(.setup-art, .setup-art *, .setup-copy > *, .setup-footer) {
+  animation: none !important;
+}
+:root.reduce-motion .setup-stage {
+  animation: setup-fade 120ms var(--ease-out);
+}

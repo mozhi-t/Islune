@@ -1,10 +1,11 @@
 import { useState, type CSSProperties } from 'react';
-import { Button, Dialog, SegmentedControl } from '@islune/ui';
+import { Button, Dialog, DialogFooter, SegmentedControl } from '@islune/ui';
 import { LayoutGrid, resolveIcon } from '@islune/ui/icons';
-import { system, type Definition } from './layout';
+import { PanelTour } from '../../app/onboarding/PanelTour';
+import { system, type Definition, type Widget } from './layout';
 import { SystemWidget } from './SystemWidget';
 
-function Example({ d }: { d: Definition }) {
+export function WidgetPreview({ d }: { d: Definition }) {
   if (d.pluginId === system) return <SystemWidget id={d.id} />;
 
   const preview = d.preview ?? {};
@@ -30,16 +31,26 @@ function Example({ d }: { d: Definition }) {
 export function WidgetPicker({
   definitions,
   replace,
+  practice,
   onChoose,
   close,
 }: {
   definitions: Definition[];
   replace: boolean;
+  practice?: { current?: Widget };
   onChoose: (d: Definition) => boolean;
   close: () => void;
 }) {
-  const [category, setCategory] = useState('system');
+  const current = practice?.current;
+  const sameWidget = (d: Definition) =>
+    d.pluginId === current?.pluginId && d.id === current.widgetId;
+  const plugins = definitions.filter((d) => d.pluginId !== system);
+  const hasPluginChoice = plugins.some((d) => !sameWidget(d));
+  const [category, setCategory] = useState(
+    practice && hasPluginChoice && !replace ? 'plugins' : 'system',
+  );
   const [full, setFull] = useState(false);
+  const [lesson, setLesson] = useState(0);
   const providers = new Map<string, Map<string, Definition[]>>();
   for (const d of definitions) {
     if ((d.pluginId === system) !== (category === 'system')) continue;
@@ -49,6 +60,7 @@ export function WidgetPicker({
     groups.set(d.group, entries);
     providers.set(d.pluginId, groups);
   }
+  const empty = category === 'plugins' && !hasPluginChoice;
   return (
     <Dialog
       open
@@ -64,6 +76,7 @@ export function WidgetPicker({
             onValueChange={(v) => {
               setCategory(v);
               setFull(false);
+              if (practice) setLesson(1);
             }}
             options={[
               { value: 'system', label: '系统组件' },
@@ -105,16 +118,14 @@ export function WidgetPicker({
                         inert
                         aria-hidden
                       >
-                        <Example d={d} />
+                        <WidgetPreview d={d} />
                       </div>
                       <span>
-                        {d.title}{' '}
-                        <small>
-                          {d.w} × {d.h}
-                        </small>
+                        {d.title} <small>{sameWidget(d) ? '当前' : d.w + ' × ' + d.h}</small>
                       </span>
                       <Button
                         className="widget-option"
+                        disabled={sameWidget(d)}
                         aria-label={d.title + ' ' + d.w + '×' + d.h}
                         variant="ghost"
                         onClick={() => {
@@ -129,6 +140,41 @@ export function WidgetPicker({
           </div>
         ))}
       </div>
+      {practice && (
+        <DialogFooter className="tour-hint-footer">
+          <PanelTour
+            index={lesson}
+            onChange={setLesson}
+            steps={[
+              {
+                target: '.picker-head',
+                title: '选择组件来源',
+                text: hasPluginChoice
+                  ? '这里可以切换系统组件和插件组件。试着选一张插件卡片，看看它在主页上的样子。'
+                  : '系统组件可以直接使用。启用带有小组件的插件后，它们会出现在「插件组件」里。',
+              },
+              empty
+                ? {
+                    target: '.picker-head [role="tab"]:first-of-type',
+                    title: '试试系统组件',
+                    text: '这里暂时没有其他可选的组件。切换到「系统组件」，选一张卡片继续练习。',
+                    action: '切换来源',
+                  }
+                : {
+                    target:
+                      category === 'plugins' && plugins.length === 1
+                        ? '.widget-gallery .example'
+                        : '.dialog-body',
+                    title: replace ? '换一张卡片' : '把小组件放到主页上',
+                    text: replace
+                      ? '标有「当前」的是原来的组件。点击另一张卡片替换它，原来的位置会尽量保留。'
+                      : '卡片下的数字表示它占用的列数和行数。点击喜欢的卡片试试，练习不会保存到主页。',
+                    action: '点击卡片',
+                  },
+            ]}
+          />
+        </DialogFooter>
+      )}
     </Dialog>
   );
 }

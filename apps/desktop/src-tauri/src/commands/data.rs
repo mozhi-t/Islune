@@ -73,7 +73,9 @@ pub async fn setting_set(
 ) -> CoreResult<()> {
     if !key.starts_with("ui.")
         && !key.starts_with("draft.")
-        && !key.starts_with("onboarding.")
+        && !(key == "onboarding.completed" && value == true)
+        && !(key == "onboarding.step"
+            && matches!(value.as_str(), Some("storage" | "plugins" | "complete")))
         && !key.starts_with("notifications.")
         && !key.starts_with("general.")
     {

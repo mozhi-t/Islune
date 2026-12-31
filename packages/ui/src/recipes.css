@@ -8,6 +8,9 @@
 @import './recipes/pages-settings-storage.css';
 @import './recipes/pages-settings-about.css';
 @import './recipes/startup.css';
+@import './recipes/onboarding.css';
+@import './recipes/onboarding-artwork.css';
+@import './recipes/product-tour.css';
 @import './recipes/pages-storage-maintenance.css';
 @import './recipes/storage-digits.css';
 @import './recipes/rolling-digit.css';

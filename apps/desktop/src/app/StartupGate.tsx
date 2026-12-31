@@ -147,7 +147,13 @@ export function StartupGate({ children }: { children: (onReady?: () => void) => 
   );
 }
 
-export function StartupPreview({ onClose }: { onClose: () => void }) {
+export function StartupPreview({
+  onClose,
+  onCancel = onClose,
+}: {
+  onClose: () => void;
+  onCancel?: () => void;
+}) {
   const [phase, setPhase] = useState<'intro' | 'loading' | 'reveal'>('intro');
   const start = useCallback(() => setPhase('loading'), []);
   const workspace = useRef<HTMLElement>(null);
@@ -159,7 +165,9 @@ export function StartupPreview({ onClose }: { onClose: () => void }) {
     return () => window.clearTimeout(timer);
   }, [phase]);
 
-  useLayoutEffect(() => {
+  // Wait for the previous modal to release its inert backdrop before
+  // recording the state to restore at the end of the preview.
+  useEffect(() => {
     const root = document.getElementById('root');
     if (!root) return;
     workspace.current = root;
@@ -170,7 +178,7 @@ export function StartupPreview({ onClose }: { onClose: () => void }) {
       if (event.key !== 'Escape') return;
       event.preventDefault();
       event.stopPropagation();
-      onClose();
+      onCancel();
     }
     window.addEventListener('keydown', cancel, true);
     return () => {
@@ -180,7 +188,7 @@ export function StartupPreview({ onClose }: { onClose: () => void }) {
       if (focused instanceof HTMLElement && focused.isConnected)
         focused.focus({ preventScroll: true });
     };
-  }, [onClose]);
+  }, [onCancel]);
 
   return createPortal(
     <StartupScene
@@ -350,6 +358,7 @@ function StartupScene({
     <main
       ref={scene}
       className="startup-splash"
+      data-tauri-drag-region="deep"
       data-phase={finishing ? 'finishing' : phase}
       data-animation={animationStyle}
       data-reduced={reduced}

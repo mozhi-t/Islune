@@ -139,6 +139,13 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
     ],
     ['preview-startup', '开屏动画', '开发者选项 预演 启动 微光 转场 加载', false, 'developer'],
     [
+      'preview-onboarding',
+      '初始化引导与新手教程',
+      '开发者选项 预演引导 预演教程 首次运行 新手引导 入门',
+      false,
+      'developer',
+    ],
+    [
       'preview-sync-clone',
       '预演克隆同步配置',
       '开发者选项 模拟 动画 配对 倒计时 换机',

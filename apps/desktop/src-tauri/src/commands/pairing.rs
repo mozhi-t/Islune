@@ -8,7 +8,7 @@ use crate::{
     state::AppState,
     storage_maintenance::Activity,
     storage_verification_exit::VerificationExit,
-    vault_boot::LocalDataChoice,
+    vault_boot::{FirstRun, LocalDataChoice},
     vault_window,
 };
 use serde::Deserialize;
@@ -202,9 +202,14 @@ pub(crate) async fn sync_clone_share(
     deny_unknown_fields
 )]
 pub(crate) enum JoinRequest {
-    Connect { link: String },
+    Connect {
+        link: String,
+    },
     Poll,
-    Apply { local_data: Option<LocalDataChoice> },
+    Apply {
+        local_data: Option<LocalDataChoice>,
+        first_run: Option<FirstRun>,
+    },
     Cancel,
 }
 
@@ -256,7 +261,10 @@ pub(crate) async fn sync_clone_receive(
             *slot = None;
             Ok(Value::Null)
         }
-        JoinRequest::Apply { local_data } => {
+        JoinRequest::Apply {
+            local_data,
+            first_run,
+        } => {
             let report = |step: &'static str, _: Option<(usize, usize)>| {
                 let _ = progress.send(step.to_owned());
             };
@@ -267,9 +275,14 @@ pub(crate) async fn sync_clone_receive(
             guard.set_protected(true);
             let result = if fresh {
                 report("initialize", None);
-                vault_window::initialize_paired(app, &binding, job_id)
-                    .await
-                    .map(|()| true)
+                vault_window::initialize_paired(
+                    app,
+                    &binding,
+                    job_id,
+                    first_run.ok_or_else(pairing::unavailable)?,
+                )
+                .await
+                .map(|()| true)
             } else {
                 report("changeRoot", None);
                 binding.bind(&app.state::<AppState>().sync, job_id, local_data)
