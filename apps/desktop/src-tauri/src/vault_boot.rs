@@ -9,15 +9,11 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-#[cfg(not(target_os = "android"))]
 #[path = "vault_boot/adoption.rs"]
 mod adoption;
-#[cfg(not(target_os = "android"))]
 pub(crate) use adoption::{AdoptionPhase, LocalDataChoice, StorageAdoption};
-#[cfg(not(target_os = "android"))]
 #[path = "vault_boot/onboarding.rs"]
 mod onboarding;
-#[cfg(not(target_os = "android"))]
 pub(crate) use onboarding::FirstRun;
 
 use crate::{
@@ -89,7 +85,6 @@ pub(crate) enum Unlock<'a> {
 }
 
 impl Workspace {
-    #[cfg(not(target_os = "android"))]
     pub(crate) fn has_boot_files(&self) -> bool {
         self.binding_path().exists() || workspace_database_path(&self.root).exists()
     }
@@ -126,7 +121,6 @@ impl Workspace {
         )
     }
 
-    #[cfg(not(target_os = "android"))]
     fn existing_binding(&self) -> CoreResult<Binding> {
         self.binding()?
             .filter(|binding| binding.pending.is_none())
@@ -138,7 +132,6 @@ impl Workspace {
             })
     }
 
-    #[cfg(not(target_os = "android"))]
     pub(crate) fn local_key_and_format(
         &self,
         store: &dyn SecretStore,
@@ -201,7 +194,6 @@ impl Workspace {
 
     pub fn unlock(&self, store: &dyn SecretStore, action: Unlock<'_>) -> CoreResult<Database> {
         let _lock = self.lock()?;
-        #[cfg(not(target_os = "android"))]
         self.apply_queued_storage_adoption(store)?;
         let active = workspace_database_path(&self.root);
         let binding = self.binding()?;

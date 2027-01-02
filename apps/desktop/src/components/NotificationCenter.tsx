@@ -40,6 +40,15 @@ interface Notice {
 
 import { useNavigation, resourceTarget } from '../plugin-system/registry';
 
+export function NotificationBell({ unread }: { unread: number }) {
+  return (
+    <span className="notification-bell">
+      <Bell size={20} />
+      {unread > 0 && <i aria-label={unread + ' 条未读通知'} />}
+    </span>
+  );
+}
+
 export const notificationsQuery = queryOptions({
   queryKey: ['notifications', 'list'],
   queryFn: () => call<Notice[]>('notification_list'),
@@ -55,21 +64,18 @@ function relativeTime(date: string, now: number) {
   return Math.floor(minutes / 1440) + ' 天前';
 }
 
-function useNoticeActions(close?: () => void) {
+type NoticeHost = {
+  action: (notice: Notice) => { label: string; run: () => unknown } | undefined;
+  error: (message: string) => void;
+  progress?: (notice: Notice) => number | null | undefined;
+  confirmDelete?: (count: number) => Promise<boolean>;
+  openOnTap?: boolean;
+};
+
+function useDesktopNoticeHost(): NoticeHost {
   const navigation = useNavigation(true);
-  const client = useQueryClient();
   const navigate = useNavigate();
   const update = useSoftwareUpdate();
-  async function change(id?: string) {
-    try {
-      await call('notification_read', { id: id ?? null });
-      await client.invalidateQueries({ queryKey: ['notifications'] });
-      return true;
-    } catch (error) {
-      useAppStore.getState().notify((error as Error).message, 'error');
-      return false;
-    }
-  }
   function action(n: Notice) {
     const ref = n.resourceRef;
     const route = ref && resourceTarget(navigation, ref);
@@ -89,23 +95,44 @@ function useNoticeActions(close?: () => void) {
       return { label: '下载安装包', run: () => call('desktop_update_download') };
     }
   }
+  return {
+    action,
+    error: (message) => useAppStore.getState().notify(message, 'error'),
+    progress: (n) =>
+      n.type === 1 && n.version === update.status?.update?.version ? update.status?.progress : null,
+  };
+}
+
+function useNoticeActions(host: NoticeHost, close?: () => void) {
+  const client = useQueryClient();
+  async function change(id?: string) {
+    try {
+      await call('notification_read', { id: id ?? null });
+      await client.invalidateQueries({ queryKey: ['notifications'] });
+      return true;
+    } catch (error) {
+      host.error((error as Error).message);
+      return false;
+    }
+  }
   async function open(n: Notice) {
-    const next = action(n);
+    const next = host.action(n);
     if (!n.read && !(await change(n.id))) return;
     if (!next) return;
     close?.();
     try {
       await next.run();
     } catch (error) {
-      useAppStore.getState().notify((error as Error).message, 'error');
+      host.error((error as Error).message);
     }
   }
-  return { change, action, open, update };
+  return { change, action: host.action, open };
 }
 
 export function useNotificationDelivery() {
   const client = useQueryClient();
-  const { open, action } = useNoticeActions();
+  const host = useDesktopNoticeHost();
+  const { open, action } = useNoticeActions(host);
   const snapshot = useQuery({
     queryKey: ['notifications', 'snapshot'],
     enabled: isTauri(),
@@ -143,10 +170,13 @@ export function useNotificationDelivery() {
 export function NotificationCenter({
   open,
   onOpenChange,
+  host,
 }: {
+  host?: NoticeHost;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const close = () => onOpenChange(false);
   return (
     <Modal.Backdrop
       isOpen={open}
@@ -156,21 +186,27 @@ export function NotificationCenter({
     >
       <Modal.Container placement="center" scroll="inside" className="islune-dialog-container">
         <Modal.Dialog className="dialog-content notification-center">
-          <Panel close={() => onOpenChange(false)} />
+          {host ? <Panel close={close} host={host} /> : <DesktopPanel close={close} />}
         </Modal.Dialog>
       </Modal.Container>
     </Modal.Backdrop>
   );
 }
 
-function Panel({ close }: { close: () => void }) {
-  const { change, open, action, update } = useNoticeActions(close);
+function DesktopPanel({ close }: { close: () => void }) {
+  const host = useDesktopNoticeHost();
+  return <Panel close={close} host={host} />;
+}
+
+function Panel({ close, host }: { close: () => void; host: NoticeHost }) {
+  const { change, open, action } = useNoticeActions(host, close);
   const touring = useAppStore((s) => !!s.tour);
   const reduced = useReducedUiMotion();
   const transition = { duration: reduced ? 0.1 : 0.18, ease: [0.23, 1, 0.32, 1] } as const;
   const [filter, setFilter] = useState('全部');
   const [lesson, setLesson] = useState(0);
   const [clearing, setClearing] = useState(false);
+  const [markingRead, setMarkingRead] = useState(false);
   const [dissolving, setDissolving] = useState<{
     rows: Notice[];
     heights: Map<string, number>;
@@ -200,6 +236,7 @@ function Panel({ close }: { close: () => void }) {
 
   async function remove(ids: string[]) {
     if (!ids.length || deletion.current) return;
+    if (host.confirmDelete && !(await host.confirmDelete(ids.length))) return;
     const controller = new AbortController();
     deletion.current = controller;
     // Keep keyboard focus inside the dialog when the initiating button is removed or disabled.
@@ -236,7 +273,7 @@ function Panel({ close }: { close: () => void }) {
       void client.invalidateQueries({ queryKey: ['notifications'] });
       await particles;
     } catch (error) {
-      useAppStore.getState().notify((error as Error).message, 'error');
+      host.error((error as Error).message);
     } finally {
       deletion.current = null;
       setDissolving(null);
@@ -252,20 +289,30 @@ function Panel({ close }: { close: () => void }) {
           <Button
             variant="outline"
             className="notice-clear"
+            aria-label="清空"
             title={'清空' + filter + '通知'}
             disabled={touring || clearing || !visible.length || !!query.error}
             onClick={() => void remove(visible.map((n) => n.id))}
           >
             <Trash2 size={16} />
-            清空
+            <span>清空</span>
           </Button>
           <Button
             variant="outline"
-            disabled={touring || clearing || !unread}
-            onClick={() => void change()}
+            aria-label="全部标记为已读"
+            title="全部标记为已读"
+            disabled={touring || clearing || markingRead || !unread}
+            onClick={async () => {
+              setMarkingRead(true);
+              try {
+                await change();
+              } finally {
+                setMarkingRead(false);
+              }
+            }}
           >
             <CheckCheck size={16} />
-            全部标记为已读
+            <span>全部标记为已读</span>
           </Button>
           <Button variant="ghost" className="dialog-close" aria-label="关闭" onClick={close}>
             <X size={18} />
@@ -338,10 +385,7 @@ function Panel({ close }: { close: () => void }) {
                   if (height !== undefined) {
                     return <div key={n.id} aria-hidden="true" style={{ height, flexShrink: 0 }} />;
                   }
-                  const progress =
-                    n.type === 1 && n.version === update.status?.update?.version
-                      ? update.status?.progress
-                      : null;
+                  const progress = host.progress?.(n);
                   const next = action(n);
                   const Icon =
                     n.type === 1
@@ -372,7 +416,7 @@ function Panel({ close }: { close: () => void }) {
                           className="notice-message"
                           type="button"
                           onClick={() => {
-                            if (n.resourceRef) void open(n);
+                            if (n.resourceRef || (host.openOnTap && next)) void open(n);
                             else if (!n.read) void change(n.id);
                           }}
                         >

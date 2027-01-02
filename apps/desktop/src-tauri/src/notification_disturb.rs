@@ -8,7 +8,6 @@ use tauri::{AppHandle, State};
 use crate::{
     commands::blocking,
     core::error::{CoreError, CoreResult},
-    desktop_notifications,
     state::AppState,
     storage_maintenance::Activity,
 };
@@ -113,6 +112,14 @@ fn occurrences<T: TimeZone>(
         }
     }
     ranges
+}
+
+pub(crate) fn muted_at<T: TimeZone>(preferences: &Value, now: &DateTime<T>) -> bool {
+    preferences["enabled"] == false
+        || disturb_at(preferences, now).active()
+        || preferences["pauseUntil"]
+            .as_i64()
+            .is_some_and(|until| until > now.timestamp_millis())
 }
 
 pub(crate) fn disturb_at<T: TimeZone>(preferences: &Value, now: &DateTime<T>) -> Disturb {
@@ -249,7 +256,10 @@ pub(crate) async fn notification_settings_update(
         database.update_notification_preferences(|current| update(current, patch, &Local::now()))
     })
     .await?;
-    desktop_notifications::preferences_changed(&app).await;
+    #[cfg(not(target_os = "android"))]
+    crate::desktop_notifications::preferences_changed(&app).await;
+    #[cfg(target_os = "android")]
+    let _ = tauri::Emitter::emit(&app, "notification-settings-changed", ());
     Ok(snapshot(preferences))
 }
 

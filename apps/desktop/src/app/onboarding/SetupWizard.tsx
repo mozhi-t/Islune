@@ -24,6 +24,11 @@ import {
 import '@islune/ui/recipes/onboarding.css';
 
 interface Props {
+  mobile?: {
+    notificationControl: ReactNode;
+    notificationArtwork: ReactNode;
+    initialize: (value: SetupPreferences, addSource: boolean) => Promise<void>;
+  };
   mode: SetupMode;
   entry?: string | null;
   initial?: SetupPreferences;
@@ -49,6 +54,7 @@ function WelcomeLine({ zh, en }: { zh: string; en: string }) {
 
 export default function SetupWizard({
   mode,
+  mobile,
   entry = null,
   initial = defaults,
   chrome,
@@ -68,24 +74,38 @@ export default function SetupWizard({
   const [error, setError] = useState('');
   const preview = mode === 'preview';
   const scheme = useThemeScheme(preferences.theme);
-  const original = useRef(client.getQueryData<DesktopPreferences>(['preferences']));
+  const preferenceKey = mobile ? 'ui.mobilePreferences' : 'ui.preferences';
+  const queryKey = mobile ? [preferenceKey] : ['preferences'];
+  const original = useRef(client.getQueryData<DesktopPreferences>(queryKey));
 
   useLayoutEffect(() => {
     const root = document.documentElement;
     const wasReduced = root.classList.contains('reduce-motion');
+    const wasContrast = root.classList.contains('high-contrast');
     const theme = root.dataset.theme === 'dark' ? 'dark' : 'light';
     return () => {
       root.classList.toggle('reduce-motion', wasReduced);
+      root.classList.toggle('high-contrast', wasContrast);
       if (preview) applyUiAppearance(theme, original.current?.accentColor);
     };
   }, [preview]);
   useLayoutEffect(() => {
+    if (mobile) document.documentElement.dataset.themeMode = preferences.theme;
     applyUiAppearance(scheme, original.current?.accentColor);
     document.documentElement.classList.toggle(
       'reduce-motion',
       preferences.reduceMotion || (preview && !!original.current?.reduceMotion),
     );
-  }, [scheme, preferences.reduceMotion, preview]);
+    if (mobile)
+      document.documentElement.classList.toggle('high-contrast', !!preferences.highContrast);
+  }, [
+    scheme,
+    preferences.theme,
+    preferences.reduceMotion,
+    preferences.highContrast,
+    preview,
+    !!mobile,
+  ]);
 
   async function submit(enter = false) {
     if (busy) return;
@@ -96,19 +116,22 @@ export default function SetupWizard({
         if (enter) {
           await settings.set('onboarding.completed', true);
         } else {
-          const current = client.getQueryData<DesktopPreferences>(['preferences']);
+          const current = client.getQueryData<DesktopPreferences>(queryKey);
           const next = {
             ...current,
             theme: preferences.theme,
             reduceMotion: preferences.reduceMotion,
           };
-          await settings.set('ui.preferences', next);
-          client.setQueryData(['preferences'], next);
-          const general = await setGeneralPreference({
-            key: 'closeMode',
-            value: preferences.closeMode,
-          });
-          client.setQueryData(generalPreferencesKey, general);
+          const updated = mobile ? { ...next, highContrast: !!preferences.highContrast } : next;
+          await settings.set(preferenceKey, updated);
+          client.setQueryData(queryKey, updated);
+          if (!mobile) {
+            const general = await setGeneralPreference({
+              key: 'closeMode',
+              value: preferences.closeMode,
+            });
+            client.setQueryData(generalPreferencesKey, general);
+          }
           await settings.set('onboarding.step', 'storage');
         }
       }
@@ -196,9 +219,33 @@ export default function SetupWizard({
                 onChange={(reduceMotion) => setPreferences({ ...preferences, reduceMotion })}
               />
             </div>
+            {mobile && (
+              <div className="setup-toggle">
+                <span>增强对比度</span>
+                <Toggle
+                  aria-label="增强对比度"
+                  checked={!!preferences.highContrast}
+                  onChange={(highContrast) => setPreferences({ ...preferences, highContrast })}
+                />
+              </div>
+            )}
           </SetupPage>
         )}
-        {step === 'general' && (
+        {step === 'general' && mobile && (
+          <SetupPage
+            step={step}
+            title="接收提醒"
+            artwork={mobile.notificationArtwork}
+            description="允许系统通知后，任务到期和订阅续费时可以在通知栏看到提醒。稍后也能在设置中开启。"
+            onBack={() => setStep('appearance')}
+            onNext={() => void submit()}
+            busy={busy}
+            error={error}
+          >
+            {mobile.notificationControl}
+          </SetupPage>
+        )}
+        {step === 'general' && !mobile && (
           <SetupPage
             step={step}
             title="关闭窗口时"
@@ -224,6 +271,7 @@ export default function SetupWizard({
         )}
         {step === 'storage' && (
           <StorageStep
+            initialize={mobile?.initialize}
             mode={mode}
             preferences={preferences}
             openEditor={openEditor}

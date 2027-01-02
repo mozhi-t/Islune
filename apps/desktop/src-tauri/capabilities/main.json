@@ -29,6 +29,7 @@
     "allow-plugin-data-decide",
     "allow-plugin-market-open",
     "allow-onboarding-catalog",
+    "allow-onboarding-inspect-plugin",
     "allow-onboarding-install-plugin",
     "allow-plugin-open-market-directory",
     "allow-plugin-updates",

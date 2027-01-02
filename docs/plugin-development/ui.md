@@ -1,5 +1,7 @@
 # 插件 UI 与共享组件
 
+桌面与 Android 的界面选择、清单字段和构建示例见[手机适配指南](mobile.md)。
+
 新插件页面需要满足 [插件基础动效规范](motion.md)。
 
 主程序、官方插件和共享基础组件统一使用 HeroUI v3，通过 `@islune/plugin-sdk/ui` 向插件开放。新增或修改共享组件、官方插件组件时，必须先使用 HeroUI React MCP 查阅对应版本的官方文档和示例，遵循 [组件开发要求](../design-system/heroui.md#组件开发要求)。第三方独立插件仍可自定义界面或引入其他组件库；这不改变主程序的通用组件选型。
@@ -14,7 +16,7 @@
 
 | 用途               | 导出                                                                                                                     |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| 操作与输入         | `Button`、`Input`、`Field`、`Badge`                                                                                      |
+| 操作与输入         | `Button`、`Input`、`NumberStepper`、`Field`、`Badge`                                                                     |
 | 原生控件           | `Textarea`、`Select`、`Checkbox`；`Input` 支持原生输入类型，包括日期、时间、颜色和文件                                   |
 | 设置               | `SettingGroup`、`SettingRow`、`Toggle`、`SettingsLayout`、`SettingsNav`、`SettingsPanel`                                 |
 | 控件与容器         | `Surface`、`Switch`、`Slider`、`ActionGroup`、`ActionButton`                                                             |

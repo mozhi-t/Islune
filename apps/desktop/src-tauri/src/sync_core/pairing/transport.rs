@@ -157,12 +157,18 @@ impl Ticket {
     }
 
     pub(super) fn client() -> CoreResult<Client> {
-        Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(Duration::from_secs(5))
-            .timeout(Duration::from_secs(12))
-            .build()
-            .map_err(|_| network())
+        {
+            #[cfg(target_os = "android")]
+            let builder = crate::android::network::client()?;
+            #[cfg(not(target_os = "android"))]
+            let builder = Client::builder();
+            builder
+        }
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(12))
+        .build()
+        .map_err(|_| network())
     }
 
     pub(super) async fn read(&self, client: &Client) -> CoreResult<Offer> {

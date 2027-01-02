@@ -10,6 +10,8 @@ pub struct Entrypoints {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub surface: Option<String>,
     pub ui: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mobile_ui: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actions: Vec<String>,
 }
@@ -22,6 +24,12 @@ pub struct PluginManifest {
     pub version: String,
     pub api_version: String,
     pub system_version: String,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_platforms",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub platforms: Option<Vec<Platform>>,
     pub db_namespace: String,
     pub entrypoints: Entrypoints,
     pub permissions: Vec<String>,
@@ -98,6 +106,37 @@ pub(crate) fn valid_id(id: &str) -> bool {
     VALIDATOR.is_valid(&Value::String(id.into()))
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Platform {
+    Desktop,
+    Mobile,
+}
+
+// A missing field means both devices. An explicit null, empty array or duplicate
+// is invalid in the package, its catalog listing and its signed release manifest.
+pub fn deserialize_platforms<'de, D>(deserializer: D) -> Result<Option<Vec<Platform>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let targets = Vec::<Platform>::deserialize(deserializer)?;
+    match targets.as_slice() {
+        [_] | [Platform::Desktop, Platform::Mobile] | [Platform::Mobile, Platform::Desktop] => {
+            Ok(Some(targets))
+        }
+        _ => Err(serde::de::Error::custom("请选择一个或两个不同的支持平台")),
+    }
+}
+
+pub fn supports_platform(platforms: Option<&[Platform]>) -> bool {
+    let current = if cfg!(target_os = "android") {
+        Platform::Mobile
+    } else {
+        Platform::Desktop
+    };
+    platforms.is_none_or(|supported| supported.contains(&current))
+}
+
 impl PluginManifest {
     pub fn parse(bytes: &[u8]) -> CoreResult<Self> {
         if bytes.len() > 256 * 1024 {
@@ -122,6 +161,12 @@ impl PluginManifest {
         safe_relative_path(&manifest.entrypoints.wasm)?;
         if manifest.entrypoints.surface.is_some() && manifest.entrypoints.ui.is_none() {
             return Err(invalid("嵌入界面需要声明系统版本和 UI 入口"));
+        }
+        if let Some(path) = &manifest.entrypoints.mobile_ui {
+            safe_relative_path(path)?;
+            if manifest.entrypoints.ui.is_none() {
+                return Err(invalid("移动页面需要默认 UI 入口"));
+            }
         }
         if let Some(path) = &manifest.entrypoints.ui {
             safe_relative_path(path)?;
@@ -156,6 +201,12 @@ impl PluginManifest {
                         .ok_or_else(|| invalid("扩展项缺少 ID"))?;
                     if !ids.insert(id) {
                         return Err(invalid("插件扩展项 ID 必须唯一"));
+                    }
+                    if let Some(path) = contribution["mobilePath"].as_str() {
+                        safe_relative_path(path)?;
+                        if manifest.entrypoints.ui.is_none() {
+                            return Err(invalid("移动页面需要默认 UI 入口"));
+                        }
                     }
                     if let Some(path) = contribution.get("path").and_then(Value::as_str) {
                         safe_relative_path(path)?;
@@ -223,6 +274,50 @@ mod tests {
         }
         assert!(safe_relative_path("ui/assets/main.js").is_ok());
     }
+    #[test]
+    fn mobile_pages_require_safe_fallback_and_mobile_entrypoints() {
+        let mut manifest = serde_json::json!({
+            "id":"org.example.journal","name":"Journal","version":"1.0.0","apiVersion":"1.x","systemVersion":"1.0",
+            "dbNamespace":"journal","entrypoints":{"wasm":"engine.wasm","ui":"ui/index.html","mobileUi":"ui/mobile.html"},
+            "contributes":{"pages":[{"id":"reports","name":"Reports","mobilePath":"ui/reports/index.html"}]},
+            "permissions":["storage.own"],"platforms":["mobile"]
+        });
+        let parse = |value: &Value| PluginManifest::parse(&serde_json::to_vec(value).unwrap());
+        let valid = parse(&manifest).unwrap();
+        assert_eq!(
+            valid.entrypoints.mobile_ui.as_deref(),
+            Some("ui/mobile.html")
+        );
+        assert_eq!(
+            supports_platform(valid.platforms.as_deref()),
+            cfg!(target_os = "android")
+        );
+        assert!(supports_platform(None));
+        for invalid in [
+            "https://example.org/mobile.html",
+            "ui/../x.html",
+            "mobile.html",
+            "ui/x.js",
+            "ui/nul.html",
+        ] {
+            manifest["entrypoints"]["mobileUi"] = invalid.into();
+            assert!(parse(&manifest).is_err(), "{invalid}");
+        }
+        manifest["entrypoints"]
+            .as_object_mut()
+            .unwrap()
+            .remove("mobileUi");
+        manifest["contributes"]["pages"][0]["mobilePath"] = "ui/../outside.html".into();
+        assert!(parse(&manifest).is_err());
+        manifest["contributes"]["pages"][0]["mobilePath"] = "ui/pages/reports.html".into();
+        assert!(parse(&manifest).is_ok());
+        manifest["entrypoints"]
+            .as_object_mut()
+            .unwrap()
+            .remove("ui");
+        assert!(parse(&manifest).is_err());
+    }
+
     #[test]
     fn append_requires_an_explicit_field_list() {
         let mut manifest = serde_json::json!({

@@ -23,6 +23,7 @@ const emptySource = {
 };
 
 export function StorageStep({
+  initialize,
   mode,
   preferences,
   openEditor,
@@ -32,6 +33,7 @@ export function StorageStep({
   onNext,
   onRecover,
 }: {
+  initialize?: (preferences: SetupPreferences, addSource: boolean) => Promise<void>;
   mode: SetupMode;
   preferences: SetupPreferences;
   openEditor: boolean;
@@ -73,7 +75,8 @@ export function StorageStep({
     setBusy(addSource ? 'add' : 'next');
     try {
       if (mode === 'fresh') {
-        await call('vault_initialize', { firstRun: preferences, addSource });
+        if (initialize) await initialize(preferences, addSource);
+        else await call('vault_initialize', { firstRun: preferences, addSource });
         return;
       }
       if (desktop) {
@@ -105,7 +108,9 @@ export function StorageStep({
       step="storage"
       title="把数据存在哪里？"
       description="数据会加密保存在本机。连接存储源后，还能在多台设备间同步，或将备份保存到云端。"
-      nextLabel={verified ? '下一步' : '暂不配置存储源，仅创建本地数据库'}
+      nextLabel={
+        verified ? '下一步' : initialize ? '仅在本机使用' : '暂不配置存储源，仅创建本地数据库'
+      }
       busy={busy === 'next'}
       disabled={waiting}
       onNext={() => void advance()}

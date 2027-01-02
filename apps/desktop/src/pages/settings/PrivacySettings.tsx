@@ -1,4 +1,5 @@
 import { toast } from '../../services/feedback';
+import { settingCopy } from './setting-copy';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { isTauri } from '@tauri-apps/api/core';
@@ -226,11 +227,7 @@ export function PrivacySettings() {
       </SettingGroup>
       <PrivacyPasswordSettings />
       <SettingGroup title="数据安全">
-        <SettingRow
-          id="setting-database-encryption"
-          title="本地数据库加密"
-          description="加密本机数据库，防止直接读取其中的记录"
-        >
+        <SettingRow id="setting-database-encryption" {...settingCopy.encryption}>
           <Toggle
             checked={
               (previewMode ? encryptionPreview : undefined) ?? data?.databaseEncrypted ?? true

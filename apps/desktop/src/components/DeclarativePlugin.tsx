@@ -47,6 +47,7 @@ type UiAction = NonNullable<UiNode['action']>;
 type EventValues = Record<string, Json>;
 type ActionHandler = (action: UiAction, event?: EventValues) => void;
 const WidgetContext = createContext<{
+  heading?: string;
   busy: boolean;
   values: EventValues;
   change: (id: string, value: Json) => void;
@@ -244,7 +245,9 @@ export function PluginWidget({
   loading,
   suspended = false,
   backgroundWidget = false,
+  heading,
 }: {
+  heading?: string;
   pluginId: string;
   entrypoint?: string;
   payload?: Json;
@@ -324,6 +327,7 @@ export function PluginWidget({
           <WidgetContext.Provider
             value={{
               busy,
+              heading,
               values,
               change: (id, value) => setValues((current) => ({ ...current, [id]: value })),
             }}
@@ -535,7 +539,11 @@ function DeclarativeNodeContents({
     case 'Card':
       return (
         <Card
-          title={string(props.title) || undefined}
+          title={
+            path === 'root' && context.heading === props.title
+              ? undefined
+              : string(props.title) || undefined
+          }
           description={string(props.description) || undefined}
         >
           {children}

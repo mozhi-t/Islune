@@ -3363,7 +3363,7 @@ checksum = "791930b43c0d5973160d90a8f3894509f2b273430f5c5c73b668636d0287c5c0"
 
 [[package]]
 name = "islune"
-version = "0.1.1-beta.2"
+version = "1.0.0-beta.1"
 dependencies = [
  "argon2",
  "async-trait",
@@ -3423,12 +3423,13 @@ dependencies = [
 
 [[package]]
 name = "islune-mobile"
-version = "0.1.0"
+version = "1.0.0-beta.1"
 dependencies = [
  "argon2",
  "async-trait",
  "aws-config",
  "aws-sdk-s3",
+ "aws-smithy-http-client",
  "base64 0.22.1",
  "cap-std",
  "chacha20poly1305",
@@ -3443,7 +3444,10 @@ dependencies = [
  "jsonschema",
  "log",
  "percent-encoding",
+ "pulldown-cmark",
  "rand 0.8.8",
+ "reqwest",
+ "ring",
  "rrule",
  "rusqlite",
  "scoped-tls",
@@ -3451,6 +3455,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "subtle",
  "tauri",
  "tauri-build",
  "tauri-plugin-log",
@@ -3458,13 +3463,14 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "uuid",
+ "wasmtime",
  "zeroize",
  "zip",
 ]
 
 [[package]]
 name = "islune-setup"
-version = "0.1.1-beta.2"
+version = "1.0.0-beta.1"
 dependencies = [
  "flate2",
  "hex",

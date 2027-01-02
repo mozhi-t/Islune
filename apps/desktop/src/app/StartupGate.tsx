@@ -150,14 +150,16 @@ export function StartupGate({ children }: { children: (onReady?: () => void) => 
 export function StartupPreview({
   onClose,
   onCancel = onClose,
+  mobile = false,
 }: {
   onClose: () => void;
   onCancel?: () => void;
+  mobile?: boolean;
 }) {
   const [phase, setPhase] = useState<'intro' | 'loading' | 'reveal'>('intro');
   const start = useCallback(() => setPhase('loading'), []);
   const workspace = useRef<HTMLElement>(null);
-  const preferences = useDesktopPreferences();
+  const preferences = useDesktopPreferences(true, mobile);
 
   useEffect(() => {
     if (phase !== 'loading') return;
@@ -204,7 +206,7 @@ export function StartupPreview({
   );
 }
 
-function StartupScene({
+export function StartupScene({
   phase,
   error,
   animationStyle,

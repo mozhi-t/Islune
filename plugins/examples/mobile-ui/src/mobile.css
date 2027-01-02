@@ -1,0 +1,30 @@
+.demo-mobile .demo-columns {
+  grid-template-columns: minmax(0, 1fr);
+}
+.demo-mobile header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block: 18px;
+}
+.demo-mobile strong {
+  overflow-wrap: anywhere;
+}
+.demo-mobile header span {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.demo-mobile footer {
+  position: sticky;
+  bottom: var(--islune-dock-inset, 0px);
+  padding: 12px 0;
+  background: var(--background);
+}
+.demo-mobile .demo-actions {
+  margin: 0;
+}
+.demo-mobile .demo-actions button {
+  flex: 1;
+  min-width: max-content;
+}

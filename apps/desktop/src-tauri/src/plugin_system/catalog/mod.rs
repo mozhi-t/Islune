@@ -40,6 +40,12 @@ pub struct Package {
     name: String,
     version: Version,
     system_version: String,
+    #[serde(
+        default,
+        deserialize_with = "crate::core::plugin::manifest::deserialize_platforms",
+        skip_serializing_if = "Option::is_none"
+    )]
+    platforms: Option<Vec<crate::core::plugin::manifest::Platform>>,
     host_version_range: VersionReq,
     #[serde(skip)]
     minimum_host_version: Option<Version>,
@@ -52,12 +58,24 @@ pub struct Package {
 }
 
 impl Package {
+    fn expected(&self) -> crate::core::plugin::manager::ExpectedPackage<'_> {
+        crate::core::plugin::manager::ExpectedPackage {
+            id: &self.id,
+            version: &self.version,
+            digest: &self.sha256,
+            system: &self.system_version,
+            platforms: self.platforms.as_deref(),
+        }
+    }
+
     fn updates(&self, current: &Version) -> bool {
         self.version > *current
     }
 
     fn supports_host(&self, host: &Version) -> bool {
-        if !crate::core::plugin::manifest::supports_system(&self.system_version) {
+        if !crate::core::plugin::manifest::supports_system(&self.system_version)
+            || !crate::core::plugin::manifest::supports_platform(self.platforms.as_deref())
+        {
             return false;
         }
         if let Some(minimum) = &self.minimum_host_version {
@@ -215,14 +233,7 @@ pub fn install_test_catalog(
     }
     for package in pending {
         let path = directory.join(&package.asset);
-        let result = plugins.install_catalog_package(
-            &path,
-            &package.id,
-            &package.version.to_string(),
-            &package.sha256,
-            &package.system_version,
-            |_| {},
-        );
+        let result = plugins.install_catalog_package(&path, package.expected(), |_| {});
         if let Err(error) = result {
             log::error!("Could not install test plugin {}: {error}", package.id);
             return Err(error);
@@ -237,31 +248,37 @@ fn network(error: reqwest::Error) -> CoreError {
 }
 
 fn client() -> CoreResult<Client> {
-    Client::builder()
-        .user_agent("Islune Plugin System")
-        .connect_timeout(Duration::from_secs(10))
-        .read_timeout(Duration::from_secs(30))
-        .timeout(Duration::from_secs(300))
-        .redirect(reqwest::redirect::Policy::custom(|step| {
-            if step.previous().len() < 5
-                && step.url().scheme() == "https"
-                && matches!(
-                    step.url().host_str(),
-                    Some(
-                        "github.com"
-                            | "api.github.com"
-                            | "release-assets.githubusercontent.com"
-                            | "objects.githubusercontent.com"
-                    )
+    {
+        #[cfg(target_os = "android")]
+        let builder = crate::android::network::client()?;
+        #[cfg(not(target_os = "android"))]
+        let builder = Client::builder();
+        builder
+    }
+    .user_agent("Islune Plugin System")
+    .connect_timeout(Duration::from_secs(10))
+    .read_timeout(Duration::from_secs(30))
+    .timeout(Duration::from_secs(300))
+    .redirect(reqwest::redirect::Policy::custom(|step| {
+        if step.previous().len() < 5
+            && step.url().scheme() == "https"
+            && matches!(
+                step.url().host_str(),
+                Some(
+                    "github.com"
+                        | "api.github.com"
+                        | "release-assets.githubusercontent.com"
+                        | "objects.githubusercontent.com"
                 )
-            {
-                step.follow()
-            } else {
-                step.error("Untrusted GitHub redirect")
-            }
-        }))
-        .build()
-        .map_err(network)
+            )
+        {
+            step.follow()
+        } else {
+            step.error("Untrusted GitHub redirect")
+        }
+    }))
+    .build()
+    .map_err(network)
 }
 
 async fn request(client: &Client, url: Url) -> CoreResult<Response> {
@@ -628,12 +645,7 @@ async fn install_one(
         plugins.install_release(
             file.path(),
             &update.source,
-            (
-                &package.id,
-                &package.version.to_string(),
-                &package.sha256,
-                &package.system_version,
-            ),
+            package.expected(),
             |progress| update_item(&app, index, Stage::Installing, progress, None),
         )
     })
@@ -760,7 +772,10 @@ pub fn catalog_plugin_update_clear(state: State<'_, AppState>) -> CoreResult<()>
 }
 
 #[tauri::command]
-pub fn catalog_plugin_update_restart(app: AppHandle, state: State<'_, AppState>) -> CoreResult<()> {
+pub async fn catalog_plugin_update_restart(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> CoreResult<()> {
     if !state
         .catalog_updates
         .batch
@@ -777,6 +792,9 @@ pub fn catalog_plugin_update_restart(app: AppHandle, state: State<'_, AppState>)
     {
         return Err(failure("没有等待重启的插件更新"));
     }
+    #[cfg(target_os = "android")]
+    crate::android::restart(&app).await?;
+    #[cfg(not(target_os = "android"))]
     app.request_restart();
     Ok(())
 }
@@ -791,6 +809,7 @@ pub fn block_exit(app: &AppHandle) -> bool {
             .is_some_and(|guard| guard.as_ref().is_some_and(|batch| batch.working))
     });
     if working {
+        #[cfg(not(target_os = "android"))]
         if let Some(window) = app.get_webview_window("main") {
             let _ = window.show();
             let _ = window.set_focus();

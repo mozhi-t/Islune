@@ -2,7 +2,7 @@
   "name": "islune",
   "private": true,
   "type": "module",
-  "version": "0.1.1-beta.2",
+  "version": "1.0.0-beta.1",
   "license": "Apache-2.0",
   "packageManager": "pnpm@12.6.0",
   "engines": {
@@ -10,6 +10,7 @@
   },
   "scripts": {
     "dev": "node scripts/native.mjs dev",
+    "dev:android": "node scripts/android.mjs",
     "dev:web": "pnpm --filter @islune/desktop dev",
     "build": "pnpm --filter @islune/desktop build",
     "build:desktop": "node scripts/native.mjs build",

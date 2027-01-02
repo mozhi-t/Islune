@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Checkbox, ProgressBar, Spinner } from '@islune/ui';
+import { Button, Checkbox, Dialog, DialogFooter, ProgressBar, Spinner } from '@islune/ui';
 import { Check, RefreshCw } from 'lucide-react';
 import { call, settings, type PluginInfo } from '../../services/core';
+import { PermissionChoices } from '../../pages/plugins/PluginControls';
+import { initialPluginPermissions, type PluginInspection } from '../../pages/plugins/PluginInstall';
 import { usePluginInstallProtection } from '../../pages/plugins/usePluginInstallProtection';
 import { pluginPlan, previewCatalog, type Catalog, type StoragePreview } from './setup';
 import { SetupPage } from './SetupPage';
@@ -39,12 +41,17 @@ export function PluginStep({
   const [done, setDone] = useState<string[]>([]);
   const [progress, setProgress] = useState('');
   const [error, setError] = useState('');
+  const [review, setReview] = useState<PluginInspection>();
+  const [grants, setGrants] = useState<string[]>([]);
+  const decision = useRef<((permissions?: string[]) => void) | undefined>(undefined);
   const running = useRef(false);
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      decision.current?.();
+      decision.current = undefined;
     };
   }, []);
   const loadError = catalog.error?.message || catalog.data?.catalog.error;
@@ -57,6 +64,19 @@ export function PluginStep({
   const working = !!progress;
   const loading = catalog.isFetching;
   const defer = !!loadError || (restoring && !!plan?.unavailable.length && !pending.length);
+  function reviewPermissions(inspection: PluginInspection) {
+    if (!inspection.manifest.permissions.length) return [];
+    return new Promise<string[] | undefined>((resolve) => {
+      decision.current = resolve;
+      setGrants(initialPluginPermissions(inspection, []));
+      setReview(inspection);
+    });
+  }
+  function finishReview(permissions?: string[]) {
+    decision.current?.(permissions);
+    decision.current = undefined;
+    setReview(undefined);
+  }
   async function back() {
     if (running.current) return;
     running.current = true;
@@ -70,7 +90,7 @@ export function PluginStep({
     }
   }
   async function advance(skip = false) {
-    if (running.current || loading) return;
+    if (running.current || (loading && !skip)) return;
     running.current = true;
     setError('');
     let current = '';
@@ -81,12 +101,16 @@ export function PluginStep({
           setProgress(item.name);
           if (preview) {
             await new Promise((resolve) => window.setTimeout(resolve, 500));
-          } else if (
-            !(await protection.run((password) =>
-              call('onboarding_install_plugin', { id: item.id, sha256: item.sha256, password }),
-            ))
-          ) {
-            return;
+          } else {
+            const packageRef = { id: item.id, sha256: item.sha256 };
+            const inspected = await call<PluginInspection>('onboarding_inspect_plugin', packageRef);
+            if (!mounted.current) return;
+            const permissions = await reviewPermissions(inspected);
+            if (!permissions || !mounted.current) return;
+            const installed = await protection.run((password) =>
+              call('onboarding_install_plugin', { ...packageRef, permissions, password }),
+            );
+            if (!installed) return;
           }
           if (!mounted.current) return;
           setDone((prev) => [...prev, item.id]);
@@ -140,6 +164,9 @@ export function PluginStep({
         <div className="setup-loading" role="status">
           <Spinner size="sm" />
           正在获取官方插件目录…
+          <Button variant="ghost" onClick={() => void advance(true)}>
+            稍后安装
+          </Button>
         </div>
       ) : (
         <>
@@ -202,7 +229,7 @@ export function PluginStep({
             </div>
           ) : (
             !!items.length && (
-              <p className="setup-note">默认仅允许插件保存自身数据，其他权限可在插件管理中开启。</p>
+              <p className="setup-note">首次安装时会预选插件申请的全部权限，确认前可以取消勾选。</p>
             )
           )}
           {error && pending.length > 0 && !working && (
@@ -212,6 +239,29 @@ export function PluginStep({
           )}
         </>
       )}
+      <Dialog
+        open={!!review}
+        title={'确认安装' + (review?.manifest.name ?? '')}
+        onOpenChange={(open) => {
+          if (!open) finishReview();
+        }}
+      >
+        {review && (
+          <PermissionChoices
+            requested={review.manifest.permissions}
+            selected={grants}
+            onChange={setGrants}
+          />
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={() => finishReview()}>
+            取消
+          </Button>
+          <Button variant="outline" outlineTone="accent" onClick={() => finishReview(grants)}>
+            确认安装
+          </Button>
+        </DialogFooter>
+      </Dialog>
       {protection.prompt}
     </SetupPage>
   );

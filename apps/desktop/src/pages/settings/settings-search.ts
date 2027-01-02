@@ -1,6 +1,7 @@
 import { settingsSections, type SettingsSection } from '../../services/settings-sections';
 import { shortcutDefinitions, shortcutIds } from '../../services/shortcuts';
 import { storageProviders } from './storage-providers';
+import { settingCopy } from './setting-copy';
 
 type SearchEntry = [
   id: string,
@@ -12,12 +13,16 @@ type SearchEntry = [
 
 const entries: Record<SettingsSection, SearchEntry[]> = {
   general: [
-    ['language', '界面语言', '简体中文 地区'],
+    ['language', settingCopy.language.title, '简体中文 地区'],
     ['close-to-tray', '关闭 Islune 的方式', '询问 直接关闭 后台 隐藏 托盘 退出'],
-    ['restore-session', '启动时打开', '恢复页面 上次打开 默认页面 会话'],
+    ['restore-session', settingCopy.startup.title, '恢复页面 上次打开 默认页面 会话'],
     ['autostart', '开机自启', '系统登录 自动运行 自动启动'],
     ['preload-plugins', '预加载插件数据', '启动 加速 预读取 后台 缓存 内存 性能'],
-    ['retain-plugin-pages', '保留插件页面', '切换 暂存 缓存 内存 冻结 墓碑 10分钟 回收'],
+    [
+      'retain-plugin-pages',
+      settingCopy.pageCache.title,
+      '保留插件页面 切换 暂存 缓存 内存 冻结 墓碑 10分钟 回收',
+    ],
     ['gpu-acceleration', '启用 GPU 硬件加速渲染', '显卡 软件渲染 硬件加速 重启'],
     ['remember-window-position', '记住窗口位置', '恢复位置 坐标 显示器'],
     ['remember-window-size', '记住窗口大小', '恢复尺寸 最大化 宽度 高度'],
@@ -34,7 +39,11 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
     ['high-contrast', '高对比度', '对比 辅助功能'],
   ],
   'home-navigation': [
-    ['remove-home', '移除主页', '隐藏 移除 首页 侧边栏 左侧导航栏 跳过 精简 布局'],
+    [
+      'remove-home',
+      settingCopy.removeHome.title,
+      '隐藏 移除 首页 侧边栏 左侧导航栏 跳过 精简 布局',
+    ],
     ['expand-dashboard', '扩展主页摆放范围', '滚动 高度 行 无限 扩展 首页 组件 拖拽 布局'],
   ],
   shortcuts: shortcutIds.map((id): SearchEntry => [
@@ -55,11 +64,11 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
     ['data-directory', '数据目录', '本地存储 文件 打开目录 数据库位置'],
     ['move-data-directory', '更改数据存储目录', '本地存储 更换 移动 迁移 文件夹 数据库位置'],
     ['reset-user-data', '重置用户数据', '本地存储 清除 删除 初始设置 数据库'],
-    ['integrity', '数据完整性检查', '数据库 SQLite 维护'],
-    ['clear-cache', '清理缓存', '维护 删除 空间'],
-    ['clean-attachments', '清理遗留附件', '扫描 文件 清理 空间'],
-    ['export-backup', '导出完整加密备份', '下载 数据 备份 导出'],
-    ['restore-backup', '恢复备份', '导入 数据 备份 恢复'],
+    ['integrity', settingCopy.integrity.title, '数据库 SQLite 维护'],
+    ['clear-cache', settingCopy.clearCache.title, '维护 删除 空间'],
+    ['clean-attachments', settingCopy.attachments.title, '扫描 文件 清理 空间'],
+    ['export-backup', settingCopy.exportBackup.title, '下载 数据 备份 导出'],
+    ['restore-backup', settingCopy.restoreBackup.title, '导入 数据 备份 恢复'],
   ],
   privacy: [
     ['capture-protection', '防截屏模式', '隐私 截图 截屏 录屏 Windows 窗口'],
@@ -67,7 +76,7 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
     ['privacy-startup-lock', '启动软件时需要输入密码', '打开 启动 重启 解锁 密码'],
     ['privacy-idle-lock', '无操作时自动锁定', '空闲 闲置 超时 分钟 锁屏 自定义'],
     ['privacy-plugin-install', '安装插件时验证密码', '插件 安装 导入 验证 密码'],
-    ['database-encryption', '本地数据库加密', '数据安全 SQLite SQLCipher 解密 明文'],
+    ['database-encryption', settingCopy.encryption.title, '数据安全 SQLite SQLCipher 解密 明文'],
     [
       'export-recovery-key',
       '根秘钥',
@@ -93,7 +102,7 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
       '克隆同步配置',
       '快速配置同步 换机 新设备 源设备 扫码 二维码 同步链接 配对 授权',
     ],
-    ['sync-now', '立即同步', '手动 上次同步 云端'],
+    ['sync-now', '上次同步', '立即同步 手动 云端'],
     [
       'cloud-key-backup',
       '云端秘钥备份',
@@ -103,14 +112,14 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
     ['backup-interval', '本地备份间隔（小时）', '自动任务 备份设置 频率 周期'],
     ['cloud-backup-enabled', '自动云端备份', '自动备份 自动任务 备份设置 快照 S3'],
     ['cloud-backup-interval', '云端备份间隔（小时）', '自动任务 备份设置 频率 周期'],
-    ['backup-now', '立即备份', '手动 上次备份 本地备份 云端备份 快照'],
+    ['backup-now', '手动备份', '立即备份 手动 上次备份 本地备份 云端备份 快照'],
     ['backup-history', '历史备份', '本地 云端 恢复'],
   ],
   plugins: [
-    ['plugin-market', '插件市场', '浏览 目录插件 本地插件包 第三方插件'],
-    ['third-party-plugins', '允许安装本地插件包', '授权 导入'],
-    ['plugin-update-check', '自动检测插件更新', '检查 版本'],
-    ['catalog-plugin-updates', '目录插件更新', '检查更新 发布 版本'],
+    ['plugin-market', settingCopy.market.title, '浏览 目录插件 本地插件包 第三方插件'],
+    ['third-party-plugins', settingCopy.localPackages.title, '授权 导入'],
+    ['plugin-update-check', settingCopy.autoUpdate.title, '检查 版本'],
+    ['catalog-plugin-updates', settingCopy.catalogUpdates.title, '目录插件更新 检查更新 发布 版本'],
     ['installed-plugins', '已安装插件', '插件设置 权限 授权 管理 卸载'],
   ],
   update: [
@@ -128,8 +137,14 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
     ['about-licenses', '开源许可', '项目 许可证 Apache License 2.0 Apache-2.0'],
     ['about-dependencies', '使用的项目', '开源 第三方 依赖 许可证'],
     ['font', '界面字体', 'HarmonyOS Sans 华为'],
-    ['developer-options', '开发者选项', '开发 调试 测试'],
-    ['developer-mode', '开发者模式', '开发者选项 官方插件 签名 开发密钥 验签', false, 'developer'],
+    ['developer-options', settingCopy.developerOptions.title, '开发 调试 测试'],
+    [
+      'developer-mode',
+      settingCopy.developerMode.title,
+      '开发者选项 官方插件 签名 开发密钥 验签',
+      false,
+      'developer',
+    ],
     [
       'preview-transitions',
       '仅预演设置动效',
@@ -137,7 +152,13 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
       false,
       'developer',
     ],
-    ['preview-startup', '开屏动画', '开发者选项 预演 启动 微光 转场 加载', false, 'developer'],
+    [
+      'preview-startup',
+      settingCopy.startupPreview.title,
+      '开发者选项 预演 启动 微光 转场 加载',
+      false,
+      'developer',
+    ],
     [
       'preview-onboarding',
       '初始化引导与新手教程',
@@ -161,6 +182,13 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
     ],
     ['notification-test', '通知测试', '开发者选项 临时 长期 发送 延迟 托盘', false, 'developer'],
     ['copy-runtime', '运行环境', '开发者选项 诊断 版本 WebView', false, 'developer'],
+    [
+      'plugin-system',
+      '插件系统',
+      '开发者选项 Islune Plugin System 版本 运行诊断',
+      false,
+      'developer',
+    ],
     [
       'preview-plugin-updates',
       '预演插件更新',

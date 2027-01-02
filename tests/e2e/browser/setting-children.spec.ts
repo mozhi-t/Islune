@@ -152,40 +152,61 @@ test('dependent settings pop with a spring, clear their blur and separate the in
   page,
 }) => {
   const root = await fixture(page);
-  const frames = await root.evaluate(
-    (container) =>
-      new Promise<{ scale: number; blur: number; height: number }[]>((resolve) => {
-        const shell = container.querySelector<HTMLElement>('.setting-children')!;
-        const content = shell.firstElementChild!;
-        const result: { scale: number; blur: number; height: number }[] = [];
-        const sample = () => {
-          const style = getComputedStyle(content);
-          result.push({
-            scale: new DOMMatrixReadOnly(style.transform).a,
-            blur: Number.parseFloat(style.filter.slice(5)) || 0,
-            height: shell.getBoundingClientRect().height,
-          });
-        };
-        sample();
-        container.querySelector<HTMLInputElement>('[role="switch"]')!.click();
-        const start = performance.now();
-        const tick = () => {
-          sample();
-          if (performance.now() - start < 450) requestAnimationFrame(tick);
-          else resolve(result);
-        };
-        requestAnimationFrame(tick);
-      }),
-  );
+  const { frames, timeline } = await root.evaluate(async (container) => {
+    const shell = container.querySelector<HTMLElement>('.setting-children')!;
+    const content = shell.firstElementChild!;
+    const sample = () => {
+      const style = getComputedStyle(content);
+      return {
+        scale: new DOMMatrixReadOnly(style.transform).a,
+        blur: Number.parseFloat(style.filter.slice(5)) || 0,
+      };
+    };
+    const frame = () => ({ ...sample(), height: shell.getBoundingClientRect().height });
+    const frames = [frame()];
+    container.querySelector<HTMLInputElement>('[role="switch"]')!.click();
+    await Promise.resolve();
+
+    // A busy renderer can skip the entire overshoot between two paints. Read the
+    // actual content effects at fixed times, then restore them before the next paint.
+    const effects = content.getAnimations().map((animation) => ({
+      animation,
+      time: animation.currentTime,
+      duration: Number(animation.effect!.getComputedTiming().duration),
+    }));
+    const timeline = [];
+    for (const { animation } of effects) animation.pause();
+    try {
+      const end = Math.max(...effects.map(({ duration }) => duration));
+      for (let ms = 0; ms < end; ms += 10) {
+        for (const { animation, duration } of effects)
+          animation.currentTime = Math.min(ms, duration);
+        timeline.push({ ms, ...sample() });
+      }
+    } finally {
+      for (const { animation, time } of effects) {
+        animation.currentTime = time;
+        animation.play();
+      }
+    }
+    // Height is driven separately in JavaScript. Keep sampling real layout and
+    // the final rendered scale/blur while all three animations play together.
+    const start = performance.now();
+    do {
+      await new Promise(requestAnimationFrame);
+      frames.push(frame());
+    } while (performance.now() - start < 450);
+    return { frames, timeline };
+  });
   await mkdir('test-results/setting-children', { recursive: true });
   await writeFile(
     'test-results/setting-children/spring-frames.json',
-    JSON.stringify(frames, null, 2),
+    JSON.stringify({ frames, timeline }, null, 2),
   );
   expect(frames[0]!.scale).toBeCloseTo(0.9, 2);
-  expect(Math.max(...frames.map((frame) => frame.scale))).toBeGreaterThan(1.007);
+  expect(Math.max(...timeline.map((frame) => frame.scale))).toBeGreaterThan(1.007);
   expect(frames.at(-1)!.scale).toBeCloseTo(1, 3);
-  expect(frames.some((frame) => frame.blur > 0.1 && frame.blur < 5.9)).toBe(true);
+  expect(timeline.some((frame) => frame.blur > 0.1 && frame.blur < 5.9)).toBe(true);
   expect(frames.at(-1)!.blur).toBe(0);
   // Space opens without bouncing adjacent settings along with the popup.
   for (let index = 1; index < frames.length; index++)

@@ -19,7 +19,6 @@ pub(super) use config::{decode_provider, is_request_failure, is_storage_error};
 pub trait StorageProvider: Send + Sync {
     /// Short-lived access to one readable invitation and one fixed-size reply.
     /// Never hand out a list capability or a credential to an unpaired client.
-    #[cfg(not(target_os = "android"))]
     async fn pairing_urls(
         &self,
         _offer: &str,
@@ -65,9 +64,7 @@ pub trait StorageProvider: Send + Sync {
 
     async fn put_file(&self, key: &str, path: &Path) -> CoreResult<()>;
     async fn get_file(&self, key: &str, path: &Path) -> CoreResult<()>;
-    #[cfg(not(target_os = "android"))]
     async fn put_file_if_absent(&self, key: &str, path: &Path) -> CoreResult<bool>;
-    #[cfg(not(target_os = "android"))]
     async fn last_modified(&self, key: &str) -> CoreResult<i64>;
 }
 

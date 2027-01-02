@@ -83,7 +83,12 @@ open class RustPlugin : Plugin<Project> {
                     from(tauriDir.resolve("tauri.conf.json"))
                     into(file("src/main/assets"))
                 }
-                tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
+                // Lint inspects the original assets directory independently of mergeAssets.
+                // Declare the producer for release lint models as well as the merged package.
+                tasks.matching {
+                    (it.name.startsWith("merge") && it.name.endsWith("Assets")) ||
+                        it.name.contains("lint", ignoreCase = true)
+                }.configureEach {
                     dependsOn(configAsset)
                 }
             }

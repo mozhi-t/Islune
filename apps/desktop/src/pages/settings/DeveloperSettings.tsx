@@ -1,4 +1,5 @@
 import { toast } from '../../services/feedback';
+import { DeveloperModeSetting, RuntimeSettings, StartupPreviewSetting } from './DeveloperControls';
 import { lazy, Suspense, useCallback, useState } from 'react';
 import { getVersion } from '@tauri-apps/api/app';
 import { isTauri } from '@tauri-apps/api/core';
@@ -14,12 +15,10 @@ import {
   SettingRow,
   Toggle,
 } from '@islune/ui';
-import { Copy } from 'lucide-react';
 import { QueryError } from '../../components/QueryState';
 import { SyncClone } from '../../components/sync-clone/SyncClone';
 import { settings } from '../../services/core';
 import { displayDesktopVersion } from '../../services/desktop-version';
-import { StartupPreview } from '../../app/StartupGate';
 import { useAppStore } from '../../stores/app';
 import { StorageVerification } from './StorageVerification';
 import { CatalogPluginUpdatePreview, type PreviewOutcome } from '../plugins/CatalogPluginUpdates';
@@ -52,10 +51,8 @@ export function DeveloperSettings() {
   const desktop = isTauri();
   const client = useQueryClient();
   const preference = useDeveloperOptions();
-  const [startupPreview, setStartupPreview] = useState(false);
   const [setupPreview, setSetupPreview] = useState(false);
   const closeSetupPreview = useCallback(() => setSetupPreview(false), []);
-  const closeStartupPreview = useCallback(() => setStartupPreview(false), []);
   const [verificationOpen, setVerificationOpen] = useState(false);
   const [cloneOpen, setCloneOpen] = useState(false);
   const [pluginPreview, setPluginPreview] = useState<PreviewOutcome>();
@@ -74,34 +71,14 @@ export function DeveloperSettings() {
   const preview = enabled && preference.data.preview;
   const previewDisabled = disabled || !preview;
 
-  async function copyEnvironment() {
-    try {
-      const shell = desktop
-        ? `Islune ${displayDesktopVersion(await getVersion())} · Tauri`
-        : 'Islune · 浏览器预览';
-      await navigator.clipboard.writeText(`${shell}\n${navigator.userAgent}`);
-      toast.success('已复制运行环境');
-    } catch {
-      toast.danger('无法复制运行环境');
-    }
-  }
-
   return (
     <>
       <QueryError retryVariant="outline" error={preference.error} retry={preference.refetch} />
-      <SettingGroup title="常规">
-        <SettingRow
-          id="setting-developer-mode"
-          title="开发者模式"
-          description="开启后可使用下方选项，官方插件可使用正式签名或开发签名。关闭时会停用开发签名插件，保留其数据。"
-        >
-          <Toggle
-            checked={enabled}
-            disabled={!desktop || !preference.isSuccess || save.isPending}
-            onChange={(value) => save.mutate({ key: 'enabled', value })}
-          />
-        </SettingRow>
-      </SettingGroup>
+      <DeveloperModeSetting
+        enabled={enabled}
+        disabled={!desktop || !preference.isSuccess || save.isPending}
+        onChange={(value) => save.mutate({ key: 'enabled', value })}
+      />
       <SettingGroup title="界面测试">
         <NotificationTest disabled={disabled} />
         <SettingRow
@@ -131,19 +108,7 @@ export function DeveloperSettings() {
             预演教程
           </Button>
         </SettingRow>
-        <SettingRow
-          id="setting-preview-startup"
-          title="开屏动画"
-          description="在当前窗口预演外观设置中选定的开屏动画。"
-        >
-          <Button
-            variant="outline"
-            disabled={previewDisabled}
-            onClick={() => setStartupPreview(true)}
-          >
-            预演开屏
-          </Button>
-        </SettingRow>
+        <StartupPreviewSetting disabled={previewDisabled} />
         <SettingRow
           id="setting-preview-plugin-updates"
           title="预演插件更新"
@@ -198,7 +163,6 @@ export function DeveloperSettings() {
           </Button>
         </SettingRow>
       </SettingGroup>
-      {startupPreview && <StartupPreview onClose={closeStartupPreview} />}
       {setupPreview && (
         <Suspense>
           <SetupPreview onClose={closeSetupPreview} />
@@ -214,17 +178,14 @@ export function DeveloperSettings() {
           close={() => setPluginPreview(undefined)}
         />
       )}
-      <SettingGroup title="运行诊断">
-        <SettingRow
-          id="setting-copy-runtime"
-          title="运行环境"
-          description="复制应用版本和 WebView 环境，便于记录测试结果。"
-        >
-          <Button variant="outline" disabled={disabled} onClick={() => void copyEnvironment()}>
-            <Copy size={14} aria-hidden="true" /> 复制信息
-          </Button>
-        </SettingRow>
-      </SettingGroup>
+      <RuntimeSettings
+        disabled={disabled}
+        environment={async () =>
+          desktop
+            ? 'Islune ' + displayDesktopVersion(await getVersion()) + ' · Tauri'
+            : 'Islune · 浏览器预览'
+        }
+      />
     </>
   );
 }

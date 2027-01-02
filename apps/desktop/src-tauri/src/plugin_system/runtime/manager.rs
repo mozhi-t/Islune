@@ -1,6 +1,6 @@
 use super::{
     installer::{self, InstallJournal, PackageInspection},
-    manifest::{PluginManifest, invalid, safe_relative_path},
+    manifest::{Platform, PluginManifest, invalid, safe_relative_path},
     permissions, publisher,
     registry::{ContributionRegistry, validate_ui},
     runtime::{ExtismHost, HostBridge, ServiceDispatcher},
@@ -36,6 +36,36 @@ struct WindowBinding {
     token: String,
     period: Instant,
     requests: u32,
+}
+
+/// The signed release metadata checked by onboarding, market review and updates.
+#[derive(Clone, Copy)]
+pub(crate) struct ExpectedPackage<'a> {
+    pub id: &'a str,
+    pub version: &'a semver::Version,
+    pub digest: &'a str,
+    pub system: &'a str,
+    pub platforms: Option<&'a [Platform]>,
+}
+
+impl ExpectedPackage<'_> {
+    pub(crate) fn matches(&self, inspection: &PackageInspection) -> bool {
+        let manifest = &inspection.manifest;
+        // Both declared targets, in either order, mean the same as no restriction.
+        let supported = |targets: Option<&[Platform]>, device| {
+            targets.is_none_or(|list| list.contains(&device))
+        };
+        manifest.id == self.id
+            && manifest.version == self.version.to_string()
+            && manifest.system_version == self.system
+            && inspection.sha256 == self.digest
+            && [Platform::Desktop, Platform::Mobile]
+                .into_iter()
+                .all(|device| {
+                    supported(self.platforms, device)
+                        == supported(manifest.platforms.as_deref(), device)
+                })
+    }
 }
 
 pub struct PluginManager {
@@ -143,7 +173,13 @@ impl PluginManager {
     }
 
     pub fn inspect(&self, package_path: &Path) -> CoreResult<PackageInspection> {
-        Ok(self.prepare(package_path)?.inspection)
+        let mut result = self.prepare(package_path)?.inspection;
+        let id = &result.manifest.id;
+        // Keep a saved empty grant list distinct from a package never installed on this device.
+        if self.database.package_receipt(id)?.is_some() {
+            result.previous_permissions = Some(self.database.plugin_permissions(id)?);
+        }
+        Ok(result)
     }
 
     pub(crate) fn update_sources(&self) -> CoreResult<Vec<publisher::Distribution>> {
@@ -215,6 +251,9 @@ impl PluginManager {
                 let Ok(manifest) = installer::catalog_manifest(&path) else {
                     continue;
                 };
+                if !super::manifest::supports_platform(manifest.platforms.as_deref()) {
+                    continue;
+                }
                 // Untrusted metadata may be previewed, but a reserved identity must
                 // authenticate before it is shown as an available local package.
                 if publisher::reserved(&manifest.id)
@@ -234,6 +273,16 @@ impl PluginManager {
                 }
             }
         }
+        Ok(serde_json::json!({
+            "allowThirdParty": allow_third_party,
+            "catalog": self.catalog_entries()?,
+            "thirdParty": third_party.into_values().map(|(_, package)| package).collect::<Vec<_>>(),
+        }))
+    }
+
+    /// Android uses the system picker, so it only needs the local receipts and
+    /// must not scan or disclose the desktop market directory.
+    pub(crate) fn catalog_entries(&self) -> CoreResult<Vec<Value>> {
         let mut listed = self.database.distribution_catalog()?;
         listed.retain(|entry| {
             entry["installed"] == true
@@ -245,11 +294,7 @@ impl PluginManager {
                         .is_file()
                 })
         });
-        Ok(serde_json::json!({
-            "allowThirdParty": allow_third_party,
-            "catalog": listed,
-            "thirdParty": third_party.into_values().map(|(_, package)| package).collect::<Vec<_>>(),
-        }))
+        Ok(listed)
     }
 
     pub fn available_updates(&self) -> CoreResult<Value> {
@@ -305,7 +350,6 @@ impl PluginManager {
         let _guard = self.lifecycle.lock().map_err(lock_error)?;
         self.recover_installations()?;
         let package = self.prepare(package_path)?;
-        let manifest = &package.inspection.manifest;
         if expected_digest.is_some_and(|digest| digest != package.inspection.sha256) {
             return Err(invalid("插件包已变化，请重新检查后安装"));
         }
@@ -315,62 +359,66 @@ impl PluginManager {
                 "请确认未签名插件的来源后再安装",
             ));
         }
-        permissions::validate_grants(&manifest.permissions, granted_permissions)?;
-        self.check_install(&package.inspection, InstallIntent::Explicit)?;
-        self.commit_package(&package, granted_permissions, |_| {})
+        self.commit_reviewed(&package, granted_permissions)
     }
 
-    pub fn install_catalog_package(
+    pub(crate) fn install_reviewed_catalog(
         &self,
         package_path: &Path,
-        expected_id: &str,
-        expected_version: &str,
-        expected_digest: &str,
-        expected_system: &str,
+        expected: ExpectedPackage<'_>,
+        grants: &[String],
+    ) -> CoreResult<PluginManifest> {
+        let _guard = self.lifecycle.lock().map_err(lock_error)?;
+        self.recover_installations()?;
+        let package = self.prepare(package_path)?;
+        if !package.inspection.managed || !expected.matches(&package.inspection) {
+            return Err(invalid("插件安装包与签名目录不符"));
+        }
+        self.commit_reviewed(&package, grants)
+    }
+
+    fn commit_reviewed(
+        &self,
+        package: &installer::PreparedPackage,
+        grants: &[String],
+    ) -> CoreResult<PluginManifest> {
+        permissions::validate_grants(&package.inspection.manifest.permissions, grants)?;
+        self.check_install(&package.inspection, InstallIntent::Explicit)?;
+        self.commit_package(package, grants, |_| {})
+    }
+
+    pub(crate) fn install_catalog_package(
+        &self,
+        package_path: &Path,
+        expected: ExpectedPackage<'_>,
         progress: impl Fn(u8),
     ) -> CoreResult<bool> {
-        self.install_release(
-            package_path,
-            &publisher::SOURCE,
-            (
-                expected_id,
-                expected_version,
-                expected_digest,
-                expected_system,
-            ),
-            progress,
-        )
+        self.install_release(package_path, &publisher::SOURCE, expected, progress)
     }
 
     pub(crate) fn install_release(
         &self,
         package_path: &Path,
         source: &publisher::Distribution,
-        (expected_id, expected_version, expected_digest, expected_system): (&str, &str, &str, &str),
+        expected: ExpectedPackage<'_>,
         progress: impl Fn(u8),
     ) -> CoreResult<bool> {
         let _guard = self.lifecycle.lock().map_err(lock_error)?;
         self.recover_installations()?;
-        if !self.matches_source(expected_id, source)?
+        if !self.matches_source(expected.id, source)?
             || (source != &*publisher::SOURCE && !self.update_sources()?.contains(source))
         {
             return Err(invalid("插件更新源未获得授权"));
         }
         progress(10);
         let package = self.prepare(package_path)?;
-        let manifest = &package.inspection.manifest;
         let signer_matches = if source == &*publisher::SOURCE {
             package.inspection.managed
         } else {
             package.inspection.signature == format!("verified:{}", source.key_id)
                 && package.inspection.signer_key.as_ref() == Some(&source.public_key)
         };
-        if !signer_matches
-            || manifest.id != expected_id
-            || manifest.version != expected_version
-            || manifest.system_version != expected_system
-            || package.inspection.sha256 != expected_digest
-        {
+        if !signer_matches || !expected.matches(&package.inspection) {
             return Err(invalid("插件安装包与目录发布清单不符"));
         }
         self.install_with_saved_permissions(&package, InstallIntent::Background, progress)
@@ -519,6 +567,15 @@ impl PluginManager {
         {
             log::warn!("Plugin install cleanup deferred: {error}");
         }
+        // A device may have synced records before the package was installed.
+        // Materialize those records on all install paths, including local
+        // Android packages. Failed retries cannot undo a committed install.
+        if let Err(error) = self.database.replay_pending_plugin(Some(&manifest.id)) {
+            log::warn!(
+                "Deferred plugin records will retry during sync: {}",
+                error.code
+            );
+        }
         progress(100);
         Ok(manifest.clone())
     }
@@ -567,7 +624,6 @@ impl PluginManager {
             }))
     }
 
-    #[cfg(not(target_os = "android"))]
     pub(crate) fn set_developer_mode(&self, enabled: bool) -> CoreResult<()> {
         // Serialize a trust change with installs, offline restores and plugin activation.
         let _guard = self.lifecycle.lock().map_err(lock_error)?;

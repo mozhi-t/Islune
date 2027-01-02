@@ -74,12 +74,14 @@ test('an empty market fetches only on demand and asks before a signed installati
   await page.getByRole('button', { name: '查看并安装' }).click();
   await expect(page.getByText(/签名验证通过/)).toBeVisible();
   expect(await calls()).toHaveLength(2);
+  await expect(page.getByRole('checkbox', { name: '保存自身数据' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: '选择文件' })).toBeChecked();
   await page.getByRole('button', { name: '确认安装' }).click();
   await expect
     .poll(async () => (await calls()).at(-1))
     .toMatchObject({
       command: 'plugin_catalog_install',
-      args: { permissions: ['storage.own'], sha256: 'a'.repeat(64) },
+      args: { permissions: ['storage.own', 'files.select'], sha256: 'a'.repeat(64) },
     });
 });
 test('local and official offline packages remain visible with local installs disabled', async ({
@@ -100,6 +102,8 @@ test('a cached plugin can be downloaded again without regranting revoked permiss
   const calls = await market(page, true);
   await page.getByRole('button', { name: '获取官方目录' }).click();
   await page.getByRole('button', { name: '重新下载' }).click();
+  await expect(page.getByRole('checkbox', { name: '保存自身数据' })).not.toBeChecked();
+  await expect(page.getByRole('checkbox', { name: '选择文件' })).not.toBeChecked();
   await expect(page.getByText(/签名验证通过/)).toBeVisible();
   await page.getByRole('button', { name: '确认安装' }).click();
   await expect

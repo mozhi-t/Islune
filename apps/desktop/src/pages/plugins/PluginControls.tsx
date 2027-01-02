@@ -1,20 +1,10 @@
-import { Checkbox, SearchField } from '@islune/ui';
+import { Checkbox, SearchField, SettingRow, Toggle } from '@islune/ui';
 import { useEffect, useId, useRef } from 'react';
 import { pluginIcon, useRegisteredIcons } from '../../plugin-system/registry';
 import type { InstalledPlugin } from './plugin-management';
 
-const permissionNames: Record<string, [string, string]> = {
-  'files.select': ['选择文件', '通过系统文件选择器导入或导出用户选中的文件'],
-  'clipboard.image': ['读取剪贴板图片', '允许导入剪贴板中的图片'],
-  'links.open': ['打开网址', '允许在浏览器中打开外部链接'],
-  'storage.own': ['保存自身数据', '访问插件自己的记录、设置和专属数据文件夹。同步文件需另行确认'],
-  'notifications.send': ['发送通知', '向通知中心和系统发送提醒'],
-  'resources.read': ['读取共享资源', '通过授权的资源接口读取其他插件内容'],
-  'resources.write': ['修改共享资源', '通过授权的资源接口创建或更新其他插件内容'],
-  'events.publish': ['发布事件', '向应用中的其他功能发送事件'],
-  'events.subscribe': ['接收事件', '响应应用中的相关事件'],
-  'scheduler.own': ['后台定时任务', '安排这个插件自己的定时操作'],
-};
+import { permissionNames } from './permissions';
+
 export function PluginIcon({
   plugin,
 }: {
@@ -33,15 +23,17 @@ export function PermissionChoices({
   selected,
   onChange,
   disabled,
+  mobile,
 }: {
   requested: string[];
   selected: string[];
   onChange: (value: string[]) => void;
   disabled?: boolean;
+  mobile?: boolean;
 }) {
   const id = useId();
   return (
-    <div className="plugin-permissions">
+    <div className={mobile ? 'permission-options' : 'plugin-permissions'}>
       {requested.length ? (
         requested.map((permission, index) => {
           const [label, description] = permissionNames[permission] ?? [
@@ -49,21 +41,34 @@ export function PermissionChoices({
             '此插件声明的访问能力',
           ];
           const descriptionId = `${id}-${index}`;
+          const checked = selected.includes(permission);
+          const toggle = (next: boolean) =>
+            onChange(next ? [...selected, permission] : selected.filter((p) => p !== permission));
+          if (mobile) {
+            return (
+              <SettingRow
+                key={permission}
+                title={label}
+                description={<span id={descriptionId}>{description}</span>}
+              >
+                <Toggle
+                  aria-describedby={descriptionId}
+                  checked={checked}
+                  disabled={disabled}
+                  onChange={toggle}
+                />
+              </SettingRow>
+            );
+          }
           return (
             <Checkbox
               className="plugin-permission"
               key={permission}
               aria-label={label}
               aria-describedby={descriptionId}
-              checked={selected.includes(permission)}
+              checked={checked}
               disabled={disabled}
-              onChange={(e) =>
-                onChange(
-                  e.target.checked
-                    ? [...selected, permission]
-                    : selected.filter((p) => p !== permission),
-                )
-              }
+              onChange={(e) => toggle(e.target.checked)}
             >
               <strong>{label}</strong>
               <small id={descriptionId}>{description}</small>

@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Islune",
-  "version": "0.1.0",
+  "version": "../../desktop/src-tauri/tauri.conf.json",
   "identifier": "io.github.mozhit.islune.mobile",
   "build": {
     "beforeDevCommand": "pnpm dev",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [{ "label": "main", "title": "Islune", "useHttpsScheme": true }],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ipc: https://ipc.localhost; object-src 'none'; frame-src 'none'; base-uri 'none'"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ipc: https://ipc.localhost https://api.frankfurter.dev/v2/rates https://v1.hitokoto.cn https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master/; object-src 'none'; frame-src 'none'; base-uri 'none'"
     }
   },
   "bundle": { "active": true, "icon": ["icons/icon.png"], "android": { "minSdkVersion": 29 } }

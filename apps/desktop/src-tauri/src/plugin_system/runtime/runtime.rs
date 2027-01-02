@@ -111,6 +111,25 @@ impl HostBridge {
     }
 }
 
+// Android has no global Wasmtime cache directory. Keep compiled code in the
+// app-private, disposable cache, outside plugin storage, backups and sync.
+#[cfg(target_os = "android")]
+static ENGINE_CACHE: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+#[cfg(target_os = "android")]
+pub(crate) fn configure_engine_cache(root: &std::path::Path) -> std::io::Result<()> {
+    let modules = root.join("wasmtime");
+    std::fs::create_dir_all(&modules)?;
+    let config = root.join("wasmtime.toml");
+    let directory = serde_json::to_string(&modules)?;
+    std::fs::write(
+        &config,
+        format!("[cache]\ndirectory = {directory}\nfiles-total-size-soft-limit = '192Mi'\n"),
+    )?;
+    let _ = ENGINE_CACHE.set(config);
+    Ok(())
+}
+
 pub struct ExtismHost {
     instance: Plugin,
     host_calls: Arc<AtomicU32>,
@@ -191,7 +210,17 @@ impl ExtismHost {
             .with_initialization_fuel_limit(300_000_000)
             .with_functions([host]);
         #[cfg(target_os = "android")]
-        let builder = builder.with_cache_disabled();
+        let builder = {
+            // Optimize for launch latency. Host permissions, fuel and memory limits
+            // are applied by the same Extism builder on both device classes.
+            let mut config = wasmtime::Config::new();
+            config.cranelift_opt_level(wasmtime::OptLevel::None);
+            let builder = builder.with_wasmtime_config(config);
+            match ENGINE_CACHE.get().filter(|path| path.is_file()) {
+                Some(path) => builder.with_cache_config(path),
+                None => builder.with_cache_disabled(),
+            }
+        };
         let instance = builder.build().map_err(runtime_error)?;
         Ok(Self {
             instance,

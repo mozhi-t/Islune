@@ -72,6 +72,7 @@ fn main() {
             "plugin_catalog_restore",
             "plugin_catalog_browse",
             "onboarding_catalog",
+            "onboarding_inspect_plugin",
             "onboarding_install_plugin",
             "plugin_catalog_inspect",
             "plugin_catalog_install",

@@ -70,6 +70,7 @@ pub async fn capture_create(
     Ok(result)
 }
 
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub async fn application_capture_open(
     _activity: crate::storage_maintenance::Activity,

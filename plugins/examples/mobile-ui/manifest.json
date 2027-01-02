@@ -7,7 +7,8 @@
   "description": "体验 Islune 的共享控件，并将已保存的值显示到主页。",
   "entrypoints": {
     "wasm": "engine.wasm",
-    "ui": "ui/index.html"
+    "ui": "ui/index.html",
+    "mobileUi": "ui/mobile.html"
   },
   "permissions": ["storage.own", "notifications.send"],
   "contributes": {

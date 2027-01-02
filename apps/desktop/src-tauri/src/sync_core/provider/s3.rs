@@ -17,7 +17,6 @@ use std::{
 pub(super) struct S3Provider {
     client: Client,
     bucket: String,
-    #[cfg(not(target_os = "android"))]
     bitiful: bool,
 }
 
@@ -111,7 +110,20 @@ impl S3Provider {
         access_key: &str,
         secret_key: &str,
     ) -> CoreResult<Self> {
-        let shared = aws_config::defaults(aws_config::BehaviorVersion::latest())
+        let defaults = aws_config::defaults(aws_config::BehaviorVersion::latest());
+        #[cfg(target_os = "android")]
+        let defaults = {
+            use aws_smithy_http_client::{
+                Builder,
+                tls::{Provider, rustls_provider::CryptoMode},
+            };
+            let http = Builder::new()
+                .tls_provider(Provider::Rustls(CryptoMode::AwsLc))
+                .tls_context(crate::android::network::tls()?)
+                .build_https();
+            defaults.http_client(http)
+        };
+        let shared = defaults
             .region(Region::new(config.region.clone()))
             .credentials_provider(Credentials::new(
                 access_key,
@@ -139,7 +151,6 @@ impl S3Provider {
         Ok(Self {
             client: Client::from_conf(builder.build()),
             bucket: config.bucket.clone(),
-            #[cfg(not(target_os = "android"))]
             bitiful: config.endpoint.trim_end_matches('/') == "https://s3.bitiful.net",
         })
     }
@@ -314,7 +325,6 @@ impl S3Provider {
 
 #[async_trait]
 impl StorageProvider for S3Provider {
-    #[cfg(not(target_os = "android"))]
     async fn pairing_urls(
         &self,
         offer: &str,
@@ -532,12 +542,10 @@ impl StorageProvider for S3Provider {
         self.upload_file(key, path, false).await.map(|_| ())
     }
 
-    #[cfg(not(target_os = "android"))]
     async fn put_file_if_absent(&self, key: &str, path: &Path) -> CoreResult<bool> {
         self.upload_file(key, path, true).await
     }
 
-    #[cfg(not(target_os = "android"))]
     async fn last_modified(&self, key: &str) -> CoreResult<i64> {
         let object = self
             .client

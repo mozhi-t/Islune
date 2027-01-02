@@ -73,6 +73,7 @@ abstract class BuildTask : DefaultTask() {
             environment("ANDROID_NDK_HOME", ndk)
             environment("CC_$rustTarget", "$clang/clang$executableExtension")
             environment("AR_$rustTarget", "$clang/llvm-ar$executableExtension")
+            environment("RANLIB_$rustTarget", "$clang/llvm-ranlib$executableExtension")
             environment("CFLAGS_$rustTarget", "--target=$clangTarget$androidApi")
 
             if (isStandalone) {

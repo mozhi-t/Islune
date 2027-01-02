@@ -11,7 +11,13 @@ import { QueryError } from '../../components/QueryState';
 
 type Panel = 'view' | 'import' | 'setup' | 'verify';
 
-export function RootKeySettings({ status }: { status: ReturnType<typeof useSyncStatus> }) {
+export function RootKeySettings({
+  status,
+  mobile = false,
+}: {
+  status: ReturnType<typeof useSyncStatus>;
+  mobile?: boolean;
+}) {
   const notify = useAppStore((store) => store.notify);
   const formId = useId();
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -56,6 +62,10 @@ export function RootKeySettings({ status }: { status: ReturnType<typeof useSyncS
   }
 
   async function saveFile() {
+    if (mobile) {
+      if (await call<boolean>('mobile_export_key')) notify('根秘钥已保存，请与备份文件分开保管');
+      return;
+    }
     const path = await save({
       defaultPath: 'Islune-root-key.txt',
       filters: [
@@ -190,6 +200,20 @@ export function RootKeySettings({ status }: { status: ReturnType<typeof useSyncS
               }}
             >
               <RootKeyText value={keyText} disabled={disabled} onChange={setKeyText} />
+              {mobile && (
+                <Button
+                  variant="outline"
+                  disabled={disabled}
+                  onClick={() =>
+                    void run('key-read', async () => {
+                      const value = await call<string | null>('mobile_read_key');
+                      if (value) setKeyText(value);
+                    })
+                  }
+                >
+                  选择密钥文件
+                </Button>
+              )}
               {protectedImport && (
                 <Field label="保护口令">
                   <Input

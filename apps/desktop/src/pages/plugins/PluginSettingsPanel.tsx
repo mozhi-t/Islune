@@ -350,7 +350,11 @@ export function PluginSettingsPanel({
                     description={entry.description}
                     padded
                   >
-                    <PluginWidget pluginId={plugin.id} entrypoint={entry.entrypoint} />
+                    <PluginWidget
+                      pluginId={plugin.id}
+                      entrypoint={entry.entrypoint}
+                      heading={entry.name}
+                    />
                   </SettingGroup>
                 ))
               ) : (

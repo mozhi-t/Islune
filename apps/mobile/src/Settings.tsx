@@ -1,5 +1,8 @@
+import { MobilePluginSettings } from './MobilePluginSettings';
 import {
-  AccentChoice,
+  Badge,
+  SettingGroup,
+  Toggle,
   Button,
   Dialog,
   DialogFooter,
@@ -7,56 +10,113 @@ import {
   IconButton,
   Input,
   QueryError,
+  SettingRow,
   Switch,
-  ThemeChoices,
   confirmDialog,
 } from '@islune/ui';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowLeft,
-  Bell,
-  ChevronRight,
-  Cloud,
-  Database,
-  Info,
-  Paintbrush,
-  Puzzle,
-  Upload,
-  type LucideIcon,
-} from 'lucide-react';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { PluginManifest } from '@islune/plugin-protocol';
+  LanguageSettings,
+  NavigationSettings,
+  PluginPageCacheSetting,
+  StartupPageSetting,
+} from '../../desktop/src/pages/settings/GeneralControls';
+import { ArrowLeft, ChevronRight, Hand } from 'lucide-react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import {
   BackupActions,
   snapshotLabel,
   type BackupEntry,
 } from '../../desktop/src/components/BackupActions';
-import { PluginDataControls } from '../../desktop/src/plugin-system/PluginData';
 import {
   call,
   getSetting,
-  pluginPrefsKey,
-  preferenceKey,
   setSetting,
+  type PluginPage,
   type InstalledPlugin,
   type Notify,
   type Preferences,
 } from './api';
 import { animateTo, motionCurve } from './motion';
 
-const sections = {
-  appearance: ['外观与辅助功能', '主题、动效和对比度', Paintbrush],
-  plugins: ['插件管理', '安装、启停和权限', Puzzle],
-  data: ['数据管理', '本地存储、维护与备份', Database],
-  notifications: ['通知', '通知与提醒', Bell],
-  sync: ['云同步', '同步偏好和连接', Cloud],
-  about: ['关于 Islune', '应用版本与运行环境', Info],
-} satisfies Record<string, [string, string, LucideIcon]>;
+import { MobileUpdates, useMobileAppInfo } from './MobileUpdates';
+import { GestureSettingsPanel } from './MobileGestures';
+import {
+  DeveloperEntry,
+  DeveloperModeSetting,
+  RuntimeSettings,
+  StartupPreviewSetting,
+} from '../../desktop/src/pages/settings/DeveloperControls';
+import {
+  settingsSections as sharedSections,
+  resolveSettingsSection,
+  type SettingsSection as Category,
+} from '../../desktop/src/services/settings-sections';
+import { useSetDesktopPreferences } from '../../desktop/src/shell/appearance';
+import { AboutContent } from '../../desktop/src/pages/settings/AboutSettings';
+import {
+  BackupTransferRows,
+  MaintenanceSettings,
+} from '../../desktop/src/pages/settings/DataSettingsSections';
+import { AppearanceSettings } from '../../desktop/src/pages/settings/AppearanceSettings';
+import { settingCopy } from '../../desktop/src/pages/settings/setting-copy';
+import { repository } from '../../desktop/src/pages/settings/about-links';
+import { NotificationAccess } from './Startup';
+import { SettingsSearch } from './SettingsSearch';
+import { NotificationSettings } from '../../desktop/src/pages/settings/NotificationSettings';
+import { PrivacyPasswordSettings } from '../../desktop/src/pages/settings/PrivacyPasswordSettings';
+import { usePrivacyPasswordStatus } from '../../desktop/src/services/privacy-password';
+import { SyncSettings, useSyncStatus } from '../../desktop/src/pages/settings/SyncSettings';
+import { RootKeySettings } from '../../desktop/src/pages/settings/RootKeySettings';
+import { StorageAnalysis } from '../../desktop/src/pages/settings/StorageAnalysis';
+import { RetainedDatabases } from '../../desktop/src/pages/settings/RetainedDatabases';
+import { flushAll } from '../../desktop/src/services/autosave';
+import type {
+  NotificationSettingsSnapshot,
+  NotificationPreferences,
+} from '../../desktop/src/services/notification-preferences';
 
-export type SettingsSection = keyof typeof sections;
+export type SettingsSection = Category | 'developer';
+
+// Keep existing links and search anchors stable across desktop and mobile.
+const settingsSections = sharedSections.map((section) =>
+  section[0] === 'shortcuts' ? (['shortcuts', '快捷手势', Hand] as const) : section,
+);
+export function mobileSection(destination: string) {
+  return destination === 'gestures' ? 'shortcuts' : resolveSettingsSection(destination)?.[0];
+}
+
+const categoryFor = (panel: SettingsSection | null) => (panel === 'developer' ? 'about' : panel);
+const depth = (panel: SettingsSection | null) => (panel === 'developer' ? 2 : panel ? 1 : 0);
+const sectionTitle = (section: SettingsSection) =>
+  section === 'developer' ? '开发者选项' : settingsSections.find(([id]) => id === section)![1];
+
+export function parentPanel(section: SettingsSection | null) {
+  return section === 'developer' ? 'about' : null;
+}
+
+function PanelHeader({ section, back }: { section: SettingsSection; back: () => void }) {
+  return (
+    <header className="mobile-page-heading settings-heading">
+      <IconButton
+        variant="ghost"
+        aria-label={section === 'developer' ? '返回关于' : '返回设置'}
+        onClick={back}
+      >
+        <ArrowLeft size={20} />
+      </IconButton>
+      <h1 tabIndex={-1}>{sectionTitle(section)}</h1>
+    </header>
+  );
+}
 
 export function Settings({
   panel,
+  anchor,
+  entering,
+  pages,
+  openConfiguration,
+  startTour,
   select,
   prefs,
   preferencesReady,
@@ -65,586 +125,196 @@ export function Settings({
   reduced,
 }: {
   panel: SettingsSection | null;
-  select: (panel: SettingsSection | null) => void;
+  anchor?: string;
+  entering: boolean;
+  pages: PluginPage[];
+  openConfiguration: (plugin: InstalledPlugin) => void;
+  startTour: () => void;
+  select: (panel: SettingsSection | null, anchor?: string) => void;
   prefs: Preferences;
   preferencesReady: boolean;
   plugins: InstalledPlugin[];
   notify: Notify;
   reduced: boolean;
 }) {
-  const [transition, setTransition] = useState({ panel, retained: panel, moving: false });
-  const { retained, moving } = transition;
+  const [transition, setTransition] = useState({ panel, previous: panel });
+  const { previous } = transition;
+  const moving = panel !== previous && !reduced;
+  const retained = categoryFor(panel ?? (moving ? previous : null));
+  const developer = panel === 'developer';
   const stage = useRef<HTMLDivElement>(null);
-  const index = useRef<HTMLDivElement>(null);
-  const detail = useRef<HTMLDivElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
+  const track = useRef<HTMLDivElement>(null);
   const animations = useRef(new Map<HTMLElement, Animation>());
-  const returnFocus = useRef<HTMLButtonElement | null>(null);
+  const changePreferences = useSetDesktopPreferences(true);
+
   if (transition.panel !== panel) {
-    setTransition({ panel, retained: panel ?? retained, moving: true });
+    setTransition({ panel, previous: transition.panel });
   }
 
   useLayoutEffect(() => {
+    if (panel === previous) return;
+    const strip = track.current!;
     const effects = animations.current;
-    if (!moving) {
-      // The outgoing layer is now hidden or unmounted, so dropping its fill cannot expose it.
-      effects.forEach((animation) => animation.cancel());
+    let live = true;
+    const finish = () => {
+      if (!live) return;
+      effects.get(strip)?.cancel();
       effects.clear();
-      if (!panel && document.activeElement === document.body) {
-        returnFocus.current?.focus({ preventScroll: true });
-      }
-      returnFocus.current = null;
+      setTransition({ panel, previous: panel });
+      if (anchor || document.activeElement !== document.body) return;
+      const selector = !panel
+        ? '[data-settings-row="' + categoryFor(previous) + '"]'
+        : previous === 'developer' && panel === 'about'
+          ? '#setting-developer-options button'
+          : '.settings-layer:not([inert]) h1';
+      strip.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+    };
+    if (reduced || depth(panel) === depth(previous)) {
+      finish();
       return;
     }
-    const viewport = stage.current;
-    const list = index.current;
-    const contents = detail.current;
-    const title = heading.current;
-    if (!retained || !viewport || !list || !contents || !title) return;
-    const rows = [...list.querySelectorAll<HTMLButtonElement>('[data-settings-row]')];
-    const selected = rows.findIndex((row) => row.dataset.settingsRow === retained);
-    const origin = rows[selected]?.querySelector<HTMLElement>('strong');
-    if (!origin) return;
-
-    const easing = motionCurve(viewport);
-    const edge = list.getBoundingClientRect();
-    const offsetY = (element: HTMLElement) => {
-      if (!effects.has(element)) return 0;
-      const transform = getComputedStyle(element).transform;
-      return transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m42;
-    };
-    const source = origin.getBoundingClientRect();
-    const destination = title.parentElement!.getBoundingClientRect();
-    const scale =
-      parseFloat(getComputedStyle(origin).fontSize) / parseFloat(getComputedStyle(title).fontSize);
-    const titleAtRow = `translate(${source.left - destination.left}px, ${source.top - offsetY(rows[selected]) - destination.top}px) scale(${scale})`;
-    const rest = { transform: 'none', opacity: 1 };
-    const fade = (y: number, opacity = 0) => ({
-      transform: reduced ? 'none' : `translateY(${y}px)`,
-      opacity,
+    // Move one strip so the two scroll surfaces share an edge, even on a quick reversal.
+    const position = (value: SettingsSection | null) => ({
+      transform: 'translate3d(' + -100 * depth(value) + '%, 0, 0)',
     });
-    const options = (duration: number) => ({ duration: reduced ? 90 : duration, easing });
-
-    const exits = rows.map((row, i) => {
-      const rect = row.getBoundingClientRect();
-      const currentOffset = offsetY(row);
-      const distance =
-        i < selected
-          ? edge.top - rect.bottom + currentOffset - 12
-          : i > selected
-            ? edge.bottom - rect.top + currentOffset + 12
-            : 0;
-      return fade(distance);
+    const slide = animateTo(strip, effects, position(previous), position(panel), {
+      duration: 280,
+      easing: motionCurve(strip, '--ease-mobile-slide'),
     });
-    const flyIn = { transform: reduced ? 'none' : titleAtRow, opacity: reduced ? 0 : 1 };
-    const running = [
-      animateTo(title, effects, panel ? flyIn : rest, panel ? rest : flyIn, options(265)),
-    ];
-    rows.forEach((row, i) => {
-      const closed = exits[i];
-      running.push(
-        animateTo(row, effects, panel ? rest : closed, panel ? closed : rest, options(235)),
-      );
-    });
-    const listTitle = list.querySelector<HTMLElement>('.mobile-page-heading');
-    if (listTitle) {
-      const closed = fade(-18);
-      running.push(
-        animateTo(listTitle, effects, panel ? rest : closed, panel ? closed : rest, options(190)),
-      );
-    }
-    contents.querySelectorAll<HTMLElement>('[data-settings-detail-part]').forEach((part) => {
-      const closed = fade(10);
-      running.push(
-        animateTo(part, effects, panel ? closed : rest, panel ? rest : closed, options(200)),
-      );
-    });
-
-    let active = true;
-    void Promise.allSettled(running.map((animation) => animation.finished)).then(() => {
-      if (!active) return;
-      returnFocus.current = panel ? null : rows[selected];
-      setTransition((value) =>
-        value === transition ? { panel, retained: panel, moving: false } : value,
-      );
-    });
+    void slide.finished.then(finish, () => {});
     return () => {
-      active = false;
+      live = false;
     };
-  }, [panel, retained, moving, reduced, transition]);
+  }, [panel, previous, reduced, anchor]);
 
   return (
     <div className="settings-stage" ref={stage} data-moving={moving}>
-      <div className="settings-layer" ref={index} hidden={!!panel && !moving} inert={!!panel}>
-        <div className="mobile-page settings-page">
-          <header className="mobile-page-heading">
-            <h1>设置</h1>
-          </header>
-          <div className="settings-index">
-            {Object.entries(sections).map(([key, [heading, description, Icon]]) => (
-              <Button
-                key={key}
-                className="settings-link"
-                variant="ghost"
-                data-settings-row={key}
-                onClick={() => select(key as SettingsSection)}
-              >
-                <span className="settings-icon">
-                  <Icon size={20} />
-                </span>
-                <span className="settings-link-copy">
-                  <strong data-shared={moving && key === retained}>{heading}</strong>
-                  <small>{description}</small>
-                </span>
-                <ChevronRight aria-hidden="true" size={18} />
-              </Button>
-            ))}
-          </div>
-        </div>
-      </div>
-      {retained && (
-        <div className="settings-layer settings-detail" ref={detail} inert={!panel}>
-          <div className="mobile-page settings-page">
-            <header className="mobile-page-heading">
-              <div className="settings-heading">
-                <IconButton
-                  data-settings-detail-part
-                  aria-label="返回设置"
-                  onClick={() => select(null)}
-                >
-                  <ArrowLeft size={20} />
-                </IconButton>
-                <div className="settings-title-anchor">
-                  <h1 ref={heading}>{sections[retained][0]}</h1>
-                </div>
-              </div>
-            </header>
-            <div data-settings-detail-part key={retained}>
-              {retained === 'appearance' && (
-                <Appearance prefs={prefs} notify={notify} ready={preferencesReady} />
-              )}
-              {retained === 'plugins' && <Plugins plugins={plugins} notify={notify} />}
-              {retained === 'data' && <Data notify={notify} />}
-              {retained === 'notifications' && (
-                <Group title="通知与提醒">
-                  <p className="mobile-secondary">Android 通知服务将在后续版本接入。</p>
-                </Group>
-              )}
-              {retained === 'sync' && (
-                <Group title="同步连接">
-                  <p className="mobile-secondary">
-                    云同步将在后续版本接入。本地备份可在数据管理中使用。
-                  </p>
-                </Group>
-              )}
-              {retained === 'about' && (
-                <Group title="星序">
-                  <Row title="版本" description="0.1.0" />
-                  <Row title="平台" description="Android · Tauri 2" />
-                  <Row title="本地存储" description="SQLCipher" />
-                </Group>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="settings-group">
-      <h2>{title}</h2>
-      <div>{children}</div>
-    </section>
-  );
-}
-
-function Row({
-  title,
-  description,
-  children,
-}: {
-  title: string;
-  description?: string;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="mobile-setting-row">
-      <div>
-        <strong>{title}</strong>
-        {description && <p>{description}</p>}
-      </div>
-      {children}
-    </div>
-  );
-}
-
-function Appearance({
-  prefs,
-  notify,
-  ready,
-}: {
-  prefs: Preferences;
-  notify: Notify;
-  ready: boolean;
-}) {
-  const client = useQueryClient();
-  const [saving, setSaving] = useState(false);
-  const disabled = saving || !ready;
-  async function change(patch: Partial<Preferences>) {
-    setSaving(true);
-    const next = { ...prefs, ...patch };
-    client.setQueryData([preferenceKey], next);
-    try {
-      await setSetting(preferenceKey, next);
-    } catch (error) {
-      client.setQueryData([preferenceKey], prefs);
-      notify((error as Error).message, 'error');
-    } finally {
-      setSaving(false);
-    }
-  }
-  return (
-    <>
-      <Group title="界面主题">
-        <ThemeChoices
-          value={prefs.theme}
-          disabled={disabled}
-          onChange={(theme) => void change({ theme })}
-        />
-        <Row title="主题色">
-          <AccentChoice
-            value={prefs.accentColor}
-            disabled={disabled}
-            onChange={(accentColor) => void change({ accentColor })}
-          />
-        </Row>
-      </Group>
-      <Group title="辅助功能">
-        <Row title="减少动态" description="缩短导航切换动画，保留淡入淡出。">
-          <Switch
-            aria-label="减少动态"
-            checked={!!prefs.reduceMotion}
-            disabled={disabled}
-            onChange={(event) => void change({ reduceMotion: event.target.checked })}
-          />
-        </Row>
-        <Row title="减少透明度" description="让底栏、菜单和浮岛保持实色。">
-          <Switch
-            aria-label="减少透明度"
-            checked={!!prefs.reduceTransparency}
-            disabled={disabled}
-            onChange={(event) => void change({ reduceTransparency: event.target.checked })}
-          />
-        </Row>
-        <Row title="高对比度" description="增强文字、边缘和焦点的对比度。">
-          <Switch
-            aria-label="高对比度"
-            checked={!!prefs.highContrast}
-            disabled={disabled}
-            onChange={(event) => void change({ highContrast: event.target.checked })}
-          />
-        </Row>
-      </Group>
-    </>
-  );
-}
-
-type Inspection = { id: string; inspection: { manifest: PluginManifest; signature: string } };
-
-function Plugins({ plugins, notify }: { plugins: InstalledPlugin[]; notify: Notify }) {
-  const client = useQueryClient();
-  const preferences = useQuery({
-    queryKey: [pluginPrefsKey],
-    queryFn: () => getSetting<{ allowThirdParty?: boolean }>(pluginPrefsKey),
-  });
-  const [inspection, setInspection] = useState<Inspection | null>(null);
-  const [permissions, setPermissions] = useState<string[]>([]);
-  const [allowed, setAllowed] = useState(false);
-  const [manage, setManage] = useState<InstalledPlugin | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  async function perform(action: () => Promise<void>) {
-    setBusy(true);
-    try {
-      await action();
-    } catch (error) {
-      notify((error as Error).message, 'error');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function closeInspection() {
-    const id = inspection?.id;
-    setInspection(null);
-    if (id) void call('plugin_cancel_install', { id }).catch(() => {});
-  }
-
-  return (
-    <>
-      <Group title="本地插件">
-        <QueryError error={preferences.error} retry={preferences.refetch} />
-        <Row title="第三方插件" description="允许从本地文件选择和安装插件包。">
-          <Switch
-            aria-label="允许第三方插件"
-            disabled={busy || !preferences.isSuccess}
-            checked={!!preferences.data?.allowThirdParty}
-            onChange={(event) => {
-              const allowThirdParty = event.target.checked;
-              void perform(async () => {
-                const value = { ...preferences.data, allowThirdParty };
-                await setSetting(pluginPrefsKey, value);
-                client.setQueryData([pluginPrefsKey], value);
-              });
-            }}
-          />
-        </Row>
-        <Button
-          variant="primary"
-          disabled={!preferences.data?.allowThirdParty}
-          busy={busy && !inspection && !manage}
-          onClick={() =>
-            void perform(async () => {
-              const next = await call<Inspection | null>('plugin_inspect');
-              if (!next) return;
-              setPermissions(
-                next.inspection.manifest.permissions.filter(
-                  (permission) => permission === 'storage.own',
-                ),
-              );
-              setAllowed(false);
-              setInspection(next);
-            })
-          }
+      <div ref={track} className="settings-track" data-depth={depth(panel)}>
+        <div
+          className="settings-layer settings-directory"
+          hidden={!!panel && !moving}
+          inert={!!panel}
         >
-          <Upload size={17} />
-          安装插件
-        </Button>
-      </Group>
-      <Group title="已安装">
-        {!plugins.length && <p className="mobile-secondary">还没有安装插件。</p>}
-        {plugins.map((plugin) => (
-          <Row
-            key={plugin.id}
-            title={plugin.name}
-            description={`${plugin.enabled ? '已启用' : '已停用'} · ${plugin.version}`}
-          >
-            <Button
-              aria-label={`管理${plugin.name}`}
-              onClick={() => {
-                setManage(plugin);
-                setPermissions(plugin.grantedPermissions);
-              }}
+          <div className="mobile-page settings-page">
+            <SettingsSearch
+              category={sectionTitle}
+              select={select}
+              anchor={anchor}
+              moving={moving || entering}
+              detail={stage}
             >
-              管理
-            </Button>
-          </Row>
-        ))}
-      </Group>
-      <Dialog
-        open={!!inspection}
-        title="确认安装插件"
-        onOpenChange={(open) => {
-          if (!open && !busy) closeInspection();
-        }}
-      >
-        {inspection && (
-          <>
-            <p>
-              {inspection.inspection.manifest.name} · {inspection.inspection.manifest.version}
-            </p>
-            <PermissionOptions
-              options={inspection.inspection.manifest.permissions}
-              selected={permissions}
-              change={setPermissions}
-              disabled={busy}
-            />
-            {inspection.inspection.signature === 'unsigned' && (
-              <Row title="安装未签名的插件" description="请确认你信任此插件的来源。">
-                <Switch
-                  aria-label="确认安装未签名插件"
-                  checked={allowed}
-                  disabled={busy}
-                  onChange={(event) => setAllowed(event.target.checked)}
-                />
-              </Row>
-            )}
-          </>
-        )}
-        <DialogFooter>
-          <Button disabled={busy} onClick={closeInspection}>
-            取消
-          </Button>
-          <Button
-            variant="primary"
-            busy={busy}
-            disabled={inspection?.inspection.signature === 'unsigned' && !allowed}
-            onClick={() => {
-              if (!inspection) return;
-              void perform(async () => {
-                try {
-                  await call('plugin_install', {
-                    id: inspection.id,
-                    permissions,
-                    allowUnsigned: allowed,
-                  });
-                } finally {
-                  setInspection(null);
-                }
-                notify('插件已安装');
-              });
-            }}
+              <nav className="settings-index" aria-label="设置分类">
+                {settingsSections.map(([key, heading, Icon]) => (
+                  <Button
+                    key={key}
+                    className="settings-link"
+                    variant="ghost"
+                    data-settings-row={key}
+                    onClick={() => select(key)}
+                  >
+                    <Icon size={18} aria-hidden="true" />
+                    <span>{heading}</span>
+                    <ChevronRight aria-hidden="true" size={17} />
+                  </Button>
+                ))}
+              </nav>
+            </SettingsSearch>
+          </div>
+        </div>
+        {retained && (
+          <div
+            key={retained}
+            className="settings-layer settings-detail"
+            inert={!panel || developer}
+            hidden={developer && !moving}
           >
-            安装
-          </Button>
-        </DialogFooter>
-      </Dialog>
-      <Dialog
-        open={!!manage}
-        title={manage?.name ?? '管理插件'}
-        onOpenChange={(open) => {
-          if (!open && !busy) setManage(null);
-        }}
-      >
-        {manage && (
-          <>
-            <Row title="启用插件" description={manage.id}>
-              <Switch
-                aria-label="启用插件"
-                checked={manage.enabled}
-                disabled={busy}
-                onChange={(event) => {
-                  const enabled = event.target.checked;
-                  void perform(async () => {
-                    await call('plugin_enable', { id: manage.id, enabled });
-                    setManage({ ...manage, enabled });
-                    notify(enabled ? '插件已启用' : '插件已停用');
-                  });
-                }}
-              />
-            </Row>
-            <PermissionOptions
-              options={manage.permissions}
-              selected={permissions}
-              change={setPermissions}
-              disabled={busy}
-            />
-            <PluginDataControls
-              id={manage.id}
-              notify={notify}
-              disabled={busy || !permissions.includes('storage.own')}
-            />
-            <div className="mobile-inline-actions">
-              <Button
-                variant="danger"
-                disabled={busy}
-                onClick={() =>
-                  void perform(async () => {
-                    if (
-                      !(await confirmDialog({
-                        title: '卸载插件？',
-                        description: '插件数据和主页组件的位置会保留。',
-                        confirmLabel: '卸载',
-                      }))
-                    )
-                      return;
-                    await call('plugin_uninstall', { id: manage.id });
-                    setManage(null);
-                    notify('插件已卸载');
-                  })
-                }
-              >
-                卸载
-              </Button>
+            <div className="mobile-page settings-page">
+              <PanelHeader section={retained} back={() => select(null)} />
+              <section className="settings-panel" aria-label={sectionTitle(retained) + '内容'}>
+                {retained === 'general' && (
+                  <General
+                    pages={pages}
+                    prefs={prefs}
+                    ready={preferencesReady}
+                    change={changePreferences}
+                    notify={notify}
+                  />
+                )}
+                {retained === 'appearance' && (
+                  <AppearanceSettings
+                    value={prefs}
+                    ready={preferencesReady}
+                    onChange={changePreferences}
+                    mobile
+                  />
+                )}
+                {retained === 'home-navigation' && (
+                  <HomeNavigation
+                    pages={pages}
+                    prefs={prefs}
+                    ready={preferencesReady}
+                    notify={notify}
+                  />
+                )}
+                {retained === 'shortcuts' && (
+                  <GestureSettingsPanel
+                    notify={notify}
+                    hideHome={!!prefs.removeHome}
+                    anchor={anchor}
+                  />
+                )}
+                {retained === 'notifications' && <Notifications notify={notify} />}
+                {retained === 'data' && (
+                  <>
+                    <StorageAnalysis />
+                    <Data notify={notify} />
+                  </>
+                )}
+                {retained === 'privacy' && <Privacy notify={notify} />}
+                {retained === 'sync' && <Sync />}
+                {retained === 'plugins' && (
+                  <MobilePluginSettings
+                    plugins={plugins}
+                    notify={notify}
+                    openConfiguration={openConfiguration}
+                  />
+                )}
+                {retained === 'update' && <MobileUpdates notify={notify} />}
+                {retained === 'about' && (
+                  <About notify={notify} openDeveloper={() => select('developer')} />
+                )}
+              </section>
             </div>
-          </>
+          </div>
         )}
-        <DialogFooter>
-          <Button
-            variant="primary"
-            busy={busy}
-            onClick={() => {
-              if (!manage) return;
-              void perform(async () => {
-                if (
-                  permissions.length !== manage.grantedPermissions.length ||
-                  permissions.some((permission) => !manage.grantedPermissions.includes(permission))
-                ) {
-                  await call('plugin_permissions', { id: manage.id, permissions });
-                  notify('插件权限已更新');
-                }
-                setManage(null);
-              });
-            }}
-          >
-            完成
-          </Button>
-        </DialogFooter>
-      </Dialog>
-    </>
-  );
-}
-
-const labels: Record<string, string> = {
-  'storage.own': '保存自己的记录和文件（同步文件需另行确认）',
-  'notifications.send': '发送通知',
-  'scheduler.own': '安排自己的后台任务',
-};
-function PermissionOptions({
-  options,
-  selected,
-  change,
-  disabled,
-}: {
-  options: string[];
-  selected: string[];
-  change: (value: string[]) => void;
-  disabled: boolean;
-}) {
-  return (
-    <div className="permission-options">
-      {options.map((permission) => (
-        <Row key={permission} title={labels[permission] ?? permission}>
-          <Switch
-            aria-label={labels[permission] ?? permission}
-            checked={selected.includes(permission)}
-            disabled={disabled}
-            onChange={(event) =>
-              change(
-                event.target.checked
-                  ? [...selected, permission]
-                  : selected.filter((item) => item !== permission),
-              )
-            }
-          />
-        </Row>
-      ))}
+        {(developer || (moving && previous === 'developer')) && (
+          <div className="settings-layer settings-detail settings-developer" inert={!developer}>
+            <div className="mobile-page settings-page">
+              <PanelHeader section="developer" back={() => select('about')} />
+              <section className="settings-panel" aria-label="开发者选项内容">
+                <DeveloperOptions notify={notify} startTour={startTour} />
+              </section>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
 
 type DataInfo = { databaseSize: number; attachmentCount: number; attachmentBytes: number };
-type Cleanup = {
-  candidateFiles: number;
-  candidateBytes: number;
-  deletedFiles: number;
-  warnings: string[];
-};
 const size = (bytes: number) =>
   bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1048576).toFixed(1)} MB`;
 
 function Data({ notify }: { notify: Notify }) {
+  const client = useQueryClient();
   const backups = useQuery({
     queryKey: ['mobile-data', 'backups'],
     queryFn: () => call<BackupEntry[]>('backup_list'),
   });
   const info = useQuery({ queryKey: ['mobile-data'], queryFn: () => call<DataInfo>('data_info') });
   const [busy, setBusy] = useState('');
-  const [integrity, setIntegrity] = useState('');
-  const [scan, setScan] = useState<Cleanup>();
+  const [integrity, setIntegrity] = useState<{ ok: boolean }>();
   const [exportKey, setExportKey] = useState(false);
   const [passphrase, setPassphrase] = useState('');
 
@@ -661,13 +331,13 @@ function Data({ notify }: { notify: Notify }) {
 
   return (
     <>
-      <Group title="本地存储">
+      <SettingGroup id="setting-storage" title="本地存储">
         <QueryError error={info.error} retry={info.refetch} />
-        <Row
+        <SettingRow
           title="数据库"
           description={info.data ? size(info.data.databaseSize) : '应用私有存储'}
         />
-        <Row
+        <SettingRow
           title="附件"
           description={
             info.data
@@ -675,102 +345,63 @@ function Data({ notify }: { notify: Notify }) {
               : '正在读取…'
           }
         />
-      </Group>
-      <Group title="维护与清理">
-        <Row title="数据完整性" description={integrity || '检查 SQLite 与外键。'}>
-          <Button
-            disabled={!!busy}
-            busy={busy === 'integrity'}
-            onClick={() =>
-              void run('integrity', async () => {
-                const result = await call<{ ok: boolean }>('data_integrity');
-                setIntegrity(result.ok ? '检查通过，数据完整。' : '发现问题，请保留当前备份。');
-              })
-            }
-          >
-            检查
-          </Button>
-        </Row>
-        <Row title="WebView 缓存" description="清理缓存文件，保留插件数据、附件和布局。">
-          <Button
-            disabled={!!busy}
-            busy={busy === 'cache'}
-            onClick={() =>
-              void run('cache', async () => {
-                await call('cache_clear');
-                notify('缓存已清理');
-              })
-            }
-          >
-            清理
-          </Button>
-        </Row>
-        <Row title="遗留附件" description="先扫描超过保护期且无引用的附件。">
-          <Button
-            disabled={!!busy}
-            busy={busy === 'scan'}
-            onClick={() =>
-              void run('scan', async () => {
-                setScan(await call<Cleanup>('attachment_cleanup', { dryRun: true }));
-              })
-            }
-          >
-            扫描
-          </Button>
-        </Row>
-      </Group>
-      <Group title="本地备份与恢复">
-        <Row
-          title="导出加密备份"
-          description="包含数据库、附件和主页布局。插件专属文件夹需单独备份。"
+      </SettingGroup>
+      <RetainedDatabases />
+      <MaintenanceSettings
+        mobile
+        pending={busy}
+        setPending={(action) => setBusy(action ?? '')}
+        integrity={integrity}
+        setIntegrity={setIntegrity}
+        refresh={() => void info.refetch()}
+      />
+      <SettingGroup title="导出与恢复">
+        <BackupTransferRows
+          mobile
+          disabled={!!busy}
+          exporting={busy === 'export'}
+          restoring={busy === 'restore'}
+          onExport={() =>
+            void run('export', async () => {
+              if (await call<boolean>('backup_export')) notify('加密备份已导出');
+            })
+          }
+          chooseBackup={() =>
+            void run('restore', async () => {
+              if (!(await call<boolean>('backup_pick'))) return;
+              const confirmed = await confirmDialog({
+                title: '恢复备份？',
+                description: '验证后将用备份替换当前数据，并保留恢复前的安全快照。',
+                confirmLabel: '恢复',
+              });
+              if (confirmed) {
+                await call('backup_restore');
+                notify('备份已恢复');
+              } else await call('backup_cancel');
+            })
+          }
+        />
+        <SettingRow
+          id="setting-export-key"
+          title="恢复密钥"
+          description="在另一台设备恢复备份时使用，请与备份分开保管。"
         >
-          <Button
-            disabled={!!busy}
-            busy={busy === 'export'}
-            onClick={() =>
-              void run('export', async () => {
-                if (await call<boolean>('backup_export')) notify('加密备份已导出');
-              })
-            }
-          >
-            导出
-          </Button>
-        </Row>
-        <Row title="恢复备份" description="恢复前保留当前数据的安全快照。">
-          <Button
-            disabled={!!busy}
-            busy={busy === 'restore'}
-            onClick={() =>
-              void run('restore', async () => {
-                if (!(await call<boolean>('backup_pick'))) return;
-                const confirmed = await confirmDialog({
-                  title: '恢复备份？',
-                  description: '验证后将用备份替换当前数据，并保留恢复前的安全快照。',
-                  confirmLabel: '恢复',
-                });
-                if (confirmed) {
-                  await call('backup_restore');
-                  notify('备份已恢复');
-                } else await call('backup_cancel');
-              })
-            }
-          >
-            恢复
-          </Button>
-        </Row>
-        <Row title="恢复密钥" description="在另一台设备恢复备份时使用，请与备份分开保管。">
-          <Button disabled={!!busy} onClick={() => setExportKey(true)}>
+          <Button variant="outline" disabled={!!busy} onClick={() => setExportKey(true)}>
             导出密钥
           </Button>
-        </Row>
+        </SettingRow>
         <QueryError error={backups.error} retry={backups.refetch} />
         {backups.data?.map((backup) => {
-          const time = new Date(backup.createdAt).toLocaleString('zh-CN');
+          const time = localTime(backup.createdAt);
           const scope = backup.snapshotKind
             ? `${snapshotLabel(backup.snapshotKind)} · 仅数据库`
             : '本机备份 · 数据库与附件';
           return (
-            <Row key={backup.id} title={time} description={`${scope} · ${size(backup.size)}`}>
+            <SettingRow
+              key={backup.id}
+              title={time}
+              description={`${scope} · ${size(backup.size)}`}
+            >
               <div className="mobile-backup-actions">
                 <BackupActions
                   backup={backup}
@@ -792,48 +423,42 @@ function Data({ notify }: { notify: Notify }) {
                   }
                 />
               </div>
-            </Row>
+            </SettingRow>
           );
         })}
-      </Group>
-      <Dialog
-        open={!!scan}
-        title="遗留附件扫描"
-        onOpenChange={(open) => {
-          if (!open && !busy) setScan(undefined);
-        }}
-      >
-        {scan && (
-          <>
-            <p>
-              找到 {scan.candidateFiles} 个可清理文件，共 {size(scan.candidateBytes)}。
-            </p>
-            {scan.warnings.map((warning) => (
-              <p key={warning}>{warning}</p>
-            ))}
-          </>
-        )}
-        <DialogFooter>
-          <Button disabled={!!busy} onClick={() => setScan(undefined)}>
-            关闭
-          </Button>
+      </SettingGroup>
+      <SettingGroup title="恢复初始设置">
+        <SettingRow
+          id="setting-reset-user-data"
+          title="重置用户数据"
+          description="在系统设置中清除本机数据并恢复初始设置。请先备份数据并单独保管恢复密钥"
+        >
           <Button
-            variant="danger"
-            disabled={!scan?.candidateFiles}
-            busy={busy === 'clean'}
+            variant="outline"
+            outlineTone="danger"
+            disabled={!!busy}
             onClick={() =>
-              void run('clean', async () => {
-                const result = await call<Cleanup>('attachment_cleanup', { dryRun: false });
-                setScan(undefined);
-                await info.refetch();
-                notify(`已清理 ${result.deletedFiles} 个文件`);
+              void run('app-settings', async () => {
+                if (
+                  !(await confirmDialog({
+                    title: '前往系统设置重置数据？',
+                    description:
+                      '打开应用信息后，在「存储」中选择清除数据并确认，才会永久删除本机数据库、密钥、附件、插件和应用内备份。云端数据会保留。仅打开设置不会删除内容。',
+                    confirmLabel: '打开应用信息',
+                    variant: 'primary',
+                  }))
+                )
+                  return;
+                await flushAll();
+                if (!(await call<boolean>('mobile_application_settings')))
+                  notify('请从 Android 设置的应用列表打开 Islune 的应用信息。', 'error');
               })
             }
           >
-            确认清理
+            重置数据
           </Button>
-        </DialogFooter>
-      </Dialog>
+        </SettingRow>
+      </SettingGroup>
       <Dialog
         open={exportKey}
         title="导出恢复密钥"
@@ -867,7 +492,7 @@ function Data({ notify }: { notify: Notify }) {
             busy={busy === 'key'}
             onClick={() =>
               void run('key', async () => {
-                if (await call<boolean>('recovery_export', { passphrase })) {
+                if (await call<boolean>('mobile_export_key', { passphrase })) {
                   setExportKey(false);
                   setPassphrase('');
                   notify('恢复密钥已导出');
@@ -879,6 +504,300 @@ function Data({ notify }: { notify: Notify }) {
           </Button>
         </DialogFooter>
       </Dialog>
+    </>
+  );
+}
+
+function General({
+  pages,
+  prefs,
+  ready,
+  change,
+  notify,
+}: {
+  pages: PluginPage[];
+  prefs: Preferences;
+  ready: boolean;
+  change: (values: Partial<Preferences>) => Promise<void>;
+  notify: Notify;
+}) {
+  const hideHome = !!prefs.removeHome;
+  const client = useQueryClient();
+  const startup = useQuery({
+    queryKey: ['ui.mobileStartup'],
+    queryFn: () => getSetting<string>('ui.mobileStartup'),
+  });
+  const save = useMutation({
+    mutationFn: ({ key, value }: { key: string; value: string }) => setSetting(key, value),
+    onSuccess: (_, input) => client.setQueryData([input.key], input.value),
+    onError: (error) => notify(error.message, 'error'),
+  });
+  return (
+    <>
+      <LanguageSettings />
+      <SettingGroup title="启动与退出">
+        <StartupPageSetting
+          pages={[
+            ...(hideHome ? [] : [{ path: 'home', title: '主页' }]),
+            ...pages.map(({ key, title }) => ({ path: key, title })),
+            { path: 'settings', title: '设置' },
+          ]}
+          value={
+            startup.data &&
+            (pages.some((page) => page.key === startup.data) ||
+              startup.data === 'settings' ||
+              startup.data === 'last')
+              ? startup.data
+              : hideHome
+                ? 'last'
+                : 'home'
+          }
+          disabled={save.isPending || !startup.isSuccess}
+          change={(value) => save.mutate({ key: 'ui.mobileStartup', value })}
+        />
+      </SettingGroup>
+      <SettingGroup title="性能">
+        <PluginPageCacheSetting
+          checked={!!prefs.retainPluginPages}
+          disabled={!ready}
+          onChange={(retainPluginPages) => change({ retainPluginPages })}
+        />
+      </SettingGroup>
+    </>
+  );
+}
+
+function HomeNavigation({
+  pages,
+  prefs,
+  ready,
+  notify,
+}: {
+  pages: PluginPage[];
+  prefs: Preferences;
+  ready: boolean;
+  notify: Notify;
+}) {
+  const client = useQueryClient();
+  const setPreference = useSetDesktopPreferences(true);
+  const hidden = Array.isArray(prefs.hiddenNavigation) ? prefs.hiddenNavigation : [];
+  const order = useMutation({
+    mutationFn: (keys: string[]) => setSetting('ui.mobileOrder', keys),
+    onSuccess: (_, keys) => client.setQueryData(['ui.mobileOrder'], keys),
+    onError: (error) => notify(error.message, 'error'),
+  });
+  function move(i: number, step: number) {
+    const keys = pages.map((page) => page.key);
+    const [moved] = keys.splice(i, 1);
+    keys.splice(i + step, 0, moved);
+    order.mutate(keys);
+  }
+
+  return (
+    <>
+      <SettingGroup title="主页">
+        <SettingRow id="setting-remove-home" {...settingCopy.removeHome}>
+          <Toggle
+            disabled={!ready}
+            checked={!!prefs.removeHome}
+            onChange={(removeHome) => setPreference({ removeHome })}
+          />
+        </SettingRow>
+      </SettingGroup>
+      <NavigationSettings
+        pages={pages.map(({ key, title }) => ({ path: key, title }))}
+        hidden={hidden}
+        disabled={!ready}
+        reordering={order.isPending}
+        onVisibilityChange={(hiddenNavigation) => setPreference({ hiddenNavigation })}
+        onMove={move}
+      />
+    </>
+  );
+}
+
+function localTime(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.valueOf()) ? value : date.toLocaleString('zh-CN');
+}
+
+function Sync() {
+  const status = useSyncStatus(true);
+  return <SyncSettings status={status} formatTime={localTime} />;
+}
+
+function Privacy({ notify }: { notify: Notify }) {
+  const sync = useSyncStatus(true);
+  const password = usePrivacyPasswordStatus();
+  const client = useQueryClient();
+  const key = ['native-privacy-status'];
+  const status = useQuery({
+    queryKey: key,
+    queryFn: () => call<{ captureProtected: boolean }>('privacy_status'),
+  });
+  const protection = useMutation({
+    mutationKey: ['home-protection'],
+    mutationFn: (enabled: boolean) => call('privacy_set_capture_protection', { enabled }),
+    onSuccess: () => client.invalidateQueries({ queryKey: key }),
+    onError: (error) => notify(error.message, 'error'),
+  });
+  return (
+    <>
+      <SettingGroup title="隐私安全">
+        <QueryError error={status.error} retry={status.refetch} />
+        <SettingRow
+          id="setting-capture"
+          title="防截屏模式"
+          description="阻止截屏和录屏，在最近任务中隐藏页面内容"
+        >
+          <Switch
+            aria-label="防截屏模式"
+            checked={!!status.data?.captureProtected}
+            disabled={!status.isSuccess || protection.isPending}
+            onChange={(e) => protection.mutate(e.target.checked)}
+          />
+        </SettingRow>
+        {password.data?.enabled && (
+          <SettingRow title="锁定 Islune" description="再次使用时需要输入隐私密码">
+            <Button
+              onClick={() =>
+                void flushAll()
+                  .then(() => call('privacy_password_lock'))
+                  .catch((error: Error) => notify(error.message, 'error'))
+              }
+            >
+              立即锁定
+            </Button>
+          </SettingRow>
+        )}
+      </SettingGroup>
+      <PrivacyPasswordSettings />
+      <SettingGroup title="数据安全">
+        <SettingRow id="setting-encryption" {...settingCopy.encryption}>
+          <Badge color="gray">已启用</Badge>
+        </SettingRow>
+      </SettingGroup>
+      <RootKeySettings status={sync} mobile />
+    </>
+  );
+}
+
+function Notifications({ notify }: { notify: Notify }) {
+  const client = useQueryClient();
+  const queryKey = ['notification.preferences'];
+  const change = useMutation({
+    mutationFn: (patch: NotificationPreferences) =>
+      call<NotificationSettingsSnapshot>('notification_settings_update', { patch }),
+    onMutate: () => client.cancelQueries({ queryKey }),
+    onSuccess: async (snapshot) => {
+      await client.cancelQueries({ queryKey });
+      client.setQueryData(queryKey, snapshot);
+    },
+  });
+  const snapshot = useQuery({
+    queryKey,
+    queryFn: () => call<NotificationSettingsSnapshot>('notification_settings_get'),
+    refetchInterval: change.isPending ? false : 1000,
+  });
+  return (
+    <>
+      <QueryError error={snapshot.error} retry={snapshot.refetch} />
+      <NotificationSettings
+        value={snapshot.data?.preferences}
+        disturb={snapshot.data?.disturb ?? 'off'}
+        pending={!snapshot.isSuccess}
+        saving={change.isPending}
+        onChange={async (patch) => {
+          try {
+            await change.mutateAsync(patch);
+            return true;
+          } catch (error) {
+            notify((error as Error).message, 'error');
+            return false;
+          }
+        }}
+        channel={<NotificationAccess details />}
+      />
+    </>
+  );
+}
+
+function About({ notify, openDeveloper }: { notify: Notify; openDeveloper: () => void }) {
+  const app = useMobileAppInfo();
+  const visit = (path: string) =>
+    void call('external_open', { url: repository + path }).catch((error: Error) =>
+      notify(error.message, 'error'),
+    );
+  return (
+    <>
+      <AboutContent version={app.data?.version ?? '…'} mobile />
+      <QueryError error={app.error} retry={app.refetch} />
+      <DeveloperEntry open={openDeveloper} />
+      <SettingGroup title="版本与反馈">
+        <SettingRow id="setting-releases" title="发布记录">
+          <Button variant="outline" onClick={() => visit('/releases')}>
+            查看所有版本
+          </Button>
+        </SettingRow>
+        <SettingRow id="setting-feedback" title="反馈问题">
+          <Button variant="outline" onClick={() => visit('/issues')}>
+            提交反馈
+          </Button>
+        </SettingRow>
+      </SettingGroup>
+    </>
+  );
+}
+
+function DeveloperOptions({ notify, startTour }: { notify: Notify; startTour: () => void }) {
+  const client = useQueryClient();
+  const app = useMobileAppInfo();
+  const mode = 'ui.developerMode';
+  const developer = useQuery({ queryKey: [mode], queryFn: () => getSetting<boolean>(mode) });
+  const toggle = useMutation({
+    mutationFn: (enabled: boolean) => setSetting(mode, enabled),
+    onSuccess: (_, enabled) => {
+      client.setQueryData([mode], enabled);
+      void client.invalidateQueries({ queryKey: ['developer-options'] });
+    },
+    onError: (error) => notify(error.message, 'error'),
+  });
+  return (
+    <>
+      <QueryError error={developer.error} retry={developer.refetch} />
+      <DeveloperModeSetting
+        mobile
+        enabled={developer.data === true}
+        disabled={!developer.isSuccess || toggle.isPending}
+        onChange={async (enabled) => {
+          if (
+            !enabled ||
+            (await confirmDialog({
+              title: '开启开发者模式？',
+              description: '仅在测试由官方开发密钥签名的插件时开启。开发版本可能不稳定。',
+              confirmLabel: '开启',
+            }))
+          )
+            toggle.mutate(enabled);
+        }}
+      />
+      <SettingGroup title="界面与引导">
+        <StartupPreviewSetting mobile />
+        <SettingRow
+          id="setting-tour"
+          title="新手教程"
+          description="重新查看主页和应用切换的操作引导"
+        >
+          <Button variant="outline" onClick={startTour}>
+            重新体验
+          </Button>
+        </SettingRow>
+      </SettingGroup>
+      <RuntimeSettings
+        mobile
+        disabled={!app.isSuccess || !developer.data || toggle.isPending}
+        environment={() => 'Islune ' + (app.data?.version ?? '…') + ' · Android · Tauri 2'}
+      />
     </>
   );
 }

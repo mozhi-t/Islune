@@ -34,6 +34,10 @@ const relativePath = z
       p.split('/').every((s) => s !== '.' && s !== '..' && s.length > 0),
     'Use a package-relative path',
   );
+const mobileHtml = z
+  .string()
+  .max(240)
+  .regex(/^ui\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.html$/);
 const entrypoint = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/);
 const contribution = z.object({
   id: z.string().regex(/^[a-z][a-z0-9._-]{0,95}$/),
@@ -194,6 +198,11 @@ export const ManifestSchema = z
     version: z.string().regex(/^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/),
     apiVersion: z.literal(API_VERSION),
     systemVersion: z.enum(['1.0', PLUGIN_SYSTEM.version]),
+    platforms: z
+      .array(z.enum(['desktop', 'mobile']))
+      .min(1)
+      .max(2)
+      .optional(),
     description: z.string().max(2000).optional(),
     author: z.string().max(200).optional(),
     dbNamespace: z.string().regex(/^[a-z][a-z0-9_]{1,31}$/),
@@ -201,6 +210,7 @@ export const ManifestSchema = z
       .object({
         wasm: relativePath,
         surface: z.literal('embedded').optional(),
+        mobileUi: mobileHtml.optional(),
         ui: relativePath
           .refine((p) => p.startsWith('ui/'), 'UI assets must be inside ui/')
           .optional(),
@@ -212,7 +222,11 @@ export const ManifestSchema = z
     contributes: z
       .object({
         pages: z
-          .array(contribution.extend({ path: relativePath.optional() }).strict())
+          .array(
+            contribution
+              .extend({ path: relativePath.optional(), mobilePath: mobileHtml.optional() })
+              .strict(),
+          )
           .max(32)
           .default([]),
         sidebar: z
@@ -269,6 +283,13 @@ export const ManifestSchema = z
         code: 'custom',
         message: 'Embedded surfaces require an HTML entry under ui/.',
       });
+    if (
+      !manifest.entrypoints.ui &&
+      (manifest.entrypoints.mobileUi || manifest.contributes.pages.some((page) => page.mobilePath))
+    )
+      ctx.addIssue({ code: 'custom', message: 'Mobile UI requires a default UI entry.' });
+    if (manifest.platforms && new Set(manifest.platforms).size !== manifest.platforms.length)
+      ctx.addIssue({ code: 'custom', message: 'Duplicate platform' });
     if (new Set(manifest.permissions).size !== manifest.permissions.length)
       ctx.addIssue({ code: 'custom', message: 'Duplicate permission' });
     const ids = Object.values(manifest.contributes)

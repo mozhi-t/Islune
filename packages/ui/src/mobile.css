@@ -1,0 +1,61 @@
+/* The Android host marks the document before the plugin mounts. Widget
+   frames manage their own density. Narrow desktop windows keep desktop controls. */
+:root[data-islune-device='mobile']:not([data-widget-frame]) {
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  & body {
+    min-width: 0;
+    overscroll-behavior: none;
+  }
+  & :is(button, [role='button'], a) {
+    touch-action: manipulation;
+  }
+  & :is(button, [role='button']) {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  & :is(input, textarea, select, [contenteditable='true']) {
+    font-size: max(16px, 1em);
+  }
+  & :is(.islune-button, .select__trigger, .input, .input-group) {
+    min-height: 44px;
+  }
+  & :is(.dialog-body, .sheet__body, .list-pane, .settings-panel) {
+    overscroll-behavior: contain;
+  }
+  & :is(.page-header, .form-actions, .setting-row, .dialog-footer) {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  & :is(.page-header, .form-grid, .setting-row, .split-view) > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+  & :is(.filter-tabs, .plugin-tabs, .tabs__list-container) {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  & .data-table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  @media (max-width: 640px) {
+    & :is(.form-grid, .split-view, .settings-layout) {
+      grid-template-columns: minmax(0, 1fr);
+      flex-direction: column;
+    }
+    & .stats-grid {
+      grid-template-columns: repeat(auto-fit, minmax(min(132px, 100%), 1fr));
+    }
+    & .setting-row > div:first-child {
+      flex: 1 1 150px;
+    }
+    & :is(.dialog-content, .islune-dialog) {
+      max-width: calc(100vw - 24px);
+      max-height: calc(100dvh - 24px);
+    }
+  }
+}

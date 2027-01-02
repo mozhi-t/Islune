@@ -6,7 +6,6 @@ use super::{
     OperationState, StorageProvider, StorageSource, StorageSourceHealth, SyncConfig, SyncCore,
     SyncStatus, busy, poisoned, types,
 };
-#[cfg(any(test, not(target_os = "android")))]
 use super::{storage_source_failure, storage_source_operation_error, vault_prefix};
 use crate::core::database;
 use zeroize::Zeroizing;
@@ -51,7 +50,6 @@ impl SyncCore {
     // The unlock form provides only an endpoint and credentials. The vault
     // and schedules belong to the opened workspace. Keep the prefix that
     // was actually discovered while reading its remote recovery envelope.
-    #[cfg(not(target_os = "android"))]
     pub(crate) fn bind_recovered_source(&self, mut request: ConfigureSync) -> CoreResult<()> {
         let _guard = self.operation_gate.try_lock().map_err(|_| busy())?;
         let mut config = self.current_config()?;
@@ -76,7 +74,6 @@ impl SyncCore {
         if !config.primary.configured() {
             return self.status();
         }
-        #[cfg(not(target_os = "android"))]
         self.require_no_storage_merge()?;
         let slot = config.primary.credential_key(&config.vault_id);
         let cleared = SyncConfig {
@@ -126,7 +123,6 @@ impl SyncCore {
         }
         let remote_changed = !old.primary.same_location(&request.config.primary)
             || old.primary.prefix != request.config.primary.prefix;
-        #[cfg(not(target_os = "android"))]
         if remote_changed {
             self.require_no_storage_merge()?;
         }
@@ -161,10 +157,7 @@ impl SyncCore {
         let mut runtime = self.runtime.lock().map_err(|_| poisoned())?;
         if connection_changed {
             runtime.sync = OperationState::default();
-            #[cfg(not(target_os = "android"))]
-            {
-                runtime.snapshot_check_after = None;
-            }
+            runtime.snapshot_check_after = None;
         }
         runtime.local_backup = OperationState::default();
         runtime.cloud_backup = OperationState::default();
@@ -286,7 +279,6 @@ impl SyncCore {
         Ok(result)
     }
 
-    #[cfg(any(test, not(target_os = "android")))]
     pub(super) fn record_storage_verification(
         &self,
         config: &mut SyncConfig,
@@ -310,14 +302,12 @@ impl SyncCore {
         Ok(())
     }
 
-    #[cfg(not(target_os = "android"))]
     pub(super) fn enable_verified_storage_source(&self, config: &mut SyncConfig) -> CoreResult<()> {
         config.primary.enabled = true;
         config.enabled = true;
         self.record_storage_verification(config, StorageSourceHealth::Healthy)
     }
 
-    #[cfg(not(target_os = "android"))]
     pub(super) fn require_no_storage_merge(&self) -> CoreResult<()> {
         if self.db.storage_merge_pending()? {
             Err(CoreError::new(
@@ -329,7 +319,6 @@ impl SyncCore {
         }
     }
 
-    #[cfg(not(target_os = "android"))]
     pub(super) fn invalidate_rejected_storage_key<T>(
         &self,
         config: &SyncConfig,
@@ -344,7 +333,6 @@ impl SyncCore {
         Ok(())
     }
 
-    #[cfg(any(test, not(target_os = "android")))]
     pub(super) async fn probe_connection(
         &self,
         config: &SyncConfig,

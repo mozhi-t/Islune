@@ -54,32 +54,40 @@ export function photoSession() {
         .filter((id) => id !== undefined),
     );
   }
-  async function save(snapshot: Layouts, previous: Widget[]) {
-    const board: Widget[] = [];
-    for (const item of snapshot.board) {
-      if (!isPicture(item)) {
-        board.push(item);
-        continue;
-      }
-      const images = [];
-      for (const photo of photos(item.settings)) {
-        let id = idOf(photo);
-        if (!id && 'src' in photo) {
-          const result = await call<{ id: string }>('dashboard_image', {
-            encoded: photo.src.split(',')[1],
-          });
-          id = result.id;
-          imported.set(photo, id);
-          staged.add(id);
+  async function save(snapshot: Layouts, previous: Widget[], metadata?: { gridVersion: number }) {
+    const layouts: Layouts = { ...snapshot };
+    for (const key of ['board', 'portrait', 'landscape']) {
+      const items = snapshot[key];
+      if (!items) continue;
+      const board: Widget[] = [];
+      for (const item of items) {
+        if (!isPicture(item)) {
+          board.push(item);
+          continue;
         }
-        if (id) images.push({ id });
+        const images = [];
+        for (const photo of photos(item.settings)) {
+          let id = idOf(photo);
+          if (!id && 'src' in photo) {
+            const result = await call<{ id: string }>('dashboard_image', {
+              encoded: photo.src.split(',')[1],
+            });
+            id = result.id;
+            imported.set(photo, id);
+            staged.add(id);
+          }
+          if (id) images.push({ id });
+        }
+        board.push({ ...item, settings: { ...photoOptions(item.settings), images } });
       }
-      board.push({ ...item, settings: { ...photoOptions(item.settings), images } });
+      layouts[key] = board;
     }
-    const layouts = { ...snapshot, board };
-    const live = ids(board);
+    const live = ids(Object.values(layouts).flat());
     const discardedImages = [...staged].filter((id) => !live.has(id));
-    await call('dashboard_save', { layouts, discardedImages });
+    await call('dashboard_save', {
+      layouts: metadata ? { ...layouts, ...metadata } : layouts,
+      discardedImages,
+    });
     const removed = new Set([...ids(previous), ...discardedImages].filter((id) => !live.has(id)));
     staged.clear();
     return { layouts, removed };

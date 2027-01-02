@@ -1,4 +1,7 @@
-use std::{io::Read, time::Duration};
+use std::{
+    io::{Read, Write},
+    time::Duration,
+};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use chrono::NaiveDate;
@@ -103,13 +106,16 @@ struct Asset {
 }
 
 pub(super) fn network(error: reqwest::Error) -> crate::core::error::CoreError {
-    log::warn!("Desktop update request failed: {}", error.without_url());
+    log::warn!("Software update request failed: {}", error.without_url());
     failure("无法连接 GitHub Releases，请稍后重试")
 }
 
 pub(super) fn client() -> CoreResult<Client> {
-    Client::builder()
-        .user_agent("Islune Desktop Updater")
+    #[cfg(target_os = "android")]
+    let builder = crate::android::network::client()?.user_agent("Islune Android Updater");
+    #[cfg(not(target_os = "android"))]
+    let builder = Client::builder().user_agent("Islune Desktop Updater");
+    builder
         .connect_timeout(Duration::from_secs(10))
         .read_timeout(Duration::from_secs(30))
         .timeout(Duration::from_secs(1800))
@@ -196,6 +202,29 @@ impl Release {
             .find(|asset| asset.name == name && asset.browser_download_url == self.url(name))
     }
 
+    fn installer(
+        &self,
+        installers: Vec<Installer>,
+        name: &str,
+        platform: &str,
+        arch: &str,
+        kind: &str,
+    ) -> CoreResult<Option<Installer>> {
+        let Some(installer) = installers.into_iter().find(|item| {
+            item.recommended && item.platform == platform && item.arch == arch && item.kind == kind
+        }) else {
+            return Ok(None);
+        };
+        if installer.name != name
+            || installer.url != self.url(name)
+            || !(1..=MAX_INSTALLER_SIZE).contains(&installer.size)
+            || self.asset(name).map(|asset| asset.size) != Some(installer.size)
+        {
+            return Err(failure("更新清单中的安装包信息无效"));
+        }
+        Ok(Some(installer))
+    }
+
     async fn read_asset(&self, client: &Client, name: &str, limit: usize) -> CoreResult<Vec<u8>> {
         let asset = self
             .asset(name)
@@ -217,14 +246,15 @@ impl Release {
     }
 }
 
-fn platform() -> (&'static str, &'static str, &'static str, &'static str) {
-    let arch = match std::env::consts::ARCH {
+fn platform(os: &str, arch: &str) -> (&'static str, &'static str, &'static str, &'static str) {
+    let arch = match arch {
         "x86" => "x86",
         "x86_64" => "x64",
         "aarch64" => "arm64",
         _ => "",
     };
-    match std::env::consts::OS {
+    match os {
+        "android" => ("android", arch, "apk", "apk"),
         "windows" => ("windows", arch, "exe", "exe"),
         "linux" => ("linux", arch, "appimage", "AppImage"),
         "macos" => ("macos", arch, "dmg", "dmg"),
@@ -261,8 +291,16 @@ pub(super) async fn find(current: &Version, include_beta: bool) -> CoreResult<Op
         }
     }
     newer.sort_unstable_by(|left, right| right.0.cmp(&left.0));
-    let (platform, arch, kind, extension) = platform();
+    let (platform, arch, kind, extension) = platform(std::env::consts::OS, std::env::consts::ARCH);
     for (version, release) in newer {
+        let name = format!(
+            "Islune-{}-{platform}-{arch}-setup.{extension}",
+            release.tag_name
+        );
+        // Desktop-only releases need no manifest download on a metered mobile connection.
+        if platform == "android" && release.asset(&name).is_none() {
+            continue;
+        }
         let bytes = release
             .read_asset(&client, "manifest.json", 1024 * 1024)
             .await?;
@@ -285,22 +323,11 @@ pub(super) async fn find(current: &Version, include_beta: bool) -> CoreResult<Op
             }
             _ => return Err(failure("软件更新清单的发布日期或语言格式无效")),
         };
-        let name = format!(
-            "Islune-{}-{platform}-{arch}-setup.{extension}",
-            release.tag_name
-        );
-        let Some(installer) = manifest.installers.into_iter().find(|item| {
-            item.recommended && item.platform == platform && item.arch == arch && item.kind == kind
-        }) else {
+        let Some(installer) =
+            release.installer(manifest.installers, &name, platform, arch, kind)?
+        else {
             continue;
         };
-        if installer.name != name
-            || installer.url != release.url(&name)
-            || !(1..=MAX_INSTALLER_SIZE).contains(&installer.size)
-            || release.asset(&name).map(|asset| asset.size) != Some(installer.size)
-        {
-            return Err(failure("更新清单中的安装包信息无效"));
-        }
         return Ok(Some(Update {
             version,
             beta: manifest.beta,
@@ -313,6 +340,46 @@ pub(super) async fn find(current: &Version, include_beta: bool) -> CoreResult<Op
 }
 
 impl Installer {
+    pub async fn download(
+        &self,
+        file: &mut std::fs::File,
+        mut report: impl FnMut(u8),
+    ) -> CoreResult<()> {
+        let mut response = client()?
+            .get(&self.url)
+            .send()
+            .await
+            .and_then(reqwest::Response::error_for_status)
+            .map_err(network)?;
+        if response
+            .content_length()
+            .is_some_and(|size| size != self.size)
+        {
+            return Err(failure("安装包大小与更新清单不一致"));
+        }
+        let mut sha = Sha256::new();
+        let mut received = 0;
+        let mut progress = 0;
+        while let Some(chunk) = response.chunk().await.map_err(network)? {
+            received += chunk.len() as u64;
+            if received > self.size {
+                return Err(failure("安装包大小与更新清单不一致"));
+            }
+            sha.update(&chunk);
+            file.write_all(&chunk)?;
+            let next = (received * 100 / self.size).min(99) as u8;
+            if progress != next {
+                progress = next;
+                report(progress);
+            }
+        }
+        if received != self.size {
+            return Err(failure("安装包下载不完整"));
+        }
+        self.verify_digest(&sha.finalize())?;
+        Ok(())
+    }
+
     pub fn verify_digest(&self, digest: &[u8]) -> CoreResult<()> {
         if hex::encode(digest) != self.sha256 {
             return Err(failure("安装包 SHA-256 校验失败，请重新下载"));
@@ -340,6 +407,131 @@ impl Installer {
 #[cfg(test)]
 mod tests {
     use super::{Release, deserialize_manifest_version};
+
+    #[test]
+    fn android_requires_a_recommended_matching_apk_asset() {
+        use super::{Asset, Installer, platform};
+        assert_eq!(
+            platform("android", "aarch64"),
+            ("android", "arm64", "apk", "apk")
+        );
+        assert_eq!(
+            platform("android", "x86_64"),
+            ("android", "x64", "apk", "apk")
+        );
+        assert_eq!(
+            platform("windows", "x86_64"),
+            ("windows", "x64", "exe", "exe")
+        );
+
+        let mut release = Release {
+            name: Some("v1.2.3".into()),
+            tag_name: "v1.2.3".into(),
+            draft: false,
+            prerelease: false,
+            assets: vec![],
+        };
+        let name = "Islune-v1.2.3-android-arm64-setup.apk";
+        let url = release.url(name);
+        let apk = Installer {
+            name: name.into(),
+            url: url.clone(),
+            size: 23,
+            sha256: String::new(),
+            signature: String::new(),
+            platform: "android".into(),
+            arch: "arm64".into(),
+            kind: "apk".into(),
+            recommended: true,
+        };
+        let choose =
+            |rel: &Release, item| rel.installer(vec![item], name, "android", "arm64", "apk");
+        assert!(choose(&release, apk.clone()).is_err());
+        release.assets.push(Asset {
+            name: name.into(),
+            browser_download_url: url,
+            size: apk.size,
+        });
+        assert!(choose(&release, apk.clone()).unwrap().is_some());
+        for wrong in [
+            Installer {
+                arch: "x64".into(),
+                ..apk.clone()
+            },
+            Installer {
+                platform: "windows".into(),
+                ..apk.clone()
+            },
+            Installer {
+                kind: "aab".into(),
+                ..apk.clone()
+            },
+            Installer {
+                recommended: false,
+                ..apk.clone()
+            },
+        ] {
+            assert!(choose(&release, wrong).unwrap().is_none());
+        }
+        for wrong in [
+            Installer {
+                name: "unrelated.apk".into(),
+                ..apk.clone()
+            },
+            Installer {
+                url: "https://example.invalid/unrelated.apk".into(),
+                ..apk.clone()
+            },
+            Installer {
+                size: 10,
+                ..apk.clone()
+            },
+        ] {
+            assert!(choose(&release, wrong).is_err());
+        }
+    }
+
+    #[test]
+    fn file_verification_checks_both_digest_and_signature() {
+        use super::{Digest, Installer, Sha256};
+        use std::io::Write;
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        file.write_all(b"test").unwrap();
+        let mut installer = Installer {
+            name: "test.apk".into(),
+            url: String::new(),
+            size: 5,
+            sha256: String::new(),
+            signature: String::new(),
+            platform: "android".into(),
+            arch: "arm64".into(),
+            kind: "apk".into(),
+            recommended: true,
+        };
+        assert!(
+            installer
+                .verify_file(file.reopen().unwrap())
+                .unwrap_err()
+                .message
+                .contains("大小")
+        );
+        installer.size = 4;
+        assert!(
+            installer
+                .verify_file(file.reopen().unwrap())
+                .unwrap_err()
+                .message
+                .contains("SHA-256")
+        );
+        installer.sha256 = hex::encode(Sha256::digest(b"test"));
+        assert!(
+            installer
+                .verify_file(file.reopen().unwrap())
+                .unwrap_err()
+                .message
+                .contains("签名")
+        );
+    }
 
     fn version(tag: &str, title: &str, prerelease: bool) -> Option<semver::Version> {
         Release {

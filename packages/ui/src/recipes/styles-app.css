@@ -1881,8 +1881,10 @@
 }
 
 .key-passphrase-link {
+  display: inline-block;
+  max-width: 100%;
   color: var(--accent);
-  font-size: 13px;
+  font-size: inherit;
   text-underline-offset: 3px;
   text-decoration: underline;
 }

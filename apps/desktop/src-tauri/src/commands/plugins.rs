@@ -108,21 +108,6 @@ pub async fn plugin_market_catalog(
     super::blocking(move || plugins.market_catalog()).await
 }
 #[tauri::command]
-pub async fn plugin_catalog_restore(
-    _activity: crate::storage_maintenance::Activity,
-    app: AppHandle,
-    state: State<'_, AppState>,
-    id: String,
-    password: Option<String>,
-) -> CoreResult<()> {
-    crate::privacy_password::authorize_plugin_install(&app, &state, password)?;
-    let plugins = state.plugins.clone();
-    super::blocking(move || plugins.restore_catalog(&id)).await?;
-    close_invalid_windows(&app);
-    let _ = app.emit("plugins-changed", ());
-    Ok(())
-}
-#[tauri::command]
 pub async fn plugin_updates(
     _activity: crate::storage_maintenance::Activity,
     state: State<'_, AppState>,
@@ -206,17 +191,7 @@ pub async fn plugin_inspect(
     path: String,
 ) -> CoreResult<Value> {
     let plugins = state.plugins.clone();
-    let db = state.database.clone();
-    super::blocking(move || {
-        let result = plugins.inspect(Path::new(&path))?;
-        let id = &result.manifest.id;
-        let mut value = serde_json::to_value(&result)?;
-        if db.package_receipt(id)?.is_some() {
-            value["previousPermissions"] = serde_json::to_value(db.plugin_permissions(id)?)?;
-        }
-        Ok(value)
-    })
-    .await
+    super::blocking(move || Ok(serde_json::to_value(plugins.inspect(Path::new(&path))?)?)).await
 }
 #[tauri::command]
 pub async fn plugin_install(

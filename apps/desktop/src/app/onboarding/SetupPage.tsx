@@ -9,6 +9,7 @@ interface Props {
   title: ReactNode;
   description: ReactNode;
   children?: ReactNode;
+  artwork?: ReactNode;
   nextLabel?: string;
   busy?: boolean;
   disabled?: boolean;
@@ -22,6 +23,7 @@ export function SetupPage({
   title,
   description,
   children,
+  artwork,
   nextLabel = '下一步',
   busy,
   disabled,
@@ -54,7 +56,7 @@ export function SetupPage({
             </p>
           )}
         </div>
-        {!welcome && <SetupArtwork step={step} />}
+        {!welcome && (artwork ?? <SetupArtwork step={step} />)}
       </div>
       <footer className="setup-footer">
         <div
@@ -71,7 +73,7 @@ export function SetupPage({
         </div>
         <div className="setup-actions">
           {onBack && (
-            <Button variant="ghost" disabled={busy} onClick={onBack}>
+            <Button data-setup-back variant="ghost" disabled={busy} onClick={onBack}>
               <ChevronLeft size={16} aria-hidden />
               上一步
             </Button>

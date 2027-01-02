@@ -28,6 +28,22 @@ pub(super) fn listings(
 }
 
 #[tauri::command]
+pub async fn plugin_catalog_restore(
+    _activity: crate::storage_maintenance::Activity,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    password: Option<String>,
+) -> CoreResult<()> {
+    crate::privacy_password::authorize_plugin_install(&app, &state, password)?;
+    let plugins = state.plugins.clone();
+    crate::commands::blocking(move || plugins.restore_catalog(&id)).await?;
+    crate::commands::plugins::close_invalid_windows(&app);
+    let _ = app.emit("plugins-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn plugin_catalog_browse(
     _activity: Activity,
     app: AppHandle,
@@ -100,23 +116,46 @@ pub async fn onboarding_catalog(
 }
 
 #[tauri::command]
+pub async fn onboarding_inspect_plugin(
+    activity: Activity,
+    state: State<'_, AppState>,
+    id: String,
+    sha256: String,
+) -> CoreResult<serde_json::Value> {
+    require_setup(&state.database)?;
+    plugin_catalog_inspect(activity, state, id, sha256).await
+}
+
+fn take_inspected(state: &AppState, sha256: &str) -> CoreResult<NamedTempFile> {
+    state
+        .catalog_updates
+        .market
+        .inspected
+        .lock()
+        .map_err(|_| failure("无法读取暂存插件"))?
+        .take_if(|(hash, _)| hash == sha256)
+        .map(|(_, file)| file)
+        .ok_or_else(|| failure("安装确认已失效，请重新检查插件"))
+}
+
+#[tauri::command]
 pub async fn onboarding_install_plugin(
     _activity: Activity,
     app: AppHandle,
     state: State<'_, AppState>,
     id: String,
     sha256: String,
+    permissions: Vec<String>,
     password: Option<String>,
 ) -> CoreResult<()> {
     require_setup(&state.database)?;
     crate::privacy_password::authorize_plugin_install(&app, &state, password)?;
-    let (package, url) = listing(&state, &id, &sha256)?;
-    let root = state.data_dir.join("plugins/.staging");
-    let file = download(&client()?, url, &root, &package, |_| {}).await?;
+    let (package, _) = listing(&state, &id, &sha256)?;
+    let file = take_inspected(&state, &sha256)?;
     let plugins = state.plugins.clone();
     let database = state.database.clone();
     crate::commands::blocking(move || {
-        install_onboarding_package(&database, &plugins, file.path(), &package)
+        install_onboarding_package(&database, &plugins, file.path(), &package, &permissions)
     })
     .await?;
     let _ = app.emit("plugins-changed", ());
@@ -128,24 +167,11 @@ pub(crate) fn install_onboarding_package(
     plugins: &PluginManager,
     file: &Path,
     package: &Package,
+    permissions: &[String],
 ) -> CoreResult<()> {
-    // A download can outlive its setup page. Never install after the user has left.
+    // Recheck the setup stage, signed listing and user selection at commit time.
     require_setup(database)?;
-    if !plugins.install_catalog_package(
-        file,
-        &package.id,
-        &package.version.to_string(),
-        &package.sha256,
-        &package.system_version,
-        |_| {},
-    )? {
-        return Err(failure("插件状态已更改，请刷新列表"));
-    }
-    // Registration already queued retries. Materialize the first batch now
-    // so records are available when the user lands on the dashboard.
-    if let Err(error) = database.replay_deferred_changes() {
-        log::warn!("Deferred changes will retry during sync: {error}");
-    }
+    plugins.install_reviewed_catalog(file, package.expected(), permissions)?;
     Ok(())
 }
 
@@ -161,23 +187,12 @@ pub async fn plugin_catalog_inspect(
     let root = state.data_dir.join("plugins/.staging");
     let file = download(&client()?, url, &root, &package, |_| {}).await?;
     let plugins = state.plugins.clone();
-    let db = state.database.clone();
     let (file, value) = crate::commands::blocking(move || {
         let inspection = plugins.inspect(file.path())?;
-        let manifest = &inspection.manifest;
-        if !inspection.managed
-            || manifest.id != id
-            || manifest.version != package.version.to_string()
-            || manifest.system_version != package.system_version
-            || inspection.sha256 != package.sha256
-        {
+        if !inspection.managed || !package.expected().matches(&inspection) {
             return Err(failure("插件安装包与签名目录不符"));
         }
-        let mut value = serde_json::to_value(inspection)?;
-        if db.package_receipt(&id)?.is_some() {
-            value["previousPermissions"] = serde_json::to_value(db.plugin_permissions(&id)?)?;
-        }
-        Ok((file, value))
+        Ok((file, serde_json::to_value(inspection)?))
     })
     .await?;
     *market
@@ -197,14 +212,7 @@ pub async fn plugin_catalog_install(
     password: Option<String>,
 ) -> CoreResult<()> {
     crate::privacy_password::authorize_plugin_install(&app, &state, password)?;
-    let (_, file) = state
-        .catalog_updates
-        .market
-        .inspected
-        .lock()
-        .map_err(|_| failure("无法读取暂存插件"))?
-        .take_if(|(hash, _)| *hash == sha256)
-        .ok_or_else(|| failure("安装确认已失效，请重新检查插件"))?;
+    let file = take_inspected(&state, &sha256)?;
     let plugins = state.plugins.clone();
     crate::commands::blocking(move || {
         plugins.install_reviewed(file.path(), &permissions, false, Some(&sha256))

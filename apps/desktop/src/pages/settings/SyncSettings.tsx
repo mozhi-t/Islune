@@ -127,7 +127,13 @@ function IntervalSetting({
   );
 }
 
-export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStatus> }) {
+export function SyncSettings({
+  status,
+  formatTime = (value) => value,
+}: {
+  status: ReturnType<typeof useSyncStatus>;
+  formatTime?: (value: string) => string;
+}) {
   const store = useAppStore();
   const client = useQueryClient();
   const developer = useDeveloperOptions();
@@ -303,7 +309,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
       '存储源已删除',
     );
   }
-  const lastSync = status.data?.lastSyncAt || '尚未同步';
+  const lastSync = status.data?.lastSyncAt ? formatTime(status.data.lastSyncAt) : '尚未同步';
   const lastSyncIssues = status.data?.lastSyncIssues;
   return (
     <>
@@ -531,27 +537,29 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
               id="setting-cloud-key-backup"
               title="云端秘钥备份"
               description={
-                !passphraseSet
-                  ? '使用保护口令加密根秘钥，方便在其他设备上获取。'
-                  : !keyBackupEnabled
-                    ? '已停止上传，已有的云端副本会保留。'
-                    : !sourceAvailable
-                      ? '启用存储源后，自动备份加密的根秘钥。'
-                      : keyBackupPending
-                        ? '根秘钥已在本机加密，等待备份至当前存储源。'
-                        : '将加密的根秘钥保存至当前存储源，方便在其他设备上获取。'
+                !passphraseSet ? (
+                  <>
+                    使用保护口令加密根秘钥，方便在其他设备上获取。{' '}
+                    <Link
+                      className="key-passphrase-link"
+                      to="/settings?section=privacy"
+                      state={{ settingsTarget: 'setting-protection-passphrase' }}
+                    >
+                      去设置保护口令
+                    </Link>
+                  </>
+                ) : !keyBackupEnabled ? (
+                  '已停止上传，已有的云端副本会保留。'
+                ) : !sourceAvailable ? (
+                  '启用存储源后，自动备份加密的根秘钥。'
+                ) : keyBackupPending ? (
+                  '根秘钥已在本机加密，等待备份至当前存储源。'
+                ) : (
+                  '将加密的根秘钥保存至当前存储源，方便在其他设备上获取。'
+                )
               }
             >
               <div className="key-protection-control">
-                {!passphraseSet && (
-                  <Link
-                    className="key-passphrase-link"
-                    to="/settings?section=privacy"
-                    state={{ settingsTarget: 'setting-protection-passphrase' }}
-                  >
-                    未设置保护口令
-                  </Link>
-                )}
                 {keyBackupPending && (
                   <Button
                     variant="outline"
@@ -591,13 +599,22 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
                 立即备份
               </Button>
             </SettingRow>
-            <SettingRow title="上次本地备份" description={status.data.lastBackupAt || '尚未备份'} />
+            <SettingRow
+              title="上次本地备份"
+              description={
+                status.data.lastBackupAt ? formatTime(status.data.lastBackupAt) : '尚未备份'
+              }
+            />
             {status.data.localBackupError && (
               <div className="error-panel">本地备份失败。{status.data.localBackupError}</div>
             )}
             <SettingRow
               title="上次云端备份"
-              description={status.data.lastCloudBackupAt || '尚未备份'}
+              description={
+                status.data.lastCloudBackupAt
+                  ? formatTime(status.data.lastCloudBackupAt)
+                  : '尚未备份'
+              }
             />
             {status.data.cloudBackupError && (
               <div className="error-panel">云端备份失败。{status.data.cloudBackupError}</div>

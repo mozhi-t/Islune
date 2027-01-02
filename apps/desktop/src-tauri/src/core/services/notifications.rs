@@ -52,6 +52,29 @@ impl CoreServices {
         Ok(notifications)
     }
 
+    /// Read the queue rebuilt by due_notifications, excluding denied, removed and
+    /// disabled plugins. The Android alarm receiver never needs a record payload.
+    #[cfg(any(test, target_os = "android"))]
+    pub fn pending_notification_times(&self) -> CoreResult<Vec<(String, DateTime<Utc>)>> {
+        let connection = self.db.connection.lock().map_err(|_| unavailable())?;
+        let mut statement = connection.prepare(
+            "SELECT j.id,j.scheduled_at FROM core_notification_jobs j
+             JOIN core_plugins p ON p.id=j.plugin_id
+             JOIN core_plugin_permissions g ON g.plugin_id=p.id
+              AND g.permission='notifications.send' AND g.granted=1
+             WHERE j.status='pending' AND p.enabled=1 AND p.installed=1
+             ORDER BY j.scheduled_at, j.id LIMIT 512",
+        )?;
+        let mut times = Vec::new();
+        let mut rows = statement.query([])?;
+        while let Some(row) = rows.next()? {
+            if let Ok(at) = DateTime::parse_from_rfc3339(&row.get::<_, String>(1)?) {
+                times.push((row.get(0)?, at.to_utc()));
+            }
+        }
+        Ok(times)
+    }
+
     pub fn mark_notification_delivered(&self, id: &str) -> CoreResult<()> {
         self.db
             .connection

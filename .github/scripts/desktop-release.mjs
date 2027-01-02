@@ -68,6 +68,73 @@ const platforms = {
     types: macTypes,
   },
 };
+const androidPlatforms = {
+  'android-arm64': {
+    label: 'Android · ARM64',
+    labelEn: 'Android · ARM64',
+    abi: 'arm64-v8a',
+    types: { apk: 'APK' },
+  },
+  'android-x64': {
+    label: 'Android · x86_64',
+    labelEn: 'Android · x86_64',
+    abi: 'x86_64',
+    types: { apk: 'APK' },
+  },
+};
+
+// The existing desktop matrix stays independent of Android keystores and SDKs.
+function releaseTargets(option) {
+  requireCondition(
+    option === undefined || option === '--android',
+    'Expected --android or no additional release target.',
+  );
+  return option ? { ...platforms, ...androidPlatforms } : platforms;
+}
+
+function verifyAndroidPackage(path, tag, target) {
+  const expected = process.env.ISLUNE_ANDROID_CERT_SHA256?.replaceAll(':', '').toLowerCase();
+  requireCondition(
+    expected && /^[a-f0-9]{64}$/.test(expected),
+    'Set ISLUNE_ANDROID_CERT_SHA256 to the Android release signing certificate fingerprint.',
+  );
+  requireCondition(process.env.ANDROID_HOME, 'Set ANDROID_HOME to check Android release packages.');
+  const tools = join(process.env.ANDROID_HOME, 'build-tools', '36.0.0');
+  const env = { ...process.env };
+  delete env.ISLUNE_RELEASE_SIGNING_KEY;
+  const run = (file, args) =>
+    execFileSync(file, args, { encoding: 'utf8', env, windowsHide: true });
+  const badging = run(join(tools, 'aapt'), ['dump', 'badging', path]);
+  const pkg = /^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'/m.exec(badging);
+  requireCondition(
+    pkg &&
+      pkg[1] === 'io.github.mozhit.islune.mobile' &&
+      Number(pkg[2]) > 0 &&
+      pkg[3] === releaseTag(tag).version &&
+      /^native-code: (.+)$/m.exec(badging)?.[1].trim() ===
+        "'" + androidPlatforms[target].abi + "'" &&
+      !/^application-debuggable/m.test(badging),
+    'Unexpected Android package ID, version, architecture or debug build for ' + target + '.',
+  );
+  const signed = run('java', [
+    '-jar',
+    join(tools, 'lib', 'apksigner.jar'),
+    'verify',
+    '--print-certs',
+    path,
+  ]);
+  const certificates = Array.from(
+    signed.matchAll(/^Signer #\d+ certificate SHA-256 digest: ([0-9a-f]{64})\s*$/gim),
+  );
+  requireCondition(
+    certificates.length === 1 &&
+      certificates[0][1].toLowerCase() === expected &&
+      !/^Signer #\d+ certificate DN: .*CN=Android Debug(?:,|$)/im.test(signed),
+    'Android release certificate does not match the configured signing identity.',
+  );
+  run(join(tools, 'zipalign'), ['-c', '-P', '16', '4', path]);
+}
+
 const changeKeys = ['added', 'fixed', 'other'];
 const releaseLocales = {
   'zh-CN': {
@@ -388,10 +455,21 @@ async function validatePlugins(directory, tag) {
       requireCondition(
         entry &&
           stableVersionPattern.test(entry.minimumHostVersion) &&
+          JSON.stringify(item.platforms) === JSON.stringify(entry.platforms) &&
           fields.every((field) => item[field] === entry[field]),
         `Plugin metadata differs from the catalog for ${id}.`,
       );
     }
+    const targets = item.platforms;
+    requireCondition(
+      targets === undefined ||
+        (Array.isArray(targets) &&
+          targets.length > 0 &&
+          targets.length <= schema.properties.platforms.maxItems &&
+          new Set(targets).size === targets.length &&
+          targets.every((target) => schema.properties.platforms.items.enum.includes(target))),
+      'Invalid plugin platforms for ' + id + '.',
+    );
     requireCondition(
       schema.properties.systemVersion.enum.includes(item.systemVersion),
       'Unsupported plugin system version for ' + id + '.',
@@ -405,8 +483,8 @@ async function validatePlugins(directory, tag) {
 }
 
 function assetsFor(target, tag) {
-  const spec = platforms[target];
-  requireCondition(spec, `Unsupported desktop target ${target}.`);
+  const spec = Object.hasOwn(platforms, target) ? platforms[target] : androidPlatforms[target];
+  requireCondition(spec?.types, 'Unsupported installer target ' + target + '.');
   return Object.entries(spec.types).map(([kind, label], index) => {
     const extension = kind === 'appimage' ? 'AppImage' : kind;
     const recommended = index === 0;
@@ -415,8 +493,15 @@ function assetsFor(target, tag) {
   });
 }
 
-async function collect(tag, target, destination) {
+async function collect(tag, target, destination, apk) {
   const version = releaseTag(tag);
+  if (Object.hasOwn(androidPlatforms, target)) {
+    requireCondition(apk?.endsWith('.apk'), 'Supply a signed Android release APK.');
+    verifyAndroidPackage(apk, tag, target);
+    await mkdir(destination, { recursive: true });
+    await copyFile(apk, join(destination, assetsFor(target, tag)[0].name));
+    return;
+  }
   const files = await readdir('dist');
   await mkdir(destination, { recursive: true });
   for (const { extension, name } of assetsFor(target, tag)) {
@@ -465,9 +550,9 @@ function markdownText(text) {
     .replace(/[\\`*_{}\[\]()#!|]/g, '\\$&');
 }
 
-function releaseNotes({ beta, releaseDate, changes }, installers) {
+function releaseNotes({ beta, releaseDate, changes }, installers, targets) {
   const sections = Object.entries(releaseLocales).map(([locale, copy]) => {
-    const downloadRows = Object.entries(platforms).map(([target, platform]) => {
+    const downloadRows = Object.entries(targets).map(([target, platform]) => {
       const links = installers
         .filter((item) => `${item.platform}-${item.arch}` === target)
         .map(({ recommended, label, url }) => {
@@ -512,7 +597,8 @@ async function releasePublicKey() {
   });
 }
 
-async function signRelease(tag, artifactRoot, releaseRoot, notesPath) {
+async function signRelease(tag, artifactRoot, releaseRoot, notesPath, option) {
+  const targets = releaseTargets(option);
   const manifest = await validateManifest(tag);
   const configured = process.env.ISLUNE_RELEASE_SIGNING_KEY;
   // Do not include crypto parser input in an error or expose the key to child processes.
@@ -538,11 +624,12 @@ async function signRelease(tag, artifactRoot, releaseRoot, notesPath) {
   await mkdir(releaseRoot, { recursive: true });
   const signatureFor = (data) => sign(null, data, key).toString('base64');
   const installers = [];
-  for (const target of Object.keys(platforms)) {
+  for (const target of Object.keys(targets)) {
     const [platform, arch] = target.split('-');
     for (const { kind, name, label, recommended } of assetsFor(target, tag)) {
       const path = join(releaseRoot, name);
       await copyFile(join(artifactRoot, target, name), path);
+      if (kind === 'apk') verifyAndroidPackage(path, tag, target);
       const size = (await stat(path)).size;
       requireCondition(size > 0 && size < 2 * 1024 ** 3, `Invalid size for ${name}.`);
       const digest = await hash(path);
@@ -576,10 +663,11 @@ async function signRelease(tag, artifactRoot, releaseRoot, notesPath) {
   );
   await writeFile(path, contents);
   await writeFile(path + '.sig', signatureFor(Buffer.from(contents)) + '\n');
-  await writeFile(notesPath, releaseNotes(manifest, installers));
+  await writeFile(notesPath, releaseNotes(manifest, installers, targets));
 }
 
-async function verifyRelease(tag, releaseRoot) {
+async function verifyRelease(tag, releaseRoot, option) {
+  const targets = releaseTargets(option);
   const key = await releasePublicKey();
   const manifestPath = join(releaseRoot, 'manifest.json');
   const bytes = await readFile(manifestPath);
@@ -598,7 +686,9 @@ async function verifyRelease(tag, releaseRoot) {
       Array.isArray(installers),
     'The staged release manifest does not match the release tag.',
   );
-  const expected = Object.keys(platforms).flatMap((target) => assetsFor(target, tag));
+  const expected = Object.keys(targets).flatMap((target) =>
+    assetsFor(target, tag).map((asset) => ({ ...asset, target })),
+  );
   const available = await readdir(releaseRoot);
   const expectedFiles = new Set([
     'manifest.json',
@@ -611,13 +701,17 @@ async function verifyRelease(tag, releaseRoot) {
       available.every((name) => expectedFiles.has(name)),
     'The staged release assets do not match the expected installer set.',
   );
-  for (const { name } of expected) {
+  for (const { name, target, kind, recommended } of expected) {
     const item = installers.find((installer) => installer.name === name);
     const path = join(releaseRoot, name);
     const digest = await hash(path);
     const detached = (await readFile(path + '.sig', 'utf8')).trim();
+    if (kind === 'apk') verifyAndroidPackage(path, tag, target);
     requireCondition(
       item &&
+        item.platform + '-' + item.arch === target &&
+        item.kind === kind &&
+        item.recommended === recommended &&
         item.size === (await stat(path)).size &&
         item.sha256 === digest.toString('hex') &&
         item.signature === detached &&

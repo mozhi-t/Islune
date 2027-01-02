@@ -175,33 +175,31 @@ export function PrivacyPasswordDialog({
   const [busy, setBusy] = useState(false);
   const descriptionId = useId();
   return (
-    <Modal>
-      <Modal.Backdrop
-        isOpen
-        isDismissable={!busy}
-        isKeyboardDismissDisabled={busy}
-        onOpenChange={(open) => {
-          if (!open && !busy) onClose();
-        }}
-      >
-        <Modal.Container placement="center" size="sm">
-          <Modal.Dialog aria-describedby={descriptionId}>
-            <Modal.CloseTrigger aria-label="关闭" isDisabled={busy} />
-            <Modal.Header>
-              <Modal.Heading>{title}</Modal.Heading>
-              <Description id={descriptionId}>{description}</Description>
-            </Modal.Header>
-            <Modal.Body>
-              <PrivacyPasswordInput
-                label={title}
-                successMessage={successMessage}
-                verify={verify}
-                onBusyChange={setBusy}
-              />
-            </Modal.Body>
-          </Modal.Dialog>
-        </Modal.Container>
-      </Modal.Backdrop>
-    </Modal>
+    <Modal.Backdrop
+      isOpen
+      isDismissable={!busy}
+      isKeyboardDismissDisabled={busy}
+      onOpenChange={(open) => {
+        if (!open && !busy) onClose();
+      }}
+    >
+      <Modal.Container placement="center" size="sm">
+        <Modal.Dialog aria-describedby={descriptionId}>
+          <Modal.CloseTrigger aria-label="关闭" isDisabled={busy} />
+          <Modal.Header>
+            <Modal.Heading>{title}</Modal.Heading>
+            <Description id={descriptionId}>{description}</Description>
+          </Modal.Header>
+          <Modal.Body>
+            <PrivacyPasswordInput
+              label={title}
+              successMessage={successMessage}
+              verify={verify}
+              onBusyChange={setBusy}
+            />
+          </Modal.Body>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }

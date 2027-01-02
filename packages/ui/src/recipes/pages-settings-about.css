@@ -2,6 +2,7 @@
   --about-icon-size: 96px;
   --about-name-size: 128px;
   --about-lockup-gap: 18px;
+  --about-enter-delay: 65ms;
   display: grid;
   justify-items: center;
   align-content: center;
@@ -80,37 +81,49 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .settings-menu-content .about-hero[data-motion='full'] .about-mark {
-    animation: about-mark-enter 280ms var(--ease-in-out) 65ms both;
+  :is(.settings-menu-content, [data-islune-device='mobile'])
+    .about-hero[data-motion='full']
+    .about-mark {
+    animation: about-mark-enter 280ms var(--ease-in-out) var(--about-enter-delay) both;
   }
-  .settings-menu-content .about-hero[data-motion='full'] .about-name {
-    animation: about-name-enter 260ms var(--ease-out) 135ms both;
+  :is(.settings-menu-content, [data-islune-device='mobile'])
+    .about-hero[data-motion='full']
+    .about-name {
+    animation: about-name-enter 260ms var(--ease-out)
+      calc(var(--about-enter-delay) + var(--about-name-delay, 70ms)) both;
   }
-  .settings-menu-content .about-hero[data-motion='full'] .about-slogan {
-    animation: about-detail-enter 220ms var(--ease-out) 385ms both;
+  :is(.settings-menu-content, [data-islune-device='mobile'])
+    .about-hero[data-motion='full']
+    .about-slogan {
+    animation: about-detail-enter 220ms var(--ease-out) calc(var(--about-enter-delay) + 320ms) both;
   }
-  .settings-menu-content .about-hero[data-motion='full'] .about-version {
-    animation: about-detail-enter 220ms var(--ease-out) 450ms both;
+  :is(.settings-menu-content, [data-islune-device='mobile'])
+    .about-hero[data-motion='full']
+    .about-version {
+    animation: about-detail-enter 220ms var(--ease-out) calc(var(--about-enter-delay) + 385ms) both;
   }
 }
 
 @keyframes about-mark-enter {
   from {
-    transform: translateX(calc((var(--about-name-size) + var(--about-lockup-gap)) / 2));
+    transform: var(
+      --about-mark-start,
+      translateX(calc((var(--about-name-size) + var(--about-lockup-gap)) / 2))
+    );
   }
   to {
-    transform: translateX(0);
+    transform: translate(0);
   }
 }
 
 @keyframes about-name-enter {
   from {
     opacity: 0;
-    transform: translateX(-80%);
+    transform: var(--about-name-start, translateX(-80%));
   }
   to {
     opacity: 1;
-    transform: translateX(0);
+    transform: translate(0);
   }
 }
 

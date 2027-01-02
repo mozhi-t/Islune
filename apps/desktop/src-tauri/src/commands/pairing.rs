@@ -1,4 +1,4 @@
-//! Desktop-only orchestration. Both windows receive progress and opaque IDs,
+//! Pairing orchestration. Trusted windows receive progress and opaque IDs,
 //! never the storage credentials, root, decrypted package or private keys.
 use crate::{
     core::{
@@ -74,6 +74,9 @@ pub(crate) fn incoming(app: &AppHandle, raw: &str) {
     if let Ok(mut slot) = state.incoming.lock() {
         *slot = Some((id, Zeroizing::new(raw.to_owned())));
     }
+    #[cfg(target_os = "android")]
+    let _ = app.emit_to("main", "sync-clone-incoming", ());
+    #[cfg(not(target_os = "android"))]
     if let Some(window) = vault_window::visible_window(app) {
         let _ = window.show();
         let _ = window.unminimize();
@@ -223,7 +226,10 @@ pub(crate) async fn sync_clone_receive(
     progress: Channel<String>,
 ) -> CoreResult<Value> {
     let app = window.app_handle();
+    #[cfg(not(target_os = "android"))]
     let fresh = window.label() == "vault-locked";
+    #[cfg(target_os = "android")]
+    let fresh = app.try_state::<AppState>().is_none();
     if fresh && !vault_window::can_initialize(app) {
         return Err(vault_window::locked_error());
     }
@@ -297,7 +303,10 @@ pub(crate) async fn sync_clone_receive(
             report("restart", None);
             let _ = tokio::time::timeout(Duration::from_secs(5), join.acknowledge(&binding)).await;
             *slot = None;
+            #[cfg(not(target_os = "android"))]
             app.request_restart();
+            #[cfg(target_os = "android")]
+            crate::android::restart(app).await?;
             Ok(json!({ "state": "restarting" }))
         }
     }

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { buildPluginUI } from './ui-build.mjs';
+import { buildPluginUI, checkPluginBundles } from './ui-build.mjs';
 
 const temporary: string[] = [];
 async function fixture() {
@@ -80,6 +80,54 @@ describe('plugin page bundling', () => {
     expect(await readFile(join(directory, 'ui/index.html'), 'utf8')).toContain('./plugin-ui.js');
     expect(await readFile(join(directory, 'ui/plugin-ui.js'), 'utf8')).toContain('IsluneHost');
   }, 120_000);
+  it('builds separate desktop and mobile browser entries and styles', async () => {
+    const directory = await fixture();
+    await writeFile(
+      join(directory, 'src/ui.tsx'),
+      "import './base.css'; export const label='desktop-only';",
+    );
+    await writeFile(
+      join(directory, 'src/ui.mobile.tsx'),
+      "import './phone.css'; export const label='mobile-only';",
+    );
+    await writeFile(join(directory, 'src/base.css'), '.desktop {display:flex}');
+    await writeFile(join(directory, 'src/phone.css'), '.mobile {display:grid}');
+    await buildPluginUI(directory, {
+      entrypoints: { ui: 'ui/index.html', mobileUi: 'ui/phone.html' },
+    });
+    for (const suffix of ['', '.mobile']) {
+      const label = suffix ? 'mobile' : 'desktop';
+      const js = await readFile(join(directory, 'ui/plugin-ui' + suffix + '.js'), 'utf8');
+      expect(js).toContain(label + '-only');
+      expect(js).not.toContain(suffix ? 'desktop-only' : 'mobile-only');
+      expect(await readFile(join(directory, 'ui/plugin-ui' + suffix + '.css'), 'utf8')).toContain(
+        '.' + label,
+      );
+    }
+  });
+  it('prevents packaging an unbuilt mobile module but accepts static pages', async () => {
+    const directory = await fixture();
+    await expect(checkPluginBundles(directory)).resolves.toBeUndefined();
+    await writeFile(join(directory, 'src/ui.mobile.tsx'), "export const label='entry';");
+    await expect(checkPluginBundles(directory)).rejects.toThrow('plugin-ui.mobile.js');
+    await buildPluginUI(directory, {
+      entrypoints: { ui: 'ui/index.html', mobileUi: 'ui/mobile.html' },
+    });
+    await expect(checkPluginBundles(directory)).resolves.toBeUndefined();
+  });
+  it('requires a mobile entry in the manifest and accepts a per-page override', async () => {
+    const directory = await fixture();
+    await writeFile(join(directory, 'src/ui.mobile.tsx'), "export const label='mobile-only';");
+    const entrypoints = { ui: 'ui/index.html' };
+    await expect(buildPluginUI(directory, { entrypoints })).rejects.toThrow('mobileUi');
+    await buildPluginUI(directory, {
+      entrypoints,
+      contributes: { pages: [{ mobilePath: 'ui/nested/mobile.html' }] },
+    });
+    expect(await readFile(join(directory, 'ui/plugin-ui.mobile.js'), 'utf8')).toContain(
+      'mobile-only',
+    );
+  });
   it('preserves plain HTML and WASM-only plugins', async () => {
     expect(await buildPluginUI(await fixture(), { entrypoints: {} })).toBeUndefined();
   });

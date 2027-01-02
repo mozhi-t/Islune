@@ -289,9 +289,11 @@ test('startup and window toggles persist and GPU changes request a restart', asy
   const size = page.getByRole('switch', { name: '记住窗口大小' });
   const onTop = page.getByRole('switch', { name: '窗口置顶' });
   const preload = page.getByRole('switch', { name: '预加载插件数据' });
-  const retain = page.getByRole('switch', { name: '保留插件页面' });
+  const retain = page.getByRole('switch', { name: '插件页面缓存' });
   await expect(preload).toHaveAccessibleDescription(/打开更快，但可能占用更多内存/);
-  await expect(retain).toHaveAccessibleDescription(/最多保留 5 个插件.*10 分钟未打开会释放/);
+  await expect(retain).toHaveAccessibleDescription(
+    '切换插件时暂存页面，返回时可从上次的位置继续操作',
+  );
 
   for (const toggle of [autostart, position, onTop, preload, retain]) {
     await expect(toggle).not.toBeChecked();
@@ -314,7 +316,7 @@ test('startup and window toggles persist and GPU changes request a restart', asy
   await page.getByRole('option', { name: /预加载插件数据/ }).click();
   await expect(preload).toBeFocused();
   await page.getByRole('combobox', { name: '搜索设置' }).fill('墓碑');
-  await page.getByRole('option', { name: /保留插件页面/ }).click();
+  await page.getByRole('option', { name: /插件页面缓存/ }).click();
   await expect(retain).toBeFocused();
 });
 
@@ -369,7 +371,7 @@ test('startup reads every packaged plugin once and keeps only recently visited p
   await expect(preload).not.toBeChecked();
   await preload.press('Space');
   await expect(preload).toBeChecked();
-  await page.getByRole('switch', { name: '保留插件页面' }).press('Space');
+  await page.getByRole('switch', { name: '插件页面缓存' }).press('Space');
   // The startup pass only begins on the next launch.
   await expect(page.locator('.plugin-surface-frame')).toHaveCount(0);
   await page.evaluate(() => {
@@ -438,7 +440,7 @@ test('startup reads every packaged plugin once and keeps only recently visited p
 
   await page.getByRole('link', { name: '设置', exact: true }).click();
   await page.getByRole('button', { name: '通用', exact: true }).click();
-  await page.getByRole('switch', { name: '保留插件页面' }).press('Space');
+  await page.getByRole('switch', { name: '插件页面缓存' }).press('Space');
   await expect(hidden).toHaveCount(0);
   await example.click();
   await expect(input).toHaveValue('');
@@ -703,7 +705,7 @@ test('retained pages expire after ten minutes in the background and reopening re
   await mockDesktopPreferences(page, ['notes', 'task-list']);
   await mockOfficialPages(page);
   await page.goto('/settings?section=general');
-  const retain = page.getByRole('switch', { name: '保留插件页面' });
+  const retain = page.getByRole('switch', { name: '插件页面缓存' });
   await retain.press('Space');
   await expect(retain).toBeChecked();
   const notes = page.locator('iframe[title="笔记"]');

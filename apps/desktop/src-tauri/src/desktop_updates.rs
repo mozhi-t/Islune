@@ -3,7 +3,7 @@ mod feed;
 
 use std::{
     fs::{self, File},
-    io::{self, Write},
+    io,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{Arc, Mutex},
@@ -11,7 +11,6 @@ use std::{
 
 use semver::Version;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::core::error::{CoreError, CoreResult};
@@ -239,39 +238,12 @@ impl DesktopUpdates {
             }
             fs::remove_file(&destination)?;
         }
-        let mut response = feed::client()?
-            .get(&package.url)
-            .send()
-            .await
-            .and_then(reqwest::Response::error_for_status)
-            .map_err(feed::network)?;
-        if response
-            .content_length()
-            .is_some_and(|size| size != package.size)
-        {
-            return Err(failure("安装包大小与更新清单不一致"));
-        }
         let mut file = tempfile::NamedTempFile::new_in(&self.root)?;
-        let mut sha = Sha256::new();
-        let mut received = 0;
-        let mut progress = 0;
-        while let Some(chunk) = response.chunk().await.map_err(feed::network)? {
-            received += chunk.len() as u64;
-            if received > package.size {
-                return Err(failure("安装包大小与更新清单不一致"));
-            }
-            sha.update(&chunk);
-            file.write_all(&chunk)?;
-            let next = (received * 100 / package.size).min(99) as u8;
-            if progress != next {
-                progress = next;
+        package
+            .download(file.as_file_mut(), |progress| {
                 self.publish(app, |status| status.progress = Some(progress));
-            }
-        }
-        if received != package.size {
-            return Err(failure("安装包下载不完整"));
-        }
-        package.verify_digest(&sha.finalize())?;
+            })
+            .await?;
         #[cfg(target_os = "linux")]
         {
             use std::os::unix::fs::PermissionsExt;

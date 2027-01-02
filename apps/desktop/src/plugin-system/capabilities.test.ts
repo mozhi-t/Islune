@@ -91,3 +91,70 @@ it('shares the fixed currency feed across publishers and checks current access b
   );
   expect(call).not.toHaveBeenCalled();
 });
+
+it('isolates mobile picker handles and scopes each grant to one successful selection', async () => {
+  const id = 'org.example.reader';
+  const dialogs = {
+    open: vi.fn(async () => ['document:a/first.png', 'document:b/second.jpg']),
+    save: vi.fn(),
+    openUrl: vi.fn(),
+  };
+  const owner = () => ({ id, name: 'Reader', version: '1.0.0', enabled: true });
+  const page = createSurfaceBridge(
+    id,
+    owner,
+    () => true,
+    () => {},
+    dialogs,
+  );
+  const other = createSurfaceBridge(
+    id,
+    owner,
+    () => true,
+    () => {},
+    dialogs,
+  );
+  await page.invoke('dialog_open', { multiple: true, filters: [{ extensions: ['png', 'jpg'] }] });
+  expect(dialogs.open).toHaveBeenCalledWith(true, true);
+  const command = 'attachment_import';
+  const args = { path: 'document:a/first.png' };
+  await expect(other.invoke(command, args)).rejects.toThrow();
+  await page.invoke(command, args);
+  await expect(page.invoke(command, args)).rejects.toThrow();
+  await page.invoke(command, { path: 'document:b/second.jpg' });
+  expect(call).toHaveBeenCalledTimes(2);
+  page.dispose();
+  other.dispose();
+});
+
+it('only requests a fixed public holiday file for a validated year', async () => {
+  const id = 'org.example.calendar';
+  const authorized = vi.fn(() => false);
+  const bridge = createSurfaceBridge(
+    id,
+    () => ({ id, name: 'Calendar', version: '1', enabled: true }),
+    authorized,
+    () => {},
+  );
+  const request = (year: unknown) =>
+    bridge.invoke('service_request', {
+      operation: 'holidays.china',
+      payload: { year, url: 'https://example.org', text: 'private' },
+    });
+  const fetch = vi.fn(async () => new Response(JSON.stringify({ year: 2027, days: [] })));
+  vi.stubGlobal('fetch', fetch);
+  await expect(request(2027)).rejects.toThrow();
+  authorized.mockReturnValue(true);
+  await expect(request('2027?data=x')).rejects.toThrow();
+  await expect(request(2027)).resolves.toEqual({ year: 2027, days: [] });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith(
+    'https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master/2027.json',
+    expect.objectContaining({
+      credentials: 'omit',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+    }),
+  );
+  bridge.dispose();
+});

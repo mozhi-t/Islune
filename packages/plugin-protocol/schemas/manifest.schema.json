@@ -27,6 +27,18 @@
         "1.1"
       ]
     },
+    "platforms": {
+      "minItems": 1,
+      "maxItems": 2,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "desktop",
+          "mobile"
+        ]
+      }
+    },
     "description": {
       "type": "string",
       "maxLength": 2000
@@ -50,6 +62,11 @@
         "surface": {
           "type": "string",
           "const": "embedded"
+        },
+        "mobileUi": {
+          "type": "string",
+          "maxLength": 240,
+          "pattern": "^ui\\/(?:[a-zA-Z0-9_-]+\\/)*[a-zA-Z0-9_-]+\\.html$"
         },
         "ui": {
           "type": "string",
@@ -133,6 +150,11 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 240
+              },
+              "mobilePath": {
+                "type": "string",
+                "maxLength": 240,
+                "pattern": "^ui\\/(?:[a-zA-Z0-9_-]+\\/)*[a-zA-Z0-9_-]+\\.html$"
               }
             },
             "required": [

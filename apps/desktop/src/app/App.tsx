@@ -27,7 +27,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { listen } from '@tauri-apps/api/event';
 import { isTauri } from '@tauri-apps/api/core';
-import { Bell, Home, LayoutGrid, Lock, Search } from 'lucide-react';
+import { Home, LayoutGrid, Lock, Search } from 'lucide-react';
 import { resolveIcon } from '@islune/ui/icons';
 import {
   Button,
@@ -41,6 +41,7 @@ import {
 import { IncomingClone } from '../components/sync-clone/SyncClone';
 import { call, settings, type PluginInfo } from '../services/core';
 import {
+  NotificationBell,
   NotificationCenter,
   notificationsQuery,
   useNotificationDelivery,
@@ -642,10 +643,7 @@ function DesktopApp({ onStartupReady }: { onStartupReady?: () => void }) {
             })}
             onClick={() => setNotificationsOpen(true)}
           >
-            <span className="notification-bell">
-              <Bell size={20} />
-              {unread > 0 && <i aria-label={unread + ' 条未读通知'} />}
-            </span>
+            <NotificationBell unread={unread} />
           </NavigationItem>
           <div className="rail-divider" />
           {navigation.slice(-1).map((item) => (

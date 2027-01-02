@@ -1,0 +1,1021 @@
+/* The activity provides system and IME insets. Keep overlay content inside the remaining viewport. */
+:root[data-islune-device='mobile'] {
+  --window-titlebar-height: 0px;
+  --ui-font-body: 15px;
+}
+.startup-splash {
+  --startup-mark-size: clamp(72px, 21vmin, 100px);
+  --startup-brand-gap: clamp(10px, 3vmin, 18px);
+}
+.startup-splash .startup-name strong {
+  font-size: clamp(28px, 8.4vmin, 39px);
+}
+.mobile-access {
+  display: grid;
+  gap: 8px;
+}
+.mobile-access p,
+.mobile-lesson small {
+  font-size: 13px;
+  color: var(--mobile-secondary);
+}
+.setup-shell .setup-stage {
+  padding-top: min(5vh, 40px);
+}
+.setup-shell .setup-copy {
+  max-width: 520px;
+  width: 100%;
+  margin-inline: auto;
+}
+.setup-shell .setup[data-welcome] .setup-copy {
+  transform: none;
+}
+.setup-shell .setup-source {
+  white-space: normal;
+  height: auto;
+  min-height: 50px;
+}
+.setup-shell .setup .setup-pair {
+  line-height: 1.5;
+  text-align: left;
+  text-wrap: balance;
+  padding-inline: 12px;
+  gap: 8px;
+}
+.setup-shell .setup .setup-options {
+  gap: 16px;
+}
+.mobile-reminder-art .setup-paper {
+  width: 80%;
+  height: 45%;
+  left: 10%;
+  top: 31%;
+  grid-template-columns: 22% auto;
+  grid-template-rows: 1fr 1fr;
+  align-items: center;
+  justify-items: start;
+  padding: 8% 9%;
+  gap: 4cqw;
+  transform: rotate(-5deg);
+}
+.mobile-reminder-art i {
+  background: var(--setup-blue);
+  border-radius: 5cqw;
+  opacity: 0.5;
+  width: 88%;
+  height: 3cqw;
+}
+.mobile-reminder-art i:first-child {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  grid-row: span 2;
+  opacity: 0.18;
+}
+.mobile-reminder-art i:last-child {
+  width: 62%;
+  opacity: 0.25;
+}
+.mobile-reminder-art .setup-blue {
+  width: 28%;
+  aspect-ratio: 1;
+  right: 8%;
+  top: 16%;
+  transform: rotate(9deg);
+}
+.mobile-app-menu .floating-menu-item.islune-button {
+  min-height: 44px;
+}
+.setup-shell .setup-footer .islune-button {
+  min-height: 46px;
+}
+.setup-shell .setup .islune-tabs [role='tab'] {
+  min-height: 46px;
+}
+.setup-shell .setup-loading {
+  flex-wrap: wrap;
+}
+@media (max-width: 690px) {
+  .setup-shell .setup-footer {
+    display: grid;
+    grid-template-columns: 1fr;
+    padding: 14px 0 clamp(16px, 4.5vh, 42px);
+    gap: 18px;
+  }
+  .setup-shell .setup-progress {
+    justify-content: center;
+  }
+  .setup-shell .setup-actions {
+    margin: 0;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+  }
+  .setup-shell .setup-actions .setup-next {
+    flex: 1;
+    max-width: 100%;
+  }
+  .setup-shell .setup-actions .setup-next:not(:only-child) {
+    max-width: 65%;
+  }
+  .setup-shell .setup[data-welcome] .setup-copy p {
+    font-size: clamp(22px, 6.8vw, 30px);
+  }
+  .setup-shell .setup-stage .setup-art {
+    width: min(57vw, 26vh, 238px);
+  }
+  .setup-shell .setup-stage {
+    align-content: safe center;
+    gap: clamp(20px, 4vh, 36px);
+  }
+  .setup-shell .setup-options .setup-toggle {
+    min-height: 40px;
+  }
+}
+@media (max-height: 480px) {
+  .setup-shell .setup-footer {
+    display: flex;
+    gap: 8px;
+    padding: 8px 0;
+  }
+  .setup-shell .setup-stage {
+    padding-block: 10px;
+    align-content: start;
+  }
+  .setup-shell .setup-stage .setup-art {
+    width: min(100%, 162px);
+  }
+  .setup-shell .setup[data-welcome] .setup-stage {
+    align-content: center;
+  }
+  .setup-shell .setup .setup-actions {
+    margin-left: auto;
+  }
+  .setup-shell .setup .setup-copy h1 {
+    font-size: 25px;
+  }
+  .setup-shell .setup .setup-copy > p {
+    margin-top: 5px;
+  }
+  .setup-shell .setup .setup-options {
+    margin-top: 12px;
+    gap: 8px;
+  }
+}
+.mobile-lesson {
+  display: grid;
+  gap: 10px;
+}
+.mobile-lesson-demo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 186px;
+  padding: 14px;
+  background: var(--mobile-surface);
+  border-radius: var(--radius);
+}
+.mobile-lesson-demo .tile-content {
+  width: 140px;
+  height: 140px;
+}
+.mobile-lesson h2 {
+  font-size: 20px;
+}
+.mobile-lesson p {
+  line-height: 1.65;
+}
+.mobile-capture,
+.mobile-share-draft {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.mobile-capture textarea {
+  min-height: 74px;
+  max-height: min(28dvh, 210px);
+  resize: none;
+}
+.mobile-share-draft p {
+  overflow-wrap: anywhere;
+}
+.mobile-dock .mobile-unread-dot {
+  position: absolute;
+  top: 6px;
+  left: calc(50% + 11px);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+.mobile-page-heading .notification-bell i {
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.command-palette .lucide-bell-dot circle {
+  stroke: var(--danger);
+  fill: var(--danger);
+}
+.mobile-dashboard {
+  max-width: 950px;
+}
+.mobile-route {
+  scroll-padding-bottom: 100px;
+}
+.mobile-dashboard .mobile-page-heading {
+  margin-bottom: 18px;
+}
+.mobile-dashboard .mobile-inline-actions {
+  margin-top: 0;
+  gap: 4px;
+}
+.mobile-grid .mobile-widget {
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+.mobile-grid .mobile-widget .tile-content {
+  border-color: var(--mobile-line);
+  border-radius: var(--radius);
+}
+.mobile-grid.is-editing .tile-content {
+  outline: 1.5px dashed color-mix(in srgb, var(--accent) 60%, transparent);
+  outline-offset: -1px;
+  opacity: 0.72;
+}
+.mobile-grid .mobile-widget > header {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  padding: 3px 4px;
+  z-index: 2;
+  pointer-events: none;
+}
+.mobile-grid .mobile-widget > header > * {
+  pointer-events: auto;
+  width: 40px;
+  height: 40px;
+  background: var(--mobile-glass);
+  border: 1px solid var(--mobile-line);
+  box-shadow: 0 2px 8px #14284912;
+  border-radius: var(--radius);
+}
+.mobile-grid .tile-content .tile-action.islune-button {
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  border-radius: inherit;
+}
+.mobile-grid .theme-tile .tile-action.islune-button {
+  padding: 0 0 max(31cqmin, 42px + 7cqmin);
+}
+/* Keep the selection and the three touch targets on the same centers in a two-cell tile. */
+.mobile-grid .theme-switch {
+  --switch-size: clamp(23cqmin, 42px, 30cqmin);
+  --switch-gap: 1cqmin;
+  bottom: 4cqmin;
+}
+.mobile-grid .theme-switch .islune-button {
+  --mobile-action-target: var(--switch-size);
+  min-height: 42px;
+}
+.mobile-grid .theme-switch::before {
+  top: 50%;
+  translate: 0 -50%;
+}
+.mobile-grid .mobile-widget-title.islune-button {
+  justify-content: flex-start;
+  max-width: 100%;
+  flex-shrink: 0;
+  font-size: 14px;
+}
+.mobile-grid .mobile-widget-content {
+  flex: 1;
+  min-height: 0;
+}
+.mobile-widget-frame,
+.mobile-widget-preview,
+.mobile-widget-config {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: var(--mobile-secondary);
+}
+.mobile-grid.is-editing .mobile-widget-frame {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+}
+.mobile-widget-content:has(.mobile-widget-frame) {
+  overflow: hidden;
+}
+.mobile-widget-config {
+  height: clamp(156px, 26dvh, 245px);
+  flex-shrink: 0;
+}
+.mobile-widget-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.islune-dialog-backdrop .dialog-content {
+  max-height: calc(100dvh - 24px);
+  max-width: calc(100vw - 24px);
+}
+.islune-dialog-backdrop .dialog-content .dialog-close {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+}
+.dialog-content .dialog-heading > h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 400px), (max-height: 420px) {
+  .dialog-content .dialog-header {
+    padding: 12px 16px 6px;
+  }
+  .dialog-content .dialog-body {
+    padding: 4px 16px 14px;
+  }
+  .dialog-content .dialog-footer {
+    padding: 10px 16px;
+  }
+}
+/* Confirmation prompts have a short message and a separate, fixed action row. */
+.islune-dialog-backdrop .dialog-content:has(.confirm-dialog-actions) {
+  width: min(308px, calc(100vw - 52px));
+  max-height: calc(100dvh - 32px);
+  gap: 0;
+}
+.dialog-content:has(.confirm-dialog-actions) .dialog-header {
+  padding: 6px 16px 14px;
+  gap: 0;
+  flex-shrink: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.dialog-content:has(.confirm-dialog-actions) .dialog-heading {
+  min-height: 44px;
+}
+.dialog-content:has(.confirm-dialog-actions) .dialog-heading h2 {
+  font-size: var(--ui-font-subheading, 16px);
+}
+.dialog-content:has(.confirm-dialog-actions) .dialog-close {
+  margin-right: -10px;
+}
+.dialog-content:has(.confirm-dialog-actions) .dialog-description {
+  margin-top: 0;
+  line-height: 1.5;
+}
+.dialog-content:has(.confirm-dialog-actions) .dialog-body {
+  padding: 0 16px 12px;
+}
+.dialog-content:has(.confirm-dialog-actions) .dialog-body:not(:has(.confirm-dialog-list)) {
+  display: none;
+}
+.dialog-content .confirm-dialog-actions {
+  gap: 8px;
+  padding: 9px 14px;
+}
+.dialog-content .confirm-dialog-actions > .islune-button {
+  min-height: 40px;
+  height: auto;
+  padding: 5px 12px;
+  max-width: 100%;
+}
+/* Keep the two home panels compact. Only their results scroll when the keyboard opens. */
+.islune-dialog-backdrop .dialog-content:is(.command-palette, .notification-center) {
+  --panel-limit: min(436px, max(54dvh, 308px), calc(100dvh - 32px));
+  width: min(460px, 88vw);
+  height: auto;
+  max-height: var(--panel-limit);
+}
+/* The empty state shares the list's space, even after switching filters. */
+.islune-dialog-backdrop .dialog-content.notification-center {
+  min-height: min(324px, 80dvh, var(--panel-limit));
+}
+/* Reserve a stable top edge as the user types, without padding out short results. */
+.islune-dialog-container:has(> .command-palette) {
+  padding: 16px;
+}
+.islune-dialog-backdrop .dialog-content.command-palette {
+  margin-top: max(
+    0px,
+    calc((var(--visual-viewport-height, 100dvh) - var(--panel-limit) - 32px) / 2)
+  );
+}
+.command-palette .command-header {
+  gap: 5px;
+  padding: 6px 14px 12px;
+}
+.command-palette .command-header .dialog-close,
+.notification-center .dialog-heading .dialog-close {
+  margin-right: -8px;
+}
+.command-palette .command-results {
+  max-height: none;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.command-palette .command-result.islune-button {
+  min-height: 44px;
+  height: auto;
+  padding: 6px 9px;
+}
+.command-palette .command-result > svg {
+  flex: none;
+}
+.command-palette .command-result-copy small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+:is(.command-palette, .settings-directory) .search-field {
+  --search-field-height: 44px;
+}
+:is(.command-palette, .settings-directory) [data-slot='search-field-clear-button']::before {
+  content: '';
+  position: absolute;
+  inset: -12px;
+}
+/* Keep each visual button small without reducing the finger target. */
+.notification-center .dialog-header {
+  padding: 4px 14px 6px;
+}
+.notification-center .notice-heading {
+  gap: 10px;
+}
+.notification-center .notice-heading > .islune-button:not(.dialog-close) {
+  position: relative;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  overflow: visible;
+}
+.notification-center .notice-heading > .islune-button:not(.dialog-close)::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+}
+.notification-center .notice-heading > .islune-button:not(.dialog-close) svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+.notification-center .notice-heading .islune-button > span {
+  display: none;
+}
+.notification-center .notice-icon::after {
+  background: var(--danger);
+}
+.notification-center .notice-tabs {
+  flex: 1 1 auto;
+  gap: 10px;
+  padding: 0 12px 12px;
+}
+.notification-center .notice-tabs [role='tab'] {
+  height: 38px;
+  padding-inline: 6px;
+  gap: 5px;
+  white-space: nowrap;
+}
+.notification-center .notice-panel,
+.notification-center .notice-list {
+  flex: 1 1 auto;
+}
+.notification-center .notice-empty {
+  min-height: min(80px, 21dvh);
+  text-align: center;
+  gap: 6px;
+}
+.notification-center .notice-card {
+  gap: 8px;
+  padding: 10px 9px;
+}
+.notification-center .notice-icon {
+  width: 30px;
+  height: 30px;
+}
+.notification-center .notice-copy {
+  min-width: 0;
+}
+.notification-center .notice-action.islune-button {
+  max-width: 100%;
+  padding: 6px 10px;
+  height: auto;
+  overflow-wrap: anywhere;
+}
+.notification-center .notice-meta .notice-remove.islune-button {
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  height: 44px;
+  margin: 0 -6px -8px 0;
+  padding: 0;
+}
+@media (max-height: 420px) {
+  .command-palette .command-header {
+    gap: 2px;
+    padding-block: 2px 8px;
+  }
+  .notification-center .dialog-header {
+    padding-block: 3px 6px;
+  }
+  .notification-center .notice-tabs {
+    gap: 6px;
+    padding-bottom: 8px;
+  }
+}
+.islune-dialog-backdrop .dialog-content:has(.widget-gallery) {
+  width: min(720px, calc(100vw - 24px));
+}
+.mobile-shell .settings-page .settings-panel {
+  --ui-font-control: 14px;
+  --ui-font-body: 15px;
+  --ui-font-subheading: 16px;
+  min-width: 0;
+  line-height: 1.5;
+}
+.mobile-shell .settings-page .setting-group-panel {
+  --setting-panel-padding: clamp(12px, 3.6vw, 16px);
+}
+.mobile-shell .settings-page .setting-row {
+  min-width: 0;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.mobile-shell .settings-page .setting-row > :first-child {
+  flex: 1 1 min(6em, 40%);
+  min-width: 0;
+}
+.mobile-shell .settings-page .setting-row > * {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.mobile-shell .settings-page :is(#setting-android-channel, #setting-exact-alarm) {
+  flex-wrap: nowrap;
+}
+.mobile-shell .settings-page .setting-row > :is(.islune-button, .islune-select) {
+  flex: 0 1 auto;
+  max-width: 54%;
+  min-width: 0;
+}
+.mobile-shell .settings-page .setting-row > .islune-button {
+  padding-inline: clamp(9px, 3vw, 14px);
+}
+.mobile-shell .settings-page .setting-row strong {
+  text-wrap: balance;
+}
+.mobile-shell .settings-page .setting-row p {
+  line-height: 1.5;
+  text-wrap: wrap;
+}
+.mobile-shell .settings-page .setting-row .islune-button {
+  height: auto;
+  line-height: 1.45;
+  min-height: 42px;
+}
+.mobile-shell .settings-page .setting-row .islune-select {
+  width: min(48%, 10rem);
+  min-width: 0;
+}
+/* Plugin actions belong to the dialog footer, including with a long permission list. */
+.islune-dialog-backdrop .dialog-content .dialog-footer.plugin-management-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  padding: 12px clamp(12px, 4vw, 18px);
+  gap: clamp(6px, 2.25vw, 10px);
+}
+.dialog-content .plugin-management-actions .islune-button {
+  min-width: 44px;
+  min-height: 42px;
+  height: auto;
+  padding: 6px clamp(8px, 3.5vw, 16px);
+  white-space: nowrap;
+}
+.dialog-content .plugin-management-actions .islune-button:first-child {
+  margin-inline-end: auto;
+}
+.islune-dialog-backdrop .dialog-content:has(.plugin-management-actions, .mobile-plugin-market) {
+  width: min(460px, calc(100vw - 32px));
+  max-height: min(84dvh, calc(100dvh - 32px));
+}
+.mobile-plugin-market {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.mobile-plugin-market .plugin-market-list {
+  margin: 0;
+  min-width: 0;
+}
+.mobile-plugin-market .plugin-market-list li {
+  gap: 8px;
+  padding: 10px;
+}
+.mobile-plugin-market .plugin-identity {
+  min-width: 0;
+  gap: 8px;
+}
+.mobile-plugin-market .plugin-market-list li > .islune-button {
+  min-height: 42px;
+  padding-inline: 8px;
+}
+.settings-page .installed-plugins-heading h3 {
+  font-size: var(--ui-font-subheading);
+}
+.settings-page .installed-plugin-actions .islune-button {
+  min-width: 58px;
+  min-height: 44px;
+  padding-inline: 10px;
+  white-space: nowrap;
+}
+.settings-page .installed-plugins-table [data-slot='table-cell'] {
+  padding-inline: 6px;
+  white-space: normal;
+}
+.settings-page .installed-plugins-table .plugin-identity {
+  gap: 8px;
+}
+@media (max-width: 365px) {
+  .settings-page .theme-choice-caption {
+    justify-content: center;
+    gap: 3px;
+    padding-inline: 3px;
+  }
+  .settings-page .theme-choice-caption .label {
+    font-size: 12px;
+  }
+}
+
+.mobile-shell .settings-page .setting-group-panel > .setting-row {
+  padding-block: 12px;
+}
+.mobile-shell .settings-page .setting-group-panel > .mobile-secondary {
+  padding-block: 16px;
+}
+.mobile-shell .settings-page .settings-reorder-actions button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.mobile-shell .settings-page .sync-settings {
+  padding: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+.mobile-shell .settings-page .setting-group-heading {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mobile-shell .settings-page .setting-group-panel .form-grid {
+  grid-template-columns: 1fr;
+}
+.mobile-shell .settings-page .setting-group-panel .form-actions,
+.mobile-shell .settings-page .key-protection-control {
+  flex-wrap: wrap;
+}
+.mobile-shell .settings-page .setting-group {
+  max-width: 100%;
+}
+.mobile-shell .settings-page .shortcut-control {
+  min-width: 0;
+}
+.mobile-shell .settings-page .shortcut-actions {
+  width: 100%;
+}
+.mobile-shell .settings-page .shortcut-button {
+  flex: 1;
+  inline-size: auto;
+}
+.mobile-shell .settings-page .shortcut-reset {
+  flex-basis: 64px;
+}
+@media (max-width: 540px) {
+  .mobile-shell .settings-page .shortcut-control {
+    flex-basis: 100%;
+  }
+}
+/* Start the reveal as the settings page slides into view. */
+.settings-detail .about-hero {
+  --about-enter-delay: 160ms;
+  --about-lockup-gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.settings-detail .about-lockup {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+.settings-detail .about-mark {
+  --about-mark-start: translateY(50%);
+}
+/* Move the two lines together without cropping the first line at the desktop reveal edge. */
+.settings-detail .about-name-window {
+  overflow: visible;
+}
+.settings-detail .about-name {
+  --about-name-start: translateY(-40%);
+  --about-name-delay: 140ms;
+  text-align: center;
+}
+.settings-detail .about-slogan {
+  text-wrap: balance;
+}
+@media (max-height: 480px) {
+  .settings-detail .about-hero {
+    --about-icon-size: 64px;
+    --about-lockup-gap: 4px;
+    min-block-size: 0;
+    padding-block: 0;
+  }
+  .settings-detail .about-name strong {
+    font-size: 26px;
+  }
+  .settings-detail .about-name span {
+    font-size: 17px;
+  }
+  .settings-detail .about-slogan {
+    margin-block-start: 6px;
+  }
+  .settings-detail .about-version {
+    margin-block-start: 2px;
+  }
+}
+/* Keep the brand vertical and put the caption beside it on short landscape screens. */
+@media (min-width: 500px) and (max-height: 360px) {
+  .settings-detail .about-hero {
+    --about-icon-size: 56px;
+    grid-template-columns: auto minmax(0, auto);
+    grid-template-rows: 1fr 1fr;
+    justify-content: center;
+    column-gap: clamp(18px, 5vw, 40px);
+  }
+  .settings-detail .about-lockup {
+    grid-row: 1 / 3;
+  }
+  .settings-detail .about-slogan {
+    align-self: end;
+    margin-block-start: 0;
+  }
+  .settings-detail .about-version {
+    align-self: start;
+  }
+}
+/* In a very short window keep the section label available to screen readers. */
+@media (min-width: 500px) and (max-height: 304px) {
+  .settings-detail #setting-app-info .setting-group-heading {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .settings-detail #setting-app-info .setting-group-panel {
+    padding-block: 2px;
+  }
+  .settings-detail .about-hero {
+    --about-icon-size: 44px;
+  }
+}
+.settings-detail .about-developer {
+  gap: 10px;
+}
+.settings-detail .about-developer-actions {
+  flex-wrap: nowrap;
+}
+.settings-detail .about-developer-actions .islune-button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+.settings-detail .about-developer-actions .about-github-mark {
+  inline-size: 19px;
+  block-size: 19px;
+}
+@media (max-width: 540px) {
+  .dialog-content .form-grid,
+  .dialog-content .clone-roles {
+    grid-template-columns: 1fr;
+  }
+  .islune-dialog-backdrop .dialog-content .dialog-footer {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .dialog-content .root-key-text {
+    overflow-wrap: anywhere;
+  }
+  .dialog-content .setting-row {
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .dialog-content .setting-row > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .dialog-content .widget-gallery {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dialog-content .widget-gallery section > div {
+    gap: 10px;
+  }
+  .islune-dialog-backdrop .dialog-content:has(.widget-gallery) .dialog-heading {
+    flex-wrap: wrap;
+  }
+}
+
+/* The route supplies the scroller. Preserve bottom padding after the last row. */
+.mobile-shell .mobile-page.settings-page {
+  display: block;
+  height: auto;
+}
+.mobile-shell .settings-layer {
+  scroll-padding-block: 55px calc(var(--mobile-dock-height) + var(--mobile-dock-bottom) + 12px);
+}
+.mobile-dashboard .mobile-grid .digital {
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-page .mobile-page-heading > .icon-button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.mobile-setting-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.mobile-setting-results p {
+  padding: 4px 10px;
+  font-size: 13px;
+}
+.mobile-setting-results .settings-result {
+  width: 100%;
+  justify-content: space-between;
+  padding: 9px 12px;
+  height: auto;
+  text-align: start;
+}
+.mobile-setting-results .settings-result > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mobile-setting-results .settings-result small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.mobile-setting-results .settings-result svg {
+  flex: none;
+}
+.settings-detail [data-search-hit] {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  scroll-margin-block: 96px;
+}
+
+/* The label may wrap. A short switch stays beside it, even in a narrow portal. */
+:root[data-islune-device='mobile'] .setting-row:has(> .islune-switch:last-child) {
+  flex-wrap: nowrap;
+}
+:root[data-islune-device='mobile'] .setting-row:has(> .islune-switch:last-child) > :first-child {
+  min-width: 0;
+  flex: 1 1 0;
+}
+:root[data-islune-device='mobile'] .setting-row > .islune-switch {
+  flex: none;
+}
+
+/* Settings sheets are portals outside the mobile shell, including during IME resize. */
+.plugin-settings-sheet .setting-row {
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.plugin-settings-sheet .setting-row > :first-child {
+  flex: 1 1 126px;
+}
+.plugin-settings-sheet :is(.setting-row > *, .islune-sheet-header h2, .plugin-option-control) {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.plugin-settings-sheet .plugin-option-control {
+  flex: 1 1 145px;
+}
+.plugin-settings-sheet .islune-sheet-header button,
+.plugin-settings-sheet .islune-sheet-footer button,
+.dialog-content .plugin-permission {
+  min-height: 44px;
+}
+.plugin-settings-sheet .islune-sheet-header button {
+  min-width: 44px;
+}
+.plugin-settings-sheet .islune-sheet-footer {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.plugin-settings-sheet :is(input, textarea, select) {
+  font-size: 16px;
+}
+.plugin-settings-sheet :is(.islune-button, .input, .select__trigger, .plugin-ui-checkbox) {
+  min-height: 44px;
+}
+.plugin-settings-sheet .setting-group-panel-padded:has(.plugin-ui-host) {
+  padding: 0;
+}
+:is(.plugin-settings-sheet, .mobile-plugin-declarative) .plugin-ui-host > .plugin-ui-card {
+  padding: 14px;
+  box-shadow: none;
+  background: transparent;
+}
+:is(.plugin-settings-sheet, .mobile-plugin-declarative)
+  .plugin-ui-host
+  :is(.plugin-ui-description, .plugin-ui-field, .plugin-ui-checkbox, .plugin-ui-text-caption) {
+  font-size: 14px;
+  line-height: 1.5;
+}
+:is(.plugin-settings-sheet, .mobile-plugin-declarative) .plugin-ui-layout > .plugin-ui-field {
+  min-width: min(100%, 160px);
+}
+.mobile-shell .sync-settings .setting-row:has(.settings-interval-input) {
+  flex-wrap: nowrap;
+  gap: clamp(8px, 2.6vw, 12px);
+}
+.mobile-shell .sync-settings .setting-row:has(.settings-interval-input) > :first-child {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.mobile-shell .sync-settings .settings-interval-input {
+  flex: 0 0 auto;
+  inline-size: clamp(140px, 42vw, 164px);
+}
+.dialog-content :is(.plugin-install-summary, .plugin-signature, .plugin-package-details) {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.dialog-content :is(.plugin-install-summary, .plugin-signature) {
+  margin: 12px 0;
+}
+.dialog-content
+  :is(
+    .plugin-install-summary p,
+    .plugin-install-summary code,
+    .plugin-signature,
+    .plugin-package-details
+  ) {
+  font-size: 13px;
+}
+.dialog-content :is(.plugin-icon, .plugin-signature svg) {
+  flex-shrink: 0;
+}
+.dialog-content .plugin-package-details summary {
+  min-height: 44px;
+  line-height: 44px;
+  color: var(--accent);
+}
+.dialog-content .plugin-package-details code {
+  user-select: text;
+  -webkit-user-select: text;
+}
+.dialog-content .plugin-permission.islune-checkbox [data-slot='checkbox-control'] {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+.dialog-content
+  .plugin-permission.islune-checkbox:not([data-selected='true'])
+  [data-slot='checkbox-control'] {
+  border: 1px solid var(--muted);
+}
+
+.mobile-shell .software-update-summary {
+  margin-top: 12px;
+}
+.mobile-shell .software-update-notes {
+  padding-bottom: 14px;
+  overflow-wrap: anywhere;
+}
+.mobile-shell .mobile-release {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding-block: 16px;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.mobile-shell .mobile-release > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}

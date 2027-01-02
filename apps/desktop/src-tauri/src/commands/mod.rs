@@ -1,4 +1,5 @@
 pub mod application;
+pub(crate) mod cache;
 pub mod capture;
 pub mod data;
 pub mod developer_avatar;

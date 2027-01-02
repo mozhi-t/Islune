@@ -1,6 +1,12 @@
 import { invoke } from '@tauri-apps/api/core';
+import type { StartupAnimation } from '../../desktop/src/shell/appearance';
 import type { AppearancePreferences } from '@islune/ui/appearance';
-import type { PluginManifest } from '@islune/plugin-protocol';
+import type {
+  Json,
+  PluginContribution,
+  PluginManifest,
+  PluginSettings,
+} from '@islune/plugin-protocol';
 
 export class HostError extends Error {
   constructor(
@@ -35,8 +41,19 @@ export function localId() {
 
 export type InstalledPlugin = PluginManifest & {
   enabled: boolean;
+  procedures?: string[];
+  managed?: boolean;
+  settings?: PluginSettings;
+  runtimeError?: { message: string };
+  manifest?: Record<string, unknown>;
   grantedPermissions: string[];
 };
+
+export const declaresPluginSettings = (plugin: InstalledPlugin) =>
+  !!(plugin.settings?.groups?.length || plugin.contributes?.settings?.length);
+
+export const hasPluginSettings = (plugin: InstalledPlugin) =>
+  plugin.enabled && declaresPluginSettings(plugin);
 
 type Contribution<T> = T & { pluginId: string; title?: string };
 type Contributes = PluginManifest['contributes'];
@@ -44,16 +61,38 @@ export type PluginPage = Contribution<NonNullable<Contributes['pages']>[number]>
   key: string;
   title: string;
   isolated: boolean;
+  embedded?: boolean;
+  route?: string;
+  payload?: Json;
+  takeCommand?: () => string | undefined;
+  settings?: Record<string, unknown>;
 };
 export type WidgetDefinition = Contribution<NonNullable<Contributes['widgets']>[number]>;
-export type Contributions = { pages?: PluginPage[]; widgets?: WidgetDefinition[] };
+export type Contributions = {
+  pages?: PluginPage[];
+  widgets?: WidgetDefinition[];
+  commands?: PluginContribution[];
+};
 
+export const supportsMobile = (manifest: Pick<PluginManifest, 'platforms'>) =>
+  !manifest.platforms || manifest.platforms.includes('mobile');
 export const preferenceKey = 'ui.mobilePreferences';
 export const navigationKey = 'ui.mobileNavigation';
 export const pluginPrefsKey = 'ui.pluginPreferences';
 export interface Preferences extends AppearancePreferences {
+  startupAnimation?: StartupAnimation;
   reduceMotion?: boolean;
   reduceTransparency?: boolean;
   highContrast?: boolean;
+  removeHome?: boolean;
+  retainPluginPages?: boolean;
+  hiddenNavigation?: string[];
 }
+export type OpenResource = (
+  pluginId: string,
+  resourceId?: string,
+  pageId?: string,
+  payload?: Json,
+  command?: string,
+) => void;
 export type Notify = (text: string, kind?: 'success' | 'error') => void;

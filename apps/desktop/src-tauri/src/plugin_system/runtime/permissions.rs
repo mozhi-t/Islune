@@ -65,7 +65,7 @@ pub fn authorize(db: &Database, id: &str, operation: &str) -> CoreResult<()> {
     require(db, id, required)
 }
 
-/// Match the local package installer's default. Additional grants require user choice.
+/// Unattended catalog provisioning has no permission review. Keep it limited to own storage.
 pub(super) fn initial_grants(requested: &[String]) -> Vec<String> {
     requested
         .iter()

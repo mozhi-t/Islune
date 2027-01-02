@@ -1,7 +1,8 @@
 import { toast } from '../../services/feedback';
+import { LanguageSettings, PluginPageCacheSetting, StartupPageSetting } from './GeneralControls';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isTauri } from '@tauri-apps/api/core';
-import { Badge, Select, SettingGroup, SettingRow, Toggle } from '@islune/ui';
+import { Select, SettingGroup, SettingRow, Toggle } from '@islune/ui';
 import { useNavigation } from '../../plugin-system/registry';
 import { call } from '../../services/core';
 import {
@@ -86,11 +87,7 @@ export function GeneralSettings() {
         : '更改后需重启 Islune';
   return (
     <>
-      <SettingGroup title="语言与地区">
-        <SettingRow id="setting-language" title="界面语言" description="当前提供简体中文界面">
-          <Badge color="gray">简体中文</Badge>
-        </SettingRow>
-      </SettingGroup>
+      <LanguageSettings />
       <SettingGroup title="启动与退出">
         <SettingRow id="setting-autostart" title="开机自启" description="登录系统后自动启动 Islune">
           <Toggle
@@ -99,26 +96,12 @@ export function GeneralSettings() {
             onChange={(enabled) => updateAutostart.mutate(enabled)}
           />
         </SettingRow>
-        <SettingRow
-          id="setting-restore-session"
-          title="启动时打开"
-          description="选择 Islune 启动后首先显示的页面"
-        >
-          <Select
-            className="general-setting-select"
-            aria-label="启动时打开"
-            value={selectedPage}
-            disabled={disabled}
-            onChange={(event) => update.mutate({ key: 'startupPage', value: event.target.value })}
-          >
-            {navigation.map(({ path, title }) => (
-              <option key={path} value={path}>
-                {title}
-              </option>
-            ))}
-            <option value="last">上次打开的页面</option>
-          </Select>
-        </SettingRow>
+        <StartupPageSetting
+          pages={navigation}
+          value={selectedPage}
+          disabled={disabled}
+          change={(value) => update.mutate({ key: 'startupPage', value })}
+        />
         <SettingRow
           id="setting-close-to-tray"
           title="关闭 Islune 的方式"
@@ -191,22 +174,11 @@ export function GeneralSettings() {
             onChange={(value) => update.mutate({ key: 'preloadPlugins', value })}
           />
         </SettingRow>
-        <SettingRow
-          id="setting-retain-plugin-pages"
-          title="保留插件页面"
-          description={
-            <span id="retain-plugin-pages-description">
-              前后台合计最多保留 5 个插件，切走 10 分钟未打开会释放。
-            </span>
-          }
-        >
-          <Toggle
-            aria-describedby="retain-plugin-pages-description"
-            checked={prefs?.retainPluginPages === true}
-            disabled={disabled}
-            onChange={(value) => update.mutate({ key: 'retainPluginPages', value })}
-          />
-        </SettingRow>
+        <PluginPageCacheSetting
+          checked={prefs?.retainPluginPages === true}
+          disabled={disabled}
+          onChange={(value) => update.mutate({ key: 'retainPluginPages', value })}
+        />
         <SettingRow
           id="setting-gpu-acceleration"
           title="启用 GPU 硬件加速渲染"

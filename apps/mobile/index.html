@@ -1,15 +1,26 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-islune-device="mobile">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
     <meta name="theme-color" content="#ffffff" />
     <link rel="stylesheet" href="/islune-host/fonts/harmonyos-sans.css" />
     <link rel="icon" type="image/png" href="/src-tauri/icons/icon.png" />
     <title>Islune</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <img
+        src="/src-tauri/icons/icon.png"
+        width="72"
+        height="72"
+        alt="正在打开 Islune"
+        style="position: fixed; inset: 0; margin: auto"
+      />
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

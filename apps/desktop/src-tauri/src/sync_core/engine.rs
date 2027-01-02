@@ -31,7 +31,6 @@ struct ChangeEnvelope {
     change: SyncChange,
 }
 
-#[cfg(not(target_os = "android"))]
 #[derive(Clone, Copy)]
 enum FirstSync<'a> {
     Receive,
@@ -53,7 +52,6 @@ impl SyncCore {
 
     async fn sync_inner(&self) -> CoreResult<SyncReport> {
         let config = self.current_config()?;
-        #[cfg(not(target_os = "android"))]
         if config.primary.available() && self.db.storage_merge_pending()? {
             return self
                 .receive_first_sync_inner(FirstSync::Merge, &|_, _| {})
@@ -71,9 +69,7 @@ impl SyncCore {
             }
             log::warn!("Recovery envelope remains unpublished: {}", error.code);
         }
-        #[cfg(not(target_os = "android"))]
         let seed_device = self.db.storage_seed_device()?;
-        #[cfg(not(target_os = "android"))]
         if let Some(device) = &seed_device {
             self.check_storage_seed(provider.as_ref(), &config, device)
                 .await?;
@@ -104,7 +100,6 @@ impl SyncCore {
             failures.remember(error);
         }
         let changes_prefix = format!("{prefix}/changes/");
-        #[cfg(not(target_os = "android"))]
         if let Some(device) = &seed_device {
             loop {
                 let uploaded = report.uploaded;
@@ -144,16 +139,6 @@ impl SyncCore {
             )
             .await?;
         }
-        #[cfg(target_os = "android")]
-        self.upload_pending_changes(
-            provider.as_ref(),
-            &config,
-            &key,
-            &mut report,
-            &mut failures,
-            || {},
-        )
-        .await?;
         let remote = ChangeSource {
             provider: provider.as_ref(),
             vault_id: &config.vault_id,
@@ -474,7 +459,6 @@ impl SyncCore {
         Ok(cursor)
     }
 
-    #[cfg(not(target_os = "android"))]
     pub(super) async fn first_storage_sync(
         &self,
         merge_local: bool,
@@ -500,7 +484,6 @@ impl SyncCore {
         self.run_first_storage_sync(mode, progress).await
     }
 
-    #[cfg(not(target_os = "android"))]
     pub(super) async fn sync_new_storage_source(
         &self,
         provider: &dyn StorageProvider,
@@ -512,7 +495,6 @@ impl SyncCore {
             .await
     }
 
-    #[cfg(not(target_os = "android"))]
     async fn run_first_storage_sync(
         &self,
         mode: FirstSync<'_>,
@@ -537,7 +519,6 @@ impl SyncCore {
         result
     }
 
-    #[cfg(not(target_os = "android"))]
     async fn receive_first_sync_inner(
         &self,
         mode: FirstSync<'_>,
@@ -978,7 +959,6 @@ impl SyncCore {
         key: &[u8; 32],
     ) -> CoreResult<()> {
         let evidence = Self::remote_key_evidence(provider, config, key).await;
-        #[cfg(not(target_os = "android"))]
         self.invalidate_rejected_storage_key(config, &evidence)?;
         if evidence? == RemoteKeyEvidence::KeyCheck {
             return Ok(());
@@ -996,7 +976,6 @@ impl SyncCore {
         Ok(())
     }
 
-    #[cfg(not(target_os = "android"))]
     pub(super) async fn authenticate_remote_key(
         &self,
         provider: &dyn StorageProvider,
@@ -1007,7 +986,6 @@ impl SyncCore {
     }
 
     // The first-launch pairing window has no database or SyncCore instance yet.
-    #[cfg(not(target_os = "android"))]
     pub(super) async fn check_remote_key(
         provider: &dyn StorageProvider,
         config: &super::SyncConfig,
@@ -1074,7 +1052,6 @@ impl SyncFailures {
         }
     }
 
-    #[cfg(not(target_os = "android"))]
     fn combine(&mut self, other: Self) {
         if let Some(other) = other.0 {
             match &mut self.0 {

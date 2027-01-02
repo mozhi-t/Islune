@@ -295,7 +295,6 @@ impl Database {
         Ok(())
     }
 
-    #[cfg(not(target_os = "android"))]
     pub(crate) fn enabled_plugins_signed_by(&self, key_id: &str) -> CoreResult<Vec<String>> {
         let connection = self.lock()?;
         let mut query = connection.prepare(
@@ -309,7 +308,6 @@ impl Database {
             .collect::<Result<_, _>>()?)
     }
 
-    #[cfg(not(target_os = "android"))]
     pub(crate) fn disable_developer_mode(&self, plugins: &[String]) -> CoreResult<()> {
         let mut connection = self.lock()?;
         let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -394,7 +392,7 @@ impl Database {
     }
 
     pub(crate) fn developer_mode(&self) -> CoreResult<bool> {
-        Ok(!cfg!(target_os = "android") && self.get_setting(settings::DEVELOPER_MODE)? == true)
+        Ok(self.get_setting(settings::DEVELOPER_MODE)? == true)
     }
 
     pub fn get_setting(&self, key: &str) -> CoreResult<Value> {
