@@ -173,7 +173,13 @@ impl PluginManager {
     }
 
     pub fn inspect(&self, package_path: &Path) -> CoreResult<PackageInspection> {
-        Ok(self.prepare(package_path)?.inspection)
+        let mut result = self.prepare(package_path)?.inspection;
+        let id = &result.manifest.id;
+        // Keep a saved empty grant list distinct from a package never installed on this device.
+        if self.database.package_receipt(id)?.is_some() {
+            result.previous_permissions = Some(self.database.plugin_permissions(id)?);
+        }
+        Ok(result)
     }
 
     pub(crate) fn update_sources(&self) -> CoreResult<Vec<publisher::Distribution>> {
@@ -344,7 +350,6 @@ impl PluginManager {
         let _guard = self.lifecycle.lock().map_err(lock_error)?;
         self.recover_installations()?;
         let package = self.prepare(package_path)?;
-        let manifest = &package.inspection.manifest;
         if expected_digest.is_some_and(|digest| digest != package.inspection.sha256) {
             return Err(invalid("插件包已变化，请重新检查后安装"));
         }
@@ -354,9 +359,32 @@ impl PluginManager {
                 "请确认未签名插件的来源后再安装",
             ));
         }
-        permissions::validate_grants(&manifest.permissions, granted_permissions)?;
+        self.commit_reviewed(&package, granted_permissions)
+    }
+
+    pub(crate) fn install_reviewed_catalog(
+        &self,
+        package_path: &Path,
+        expected: ExpectedPackage<'_>,
+        grants: &[String],
+    ) -> CoreResult<PluginManifest> {
+        let _guard = self.lifecycle.lock().map_err(lock_error)?;
+        self.recover_installations()?;
+        let package = self.prepare(package_path)?;
+        if !package.inspection.managed || !expected.matches(&package.inspection) {
+            return Err(invalid("插件安装包与签名目录不符"));
+        }
+        self.commit_reviewed(&package, grants)
+    }
+
+    fn commit_reviewed(
+        &self,
+        package: &installer::PreparedPackage,
+        grants: &[String],
+    ) -> CoreResult<PluginManifest> {
+        permissions::validate_grants(&package.inspection.manifest.permissions, grants)?;
         self.check_install(&package.inspection, InstallIntent::Explicit)?;
-        self.commit_package(&package, granted_permissions, |_| {})
+        self.commit_package(package, grants, |_| {})
     }
 
     pub(crate) fn install_catalog_package(

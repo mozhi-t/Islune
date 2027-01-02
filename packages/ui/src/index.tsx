@@ -299,7 +299,7 @@ export function DialogHost() {
           ))}
         </ul>
       )}
-      <DialogFooter>
+      <DialogFooter className="confirm-dialog-actions">
         <Button autoFocus onClick={() => settle(false)}>
           {shown.cancelLabel ?? '取消'}
         </Button>

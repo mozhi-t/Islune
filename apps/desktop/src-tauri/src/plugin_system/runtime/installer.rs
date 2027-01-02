@@ -25,6 +25,8 @@ const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PackageInspection {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub previous_permissions: Option<Vec<String>>,
     pub manifest: PluginManifest,
     pub sha256: String,
     pub signature: String,
@@ -375,6 +377,7 @@ fn inspect_staging(
             files: checksums,
         },
         inspection: PackageInspection {
+            previous_permissions: None,
             manifest,
             sha256: checksum,
             signature,

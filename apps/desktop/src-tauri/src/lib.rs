@@ -352,6 +352,7 @@ pub fn run() {
                 catalog_plugin_updates::plugin_catalog_restore,
                 catalog_plugin_updates::plugin_catalog_browse,
                 catalog_plugin_updates::onboarding_catalog,
+                catalog_plugin_updates::onboarding_inspect_plugin,
                 catalog_plugin_updates::onboarding_install_plugin,
                 catalog_plugin_updates::plugin_catalog_inspect,
                 catalog_plugin_updates::plugin_catalog_install,

@@ -49,8 +49,9 @@ export const settingCopy = {
   },
   developerOptions: {
     title: '开发者选项',
-    description: '管理开发者模式和查看运行环境',
+    description: '管理开发者模式、预演开屏动画和查看运行环境',
   },
+  startupPreview: { title: '开屏动画', description: '预演外观设置中选定的开屏动画。' },
   developerMode: {
     title: '开发者模式',
     description: '允许使用开发签名的官方插件。关闭后会停用这些插件，保留其数据',

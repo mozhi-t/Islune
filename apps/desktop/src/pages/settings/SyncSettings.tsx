@@ -537,27 +537,29 @@ export function SyncSettings({
               id="setting-cloud-key-backup"
               title="云端秘钥备份"
               description={
-                !passphraseSet
-                  ? '使用保护口令加密根秘钥，方便在其他设备上获取。'
-                  : !keyBackupEnabled
-                    ? '已停止上传，已有的云端副本会保留。'
-                    : !sourceAvailable
-                      ? '启用存储源后，自动备份加密的根秘钥。'
-                      : keyBackupPending
-                        ? '根秘钥已在本机加密，等待备份至当前存储源。'
-                        : '将加密的根秘钥保存至当前存储源，方便在其他设备上获取。'
+                !passphraseSet ? (
+                  <>
+                    使用保护口令加密根秘钥，方便在其他设备上获取。{' '}
+                    <Link
+                      className="key-passphrase-link"
+                      to="/settings?section=privacy"
+                      state={{ settingsTarget: 'setting-protection-passphrase' }}
+                    >
+                      去设置保护口令
+                    </Link>
+                  </>
+                ) : !keyBackupEnabled ? (
+                  '已停止上传，已有的云端副本会保留。'
+                ) : !sourceAvailable ? (
+                  '启用存储源后，自动备份加密的根秘钥。'
+                ) : keyBackupPending ? (
+                  '根秘钥已在本机加密，等待备份至当前存储源。'
+                ) : (
+                  '将加密的根秘钥保存至当前存储源，方便在其他设备上获取。'
+                )
               }
             >
               <div className="key-protection-control">
-                {!passphraseSet && (
-                  <Link
-                    className="key-passphrase-link"
-                    to="/settings?section=privacy"
-                    state={{ settingsTarget: 'setting-protection-passphrase' }}
-                  >
-                    未设置保护口令
-                  </Link>
-                )}
                 {keyBackupPending && (
                   <Button
                     variant="outline"

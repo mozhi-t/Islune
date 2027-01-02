@@ -1,35 +1,21 @@
-import { settingCopy } from '../settings/setting-copy';
+import { InstalledPlugins, PluginUpdateSettings } from './PluginManagementSections';
 import { prepareCardDissolve } from '../../app/card-particles';
 import { useMarketTourLauncher } from '../../app/onboarding/useMarketTour';
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 import { isTauri } from '@tauri-apps/api/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, Ellipsis, RefreshCw } from 'lucide-react';
-import {
-  Badge,
-  Button,
-  ButtonGroup,
-  Dropdown,
-  Label,
-  PageLoading,
-  QueryError,
-  SettingGroup,
-  SettingRow,
-  Sheet,
-  Table,
-  Toggle,
-} from '@islune/ui';
+import { Ellipsis } from 'lucide-react';
+import { Badge, Button, Dropdown, Label, QueryError, Sheet, Toggle } from '@islune/ui';
 import { call, settings } from '../../services/core';
 import { useAppStore } from '../../stores/app';
 import { PluginDataControls } from '../../plugin-system/PluginData';
-import { PermissionChoices, PluginIdentity, PluginSearch } from './PluginControls';
+import { PermissionChoices } from './PluginControls';
 import { UninstallPluginDialog } from './UninstallPluginDialog';
 import { usePluginInstall } from './PluginInstall';
 import { PluginSettingsPanel } from './PluginSettingsPanel';
-import { CheckCatalogPluginUpdatesButton, useCatalogPluginUpdates } from './CatalogPluginUpdates';
+import { useCatalogPluginUpdates } from './CatalogPluginUpdates';
 import {
-  matchesPlugin,
   pluginPreferencesKey,
   type InstalledPlugin,
   type PluginPreferences,
@@ -159,7 +145,6 @@ export default function Plugins() {
       await plugins.refetch();
     });
   }
-  const filtered = list.filter((plugin) => matchesPlugin(plugin, search));
   const refresh = async () => {
     await plugins.refetch();
     if (allowThirdParty) await updates.refetch();
@@ -169,117 +154,55 @@ export default function Plugins() {
   return (
     <>
       <QueryError retryVariant="outline" error={preferences.error} retry={preferences.refetch} />
-      <SettingGroup title="插件市场与更新">
-        <SettingRow id="setting-plugin-market" {...settingCopy.market}>
-          <Button variant="outline" onClick={openMarket} disabled={disabled}>
-            浏览
-          </Button>
-        </SettingRow>
-        <SettingRow id="setting-third-party-plugins" {...settingCopy.localPackages}>
-          <Toggle
-            checked={allowThirdParty}
-            disabled={!native || preferences.isPending || disabled}
-            onChange={(value) => updatePreference({ allowThirdParty: value })}
-          />
-        </SettingRow>
-        <SettingRow id="setting-plugin-update-check" {...settingCopy.autoUpdate}>
-          <Toggle
-            checked={autoCheckUpdates}
-            disabled={!native || preferences.isPending || disabled}
-            onChange={(value) => updatePreference({ autoCheckUpdates: value })}
-          />
-        </SettingRow>
-        <SettingRow id="setting-catalog-plugin-updates" {...settingCopy.catalogUpdates}>
-          <CheckCatalogPluginUpdatesButton />
-        </SettingRow>
-      </SettingGroup>
-      <section
-        id="setting-installed-plugins"
-        className="installed-plugins"
-        aria-labelledby="installed-plugins-heading"
+      <PluginUpdateSettings
+        allowThirdParty={allowThirdParty}
+        autoCheckUpdates={autoCheckUpdates}
+        disabled={!native || preferences.isPending || disabled}
+        marketDisabled={disabled}
+        openMarket={openMarket}
+        updatePreference={updatePreference}
+      />
+      <InstalledPlugins
+        plugins={list}
+        search={search}
+        setSearch={setSearch}
+        loading={native && plugins.isPending}
+        refresh={{ disabled: !native || plugins.isFetching, run: refresh }}
+        install={{
+          disabled: !allowThirdParty || !plugins.isSuccess || disabled,
+          run: () => void choosePackage(),
+        }}
+        status={(plugin) => {
+          const update = allowThirdParty ? updates.data?.[plugin.id] : undefined;
+          const catalogUpdate = catalogUpdates.data?.find(({ id }) => id === plugin.id);
+          return (
+            <>
+              {update && <Badge>可更新至 v{update.version}</Badge>}
+              {catalogUpdate && <Badge>可更新至 v{catalogUpdate.version}</Badge>}
+            </>
+          );
+        }}
+        actions={(plugin) => {
+          const update = allowThirdParty ? updates.data?.[plugin.id] : undefined;
+          return (
+            <PluginActions
+              plugin={plugin}
+              disabled={disabled}
+              canEnable={native}
+              onEnable={(enabled) => enable(plugin, enabled)}
+              onManage={(action) => manage(plugin, action)}
+              onUpdate={update ? () => void choosePackage(update.path) : undefined}
+            />
+          );
+        }}
       >
-        <header className="installed-plugins-heading">
-          <h3 id="installed-plugins-heading">已安装插件</h3>
-          <ButtonGroup variant="outline" aria-label="已安装插件操作">
-            <Button
-              variant="outline"
-              isIconOnly
-              aria-label="刷新已安装插件"
-              title="刷新已安装插件"
-              disabled={!native || plugins.isFetching}
-              onClick={() => void refresh()}
-            >
-              <RefreshCw size={16} />
-            </Button>
-            <Button
-              variant="outline"
-              isIconOnly
-              aria-label="导入插件"
-              title="导入插件"
-              disabled={!allowThirdParty || !plugins.isSuccess || disabled}
-              onClick={() => void choosePackage()}
-            >
-              <ButtonGroup.Separator />
-              <Download size={15} />
-            </Button>
-          </ButtonGroup>
-        </header>
-        <div className="installed-plugins-panel">
-          <PluginSearch label="搜索已安装的插件" value={search} onChange={setSearch} />
-          {native && (
-            <QueryError retryVariant="outline" error={plugins.error} retry={plugins.refetch} />
-          )}
-          {allowThirdParty && (
-            <QueryError retryVariant="outline" error={updates.error} retry={updates.refetch} />
-          )}
-          {native && plugins.isPending ? (
-            <PageLoading size={64} label="正在加载已安装的插件" />
-          ) : (
-            <Table variant="secondary" className="installed-plugins-table">
-              <Table.ScrollContainer>
-                <Table.Content aria-label="已安装插件">
-                  <Table.Header className="sr-only">
-                    <Table.Column isRowHeader>插件</Table.Column>
-                    <Table.Column>管理</Table.Column>
-                  </Table.Header>
-                  <Table.Body
-                    renderEmptyState={() => (search ? '没有匹配的已安装插件' : '暂无已安装插件')}
-                  >
-                    {filtered.map((plugin) => {
-                      const update = allowThirdParty ? updates.data?.[plugin.id] : undefined;
-                      const catalogUpdate = catalogUpdates.data?.find(({ id }) => id === plugin.id);
-                      return (
-                        <Table.Row data-plugin-id={plugin.id} id={plugin.id} key={plugin.id}>
-                          <Table.Cell>
-                            <PluginIdentity plugin={plugin} />
-                            {update && <Badge>可更新至 v{update.version}</Badge>}
-                            {catalogUpdate && <Badge>可更新至 v{catalogUpdate.version}</Badge>}
-                            {plugin.runtimeError && (
-                              <p className="plugin-runtime-error" role="status">
-                                {plugin.runtimeError.message}
-                              </p>
-                            )}
-                          </Table.Cell>
-                          <Table.Cell className="installed-plugin-actions">
-                            <PluginActions
-                              plugin={plugin}
-                              disabled={disabled}
-                              canEnable={native}
-                              onEnable={(enabled) => enable(plugin, enabled)}
-                              onManage={(action) => manage(plugin, action)}
-                              onUpdate={update ? () => void choosePackage(update.path) : undefined}
-                            />
-                          </Table.Cell>
-                        </Table.Row>
-                      );
-                    })}
-                  </Table.Body>
-                </Table.Content>
-              </Table.ScrollContainer>
-            </Table>
-          )}
-        </div>
-      </section>
+        {native && (
+          <QueryError retryVariant="outline" error={plugins.error} retry={plugins.refetch} />
+        )}
+        {allowThirdParty && (
+          <QueryError retryVariant="outline" error={updates.error} retry={updates.refetch} />
+        )}
+      </InstalledPlugins>
       {current && panel?.action === 'settings' && (
         <PluginSettingsPanel
           key={`${current.id}:${panel.revision}`}

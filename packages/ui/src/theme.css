@@ -922,3 +922,48 @@ body {
 .islune-toast-region [data-slot='toast-action-button'] {
   align-self: center;
 }
+
+/* A short phone message should occupy only its content width. Keep the provider's
+   placement and per-toast transforms so stacks still expand around the center. */
+:root[data-islune-device='mobile'] .islune-toast-region [data-slot='toast'] {
+  width: fit-content;
+  max-width: min(328px, calc(100vw - 48px), 100%);
+  margin-inline: auto;
+  padding: 8px 12px;
+  column-gap: 6px;
+  row-gap: 4px;
+  overflow-wrap: anywhere;
+}
+:root[data-islune-device='mobile'] .islune-toast-region [data-slot='toast-indicator'] {
+  width: 20px;
+  height: 20px;
+}
+:root[data-islune-device='mobile'] .islune-toast-region [data-slot='toast-content'] {
+  font-size: var(--ui-font-control, 13px);
+  line-height: 1.5;
+  max-block-size: 7.5em;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+}
+:root[data-islune-device='mobile']
+  .islune-toast-region
+  :is([data-slot='toast-title'], [data-slot='toast-description']) {
+  font-size: inherit;
+  line-height: inherit;
+}
+@media (max-height: 440px) {
+  :root[data-islune-device='mobile'] .islune-toast-region [data-slot='toast-content'] {
+    max-block-size: 4.5em;
+  }
+}
+:root[data-islune-device='mobile']
+  .islune-toast-region
+  [data-slot='toast']:has([data-slot='toast-action-button']) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+:root[data-islune-device='mobile'] .islune-toast-region [data-slot='toast-action-button'] {
+  grid-area: 1 / 3;
+  max-width: 8em;
+  white-space: normal;
+}

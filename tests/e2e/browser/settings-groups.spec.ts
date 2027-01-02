@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
+import { expectAboutEntrance } from '../fixtures/about';
 import { seedPluginCache } from '../fixtures/plugin-cache';
 
 const menus = [
@@ -737,6 +738,14 @@ test('manual software update checks show a toast for each result', async ({ page
   await expect(check).toBeEnabled();
 });
 
+test('About shows the shared app version and opens the desktop brand horizontally', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/settings?section=about');
+  await expectAboutEntrance(page, 'horizontal');
+});
+
 test('about details stay fully visible in the outgoing settings snapshot', async ({ page }) => {
   await page.goto('/settings?section=about');
   await expect(page.locator('.about-version')).toHaveCSS('opacity', '1');
@@ -1326,11 +1335,14 @@ test('root key backup links to the passphrase row until enabled and is separate 
   const backups = page.getByRole('region', { name: '备份设置', exact: true });
   const toggle = backups.getByRole('switch', { name: '云端秘钥备份' });
   const database = backups.getByRole('switch', { name: '自动云端备份', exact: true });
-  const link = backups.getByRole('link', { name: '未设置保护口令' });
+  const link = backups.getByRole('link', { name: '去设置保护口令' });
   await expect(page.getByRole('region', { name: '秘钥管理' })).toHaveCount(0);
   await expect(toggle).toBeDisabled();
   await expect(toggle).not.toBeChecked();
   await expect(link).toHaveCSS('text-decoration-line', 'underline');
+  await expect(backups.locator('#setting-cloud-key-backup p > a:last-child')).toHaveText(
+    '去设置保护口令',
+  );
   await backups.screenshot({ path: testInfo.outputPath('disabled.png'), animations: 'disabled' });
   await link.click();
   await expect(page).toHaveURL(/section=privacy/);
@@ -1425,7 +1437,7 @@ test('root key passphrase requires verification before changing or deleting and 
   await page.getByRole('dialog').getByRole('button', { name: '关闭' }).click();
   await page.getByRole('button', { name: '同步与备份', exact: true }).click();
   await expect(page.getByRole('switch', { name: '云端秘钥备份' })).toBeDisabled();
-  await expect(page.getByRole('link', { name: '未设置保护口令' })).toBeVisible();
+  await expect(page.getByRole('link', { name: '去设置保护口令' })).toBeVisible();
 });
 
 test('root key protection can be set locally before adding a storage source', async ({ page }) => {

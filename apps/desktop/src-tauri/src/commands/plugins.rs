@@ -191,17 +191,7 @@ pub async fn plugin_inspect(
     path: String,
 ) -> CoreResult<Value> {
     let plugins = state.plugins.clone();
-    let db = state.database.clone();
-    super::blocking(move || {
-        let result = plugins.inspect(Path::new(&path))?;
-        let id = &result.manifest.id;
-        let mut value = serde_json::to_value(&result)?;
-        if db.package_receipt(id)?.is_some() {
-            value["previousPermissions"] = serde_json::to_value(db.plugin_permissions(id)?)?;
-        }
-        Ok(value)
-    })
-    .await
+    super::blocking(move || Ok(serde_json::to_value(plugins.inspect(Path::new(&path))?)?)).await
 }
 #[tauri::command]
 pub async fn plugin_install(

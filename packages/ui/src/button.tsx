@@ -56,7 +56,7 @@ export function Button({
       }
     >
       {busy && <LoaderCircle size={15} className="spin" aria-hidden="true" />}
-      {children}
+      {(!busy || !props.isIconOnly) && children}
     </HeroButton>
   );
 }

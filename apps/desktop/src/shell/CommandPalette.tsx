@@ -1,17 +1,8 @@
-import {
-  Button,
-  Dialog,
-  DialogFooter,
-  Kbd,
-  Modal,
-  SearchField,
-  Select,
-  Textarea,
-} from '@islune/ui';
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Button, Dialog, DialogFooter, Kbd, Modal, Select, Textarea } from '@islune/ui';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import { Command, FileText, LayoutGrid, Plus, Settings2, X, type LucideIcon } from 'lucide-react';
+import { Command, FileText, LayoutGrid, Plus, Settings2 } from 'lucide-react';
 import { resolveIcon } from '@islune/ui/icons';
 import type {
   PluginContribution,
@@ -26,47 +17,8 @@ import { PanelTour } from '../app/onboarding/PanelTour';
 import { useNavigation } from '../plugin-system/registry';
 import { pluginPagePath } from '../components/PluginContributions';
 import { pluginManagementPath } from '../pages/plugins/plugin-management';
+import { CommandDialog, CommandGroup, CommandRow } from './CommandDialog';
 import { useDesktopPreferences } from './appearance';
-
-function CommandGroup({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="command-group" aria-label={title}>
-      <h3 className="command-section-title">{title}</h3>
-      {children}
-    </section>
-  );
-}
-
-function CommandRow({
-  icon: Icon,
-  title,
-  description,
-  shortcut,
-  disabled,
-  onClick,
-}: {
-  icon: LucideIcon;
-  title: string;
-  description?: string;
-  shortcut?: string;
-  disabled?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <Button variant="ghost" className="command-result" disabled={disabled} onClick={onClick}>
-      <Icon size={16} aria-hidden="true" />
-      <span className="command-result-copy">
-        {title}
-        {description && <small>{description}</small>}
-      </span>
-      {shortcut && (
-        <Kbd className="command-result-shortcut">
-          <Kbd.Content>{shortcut}</Kbd.Content>
-        </Kbd>
-      )}
-    </Button>
-  );
-}
 
 export function CommandPalette() {
   const navigation = useNavigation();
@@ -75,7 +27,6 @@ export function CommandPalette() {
   const navigate = useNavigate();
   const preferences = useDesktopPreferences();
   const removeHome = preferences.data?.removeHome === true;
-  const root = useRef<HTMLDivElement>(null);
   const [savedSearch, setSearch] = useState('');
   const [practiceSearch, setPracticeSearch] = useState('');
   const [lesson, setLesson] = useState(0);
@@ -187,275 +138,205 @@ export function CommandPalette() {
     const target = navigation.find((item) => item.plugin === result.pluginId);
     if (target) go(`${target.path}?id=${encodeURIComponent(result.id)}`);
   }
-  function keyboard(event: KeyboardEvent<HTMLDivElement>) {
-    if (store.tour || event.defaultPrevented || event.nativeEvent.isComposing) return;
-    if (!['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter'].includes(event.key)) return;
-    const items = [
-      ...(root.current?.querySelectorAll<HTMLButtonElement>(
-        'button.command-result:not(:disabled)',
-      ) ?? []),
-    ];
-    if (!items.length) return;
-    const current = items.indexOf(event.target as HTMLButtonElement);
-    const inSearch = event.target instanceof HTMLInputElement;
-    if (event.key === 'Enter') {
-      if (inSearch) {
-        event.preventDefault();
-        items[0].click();
-      }
-      return;
-    }
-    if (inSearch ? event.key === 'Home' || event.key === 'End' : current < 0) return;
-    event.preventDefault();
-    const index =
-      event.key === 'Home'
-        ? 0
-        : event.key === 'End'
-          ? items.length - 1
-          : current < 0
-            ? event.key === 'ArrowDown'
-              ? 0
-              : items.length - 1
-            : (current + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
-    items[index].focus();
-  }
   return (
-    <Modal.Backdrop
-      isOpen={store.commandOpen}
+    <CommandDialog
+      open={store.commandOpen}
       onOpenChange={store.setCommand}
-      className="islune-dialog-backdrop"
-      isDismissable
+      search={search}
+      onSearchChange={
+        store.tour
+          ? (value) => {
+              setPracticeSearch(value);
+              setLesson(value.trim() ? 1 : 0);
+            }
+          : setSearch
+      }
+      busy={!!busy}
+      practice={!!store.tour}
+      footer={
+        store.tour ? (
+          <PanelTour
+            index={lesson}
+            onChange={setLesson}
+            steps={[
+              {
+                target: '.command-header .search-field',
+                title: '试着搜索',
+                text: '输入「设置」，看看下方有哪些匹配项。你也可以搜索插件页面、记录和命令。',
+                action: search.trim() ? undefined : '输入关键词',
+                input: true,
+              },
+              {
+                target: '.command-results',
+                title: '查看搜索结果',
+                text: '平时可以按 ↑ ↓ 选择，再按 Enter 打开。练习时只预览结果，点击右上角的叉号或按 Esc 继续。',
+                action: '点击关闭',
+              },
+            ]}
+          />
+        ) : (
+          <Modal.Footer className="command-footer">
+            <span>
+              <Kbd>
+                <Kbd.Abbr keyValue="up" />
+              </Kbd>
+              <Kbd>
+                <Kbd.Abbr keyValue="down" />
+              </Kbd>
+              导航
+            </span>
+            <span>
+              <Kbd>
+                <Kbd.Content>Enter</Kbd.Content>
+              </Kbd>
+              确认
+            </span>
+            <span>
+              <Kbd>
+                <Kbd.Content>Esc</Kbd.Content>
+              </Kbd>
+              关闭
+            </span>
+          </Modal.Footer>
+        )
+      }
     >
-      <Modal.Container placement="center" scroll="inside" className="islune-dialog-container">
-        <Modal.Dialog className="dialog-content command-palette">
-          <div className="command-content" ref={root} onKeyDown={keyboard}>
-            <Modal.Header className="command-header">
-              <div className="dialog-heading">
-                <Modal.Heading>搜索与命令</Modal.Heading>
-                <Button
-                  variant="ghost"
-                  className="dialog-close"
-                  aria-label="关闭"
-                  onClick={() => store.setCommand(false)}
-                >
-                  <X size={16} />
-                </Button>
-              </div>
-              <SearchField
-                aria-label="搜索内容与命令"
-                autoFocus
-                value={search}
-                onChange={
-                  store.tour
-                    ? (value) => {
-                        setPracticeSearch(value);
-                        setLesson(value.trim() ? 1 : 0);
-                      }
-                    : setSearch
+      {!query && (
+        <CommandGroup title="快捷操作">
+          <CommandRow
+            icon={Plus}
+            title="快速新建"
+            onClick={() => {
+              store.setCommand(false);
+              store.setCapture(true);
+            }}
+          />
+        </CommandGroup>
+      )}
+      {!query && !!recent.data?.length && (
+        <CommandGroup title="最近访问">
+          {recent.data.map((result) => (
+            <CommandRow
+              key={result.pluginId + ':' + result.id}
+              icon={FileText}
+              title={result.title}
+              onClick={() => openResult(result)}
+            />
+          ))}
+        </CommandGroup>
+      )}
+      {!!destinations.length && (
+        <CommandGroup title="导航">
+          {destinations.map((item) => (
+            <CommandRow
+              key={item.path}
+              icon={item.icon}
+              title={item.title}
+              onClick={() => go(item.path)}
+            />
+          ))}
+        </CommandGroup>
+      )}
+      {!!commands.length && (
+        <CommandGroup title="插件命令">
+          {commands.map((command) => (
+            <CommandRow
+              key={`${command.pluginId}:${command.id}`}
+              icon={resolveIcon(command.icon) ?? Command}
+              title={command.name}
+              description={
+                busy === `${command.pluginId}:${command.id}`
+                  ? '正在执行…'
+                  : command.description || command.pluginId
+              }
+              shortcut={command.shortcut}
+              disabled={!!busy || !command.entrypoint}
+              onClick={() => void execute(command)}
+            />
+          ))}
+        </CommandGroup>
+      )}
+      {!!pages.length && (
+        <CommandGroup title="插件页面与设置">
+          {pages.map((page) => {
+            const setting = settingsIds.has(`${page.pluginId}:${page.id}`);
+            return (
+              <CommandRow
+                key={`${page.pluginId}:${page.id}`}
+                icon={resolveIcon(page.icon) ?? (setting ? Settings2 : LayoutGrid)}
+                title={page.name}
+                description={`${setting ? '插件设置' : '插件页面'} · ${page.pluginId}`}
+                onClick={() =>
+                  setting
+                    ? go(pluginManagementPath, { pluginSettingsId: page.pluginId })
+                    : go(pluginPagePath(page.pluginId, page.id))
                 }
-              >
-                <SearchField.Group>
-                  <SearchField.SearchIcon />
-                  <SearchField.Input
-                    maxLength={170}
-                    placeholder="输入命令或搜索内容…"
-                    onKeyDownCapture={(event) => {
-                      if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
-                      event.preventDefault();
-                      event.stopPropagation();
-                      store.setCommand(false);
-                    }}
-                  />
-                  <SearchField.ClearButton aria-label="清空搜索" />
-                </SearchField.Group>
-              </SearchField>
-            </Modal.Header>
-            <Modal.Body className="command-results" aria-busy={!!busy} inert={!!store.tour}>
-              {!query && (
-                <CommandGroup title="快捷操作">
-                  <CommandRow
-                    icon={Plus}
-                    title="快速新建"
-                    onClick={() => {
-                      store.setCommand(false);
-                      store.setCapture(true);
-                    }}
-                  />
-                </CommandGroup>
-              )}
-              {!query && !!recent.data?.length && (
-                <CommandGroup title="最近访问">
-                  {recent.data.map((result) => (
-                    <CommandRow
-                      key={result.pluginId + ':' + result.id}
-                      icon={FileText}
-                      title={result.title}
-                      onClick={() => openResult(result)}
-                    />
-                  ))}
-                </CommandGroup>
-              )}
-              {!!destinations.length && (
-                <CommandGroup title="导航">
-                  {destinations.map((item) => (
-                    <CommandRow
-                      key={item.path}
-                      icon={item.icon}
-                      title={item.title}
-                      onClick={() => go(item.path)}
-                    />
-                  ))}
-                </CommandGroup>
-              )}
-              {!!commands.length && (
-                <CommandGroup title="插件命令">
-                  {commands.map((command) => (
-                    <CommandRow
-                      key={`${command.pluginId}:${command.id}`}
-                      icon={resolveIcon(command.icon) ?? Command}
-                      title={command.name}
-                      description={
-                        busy === `${command.pluginId}:${command.id}`
-                          ? '正在执行…'
-                          : command.description || command.pluginId
-                      }
-                      shortcut={command.shortcut}
-                      disabled={!!busy || !command.entrypoint}
-                      onClick={() => void execute(command)}
-                    />
-                  ))}
-                </CommandGroup>
-              )}
-              {!!pages.length && (
-                <CommandGroup title="插件页面与设置">
-                  {pages.map((page) => {
-                    const setting = settingsIds.has(`${page.pluginId}:${page.id}`);
-                    return (
-                      <CommandRow
-                        key={`${page.pluginId}:${page.id}`}
-                        icon={resolveIcon(page.icon) ?? (setting ? Settings2 : LayoutGrid)}
-                        title={page.name}
-                        description={`${setting ? '插件设置' : '插件页面'} · ${page.pluginId}`}
-                        onClick={() =>
-                          setting
-                            ? go(pluginManagementPath, { pluginSettingsId: page.pluginId })
-                            : go(pluginPagePath(page.pluginId, page.id))
-                        }
-                      />
-                    );
-                  })}
-                </CommandGroup>
-              )}
-              {[...resultGroups].map(([title, group]) => (
-                <CommandGroup key={title} title={title}>
-                  {group.map((result) => (
-                    <CommandRow
-                      key={`${result.pluginId}:${result.providerId ?? result.resourceType}:${result.id}`}
-                      icon={FileText}
-                      title={result.title || '未命名'}
-                      description={result.excerpt ?? undefined}
-                      onClick={() => openResult(result)}
-                    />
-                  ))}
-                </CommandGroup>
-              ))}
-              {searching && (
-                <p className="command-status" role="status">
-                  正在搜索…
-                </p>
-              )}
-              {(searchError || error) && (
-                <p className="command-status" role="alert">
-                  {error || searchError}
-                </p>
-              )}
-              {registry.error && (
-                <p className="command-status" role="status">
-                  插件贡献暂时不可用：{registry.error.message}
-                </p>
-              )}
-              {!!searchData?.failures.length && (
-                <div className="command-status">
-                  <p role="status">部分插件搜索未完成，其他结果仍可使用。</p>
-                  <details>
-                    <summary>查看详情</summary>
-                    {searchData.failures.map((item) => (
-                      <p key={`${item.pluginId}:${item.providerId}`}>
-                        {item.pluginId} · {item.message}
-                      </p>
-                    ))}
-                  </details>
-                  <Button
-                    variant="ghost"
-                    onClick={() => void results.refetch()}
-                    disabled={results.isFetching}
-                  >
-                    重试搜索
-                  </Button>
-                </div>
-              )}
-              {searchData &&
-                !searching &&
-                !searchError &&
-                !searchData.results.length &&
-                !searchData.failures.length &&
-                !commands.length &&
-                !pages.length &&
-                !destinations.length && (
-                  <p className="command-status" role="status">
-                    没有找到相关内容
-                  </p>
-                )}
-            </Modal.Body>
-            {store.tour ? (
-              <PanelTour
-                index={lesson}
-                onChange={setLesson}
-                steps={[
-                  {
-                    target: '.command-header .search-field',
-                    title: '试着搜索',
-                    text: '输入「设置」，看看下方有哪些匹配项。你也可以搜索插件页面、记录和命令。',
-                    action: search.trim() ? undefined : '输入关键词',
-                    input: true,
-                  },
-                  {
-                    target: '.command-results',
-                    title: '查看搜索结果',
-                    text: '平时可以按 ↑ ↓ 选择，再按 Enter 打开。练习时只预览结果，点击右上角的叉号或按 Esc 继续。',
-                    action: '点击关闭',
-                  },
-                ]}
               />
-            ) : (
-              <Modal.Footer className="command-footer">
-                <span>
-                  <Kbd>
-                    <Kbd.Abbr keyValue="up" />
-                  </Kbd>
-                  <Kbd>
-                    <Kbd.Abbr keyValue="down" />
-                  </Kbd>
-                  导航
-                </span>
-                <span>
-                  <Kbd>
-                    <Kbd.Content>Enter</Kbd.Content>
-                  </Kbd>
-                  确认
-                </span>
-                <span>
-                  <Kbd>
-                    <Kbd.Content>Esc</Kbd.Content>
-                  </Kbd>
-                  关闭
-                </span>
-              </Modal.Footer>
-            )}
-          </div>
-        </Modal.Dialog>
-      </Modal.Container>
-    </Modal.Backdrop>
+            );
+          })}
+        </CommandGroup>
+      )}
+      {[...resultGroups].map(([title, group]) => (
+        <CommandGroup key={title} title={title}>
+          {group.map((result) => (
+            <CommandRow
+              key={`${result.pluginId}:${result.providerId ?? result.resourceType}:${result.id}`}
+              icon={FileText}
+              title={result.title || '未命名'}
+              description={result.excerpt ?? undefined}
+              onClick={() => openResult(result)}
+            />
+          ))}
+        </CommandGroup>
+      ))}
+      {searching && (
+        <p className="command-status" role="status">
+          正在搜索…
+        </p>
+      )}
+      {(searchError || error) && (
+        <p className="command-status" role="alert">
+          {error || searchError}
+        </p>
+      )}
+      {registry.error && (
+        <p className="command-status" role="status">
+          插件贡献暂时不可用：{registry.error.message}
+        </p>
+      )}
+      {!!searchData?.failures.length && (
+        <div className="command-status">
+          <p role="status">部分插件搜索未完成，其他结果仍可使用。</p>
+          <details>
+            <summary>查看详情</summary>
+            {searchData.failures.map((item) => (
+              <p key={`${item.pluginId}:${item.providerId}`}>
+                {item.pluginId} · {item.message}
+              </p>
+            ))}
+          </details>
+          <Button
+            variant="ghost"
+            onClick={() => void results.refetch()}
+            disabled={results.isFetching}
+          >
+            重试搜索
+          </Button>
+        </div>
+      )}
+      {searchData &&
+        !searching &&
+        !searchError &&
+        !searchData.results.length &&
+        !searchData.failures.length &&
+        !commands.length &&
+        !pages.length &&
+        !destinations.length && (
+          <p className="command-status" role="status">
+            没有找到相关内容
+          </p>
+        )}
+    </CommandDialog>
   );
 }
 

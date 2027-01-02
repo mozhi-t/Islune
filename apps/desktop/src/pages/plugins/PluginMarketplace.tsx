@@ -45,6 +45,7 @@ export default function PluginMarketplace() {
     choosePackage,
     dialog,
     busy: installing,
+    inspectingOffer,
   } = usePluginInstall(installed, allowed && plugins.isSuccess);
   const offers = useQuery({
     queryKey: ['plugin-catalog-offers'],
@@ -180,7 +181,11 @@ export default function PluginMarketplace() {
               {available.map((offer) => (
                 <li key={offer.id}>
                   <PluginIdentity plugin={{ ...offer, managed: true }} />
-                  <Button disabled={working} onClick={() => void choosePackage(offer)}>
+                  <Button
+                    busy={inspectingOffer === offer.id}
+                    disabled={working}
+                    onClick={() => void choosePackage(offer)}
+                  >
                     查看并安装
                   </Button>
                 </li>

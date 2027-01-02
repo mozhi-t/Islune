@@ -179,6 +179,10 @@ fn install_requires_confirmation_and_owns_its_tables() {
     );
     manager.uninstall("com.example.test", false).unwrap();
     assert!(manager.list().unwrap().as_array().unwrap().is_empty());
+    assert_eq!(
+        manager.inspect(&path).unwrap().previous_permissions,
+        Some(vec!["storage.own".into()])
+    );
     manager
         .install(&path, &["storage.own".into()], true)
         .unwrap();
@@ -1484,14 +1488,33 @@ fn onboarding_installs_a_matching_signed_package_only_during_setup() {
         "changes": {"added": [], "fixed": [], "other": []},
     }))
     .unwrap();
-    let install = || install_onboarding_package(&db, &manager, &path, &package);
+    let install = || install_onboarding_package(&db, &manager, &path, &package, &[]);
     assert_eq!(install().unwrap_err().code, "PERMISSION_DENIED");
     db.set_setting("onboarding.completed", false.into())
         .unwrap();
     db.set_setting("onboarding.step", json!("storage")).unwrap();
     assert_eq!(install().unwrap_err().code, "PERMISSION_DENIED");
     db.set_setting("onboarding.step", json!("plugins")).unwrap();
+    let invalid = install_onboarding_package(
+        &db,
+        &manager,
+        &path,
+        &package,
+        &["notifications.send".into()],
+    );
+    assert_eq!(invalid.unwrap_err().code, "PERMISSION_DENIED");
+    assert!(
+        manager
+            .inspect(&path)
+            .unwrap()
+            .previous_permissions
+            .is_none()
+    );
     install().unwrap();
+    assert_eq!(
+        manager.inspect(&path).unwrap().previous_permissions,
+        Some(vec![])
+    );
     let installed = manager.list().unwrap();
     assert_eq!(installed[0]["id"], inspected.manifest.id);
     assert_eq!(installed[0]["enabled"], true);

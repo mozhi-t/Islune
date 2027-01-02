@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { open } from '@tauri-apps/plugin-dialog';
 import { Check, ShieldCheck } from 'lucide-react';
-import { Button, Checkbox, Dialog, DialogFooter } from '@islune/ui';
+import { Button, Checkbox, Dialog, DialogFooter, SettingRow, Switch } from '@islune/ui';
 import { call } from '../../services/core';
 import { useAppStore } from '../../stores/app';
 import { PermissionChoices, PluginIcon } from './PluginControls';
@@ -21,15 +21,16 @@ export interface PluginInspection {
 }
 
 export function initialPluginPermissions(result: PluginInspection, plugins: InstalledPlugin[]) {
+  const installed = plugins.find((plugin) => plugin.id === result.manifest.id);
+  // An empty saved list means the user disabled all grants.
   const previous =
-    result.previousPermissions ??
-    plugins.find((plugin) => plugin.id === result.manifest.id)?.grantedPermissions;
-  return result.manifest.permissions.filter((permission) =>
-    previous ? previous.includes(permission) : permission === 'storage.own',
+    result.previousPermissions ?? (installed ? (installed.grantedPermissions ?? []) : undefined);
+  return result.manifest.permissions.filter(
+    (permission) => previous === undefined || previous.includes(permission),
   );
 }
 
-export function PluginPackageSummary({
+function PluginPackageSummary({
   result,
   previousVersion,
 }: {
@@ -62,7 +63,7 @@ export function PluginPackageSummary({
   );
 }
 
-export function PluginPackageDetails({ result }: { result: PluginInspection }) {
+function PluginPackageDetails({ result }: { result: PluginInspection }) {
   return (
     <details className="plugin-package-details">
       <summary>安装包详情</summary>
@@ -74,14 +75,82 @@ export function PluginPackageDetails({ result }: { result: PluginInspection }) {
   );
 }
 
+export function PluginReview({
+  result,
+  previousVersion,
+  mobile,
+  busy,
+  grants,
+  setGrants,
+  unsignedAccepted,
+  setUnsignedAccepted,
+}: {
+  result: PluginInspection;
+  previousVersion?: string;
+  mobile?: boolean;
+  busy: boolean;
+  grants: string[];
+  setGrants: (permissions: string[]) => void;
+  unsignedAccepted: boolean;
+  setUnsignedAccepted: (value: boolean) => void;
+}) {
+  return (
+    <>
+      <PluginPackageSummary result={result} previousVersion={previousVersion} />
+      {busy && mobile && (
+        <p role="status">正在校验安装包、编译插件并准备本地数据。首次安装可能需要一些时间。</p>
+      )}
+      {result.signature !== 'unsigned' &&
+        result.warnings?.map((text) => (
+          <p key={text} role="note">
+            {text}
+          </p>
+        ))}
+      <h3 className="plugin-dialog-subtitle">允许使用的能力</h3>
+      <PermissionChoices
+        mobile={mobile}
+        requested={result.manifest.permissions ?? []}
+        selected={grants}
+        onChange={setGrants}
+        disabled={busy}
+      />
+      {result.signature === 'unsigned' &&
+        (mobile ? (
+          <SettingRow title="安装未签名的插件" description="请确认你信任此插件的来源。">
+            <Switch
+              aria-label="确认安装未签名插件"
+              checked={unsignedAccepted}
+              disabled={busy}
+              onChange={(event) => setUnsignedAccepted(event.target.checked)}
+            />
+          </SettingRow>
+        ) : (
+          <label className="plugin-permission plugin-unsigned-confirm">
+            <Checkbox
+              aria-label="我了解此插件未签名，并信任它的来源"
+              checked={unsignedAccepted}
+              disabled={busy}
+              onChange={(event) => setUnsignedAccepted(event.target.checked)}
+            />
+            <span>我了解此插件未签名，并信任它的来源</span>
+          </label>
+        ))}
+      <PluginPackageDetails result={result} />
+    </>
+  );
+}
+
 export function usePluginInstall(
   plugins: InstalledPlugin[],
   allowed: boolean,
-  { buttonVariant }: { buttonVariant?: 'outline' } = {},
+  { buttonVariant, mobile }: { buttonVariant?: 'outline'; mobile?: boolean } = {},
 ) {
   const client = useQueryClient();
   const notify = useAppStore((state) => state.notify);
-  const [busy, setBusy] = useState<'inspect' | 'install' | null>(null);
+  const [operation, setOperation] = useState<
+    { action: 'inspect'; offerId?: string } | { action: 'install' }
+  >();
+  const busy = operation?.action ?? null;
   const [inspection, setInspection] = useState<{ path?: string; result: PluginInspection } | null>(
     null,
   );
@@ -94,7 +163,7 @@ export function usePluginInstall(
   async function choosePackage(source?: string | CatalogOffer) {
     const offer = typeof source === 'object' ? source : undefined;
     if ((!offer && !allowed) || busy) return;
-    setBusy('inspect');
+    setOperation({ action: 'inspect', offerId: offer?.id });
     try {
       const path = offer
         ? undefined
@@ -118,13 +187,13 @@ export function usePluginInstall(
     } catch (error) {
       notify((error as Error).message, 'error');
     } finally {
-      setBusy(null);
+      setOperation(undefined);
     }
   }
 
   async function installPackage() {
     if (!inspection || (inspection.path && !allowed) || busy) return;
-    setBusy('install');
+    setOperation({ action: 'install' });
     try {
       const installed = await protection.run((password) => {
         const args = { permissions: grants, password, sha256: inspection.result.sha256 };
@@ -143,7 +212,7 @@ export function usePluginInstall(
     } catch (error) {
       notify((error as Error).message, 'error');
     } finally {
-      setBusy(null);
+      setOperation(undefined);
     }
   }
 
@@ -159,26 +228,16 @@ export function usePluginInstall(
     >
       {inspection && (
         <>
-          <PluginPackageSummary result={inspection.result} previousVersion={existing?.version} />
-          <h3 className="plugin-dialog-subtitle">允许使用的能力</h3>
-          <PermissionChoices
-            requested={inspection.result.manifest.permissions ?? []}
-            selected={grants}
-            onChange={setGrants}
-            disabled={busy !== null}
+          <PluginReview
+            result={inspection.result}
+            previousVersion={existing?.version}
+            mobile={mobile}
+            busy={busy !== null}
+            grants={grants}
+            setGrants={setGrants}
+            unsignedAccepted={unsignedAccepted}
+            setUnsignedAccepted={setUnsignedAccepted}
           />
-          {inspection.result.signature === 'unsigned' && (
-            <label className="plugin-permission plugin-unsigned-confirm">
-              <Checkbox
-                aria-label="我了解此插件未签名，并信任它的来源"
-                checked={unsignedAccepted}
-                disabled={busy !== null}
-                onChange={(e) => setUnsignedAccepted(e.target.checked)}
-              />
-              <span>我了解此插件未签名，并信任它的来源</span>
-            </label>
-          )}
-          <PluginPackageDetails result={inspection.result} />
           <DialogFooter>
             <Button
               variant={buttonVariant}
@@ -198,7 +257,7 @@ export function usePluginInstall(
               }
               onClick={() => void installPackage()}
             >
-              <Check size={15} />
+              {busy !== 'install' && <Check size={15} />}
               {existing ? '确认更新' : '确认安装'}
             </Button>
           </DialogFooter>
@@ -208,6 +267,7 @@ export function usePluginInstall(
   );
   return {
     choosePackage,
+    inspectingOffer: operation?.action === 'inspect' ? operation.offerId : undefined,
     dialog: (
       <>
         {dialog}

@@ -200,6 +200,17 @@ async function desktop(page: Page, scenario: Scenario = {}) {
                       ],
                   error: offline ? '网络不可用' : null,
                 };
+              case 'onboarding_inspect_plugin':
+                return {
+                  manifest:
+                    args.id === 'official.notes'
+                      ? {
+                          id: args.id,
+                          name: '笔记',
+                          permissions: ['storage.own', 'notifications.send'],
+                        }
+                      : { id: args.id, name: '任务清单', permissions: [] },
+                };
               case 'onboarding_install_plugin':
                 if (failInstall && args.id === 'official.task-list') {
                   failInstall = false;
@@ -382,14 +393,20 @@ test('saving credentials alone never marks storage as verified and installation 
   await list.getByText('笔记', { exact: true }).click();
   await list.getByText('任务清单').click();
   await next(page);
+  const review = page.getByRole('dialog', { name: '确认安装笔记' });
+  await expect(review.getByRole('checkbox', { name: '保存自身数据' })).toBeChecked();
+  await expect(review.getByRole('checkbox', { name: '发送通知' })).toBeChecked();
+  await review.getByText('发送通知', { exact: true }).click();
+  await expect(review.getByRole('checkbox', { name: '发送通知' })).not.toBeChecked();
+  await button(page, '确认安装').click();
   await expect(page.getByRole('alert')).toContainText('下载中断');
   await expect(list.getByRole('checkbox', { name: '笔记', exact: true })).toBeDisabled();
   await button(page, '重试安装').click();
   await expect(button(page, '进入 Islune')).toBeVisible();
   expect(await calls(page, 'onboarding_install_plugin')).toEqual([
-    { id: 'official.notes', sha256: 'notes-digest' },
-    { id: 'official.task-list', sha256: 'tasks-digest' },
-    { id: 'official.task-list', sha256: 'tasks-digest' },
+    { id: 'official.notes', sha256: 'notes-digest', permissions: ['storage.own'] },
+    { id: 'official.task-list', sha256: 'tasks-digest', permissions: [] },
+    { id: 'official.task-list', sha256: 'tasks-digest', permissions: [] },
   ]);
 });
 
@@ -610,6 +627,7 @@ test('paired devices restore matching plugins and the setup hands off to startup
   await expect(list.getByRole('checkbox').first()).toBeDisabled();
   await expect(page.getByText(/example.external/)).toBeVisible();
   await button(page, '下载并安装').click();
+  await button(page, '确认安装').click();
   await button(page, '进入 Islune').click();
   await expect(page.locator('.startup-splash')).toBeVisible();
   const tour = page.getByRole('dialog', { name: '新手教程' });
@@ -729,8 +747,12 @@ test('paired devices restore matching plugins and the setup hands off to startup
   await expect(tour).toHaveCount(0);
   await expect(page).toHaveURL(/\/$/);
   expect(await calls(page, 'onboarding_install_plugin')).toEqual([
-    { id: 'official.notes', sha256: 'notes-digest' },
-    { id: 'official.task-list', sha256: 'tasks-digest' },
+    {
+      id: 'official.notes',
+      sha256: 'notes-digest',
+      permissions: ['storage.own', 'notifications.send'],
+    },
+    { id: 'official.task-list', sha256: 'tasks-digest', permissions: [] },
   ]);
   await page.reload();
   await expect(page.locator('.app')).toBeVisible();
@@ -1182,6 +1204,7 @@ test('legacy installs can preview both flows and return to their original screen
     'storage_verify',
     'vault_initialize',
     'onboarding_catalog',
+    'onboarding_inspect_plugin',
     'onboarding_install_plugin',
   ]) {
     expect(await calls(page, command)).toEqual([]);
@@ -1211,6 +1234,7 @@ test('a preview of a paired source continues directly from authorization to firs
     'sync_clone_receive',
     'storage_verify',
     'onboarding_catalog',
+    'onboarding_inspect_plugin',
     'onboarding_install_plugin',
   ]) {
     expect(await calls(page, command)).toEqual([]);

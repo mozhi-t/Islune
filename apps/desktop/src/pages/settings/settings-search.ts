@@ -152,7 +152,13 @@ const entries: Record<SettingsSection, SearchEntry[]> = {
       false,
       'developer',
     ],
-    ['preview-startup', '开屏动画', '开发者选项 预演 启动 微光 转场 加载', false, 'developer'],
+    [
+      'preview-startup',
+      settingCopy.startupPreview.title,
+      '开发者选项 预演 启动 微光 转场 加载',
+      false,
+      'developer',
+    ],
     [
       'preview-onboarding',
       '初始化引导与新手教程',

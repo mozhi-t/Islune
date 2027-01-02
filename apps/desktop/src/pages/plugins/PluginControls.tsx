@@ -1,4 +1,4 @@
-import { Checkbox, SearchField } from '@islune/ui';
+import { Checkbox, SearchField, SettingRow, Toggle } from '@islune/ui';
 import { useEffect, useId, useRef } from 'react';
 import { pluginIcon, useRegisteredIcons } from '../../plugin-system/registry';
 import type { InstalledPlugin } from './plugin-management';
@@ -23,15 +23,17 @@ export function PermissionChoices({
   selected,
   onChange,
   disabled,
+  mobile,
 }: {
   requested: string[];
   selected: string[];
   onChange: (value: string[]) => void;
   disabled?: boolean;
+  mobile?: boolean;
 }) {
   const id = useId();
   return (
-    <div className="plugin-permissions">
+    <div className={mobile ? 'permission-options' : 'plugin-permissions'}>
       {requested.length ? (
         requested.map((permission, index) => {
           const [label, description] = permissionNames[permission] ?? [
@@ -39,21 +41,34 @@ export function PermissionChoices({
             '此插件声明的访问能力',
           ];
           const descriptionId = `${id}-${index}`;
+          const checked = selected.includes(permission);
+          const toggle = (next: boolean) =>
+            onChange(next ? [...selected, permission] : selected.filter((p) => p !== permission));
+          if (mobile) {
+            return (
+              <SettingRow
+                key={permission}
+                title={label}
+                description={<span id={descriptionId}>{description}</span>}
+              >
+                <Toggle
+                  aria-describedby={descriptionId}
+                  checked={checked}
+                  disabled={disabled}
+                  onChange={toggle}
+                />
+              </SettingRow>
+            );
+          }
           return (
             <Checkbox
               className="plugin-permission"
               key={permission}
               aria-label={label}
               aria-describedby={descriptionId}
-              checked={selected.includes(permission)}
+              checked={checked}
               disabled={disabled}
-              onChange={(e) =>
-                onChange(
-                  e.target.checked
-                    ? [...selected, permission]
-                    : selected.filter((p) => p !== permission),
-                )
-              }
+              onChange={(e) => toggle(e.target.checked)}
             >
               <strong>{label}</strong>
               <small id={descriptionId}>{description}</small>

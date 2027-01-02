@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Button, Dialog, DialogFooter } from '@islune/ui';
+import { Button, Dialog, DialogFooter, SettingRow } from '@islune/ui';
 import { call } from '../../services/core';
 import { useAppStore } from '../../stores/app';
 import { formatStorageSize, storageAnalysisKey } from './StorageAnalysis';
@@ -21,7 +21,15 @@ interface CleanupReport {
   warnings: string[];
 }
 
-export function AttachmentCleanup() {
+export function AttachmentCleanup({
+  id = 'setting-clean-attachments',
+  disabled = false,
+  onCleaned,
+}: {
+  id?: string;
+  disabled?: boolean;
+  onCleaned?: () => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<CleanupReport | null>(null);
   const [result, setResult] = useState<CleanupReport | null>(null);
@@ -43,6 +51,7 @@ export function AttachmentCleanup() {
       const next = await call<CleanupReport>('attachment_cleanup', { dryRun: false });
       setResult(next);
       setPreview(null);
+      onCleaned?.();
       void client.invalidateQueries({ queryKey: storageAnalysisKey });
       notify(`已清理 ${next.deletedFiles} 个遗留文件`);
     } catch (error) {
@@ -53,20 +62,26 @@ export function AttachmentCleanup() {
   }
   return (
     <>
-      <div className="setting-row" id="setting-clean-attachments">
-        <div>
-          <strong>{settingCopy.attachments.title}</strong>
-          <p>{settingCopy.attachments.description}</p>
-          {result && (
-            <p role="status">
-              上次清理 {result.deletedFiles} 个文件，释放 {formatStorageSize(result.deletedBytes)}。
-            </p>
-          )}
-        </div>
-        <Button variant="outline" busy={busy} onClick={() => void scan()}>
+      <SettingRow
+        id={id}
+        title={settingCopy.attachments.title}
+        description={
+          <>
+            {settingCopy.attachments.description}
+            {result && (
+              <span role="status">
+                <br />
+                上次清理 {result.deletedFiles} 个文件，释放 {formatStorageSize(result.deletedBytes)}
+                。
+              </span>
+            )}
+          </>
+        }
+      >
+        <Button variant="outline" disabled={disabled} busy={busy} onClick={() => void scan()}>
           扫描遗留文件
         </Button>
-      </div>
+      </SettingRow>
       <Dialog
         closeButtonVariant="outline"
         open={preview !== null}
