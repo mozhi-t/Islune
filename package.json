@@ -10,6 +10,7 @@
   },
   "scripts": {
     "dev": "node scripts/native.mjs dev",
+    "dev:android": "node scripts/android.mjs",
     "dev:web": "pnpm --filter @islune/desktop dev",
     "build": "pnpm --filter @islune/desktop build",
     "build:desktop": "node scripts/native.mjs build",

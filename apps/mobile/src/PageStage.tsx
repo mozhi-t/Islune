@@ -11,7 +11,7 @@ export function PageStage<T extends Screen>({
   children,
 }: {
   screen: T;
-  keep: T;
+  keep?: T[];
   reduced: boolean;
   children: (
     screen: T,
@@ -77,7 +77,8 @@ export function PageStage<T extends Screen>({
         opacity: compact ? 1 : 0,
         translate: slide,
         scale: compact ? 0.5 : 1,
-        filter: compact ? 'blur(2px)' : vertical ? 'none' : 'blur(3px)',
+        // Avoid blurring two full screens while the dock is moving between tabs.
+        filter: compact ? 'blur(2px)' : 'none',
       };
     };
     const easing = motionCurve(parent);
@@ -105,7 +106,8 @@ export function PageStage<T extends Screen>({
     };
   }, [outgoing, direction, vertical, transition, reduced]);
 
-  const screens = new Map([[keep.id, keep]]);
+  const screens = new Map<string, T>();
+  for (const item of keep ?? []) screens.set(item.id, item);
   if (outgoing) screens.set(outgoing.id, outgoing);
   screens.set(screen.id, screen);
 

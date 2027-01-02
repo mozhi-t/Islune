@@ -11,4 +11,6 @@ docs/requirements.md
 .agents/skills/
 .impeccable/
 apps/mobile/src-tauri/gen/android/.tauri/
+apps/mobile/src-tauri/gen/android/**/.gradle/
+apps/mobile/src-tauri/gen/android/**/.kotlin/
 apps/mobile/src-tauri/gen/android/**/build/

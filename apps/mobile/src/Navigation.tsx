@@ -1,6 +1,8 @@
 import { Button, FloatingMenu, FloatingMenuItem } from '@islune/ui';
 import { AppWindow, Box, Home, Settings, resolveIcon } from '@islune/ui/icons';
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useDockGestures } from './MobileGestures';
+import type { GestureAction } from './gestures';
 import type { PluginPage } from './api';
 import { motionCurve } from './motion';
 
@@ -93,6 +95,9 @@ function AnimatedIdentity({ identity, reduced }: { identity: Identity; reduced: 
 
 export function Navigation({
   dock,
+  gesturesEnabled,
+  onGesture,
+  shortcuts,
   section,
   page,
   pages,
@@ -105,6 +110,9 @@ export function Navigation({
   reduced,
 }: {
   dock: RefObject<HTMLElement | null>;
+  gesturesEnabled: boolean;
+  onGesture: (action: GestureAction) => void;
+  shortcuts?: ReactNode;
   section: 'home' | 'apps' | 'settings';
   page: PluginPage | undefined;
   pages: PluginPage[];
@@ -116,26 +124,31 @@ export function Navigation({
   choose: (page: PluginPage) => void;
   reduced: boolean;
 }) {
+  const gestures = useDockGestures(dock, gesturesEnabled && !hidden && !menu, onGesture);
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   return (
     <>
       <nav
+        {...gestures}
         ref={dock}
         className="mobile-dock"
         data-section={section}
+        data-reduced={reduced}
         aria-label="主导航"
         hidden={hidden}
       >
         <span className="mobile-dock-indicator" aria-hidden="true" />
-        <Button
-          className="mobile-nav-button"
-          variant="ghost"
-          aria-current={section === 'home' ? 'page' : undefined}
-          onClick={() => visit('home')}
-        >
-          <Home size={21} aria-hidden="true" />
-          <span>主页</span>
-        </Button>
+        {shortcuts ?? (
+          <Button
+            className="mobile-nav-button"
+            variant="ghost"
+            aria-current={section === 'home' ? 'page' : undefined}
+            onClick={() => visit('home')}
+          >
+            <Home size={21} aria-hidden="true" />
+            <span>主页</span>
+          </Button>
+        )}
         <Button
           ref={setAnchor}
           className="mobile-nav-button"

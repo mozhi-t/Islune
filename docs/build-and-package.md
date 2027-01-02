@@ -68,6 +68,8 @@ pnpm build:desktop
 
 Windows 安装后，`islune.exe` 加载应用核心 `islune_core.dll`。SQLCipher 和 OpenSSL 的数据库加密运行库以独立 DLL 随包安装，界面和字体位于 `app/`。发布者显示为 Islune。请保留这些运行文件的相对路径。
 
+Android 的两种架构、开发调试和应用更新清单见 [Android 构建与更新说明](../apps/mobile/README.md#android-安装包与更新清单)。
+
 ## 4. 检查并分发
 
 ```powershell

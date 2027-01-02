@@ -11,6 +11,13 @@ test('Android recovery uses a local backup ID without exposing the database path
         transformCallback: () => 1,
         async invoke(command: string, args: Record<string, unknown> = {}) {
           switch (command) {
+            case 'privacy_password_status':
+              return { enabled: false, locked: false };
+            case 'notification_list':
+            case 'catalog_plugin_updates_check':
+              return [];
+            case 'dashboard_load':
+              return {};
             case 'mobile_vault_open':
               return true;
             case 'plugin_list':
@@ -19,6 +26,14 @@ test('Android recovery uses a local backup ID without exposing the database path
               return { pages: [], widgets: [] };
             case 'data_info':
               return { databaseSize: 2097152, attachmentCount: 3, attachmentBytes: 5242880 };
+            case 'retained_databases':
+              return [
+                {
+                  id: 'before-move',
+                  createdAt: '2026-01-01T00:00:00Z',
+                  expiresAt: '2026-01-08T00:00:00Z',
+                },
+              ];
             case 'backup_list':
               return [
                 {
@@ -58,9 +73,10 @@ test('Android recovery uses a local backup ID without exposing the database path
   await page.goto('/');
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await page.getByRole('button', { name: /数据管理/ }).click();
-  const group = page.getByRole('heading', { name: '本地备份与恢复' }).locator('..');
+  await expect(page.getByRole('heading', { name: '迁移保留的旧数据库' })).toBeVisible();
+  const group = page.getByRole('region', { name: '导出与恢复' });
   await expect(group).toBeVisible();
-  const row = group.locator('.mobile-setting-row').filter({ hasText: '升级前快照 · 仅数据库' });
+  const row = group.locator('.setting-row').filter({ hasText: '升级前快照 · 仅数据库' });
   await expect(row).toContainText('2.0 MB');
   await expect(group).toContainText('本机备份 · 数据库与附件');
   await expect(group).toContainText('恢复前快照 · 仅数据库');

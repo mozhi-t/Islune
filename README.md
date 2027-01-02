@@ -53,7 +53,9 @@ pnpm run doctor
 pnpm dev
 ```
 
-只需预览界面时，可以运行 `pnpm dev:web`。需要测试签名目录时，请按[开发指南](DEVELOPMENT.md#代码与数据边界)配置测试目录。Android 开发请参阅[移动端联调指南](apps/mobile/README.md)。
+只需预览界面时，可以运行 `pnpm dev:web`。需要测试签名目录时，请按[开发指南](DEVELOPMENT.md#代码与数据边界)配置测试目录。
+
+开发 Android 端时，按[移动端联调指南](apps/mobile/README.md)配置 SDK 和模拟器，在本仓库根目录运行 `pnpm dev:android`。命令会构建并启动设备上的「Islune」，更新时保留应用数据。
 
 ## 开发插件
 

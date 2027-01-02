@@ -56,12 +56,21 @@ if (!executable) throw new Error('Android test executable was not produced.');
 const directory = '/data/local/tmp/islune-tests-' + randomUUID();
 const filters = {
   core: [
+    'plugin_entry::',
+    'android::mobile_markdown::',
+    'android::updates::',
+    'catalog_plugin_updates::release::tests::',
+    'core::plugin::manifest::tests::',
     'core::database::',
     'core::sync_core::backup::',
     'core::sync_core::tests::local_migration_snapshots',
     'core::sync_core::tests::local_snapshot_deletion',
     'core::plugin::tests::restoring_a_package_migration',
     'core::plugin::tests::install_journal_',
+    'core::plugin::tests::local_upgrade_and_verified_offline_recovery',
+    'core::plugin::tests::local_uninstall_with_purge_removes_records',
+    'core::plugin::tests::onboarding_installs_a_matching_signed_package_only_during_setup',
+    'core::plugin::tests::developer_mode_rechecks_install_update_activation_and_offline_restore',
     'core::plugin::tests::uncommitted_install_is_recovered_after_restart',
   ],
   plugins: ['--ignored', 'core::database::package_schema_tests::'],
@@ -72,6 +81,9 @@ if (!Object.hasOwn(filters, suite)) throw new Error('Unknown Android database te
 const paths = [];
 const folders = [];
 const env = ['TMPDIR=' + directory];
+if (suite === 'performance' && process.env.ISLUNE_PERF_SQLCIPHER === '1') {
+  env.push('ISLUNE_PERF_SQLCIPHER=1');
+}
 function folder(name) {
   device('shell', 'mkdir', name);
   folders.unshift(name);

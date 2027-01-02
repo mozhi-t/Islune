@@ -10,15 +10,16 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@islune/plugin-protocol": "workspace:*",
     "@islune/ui": "workspace:*",
     "@tanstack/react-query": "^5.104.5",
     "@tauri-apps/api": "2.12.4",
-    "@islune/plugin-protocol": "workspace:*",
     "lucide-react": "^1.61.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-grid-layout": "2.3.0",
-    "react-resizable": "^3.0.0"
+    "react-resizable": "^3.0.0",
+    "react-router": "^7.18.4"
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.3.3",
