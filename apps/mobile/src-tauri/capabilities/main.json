@@ -26,6 +26,7 @@
     "allow-file-import",
     "allow-file-export",
     "allow-external-open",
+    "allow-developer-avatar",
     "allow-capture-targets",
     "allow-capture-create",
     "allow-search-all",

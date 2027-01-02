@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
+import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.ViewGroup
 import androidx.activity.enableEdgeToEdge
@@ -196,5 +197,12 @@ class MainActivity : TauriActivity() {
   }
 
   override fun dispatchTouchEvent(event: MotionEvent): Boolean =
-    pluginHost?.dispatchPluginTouch(event) == true || super.dispatchTouchEvent(event)
+    pluginHost?.dispatchPluginPointer(event) == true || super.dispatchTouchEvent(event)
+
+  override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+    if (event.actionMasked == MotionEvent.ACTION_SCROLL &&
+      event.isFromSource(InputDevice.SOURCE_CLASS_POINTER) &&
+      pluginHost?.dispatchPluginPointer(event) == true) return true
+    return super.dispatchGenericMotionEvent(event)
+  }
 }

@@ -401,6 +401,7 @@ pub(super) fn run() {
                 transfers::file_import,
                 transfers::file_export,
                 transfers::external_open,
+                crate::commands::developer_avatar::developer_avatar,
                 capture::capture_targets,
                 capture::capture_create,
                 shared::search_all,

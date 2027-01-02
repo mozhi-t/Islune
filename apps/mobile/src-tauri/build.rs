@@ -23,6 +23,7 @@ fn main() {
                 "file_import",
                 "file_export",
                 "external_open",
+                "developer_avatar",
                 "capture_targets",
                 "capture_create",
                 "search_all",

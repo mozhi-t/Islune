@@ -66,6 +66,10 @@ test('the default glow, particle preference and preview use the mobile workspace
     /"startupAnimation":"particles"/,
   );
   const preview = page.locator('#setting-startup-preview button');
+  await expect(preview).toHaveCount(0);
+  await button(page, '返回设置').tap();
+  await button(page, '关于').tap();
+  await button(page, '进入开发者选项').tap();
   await preview.tap();
   await expect(splash).toHaveAttribute('data-animation', 'particles');
   await expectParticles(page, 'canvas.startup-particles');
@@ -74,7 +78,7 @@ test('the default glow, particle preference and preview use the mobile workspace
   await expect(splash).toHaveAttribute('data-phase', 'loading');
   await page.evaluate(() => window.dispatchEvent(new Event('android-back')));
   await expect(splash).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: '外观', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '开发者选项', exact: true })).toBeVisible();
   await expect(page.locator('#root')).not.toHaveAttribute('inert');
 });
 

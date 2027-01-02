@@ -831,34 +831,61 @@ test('clearing plugin data requires an explicit choice and a separate confirmati
   await expect(button(page, '离线重装离线读物')).toBeDisabled();
 });
 
-test('a resource link opens its mobile provider and Back restores the source note', async ({
-  page,
-}) => {
-  await start(page, 'links');
-  await button(page, '全局搜索').click();
-  await page.getByRole('dialog').getByRole('button', { name: '阅读', exact: true }).click();
-  const host = page.locator('html');
-  await expect(host).toHaveAttribute('data-routes', /org.example.test/);
-  await page.evaluate(() => {
-    const follow = (detail: string) => window.dispatchEvent(new CustomEvent('follow', { detail }));
-    follow('/reader?id=original');
-    follow('/settings?section=privacy');
-    follow('/plugin/org.example.desktop/desktop');
-    follow('/plugin/org.example.linked/reader?id=linked%20record#part');
+for (const cache of [true, false]) {
+  test(`a resource link opens its mobile provider and Back restores the source note (cache ${cache ? 'on' : 'off'})`, async ({
+    page,
+  }) => {
+    await start(page, 'links');
+    if (!cache) {
+      await button(page, '设置').tap();
+      await button(page, '通用').tap();
+      await page.locator('#setting-retain-plugin-pages [data-slot="switch-control"]').tap();
+      await expect(page.getByRole('switch', { name: '插件页面缓存' })).not.toBeChecked();
+      await button(page, '主页').tap();
+    }
+    await button(page, '全局搜索').click();
+    await page.getByRole('dialog').getByRole('button', { name: '阅读', exact: true }).click();
+    const host = page.locator('html');
+    await expect(host).toHaveAttribute('data-routes', /org.example.test/);
+    await page.evaluate(() => {
+      const follow = (detail: string) =>
+        window.dispatchEvent(new CustomEvent('follow', { detail }));
+      follow('/reader?id=original');
+      follow('/settings?section=privacy');
+      follow('/plugin/org.example.desktop/desktop');
+      follow('/plugin/org.example.linked/reader?id=linked%20record#part');
+    });
+    await expect(host).toHaveAttribute('data-routes', /linked%20record/);
+    const frames = page.locator('.mobile-plugin-frame[aria-busy=false]');
+    await expect(frames).toHaveCount(cache ? 2 : 1);
+    await expect(frames.filter({ visible: true })).toHaveCount(1);
+    const visits = JSON.parse((await host.getAttribute('data-routes'))!);
+    expect(visits).toMatchObject([
+      { id: 'org.example.test' },
+      { id: 'org.example.linked', target: { route: '/reader?id=linked%20record#part' } },
+    ]);
+    if (cache) {
+      await expect(host).toHaveAttribute('data-parked', visits[0].session);
+      await expect(host).toHaveAttribute('data-resumed', visits[1].session);
+    }
+    await page.evaluate(() =>
+      window.dispatchEvent(new CustomEvent('mobile-shell-back', { cancelable: true })),
+    );
+    if (cache) {
+      await expect(host).toHaveAttribute('data-resumed', visits[0].session);
+      await expect(host).toHaveAttribute('data-parked', visits[1].session);
+      await expect(host).not.toHaveAttribute('data-closed-session');
+      expect(JSON.parse((await host.getAttribute('data-routes'))!)).toEqual(visits);
+    } else {
+      await expect(host).toHaveAttribute('data-routes', /id=original/);
+      expect(JSON.parse((await host.getAttribute('data-routes'))!)).toMatchObject([
+        ...visits,
+        { id: 'org.example.test', target: { route: '/reader?id=original' } },
+      ]);
+    }
+    await expect(frames.filter({ visible: true })).toHaveCount(1);
   });
-  await expect(host).toHaveAttribute('data-routes', /linked%20record/);
-  await expect(page.locator('.mobile-plugin-frame[aria-busy=false]')).toHaveCount(1);
-  await page.evaluate(() =>
-    window.dispatchEvent(new CustomEvent('mobile-shell-back', { cancelable: true })),
-  );
-  await expect(host).toHaveAttribute('data-routes', /id=original/);
-  const history = JSON.parse((await host.getAttribute('data-routes'))!);
-  expect(history).toMatchObject([
-    { id: 'org.example.test' },
-    { id: 'org.example.linked', target: { route: '/reader?id=linked%20record#part' } },
-    { id: 'org.example.test', target: { route: '/reader?id=original' } },
-  ]);
-});
+}
 
 test('successive Android shares wait in order for review while another dialog is open', async ({
   page,

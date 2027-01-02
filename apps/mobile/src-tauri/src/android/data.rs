@@ -131,8 +131,14 @@ pub(super) async fn mobile_application_settings(host: State<'_, AndroidHost>) ->
 }
 
 #[tauri::command]
-pub(super) async fn cache_clear(host: State<'_, AndroidHost>) -> CoreResult<Value> {
-    native(&host, "clearCache", json!({})).await
+pub(super) async fn cache_clear(
+    _activity: crate::storage_maintenance::Activity,
+    state: State<'_, AppState>,
+    host: State<'_, AndroidHost>,
+) -> CoreResult<Value> {
+    let data = state.data_dir.clone();
+    native(&host, "clearCache", json!({})).await?;
+    blocking(move || crate::commands::cache::clear(&data)).await
 }
 
 #[tauri::command]

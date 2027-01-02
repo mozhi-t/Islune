@@ -14,6 +14,7 @@ it('grants each Android IPC command only to the main WebView', () => {
     expect.arrayContaining([
       'plugin_open',
       'mobile_app_info',
+      'developer_avatar',
       'mobile_application_settings',
       'mobile_update_check',
       'mobile_update_download',

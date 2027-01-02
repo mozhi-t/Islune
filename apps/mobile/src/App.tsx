@@ -338,13 +338,13 @@ function Shell({
           payload: target.payload,
         }
       : selected;
-  const prefs = preferences.data ?? {};
+  const prefs = { retainPluginPages: true, ...preferences.data };
   // Keep only stable navigation arguments. The inventory creates new page
   // objects on every render, and a plugin update invalidates the old views.
   const cacheKey = (item: Page) => revision + ':' + item.key;
   const foreground = section === 'apps' && page && !page.settings ? page : undefined;
   const cached = useRetainedPluginPages(
-    prefs.retainPluginPages === true,
+    prefs.retainPluginPages,
     foreground
       ? {
           key: cacheKey(foreground),

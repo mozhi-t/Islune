@@ -465,7 +465,7 @@
 }
 .mobile-shell .settings-page .setting-row p {
   line-height: 1.5;
-  text-wrap: balance;
+  text-wrap: wrap;
 }
 .mobile-shell .settings-page .setting-row .islune-button {
   height: auto;
@@ -568,15 +568,20 @@
     text-align: center;
   }
 }
-@media (max-width: 460px) {
-  .settings-detail .about-developer-actions {
-    margin: 0;
-    width: 100%;
-  }
-  .settings-detail .about-developer-actions .islune-button {
-    min-height: 44px;
-    flex: 1 1 auto;
-  }
+.settings-detail .about-developer {
+  gap: 10px;
+}
+.settings-detail .about-developer-actions {
+  flex-wrap: nowrap;
+}
+.settings-detail .about-developer-actions .islune-button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+.settings-detail .about-developer-actions .about-github-mark {
+  inline-size: 19px;
+  block-size: 19px;
 }
 @media (max-width: 540px) {
   .dialog-content .form-grid,

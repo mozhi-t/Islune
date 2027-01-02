@@ -53,7 +53,10 @@ import {
   type SettingsSection as Category,
 } from '../../desktop/src/services/settings-sections';
 import { useSetDesktopPreferences } from '../../desktop/src/shell/appearance';
-import { AboutContent } from '../../desktop/src/pages/settings/AboutSettings';
+import {
+  AboutContent,
+  developerAvatarQueryKey,
+} from '../../desktop/src/pages/settings/AboutSettings';
 import { StartupPreview } from '../../desktop/src/app/StartupGate';
 import { AppearanceSettings } from '../../desktop/src/pages/settings/AppearanceSettings';
 import { settingCopy } from '../../desktop/src/pages/settings/setting-copy';
@@ -275,9 +278,7 @@ export function Settings({
                     ready={preferencesReady}
                     onChange={changePreferences}
                     mobile
-                  >
-                    <MobileAnimationPreview />
-                  </AppearanceSettings>
+                  />
                 )}
                 {retained === 'home-navigation' && (
                   <HomeNavigation
@@ -839,6 +840,7 @@ const size = (bytes: number) =>
   bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1048576).toFixed(1)} MB`;
 
 function Data({ notify }: { notify: Notify }) {
+  const client = useQueryClient();
   const backups = useQuery({
     queryKey: ['mobile-data', 'backups'],
     queryFn: () => call<BackupEntry[]>('backup_list'),
@@ -907,6 +909,7 @@ function Data({ notify }: { notify: Notify }) {
             onClick={() =>
               void run('cache', async () => {
                 await call('cache_clear');
+                client.removeQueries({ queryKey: developerAvatarQueryKey });
                 notify('缓存已清理');
               })
             }
@@ -1415,7 +1418,7 @@ function About({ notify, openDeveloper }: { notify: Notify; openDeveloper: () =>
     );
   return (
     <>
-      <AboutContent version={app.data?.versionName ?? '…'} />
+      <AboutContent version={app.data?.versionName ?? '…'} mobile />
       <QueryError error={app.error} retry={app.refetch} />
       <SettingGroup title="高级">
         <SettingRow id="setting-developer-options" {...settingCopy.developerOptions}>
@@ -1476,7 +1479,8 @@ function DeveloperOptions({ notify, startTour }: { notify: Notify; startTour: ()
           />
         </SettingRow>
       </SettingGroup>
-      <SettingGroup title="引导与教程">
+      <SettingGroup title="界面与引导">
+        <MobileAnimationPreview />
         <SettingRow
           id="setting-tour"
           title="新手教程"

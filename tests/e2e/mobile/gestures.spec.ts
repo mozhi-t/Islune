@@ -125,6 +125,10 @@ test('mobile outlines apply only to actions, leaving navigation and setting link
   await expect(button(page, '恢复默认手势')).toHaveClass(/button--outline/);
   await button(page, '返回设置').tap();
   await button(page, '外观').tap();
+  await expect(button(page, '预览')).toHaveCount(0);
+  await button(page, '返回设置').tap();
+  await button(page, '关于').tap();
+  await button(page, '进入开发者选项').tap();
   await expect(button(page, '预览')).toHaveClass(/button--outline/);
   await expect(button(page, '预览')).toHaveCSS('border-style', 'solid');
 });

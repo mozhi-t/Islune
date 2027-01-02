@@ -21,6 +21,7 @@ export async function start(
     | 'start-in-settings'
     | 'options'
     | 'cache'
+    | 'cache-off'
     | 'late-bars' = 'existing',
 ) {
   await page.addInitScript((mode) => {
@@ -31,6 +32,7 @@ export async function start(
       mode === 'resume' ? { 'onboarding.completed': false, 'onboarding.step': 'plugins' } : {};
     if (mode === 'no-home' || mode === 'start-in-settings')
       values['ui.mobilePreferences'] = { removeHome: true };
+    if (mode === 'cache-off') values['ui.mobilePreferences'] = { retainPluginPages: false };
     if (mode === 'start-in-settings') {
       values['ui.mobileNavigation'] = 'org.example.test/reader';
       values['ui.mobileStartup'] = 'settings';
@@ -224,6 +226,13 @@ export async function start(
                 : { enabled: false, locked: false };
             case 'privacy_status':
               return { captureProtected: false, captureSupported: true };
+            case 'developer_avatar':
+              // The cached image must remain visible even if a refresh has no result.
+              if (args.refresh) {
+                root.dataset.avatarRefresh = 'true';
+                return null;
+              }
+              return 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
             case 'external_open':
               root.dataset.externalUrl = String(args.url);
               return null;

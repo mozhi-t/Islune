@@ -115,7 +115,7 @@ class AndroidHost(private val activity: Activity) : Plugin(activity) {
     private var paneAnimating = false
     private val paneDock = RectF()
     private var paneDockInset = 0.0
-    private var forwarding = false
+    private val pointer = PluginPointer()
     private var back: OnBackPressedCallback? = null
     private var activityEvents: Channel? = null
     private val io = Executors.newSingleThreadExecutor()
@@ -610,22 +610,26 @@ class AndroidHost(private val activity: Activity) : Plugin(activity) {
             .start()
     }
 
-    fun dispatchPluginTouch(event: MotionEvent): Boolean {
+    fun dispatchPluginPointer(event: MotionEvent): Boolean {
         val view = plugin ?: return false
+        val action = event.actionMasked
         val location = IntArray(2).also(view::getLocationOnScreen)
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            val x = event.rawX - location[0]
-            val y = event.rawY - location[1]
-            forwarding = pluginInput && x >= 0 && x < view.width && y >= paneTop && y < view.height &&
-                !paneDock.contains(x, y)
+        val x = event.rawX - location[0]
+        val y = event.rawY - location[1]
+        val hit = pluginInput && x >= 0 && x < view.width && y >= paneTop && y < view.height &&
+            !paneDock.contains(x, y)
+        if (!pointer.accepts(action, hit)) return false
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_SCROLL) {
+            activityEvents?.send(JSObject().put("input", true))
         }
-        if (!forwarding) return false
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) activityEvents?.send(JSObject().put("input", true))
         val copy = MotionEvent.obtain(event)
-        copy.offsetLocation(event.rawX - event.x - location[0], event.rawY - event.y - location[1])
-        view.dispatchTouchEvent(copy)
-        copy.recycle()
-        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) forwarding = false
+        try {
+            copy.offsetLocation(x - event.x, y - event.y)
+            if (action == MotionEvent.ACTION_SCROLL) view.dispatchGenericMotionEvent(copy)
+            else view.dispatchTouchEvent(copy)
+        } finally {
+            copy.recycle()
+        }
         return true
     }
 
@@ -638,7 +642,7 @@ class AndroidHost(private val activity: Activity) : Plugin(activity) {
 
     private fun parkPane(view: WebView) {
         if (plugin === view) {
-            if (forwarding) {
+            if (pointer.cancel()) {
                 val now = SystemClock.uptimeMillis()
                 val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
                 view.dispatchTouchEvent(cancel)
@@ -646,7 +650,6 @@ class AndroidHost(private val activity: Activity) : Plugin(activity) {
             }
             setInput(false)
             plugin = null
-            forwarding = false
             commandFocus.cancel()
             paneVisible = false
             paneWantsInput = false

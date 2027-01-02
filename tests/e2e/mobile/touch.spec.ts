@@ -272,16 +272,11 @@ test('notification and alarm access are separate rows on narrow phones and the t
   await expect(button(page, '重新体验')).toBeVisible();
 });
 
-test('retention keeps the native session on navigation and frees it when turned off', async ({
+test('retention keeps the native session by default and frees it when turned off', async ({
   page,
 }) => {
   await start(page);
   const root = page.locator('html');
-  await button(page, '设置').tap();
-  await button(page, '通用').tap();
-  const toggle = page.locator('#setting-retain-plugin-pages [data-slot="switch-control"]');
-  await toggle.tap();
-  await expect(root).toHaveAttribute('data-preferences', /"retainPluginPages":true/);
   await button(page, '应用').tap();
   await expect(root).toHaveAttribute('data-ready', '1');
   const [{ session }] = JSON.parse((await root.getAttribute('data-routes'))!);
@@ -295,8 +290,21 @@ test('retention keeps the native session on navigation and frees it when turned 
   await expect(root).toHaveAttribute('data-ready', '1');
   await button(page, '设置').tap();
   await button(page, '通用').tap();
-  await toggle.tap();
+  await page.locator('#setting-retain-plugin-pages [data-slot="switch-control"]').tap();
   await expect(root).toHaveAttribute('data-preferences', /"retainPluginPages":false/);
   await expect(root).toHaveAttribute('data-closed-session', session);
   await expect(page.locator('.mobile-plugin-frame')).toHaveCount(0);
+});
+
+test('a saved opt-out still closes the plugin when leaving its page', async ({ page }) => {
+  await start(page, 'cache-off');
+  const root = page.locator('html');
+  await button(page, '应用').tap();
+  await expect(root).toHaveAttribute('data-ready', '1');
+  const [{ session }] = JSON.parse((await root.getAttribute('data-routes'))!);
+  await button(page, '设置').tap();
+  await expect(root).toHaveAttribute('data-closed-session', session);
+  await expect(page.locator('.mobile-plugin-frame')).toHaveCount(0);
+  await button(page, '通用').tap();
+  await expect(page.getByRole('switch', { name: '插件页面缓存' })).not.toBeChecked();
 });

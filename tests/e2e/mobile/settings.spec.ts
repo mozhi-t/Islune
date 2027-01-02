@@ -45,6 +45,7 @@ test('mobile uses the desktop category list, setting panels and default accent',
         '辅助功能',
       ]);
       await expect(panel.locator('#setting-remove-home')).toHaveCount(0);
+      await expect(panel.locator('#setting-startup-preview')).toHaveCount(0);
     }
     if (id === 'about') {
       await expect(panel.locator('.about-version')).toContainText('0.1.0-preview');
@@ -99,6 +100,13 @@ test('Android settings share desktop titles and explain what each preference doe
       await expect(cache).toHaveAccessibleDescription(/切换插件.*返回.*继续操作/);
       await expect(page.locator('#setting-retain-plugin-pages')).not.toContainText(
         /前后台|个插件|分钟/,
+      );
+      await expect(cache).toBeChecked();
+      await page.locator('#setting-retain-plugin-pages [data-slot="switch-control"]').tap();
+      await expect(cache).not.toBeChecked();
+      await expect(page.locator('html')).toHaveAttribute(
+        'data-preferences',
+        /"retainPluginPages":false/,
       );
       await page.locator('#setting-retain-plugin-pages [data-slot="switch-control"]').tap();
       await expect(cache).toBeChecked();
@@ -260,6 +268,75 @@ test('narrow settings fit the viewport and About stacks its mark over the name',
   await expect(button(page, '关于')).toBeInViewport();
 });
 
+test('setting descriptions use the space left by switches and action buttons', async ({ page }) => {
+  await start(page);
+  await button(page, '设置').tap();
+  for (const [section, id] of [
+    ['home-navigation', 'remove-home'],
+    ['data', 'reset-user-data'],
+  ]) {
+    await select(page, section);
+    const row = page.locator('#setting-' + id);
+    for (const width of [320, 360, 390, 430]) {
+      await page.setViewportSize({ width, height: 700 });
+      const result = await row.evaluate((row) => {
+        const p = row.querySelector('p')!;
+        const range = document.createRange();
+        range.selectNodeContents(p);
+        const lines = [...range.getClientRects()];
+        const text = p.getBoundingClientRect();
+        const control = row.children[1].getBoundingClientRect();
+        return {
+          gap: control.left - text.right,
+          unused: lines.length > 1 ? text.right - lines[0].right : 0,
+          overflow: row.scrollWidth - row.clientWidth,
+        };
+      });
+      expect(result.gap).toBeGreaterThanOrEqual(8);
+      expect(result.gap).toBeLessThanOrEqual(14);
+      expect(result.unused).toBeLessThan(28);
+      expect(result.overflow).toBeLessThanOrEqual(1);
+    }
+    await back(page);
+  }
+});
+
+test('about uses the cached developer avatar and keeps both labeled links on the right', async ({
+  page,
+}) => {
+  await start(page);
+  await button(page, '设置').tap();
+  await select(page, 'about');
+  const developer = page.locator('.about-developer');
+  await expect(page.locator('html')).toHaveAttribute('data-avatar-refresh', 'true');
+  const image = developer.locator('.about-avatar img');
+  await expect(image).toBeVisible();
+  await expect(image).toHaveJSProperty('naturalWidth', 1);
+  for (const width of [320, 390, 720]) {
+    await page.setViewportSize({ width, height: 680 });
+    const name = (await developer.locator('strong').boundingBox())!;
+    for (const label of ['GitHub', '作者网站']) {
+      const link = button(page, label);
+      await expect(link).toHaveText('');
+      const box = (await link.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.x).toBeGreaterThan(name.x + name.width);
+      expect(box.y + box.height / 2).toBeCloseTo(name.y + name.height / 2, 0);
+    }
+  }
+  await button(page, 'GitHub').tap();
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-external-url',
+    'https://github.com/mozhi-t',
+  );
+  await button(page, '作者网站').tap();
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-external-url',
+    'http://blog.mozhix.top/',
+  );
+});
+
 test('mobile settings search routes to the split sections including nested developer options', async ({
   page,
 }) => {
@@ -273,6 +350,7 @@ test('mobile settings search routes to the split sections including nested devel
     ['更新检查源', '软件更新', 'update-source'],
     ['主题色', '外观', 'accent-color'],
     ['开发者模式', '开发者选项', 'developer'],
+    ['预览开屏动画', '开发者选项', 'startup-preview'],
     ['插件系统', '开发者选项', 'plugin-system'],
   ]) {
     await button(page, '搜索设置').tap();
