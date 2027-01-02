@@ -19,6 +19,42 @@ const manifest = {
   },
 };
 describe('plugin manifest', () => {
+  it('keeps the original UI as a fallback and validates mobile paths and platform declarations', () => {
+    const entrypoints = { ...manifest.entrypoints, ui: 'ui/index.html', mobileUi: 'ui/phone.html' };
+    const pages = [{ id: 'detail', name: 'Detail', mobilePath: 'ui/phone/detail.html' }];
+    const input = { ...manifest, entrypoints, contributes: { pages } };
+    expect(ManifestSchema.parse(input)).toMatchObject({ entrypoints, contributes: { pages } });
+    expect(ManifestSchema.parse(input).platforms).toBeUndefined();
+    for (const platforms of [['desktop'], ['mobile'], ['desktop', 'mobile']])
+      expect(ManifestSchema.parse({ ...input, platforms }).platforms).toEqual(platforms);
+    for (const platforms of [[], ['ios'], ['mobile', 'mobile']])
+      expect(ManifestSchema.safeParse({ ...input, platforms }).success).toBe(false);
+    for (const path of [
+      'https://example.com/a.html',
+      'ui/../index.html',
+      'phone.html',
+      'ui/main.js',
+      'ui/a.html?x',
+    ]) {
+      expect(
+        ManifestSchema.safeParse({ ...input, entrypoints: { ...entrypoints, mobileUi: path } })
+          .success,
+      ).toBe(false);
+      expect(
+        ManifestSchema.safeParse({
+          ...input,
+          contributes: { pages: [{ ...pages[0], mobilePath: path }] },
+        }).success,
+      ).toBe(false);
+    }
+    expect(ManifestSchema.safeParse({ ...input, entrypoints: manifest.entrypoints }).success).toBe(
+      false,
+    );
+    expect(
+      ManifestSchema.safeParse({ ...input, entrypoints: { ...entrypoints, ui: undefined } })
+        .success,
+    ).toBe(false);
+  });
   it('distinguishes folder-only, full download and an absent preset', () => {
     expect(ManifestSchema.parse(manifest).pluginData).toBeUndefined();
     for (const downloadAll of [true, false]) {

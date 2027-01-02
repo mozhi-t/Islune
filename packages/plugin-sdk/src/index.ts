@@ -46,6 +46,7 @@ export type {
 } from './plugin-data';
 
 export { PluginApiError };
+export { getPluginDevice, type PluginDevice } from './device';
 export { invokePlugin, web, resourcePage, type PluginWebHost } from './web';
 
 export type HostTransport = (request: string) => string;

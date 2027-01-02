@@ -195,6 +195,22 @@ svg {
 .numeric-field-group > input {
   inline-size: 100%;
 }
+/* Keep the same input, constraints and keyboard behavior under both presentations. */
+:root[data-islune-device='mobile'] .numeric-field-group:has(> [slot='decrement']) {
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  min-block-size: 46px;
+}
+:root[data-islune-device='mobile'] .numeric-field-group > button {
+  inline-size: 44px;
+  min-block-size: 44px;
+  padding: 0;
+}
+:root[data-islune-device='mobile'] .numeric-field-group > input {
+  min-inline-size: 0;
+  text-align: center;
+  font-size: 16px;
+  padding-inline: 3px;
+}
 .numeric-field-group[data-disabled] {
   /* Catch pointer presses before they focus a surrounding scroll area. */
   pointer-events: auto;
@@ -477,6 +493,15 @@ body {
   background: var(--surface);
   color: var(--text);
   box-shadow: 0 6px 24px rgb(0 0 0 / 12%);
+}
+:root[data-islune-device='mobile'] .islune-button.icon-button.button--outline {
+  box-shadow: var(--outline-button-shadow);
+  color: var(--outline-button-ink);
+
+  &:disabled {
+    opacity: 0.5;
+    box-shadow: none;
+  }
 }
 .islune-button.icon-button > svg {
   width: 22px;

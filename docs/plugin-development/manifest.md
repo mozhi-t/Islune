@@ -1,5 +1,7 @@
 # Manifest 与插件安装包
 
+桌面与 Android 的界面选择、清单字段和构建示例见[手机适配指南](mobile.md)。
+
 `.islune-plugin` 是 ZIP，根目录必须包含 `manifest.json` 和逻辑入口 WASM。可包含 `database/schema.json`、`ui/`、图标和 README。共享契约在 `@islune/plugin-protocol`，原生宿主使用同包 JSON Schema 再检查路径、命名空间及扩展引用。
 
 Manifest 必填：`id`（反向域名）、`name`、`version`（SemVer）、`systemVersion: "1.1"`、`apiVersion: "1.x"`、`dbNamespace`、`entrypoints.wasm`、`permissions`、`contributes`。扩展组包括 pages、sidebar、widgets、commands、settings、search、resources、events。可执行扩展声明 WASM 导出的 `entrypoint`。主页组件在插件根目录通过 [widgets.json](widgets.md) 声明，由 CLI 写入打包后的 widgets 扩展组。
@@ -33,7 +35,7 @@ CLI 支持 `pack --sign-key publisher.pem --key-id publisher`，使用 Ed25519 �
 
 ### 官方插件的本地开发签名
 
-桌面端默认只接受官方正式签名。在「设置 → 关于 → 开发者选项」开启「开发者模式」后，官方插件包和官方发布清单也可用团队开发密钥签名。正式签名始终有效。第三方更新源、应用更新和正式发布流程的验签规则保持不变。
+桌面端和 Android 端默认只接受官方正式签名。在「设置 → 关于 → 开发者选项」开启「开发者模式」后，官方插件包和官方发布清单也可用团队开发密钥签名。正式签名始终有效。第三方更新源、应用更新和正式发布流程的验签规则保持不变。
 
 团队成员将 Ed25519 开发私钥保存在仓库外，仅通过内部渠道分发。用 PowerShell 将 `$plugin` 设为已构建的官方插件目录，`$key` 设为开发私钥的 PEM 文件路径，然后从主程序仓库根目录运行以下命令。
 
@@ -41,4 +43,4 @@ CLI 支持 `pack --sign-key publisher.pem --key-id publisher`，使用 Ed25519 �
 pnpm plugin pack "$plugin" --sign-key "$key" --key-id islune-official-dev-public-key
 ```
 
-在「设置 → 插件管理」开启「允许安装本地插件包」后导入生成的 `.islune-plugin`。从正式版切换到开发版或切回正式版时，升级仍要求版本号递增。关闭开发者模式会停用开发签名插件并保留数据。重新开启后，可在插件管理中手动启用。离线重装也会按当前模式重新验签。
+在「设置 → 插件管理」导入生成的 `.islune-plugin`。Android 端导入已通过验签的官方包无需打开「允许安装本地插件包」。从正式版切换到开发版或切回正式版时，升级仍要求版本号递增。关闭开发者模式会停用开发签名插件并保留数据。重新开启后，可在插件管理中手动启用。离线重装也会按当前模式重新验签。

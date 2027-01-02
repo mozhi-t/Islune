@@ -295,7 +295,7 @@
 .tile-content .tile-action.islune-button {
   border-radius: inherit;
 }
-:where(.dashboard-grid, .widget-gallery) {
+:where(.dashboard-grid, .widget-gallery, .mobile-grid, .mobile-lesson-demo) {
   .tile-stack,
   .digital {
     width: 100%;
@@ -637,7 +637,7 @@
     font-size: min(23cqh, 17cqw);
   }
 }
-:where(.dashboard-grid, .widget-gallery) {
+:where(.dashboard-grid, .widget-gallery, .mobile-grid, .mobile-lesson-demo) {
   @container (height < 155px) {
     .verse > svg:first-child {
       display: none;
@@ -692,7 +692,7 @@
 .widget .year-grid i {
   border-radius: clamp(2px, 1cqw, 5px);
 }
-:where(.dashboard-grid, .widget-gallery) {
+:where(.dashboard-grid, .widget-gallery, .mobile-grid, .mobile-lesson-demo) {
   @container (height < 160px) {
     .tile-stack.verse {
       padding: 8cqh 7cqw 19cqh;

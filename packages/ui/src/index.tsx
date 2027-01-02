@@ -18,6 +18,7 @@ import { Button, FooterForm, type ButtonProps } from './button';
 import { FieldLabelContext, FieldVariantContext } from './field-context';
 import { Modal } from './modal';
 export { Button, type ButtonProps } from './button';
+export { NumberStepper, type NumberStepperProps } from './number-stepper';
 export { QRCodeSVG } from 'qrcode.react';
 export { IconButton, type IconButtonProps } from './icon-button';
 export { AnimatedHeadingText, AnimatedPageHeading, RollingHeading } from './animated-page-heading';

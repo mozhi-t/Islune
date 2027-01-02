@@ -8,19 +8,52 @@ import tailwindcss from '@tailwindcss/postcss';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 
-/** Plain HTML pages keep working; src/ui.tsx opts into the bundled React entrypoint. */
+const entries = [
+  { source: 'src/ui.tsx', output: 'ui/plugin-ui.js', mobile: false },
+  { source: 'src/ui.mobile.tsx', output: 'ui/plugin-ui.mobile.js', mobile: true },
+];
+
+async function localFile(path) {
+  try {
+    const info = await stat(path);
+    return info.isFile() ? info : undefined;
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+}
+
+// Plain HTML stays valid. When a source entry opts into bundling, an empty
+// or missing generated script should never make it into the package.
+export async function checkPluginBundles(directory) {
+  for (const { source, output } of entries) {
+    if (!(await localFile(join(directory, source)))) continue;
+    const built = await localFile(join(directory, output));
+    if (!built?.size) throw new Error('Missing ' + output + '. Run build before packing.');
+  }
+}
+
 export async function buildPluginUI(directory, manifest) {
-  const entry = join(directory, 'src/ui.tsx');
-  const exists = await stat(entry).then(
-    () => true,
-    (error) => {
-      if (error.code === 'ENOENT') return false;
-      throw error;
-    },
-  );
-  if (!exists) return;
+  let first;
+  const styles = new Map();
+  for (const config of entries) {
+    const result = await bundleUI(directory, manifest, config, styles);
+    first ??= result;
+  }
+  return first;
+}
+
+async function bundleUI(directory, manifest, { source, output, mobile }, styles) {
+  const entry = join(directory, source);
+  if (!(await localFile(entry))) return;
   if (!manifest.entrypoints.ui)
     throw new Error('src/ui.tsx requires entrypoints.ui in manifest.json.');
+  if (
+    mobile &&
+    !manifest.entrypoints.mobileUi &&
+    !manifest.contributes?.pages?.some((page) => page.mobilePath)
+  ) {
+    throw new Error('src/ui.mobile.tsx requires entrypoints.mobileUi or a page mobilePath.');
+  }
   const sdk = resolve(root, 'packages/plugin-sdk/src');
   const sdkRoot = dirname(sdk);
   const sdkPackage = JSON.parse(await readFile(join(sdkRoot, 'package.json'), 'utf8'));
@@ -42,7 +75,7 @@ export async function buildPluginUI(directory, manifest) {
   };
   const result = await build({
     entryPoints: [entry],
-    outfile: join(directory, 'ui/plugin-ui.js'),
+    outfile: join(directory, output),
     bundle: true,
     format: 'esm',
     platform: 'browser',
@@ -73,11 +106,14 @@ export async function buildPluginUI(directory, manifest) {
           builder.onLoad(
             { filter: /[\\/]packages[\\/]ui[\\/]src[\\/]plugin\.css$/ },
             async ({ path }) => {
+              if (styles.has(path)) return styles.get(path);
               const css = await postcss([tailwindcss({ base: root })]).process(
                 await readFile(path, 'utf8'),
                 { from: path },
               );
-              return { contents: css.css, loader: 'css', resolveDir: dirname(path) };
+              const bundled = { contents: css.css, loader: 'css', resolveDir: dirname(path) };
+              styles.set(path, bundled);
+              return bundled;
             },
           );
         },

@@ -1,5 +1,6 @@
 @import './styles.css';
 @import './recipes.css';
+@import './mobile.css';
 
 /* Match the host app's body scale without requiring its shell/layout stylesheet. */
 body {

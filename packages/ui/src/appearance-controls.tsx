@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ComponentProps } from 'react';
 import {
   ColorArea,
   ColorField,
@@ -13,6 +13,7 @@ import {
 } from '@heroui/react';
 import { Monitor, Moon, Pencil, Sun } from 'lucide-react';
 import { Button } from './button';
+import { Modal } from './modal';
 import { accentPresets, accentSelection, themeMode, type ThemeMode } from './appearance';
 import './appearance-controls.css';
 
@@ -81,6 +82,8 @@ function accentOption(color: string, label: string) {
   );
 }
 
+type PickerColor = Parameters<NonNullable<ComponentProps<typeof ColorPicker>['onChange']>>[0];
+
 export function AccentChoice({
   value,
   onChange,
@@ -91,12 +94,14 @@ export function AccentChoice({
   disabled?: boolean;
 }) {
   const current = accentSelection(value);
+  const mobile =
+    typeof document !== 'undefined' && document.documentElement.dataset.isluneDevice === 'mobile';
   const selectTrigger = useRef<HTMLButtonElement>(null);
   const [picker, setPicker] = useState<{ open: boolean; placement: 'left' | 'bottom end' }>({
     open: false,
     placement: 'bottom end',
   });
-  const [draft, setDraft] = useState(current.color);
+  const [draft, setDraft] = useState<PickerColor | string>(current.color);
   function openPicker() {
     const left = selectTrigger.current?.getBoundingClientRect().left ?? 0;
     setDraft(current.color);
@@ -106,6 +111,58 @@ export function AccentChoice({
   function closePicker() {
     setPicker((previous) => ({ ...previous, open: false }));
   }
+
+  // The desktop popover supplies a shared color context. A phone can have
+  // less than 200px on either side of its trigger, especially with the IME open.
+  const binding = mobile
+    ? {
+        value: draft,
+        onChange: (color: PickerColor | null) => {
+          if (color) setDraft(color);
+        },
+      }
+    : {};
+  const fields = (
+    <>
+      <ColorArea
+        {...binding}
+        aria-label="饱和度和亮度"
+        colorSpace="hsb"
+        xChannel="saturation"
+        yChannel="brightness"
+      >
+        <ColorArea.Thumb />
+      </ColorArea>
+      <ColorSlider {...binding} aria-label="色相" colorSpace="hsb" channel="hue">
+        <ColorSlider.Track>
+          <ColorSlider.Thumb />
+        </ColorSlider.Track>
+      </ColorSlider>
+      <ColorField {...binding}>
+        <Label>十六进制颜色</Label>
+        <ColorField.Group variant="secondary">
+          <ColorField.Prefix>
+            <ColorSwatch color={mobile ? draft : undefined} size="xs" />
+          </ColorField.Prefix>
+          <ColorField.Input />
+        </ColorField.Group>
+      </ColorField>
+    </>
+  );
+  const actions = (
+    <>
+      <Button onClick={closePicker}>取消</Button>
+      <Button
+        variant="primary"
+        onClick={() => {
+          onChange(typeof draft === 'string' ? draft : draft.toString('hex'));
+          closePicker();
+        }}
+      >
+        应用颜色
+      </Button>
+    </>
+  );
 
   return (
     <div className="theme-accent-control">
@@ -150,57 +207,48 @@ export function AccentChoice({
           <Pencil size={16} aria-hidden="true" />
         </Button>
       )}
-      <ColorPicker
-        className="contents"
-        value={draft}
-        onChange={(color) => setDraft(color.toString('hex'))}
-      >
-        <ColorPicker.Popover
-          aria-label="自定义主题色"
-          className="theme-color-picker"
-          placement={picker.placement}
-          triggerRef={selectTrigger}
+      {mobile ? (
+        <Modal.Backdrop
           isOpen={picker.open}
           onOpenChange={(open) => {
             if (!open) closePicker();
           }}
+          className="islune-dialog-backdrop"
         >
-          <ColorArea
-            aria-label="饱和度和亮度"
-            colorSpace="hsb"
-            xChannel="saturation"
-            yChannel="brightness"
+          <Modal.Container
+            placement="center"
+            size="sm"
+            scroll="inside"
+            className="islune-dialog-container"
           >
-            <ColorArea.Thumb />
-          </ColorArea>
-          <ColorSlider aria-label="色相" colorSpace="hsb" channel="hue">
-            <ColorSlider.Track>
-              <ColorSlider.Thumb />
-            </ColorSlider.Track>
-          </ColorSlider>
-          <ColorField>
-            <Label>十六进制颜色</Label>
-            <ColorField.Group variant="secondary">
-              <ColorField.Prefix>
-                <ColorSwatch size="xs" />
-              </ColorField.Prefix>
-              <ColorField.Input />
-            </ColorField.Group>
-          </ColorField>
-          <div className="flex justify-end gap-2">
-            <Button onClick={closePicker}>取消</Button>
-            <Button
-              variant="primary"
-              onClick={() => {
-                onChange(draft);
-                closePicker();
-              }}
-            >
-              应用颜色
-            </Button>
-          </div>
-        </ColorPicker.Popover>
-      </ColorPicker>
+            <Modal.Dialog className="dialog-content dialog-compact">
+              <Modal.Header className="dialog-header">
+                <Modal.Heading>自定义主题色</Modal.Heading>
+              </Modal.Header>
+              <Modal.Body className="dialog-body">
+                <div className="theme-color-picker theme-color-fields">{fields}</div>
+              </Modal.Body>
+              <Modal.Footer className="dialog-footer">{actions}</Modal.Footer>
+            </Modal.Dialog>
+          </Modal.Container>
+        </Modal.Backdrop>
+      ) : (
+        <ColorPicker className="contents" value={draft} onChange={setDraft}>
+          <ColorPicker.Popover
+            aria-label="自定义主题色"
+            className="theme-color-picker"
+            placement={picker.placement}
+            triggerRef={selectTrigger}
+            isOpen={picker.open}
+            onOpenChange={(open) => {
+              if (!open) closePicker();
+            }}
+          >
+            {fields}
+            <div className="flex justify-end gap-2">{actions}</div>
+          </ColorPicker.Popover>
+        </ColorPicker>
+      )}
     </div>
   );
 }

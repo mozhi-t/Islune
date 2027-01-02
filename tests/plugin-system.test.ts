@@ -120,6 +120,26 @@ it('verifies a signed catalog from a configurable publisher and rejects modified
     write('manifest.json.sig', sign(null, Buffer.from(manifest), privateKey).toString('base64'));
     const valid = validate();
     expect(valid.status, valid.stderr).toBe(0);
+    // Even a correctly signed archive must agree with the catalog's target devices.
+    const checkPlatforms = (listed: string[], packaged: string[]) => {
+      const entry = JSON.parse(catalog);
+      entry.plugins[0].platforms = listed;
+      const content = JSON.stringify(entry);
+      const release = JSON.parse(manifest);
+      release.officialCatalogSha256 = hash(content);
+      release.plugins[0].platforms = packaged;
+      const bytes = JSON.stringify(release);
+      write('catalog.json', content);
+      write('manifest.json', bytes);
+      write('manifest.json.sig', sign(null, Buffer.from(bytes), privateKey).toString('base64'));
+      return validate();
+    };
+    expect(checkPlatforms(['desktop'], ['desktop']).status).toBe(0);
+    expect(checkPlatforms(['mobile'], ['desktop']).stderr).toContain('Plugin metadata differs');
+    expect(checkPlatforms(['mobile', 'mobile'], ['mobile', 'mobile']).stderr).toContain(
+      'Invalid plugin platforms',
+    );
+    write('catalog.json', catalog);
     const mismatch = manifest.replace('"systemVersion":"1.0"', '"systemVersion":"2.0"');
     write('manifest.json', mismatch);
     write('manifest.json.sig', sign(null, Buffer.from(mismatch), privateKey).toString('base64'));

@@ -213,6 +213,27 @@
   corner-shape: round;
 }
 
+.theme-color-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 6px;
+}
+
+.theme-color-fields .color-area {
+  width: 100%;
+  max-width: none;
+  height: clamp(88px, 27dvh, 240px);
+  aspect-ratio: auto;
+}
+
+.theme-color-fields .color-slider,
+.theme-color-fields .color-field {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}
+
 @media (pointer: coarse) {
   .theme-accent-control .select__trigger,
   .theme-accent-control > button {

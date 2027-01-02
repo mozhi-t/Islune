@@ -59,3 +59,5 @@ Desktop.ini
 .impeccable/review/
 .impeccable/hook.cache.json
 **/.impeccable/surfaces/
+**/ui/plugin-ui.mobile.js
+**/ui/plugin-ui.mobile.css

@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { build as esbuild, transform } from 'esbuild';
 import { assertHostImport, hostInterface } from './host-interface.mjs';
 import { assertExportContract } from './export-contract.mjs';
-import { buildPluginUI } from './ui-build.mjs';
+import { buildPluginUI, checkPluginBundles } from './ui-build.mjs';
 import { zipSync, strToU8 } from 'fflate';
 import {
   ManifestSchema,
@@ -170,7 +170,14 @@ async function validate(dir, requireWasm = true) {
         .map((item) => item.name),
     );
   }
-  if (manifest.entrypoints.ui) await stat(join(dir, manifest.entrypoints.ui));
+  for (const file of [
+    manifest.entrypoints.ui,
+    manifest.entrypoints.mobileUi,
+    ...manifest.contributes.pages.flatMap((page) => [page.path, page.mobilePath]),
+  ]) {
+    if (file && !(await stat(join(dir, file))).isFile()) throw new Error('Invalid page: ' + file);
+  }
+  if (requireWasm) await checkPluginBundles(dir);
   return { manifest, schema };
 }
 
