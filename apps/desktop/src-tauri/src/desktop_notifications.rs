@@ -1,7 +1,7 @@
 use std::{io, sync::Mutex, time::Duration};
 
 use chrono::{DateTime, Local, TimeZone};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
 use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl, WebviewWindow,
@@ -13,7 +13,8 @@ use tauri_plugin_notification::NotificationExt;
 use crate::{
     commands::blocking,
     core::error::{CoreError, CoreResult},
-    notification_disturb::{PREFERENCES, disturb_at},
+    notification_disturb::{PREFERENCES, muted_at},
+    notification_message::Message,
     privacy_password,
     state::AppState,
     storage_maintenance::Activity,
@@ -38,12 +39,7 @@ enum Delivery {
 }
 
 fn delivery<T: TimeZone>(preferences: &Value, now: &DateTime<T>) -> Delivery {
-    if preferences["enabled"] == false
-        || disturb_at(preferences, now).active()
-        || preferences["pauseUntil"]
-            .as_i64()
-            .is_some_and(|until| until > now.timestamp_millis())
-    {
+    if muted_at(preferences, now) {
         Delivery::Muted
     } else if preferences["channel"] == "application" {
         Delivery::Application
@@ -105,17 +101,6 @@ pub(crate) async fn notification_snapshot(
     Ok(json!({"unread":unread,"muted":muted,"pending":std::mem::take(&mut *pending)}))
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct Message {
-    title: String,
-    body: String,
-    temporary: bool,
-    kind: Option<String>,
-    priority: Option<u8>,
-    delay: Option<u64>,
-}
-
 #[tauri::command]
 pub(crate) async fn notification_send(
     app: AppHandle,
@@ -131,22 +116,7 @@ pub(crate) async fn send_from_ui(
     plugin_id: Option<String>,
     message: Message,
 ) -> CoreResult<bool> {
-    let delay = message.delay.unwrap_or_default();
-    if message.title.trim().is_empty()
-        || message.title.len() > 1024
-        || message.body.len() > 8192
-        || (plugin_id.is_some() && delay > 0)
-        || delay > 86400
-        || message.priority.is_some_and(|p| p > 9)
-    {
-        return Err(CoreError::new(
-            "INVALID_NOTIFICATION",
-            "请检查通知标题、正文、优先级和延迟时间",
-        ));
-    }
-    if delay > 0 {
-        tokio::time::sleep(Duration::from_secs(delay)).await;
-    }
+    message.wait_for_delivery(plugin_id.is_some()).await?;
     let _activity = app
         .state::<crate::storage_maintenance::Normal>()
         .activity()?;
@@ -163,8 +133,7 @@ pub(crate) async fn send_from_ui(
             crate::core::database::require_permission(&connection, id, "notifications.send")?;
         }
     }
-    let notice = json!({"id":uuid::Uuid::new_v4(), "title":message.title,"body":message.body,
-        "pluginId":plugin_id, "kind":message.kind, "priority":message.priority, "temporary":message.temporary});
+    let notice = message.into_notice(plugin_id);
     dispatch(app, &state, notice, Some(label)).await
 }
 

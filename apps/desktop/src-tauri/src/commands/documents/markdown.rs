@@ -6,6 +6,14 @@ use crate::core::error::{CoreError, CoreResult};
 
 const MAX_IMAGE_REFERENCES: usize = 500;
 
+pub(super) fn supported_image(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+        || bytes.starts_with(b"\xff\xd8\xff")
+        || bytes.starts_with(b"GIF87a")
+        || bytes.starts_with(b"GIF89a")
+        || (bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP")
+}
+
 #[derive(Debug)]
 pub(super) struct ImageReference {
     pub range: Range<usize>,
@@ -16,13 +24,17 @@ pub(super) struct ImageReference {
 
 impl ImageReference {
     pub fn replacement(&self, id: &str) -> String {
+        self.with_destination(&format!("islune://attachment/{id}"))
+    }
+
+    pub fn with_destination(&self, destination: &str) -> String {
         let alt = escape(&self.alt, false);
         let title = if self.title.is_empty() {
             String::new()
         } else {
             format!(" \"{}\"", escape(&self.title, true))
         };
-        format!("![{alt}](islune://attachment/{id}{title})")
+        format!("![{alt}]({destination}{title})")
     }
 }
 
@@ -50,12 +62,21 @@ pub(super) fn images(source: &str) -> CoreResult<Vec<ImageReference>> {
     let mut result = Vec::new();
     let mut current: Option<ImageReference> = None;
     let mut depth = 0usize;
+    let mut destination_bytes = 0usize;
     for (event, range) in Parser::new(source).into_offset_iter() {
         match event {
             Event::Start(Tag::Image {
                 dest_url, title, ..
             }) => {
                 if current.is_none() {
+                    // One reference definition can be expanded hundreds of times.
+                    destination_bytes = destination_bytes.saturating_add(dest_url.len());
+                    if destination_bytes > 32 * 1024 * 1024 {
+                        return Err(CoreError::new(
+                            "LIMIT_EXCEEDED",
+                            "图片引用总长度超过 32 MiB",
+                        ));
+                    }
                     current = Some(ImageReference {
                         range,
                         destination: dest_url.into_string(),

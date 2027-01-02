@@ -138,7 +138,6 @@ const ROOT_KEY_PREFIX: &str = "ISLUNE-RK1-";
 const ROOT_KEY_BYTES: usize = 16 + 32;
 const CHECK_BYTES: usize = 8;
 
-#[cfg(any(test, not(target_os = "android")))]
 pub(crate) fn display_root_key(json: &str) -> CoreResult<String> {
     let (vault, key) = import_key(json, None)?;
     let vault = uuid::Uuid::parse_str(&vault).map_err(|_| authentication_error())?;

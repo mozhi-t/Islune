@@ -20,6 +20,7 @@ import type {
   SearchResult,
 } from '@islune/plugin-protocol';
 import { call, type PluginInfo } from '../services/core';
+import { useRecentContent } from '../services/recent';
 import { useAppStore } from '../stores/app';
 import { PanelTour } from '../app/onboarding/PanelTour';
 import { useNavigation } from '../plugin-system/registry';
@@ -111,37 +112,7 @@ export function CommandPalette() {
     enabled: store.commandOpen,
     retry: false,
   });
-  const sources =
-    providers.data
-      ?.filter(
-        (p) =>
-          p.enabled &&
-          p.procedures?.includes('recent') &&
-          p.grantedPermissions?.includes('storage.own'),
-      )
-      .map((p) => p.id) ?? [];
-  const recent = useQuery({
-    queryKey: ['recent-command', sources],
-    enabled: store.commandOpen && !query && sources.length > 0,
-    queryFn: async () => {
-      const groups = await Promise.all(
-        sources.map(async (id) => {
-          const rows = await call<SearchResult[]>('plugin_procedure', {
-            id,
-            name: 'recent',
-            payload: {},
-            readOnly: true,
-          }).catch(() => []);
-          if (!Array.isArray(rows)) return [];
-          return rows
-            .slice(0, 8)
-            .filter((row) => typeof row?.id === 'string' && typeof row.title === 'string')
-            .map((row) => ({ ...row, pluginId: id }));
-        }),
-      );
-      return groups.flat().slice(0, 8);
-    },
-  });
+  const recent = useRecentContent(providers.data, store.commandOpen && !query);
   const searchData = query && query === debounced ? results.data : undefined;
   const searching = !!query && (query !== debounced || results.isFetching);
   const searchError = query === debounced ? results.error?.message : undefined;

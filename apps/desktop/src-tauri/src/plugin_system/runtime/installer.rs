@@ -230,19 +230,26 @@ fn inspect_staging(
     developer_mode: bool,
 ) -> CoreResult<PreparedPackage> {
     let manifest = PluginManifest::parse(&fs::read(staging.path().join("manifest.json"))?)?;
+    if !super::manifest::supports_platform(manifest.platforms.as_deref()) {
+        return Err(invalid("此插件尚不支持当前设备"));
+    }
     let wasm = fs::read(staging.path().join(&manifest.entrypoints.wasm))?;
     if !wasm.starts_with(b"\0asm\x01\0\0\0") {
         return Err(invalid("插件逻辑入口不是有效的 WebAssembly 模块"));
     }
-    if let Some(ui) = &manifest.entrypoints.ui
-        && !staging.path().join(ui).is_file()
+    if [&manifest.entrypoints.ui, &manifest.entrypoints.mobile_ui]
+        .into_iter()
+        .flatten()
+        .any(|ui| !staging.path().join(ui).is_file())
     {
         return Err(invalid("插件页面入口文件不存在"));
     }
     if let Some(groups) = manifest.contributes.as_object() {
         for item in groups.values().filter_map(Value::as_array).flatten() {
-            if let Some(path) = item["path"].as_str()
-                && !staging.path().join(path).is_file()
+            if ["path", "mobilePath"]
+                .iter()
+                .filter_map(|key| item[*key].as_str())
+                .any(|path| !staging.path().join(path).is_file())
             {
                 return Err(invalid("插件扩展入口文件不存在"));
             }

@@ -4,7 +4,6 @@ impl SyncCore {
     pub async fn run_scheduled(&self) -> CoreResult<()> {
         let sync = self.run_scheduled_sync().await;
         let backups = self.run_scheduled_backups().await;
-        #[cfg(not(target_os = "android"))]
         if let Err(error) = self.run_scheduled_snapshot().await {
             log::warn!("Scheduled sync snapshot: {}", error.code);
         }

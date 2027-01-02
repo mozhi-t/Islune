@@ -1,17 +1,21 @@
+#[cfg(not(target_os = "android"))]
+use crate::core::sync_core::RestoreRequest;
 use crate::{
     core::{
         error::CoreResult,
         sync_core::{
             BackupScheduleUpdate, ConfigureSync, PassphraseChange, PassphraseVerification,
-            RestoreRequest, StorageVerificationRequest, VerificationOutcome,
+            StorageVerificationRequest, VerificationOutcome,
         },
     },
     state::AppState,
 };
 use serde_json::Value;
+#[cfg(not(target_os = "android"))]
 use std::sync::atomic::{AtomicU8, Ordering};
 use tauri::{Emitter, Manager, State, WebviewWindow};
 use uuid::Uuid;
+#[cfg(not(target_os = "android"))]
 use zeroize::Zeroizing;
 #[tauri::command]
 pub fn sync_status(
@@ -109,7 +113,10 @@ pub(crate) async fn storage_verify(
         })
         .await?;
     if matches!(outcome, VerificationOutcome::Restarting) {
+        #[cfg(not(target_os = "android"))]
         window.app_handle().request_restart();
+        #[cfg(target_os = "android")]
+        crate::android::restart(window.app_handle()).await?;
     }
     exit_request.set_protected(matches!(
         outcome,
@@ -171,6 +178,7 @@ pub async fn backup_now(
 ) -> CoreResult<Value> {
     Ok(serde_json::to_value(state.sync.backup_now().await?)?)
 }
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub async fn backup_list(
     _activity: crate::storage_maintenance::Activity,
@@ -185,6 +193,7 @@ pub async fn backup_list(
         Ok(serde_json::to_value(state.sync.list_backups()?)?)
     }
 }
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub async fn backup_delete_snapshot(
     _activity: crate::storage_maintenance::Activity,
@@ -195,6 +204,7 @@ pub async fn backup_delete_snapshot(
     super::blocking(move || sync.delete_local_snapshot(&backup_id)).await
 }
 
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub async fn backup_restore(
     _activity: crate::storage_maintenance::Activity,
@@ -231,6 +241,7 @@ pub async fn backup_restore(
     let _ = window.app_handle().emit("data-changed", ());
     Ok(value)
 }
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub async fn backup_export(
     _activity: crate::storage_maintenance::Activity,

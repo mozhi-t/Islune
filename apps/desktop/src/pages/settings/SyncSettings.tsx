@@ -127,7 +127,13 @@ function IntervalSetting({
   );
 }
 
-export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStatus> }) {
+export function SyncSettings({
+  status,
+  formatTime = (value) => value,
+}: {
+  status: ReturnType<typeof useSyncStatus>;
+  formatTime?: (value: string) => string;
+}) {
   const store = useAppStore();
   const client = useQueryClient();
   const developer = useDeveloperOptions();
@@ -303,7 +309,7 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
       '存储源已删除',
     );
   }
-  const lastSync = status.data?.lastSyncAt || '尚未同步';
+  const lastSync = status.data?.lastSyncAt ? formatTime(status.data.lastSyncAt) : '尚未同步';
   const lastSyncIssues = status.data?.lastSyncIssues;
   return (
     <>
@@ -591,13 +597,22 @@ export function SyncSettings({ status }: { status: ReturnType<typeof useSyncStat
                 立即备份
               </Button>
             </SettingRow>
-            <SettingRow title="上次本地备份" description={status.data.lastBackupAt || '尚未备份'} />
+            <SettingRow
+              title="上次本地备份"
+              description={
+                status.data.lastBackupAt ? formatTime(status.data.lastBackupAt) : '尚未备份'
+              }
+            />
             {status.data.localBackupError && (
               <div className="error-panel">本地备份失败。{status.data.localBackupError}</div>
             )}
             <SettingRow
               title="上次云端备份"
-              description={status.data.lastCloudBackupAt || '尚未备份'}
+              description={
+                status.data.lastCloudBackupAt
+                  ? formatTime(status.data.lastCloudBackupAt)
+                  : '尚未备份'
+              }
             />
             {status.data.cloudBackupError && (
               <div className="error-panel">云端备份失败。{status.data.cloudBackupError}</div>

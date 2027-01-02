@@ -1,4 +1,4 @@
-import { PLUGIN_SYSTEM } from '@islune/plugin-protocol/system';
+import { settingCopy } from '../settings/setting-copy';
 import { prepareCardDissolve } from '../../app/card-particles';
 import { useMarketTourLauncher } from '../../app/onboarding/useMarketTour';
 import { useCallback, useEffect, useState } from 'react';
@@ -10,9 +10,6 @@ import {
   Badge,
   Button,
   ButtonGroup,
-  Checkbox,
-  Dialog,
-  DialogFooter,
   Dropdown,
   Label,
   PageLoading,
@@ -27,6 +24,7 @@ import { call, settings } from '../../services/core';
 import { useAppStore } from '../../stores/app';
 import { PluginDataControls } from '../../plugin-system/PluginData';
 import { PermissionChoices, PluginIdentity, PluginSearch } from './PluginControls';
+import { UninstallPluginDialog } from './UninstallPluginDialog';
 import { usePluginInstall } from './PluginInstall';
 import { PluginSettingsPanel } from './PluginSettingsPanel';
 import { CheckCatalogPluginUpdatesButton, useCatalogPluginUpdates } from './CatalogPluginUpdates';
@@ -86,7 +84,6 @@ export default function Plugins() {
   } = usePluginInstall(list, allowThirdParty && plugins.isSuccess, { buttonVariant: 'outline' });
   const [search, setSearch] = useState('');
   const [panel, setPanel] = useState<ManagementPanel | null>(null);
-  const [purge, setPurge] = useState(false);
   const [busy, setBusy] = useState(false);
   const current = list.find((plugin) => plugin.id === panel?.id);
   const permissionPanel = panel?.action === 'permissions' ? panel : null;
@@ -122,7 +119,6 @@ export default function Plugins() {
       });
       return;
     }
-    setPurge(false);
     setPanel({ action, id: plugin.id });
   }
   function closePermissions() {
@@ -173,42 +169,27 @@ export default function Plugins() {
   return (
     <>
       <QueryError retryVariant="outline" error={preferences.error} retry={preferences.refetch} />
-      <SettingGroup
-        title="插件市场与更新"
-        description={PLUGIN_SYSTEM.name + ' ' + PLUGIN_SYSTEM.version}
-      >
-        <SettingRow
-          id="setting-plugin-market"
-          title="插件市场"
-          description="浏览已登记的插件和本地安装包"
-        >
+      <SettingGroup title="插件市场与更新">
+        <SettingRow id="setting-plugin-market" {...settingCopy.market}>
           <Button variant="outline" onClick={openMarket} disabled={disabled}>
             浏览
           </Button>
         </SettingRow>
-        <SettingRow
-          id="setting-third-party-plugins"
-          title="允许安装本地插件包"
-          description="允许导入本地包、从离线缓存恢复插件，并检查已配置的第三方签名源"
-        >
+        <SettingRow id="setting-third-party-plugins" {...settingCopy.localPackages}>
           <Toggle
             checked={allowThirdParty}
             disabled={!native || preferences.isPending || disabled}
             onChange={(value) => updatePreference({ allowThirdParty: value })}
           />
         </SettingRow>
-        <SettingRow
-          id="setting-plugin-update-check"
-          title="自动检测插件更新"
-          description="定期检查已授权的发布源和本地市场目录中的新版本"
-        >
+        <SettingRow id="setting-plugin-update-check" {...settingCopy.autoUpdate}>
           <Toggle
             checked={autoCheckUpdates}
             disabled={!native || preferences.isPending || disabled}
             onChange={(value) => updatePreference({ autoCheckUpdates: value })}
           />
         </SettingRow>
-        <SettingRow id="setting-catalog-plugin-updates" title="目录插件更新">
+        <SettingRow id="setting-catalog-plugin-updates" {...settingCopy.catalogUpdates}>
           <CheckCatalogPluginUpdatesButton />
         </SettingRow>
       </SettingGroup>
@@ -369,57 +350,27 @@ export default function Plugins() {
           />
         </Sheet>
       )}
-      <Dialog
-        closeButtonVariant="outline"
-        open={Boolean(current && panel?.action === 'uninstall')}
-        onOpenChange={(open) => {
-          if (!open && !busy) setPanel(null);
+      <UninstallPluginDialog
+        name={panel?.action === 'uninstall' ? current?.name : undefined}
+        busy={busy}
+        onClose={() => setPanel(null)}
+        onConfirm={(purge) => {
+          if (!current) return;
+          void run(
+            async () => {
+              const row = document.querySelector<HTMLElement>(
+                '.installed-plugins-table [data-plugin-id="' + CSS.escape(current.id) + '"]',
+              );
+              const play = row && prepareCardDissolve(row);
+              await call('plugin_uninstall', { id: current.id, purge });
+              play?.();
+              setPanel(null);
+              await plugins.refetch();
+            },
+            purge ? '插件及其数据已清除' : '插件已卸载，数据已保留',
+          );
         }}
-        title={`卸载${current?.name ?? '插件'}`}
-        description={
-          purge
-            ? '卸载将清除插件设置、业务数据和本机专属文件夹。云端文件和已有备份会保留。'
-            : '保留数据和设置，重新安装后可继续使用。'
-        }
-      >
-        <Checkbox
-          className="plugin-permission"
-          aria-label="保留插件数据和设置"
-          checked={!purge}
-          disabled={busy}
-          onChange={(event) => setPurge(!event.target.checked)}
-        >
-          保留插件数据和设置
-        </Checkbox>
-        <DialogFooter>
-          <Button variant="outline" disabled={busy} onClick={() => setPanel(null)}>
-            取消
-          </Button>
-          <Button
-            variant="outline"
-            outlineTone="danger"
-            busy={busy}
-            onClick={() =>
-              current &&
-              void run(
-                async () => {
-                  const row = document.querySelector<HTMLElement>(
-                    '.installed-plugins-table [data-plugin-id="' + CSS.escape(current.id) + '"]',
-                  );
-                  const play = row && prepareCardDissolve(row);
-                  await call('plugin_uninstall', { id: current.id, purge });
-                  play?.();
-                  setPanel(null);
-                  await plugins.refetch();
-                },
-                purge ? '插件及其数据已清除' : '插件已卸载，数据已保留',
-              )
-            }
-          >
-            确认卸载
-          </Button>
-        </DialogFooter>
-      </Dialog>
+      />
       {dialog}
     </>
   );

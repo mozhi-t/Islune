@@ -1,6 +1,7 @@
 use std::sync::Mutex;
 
 use tauri::{AppHandle, Emitter, Manager};
+#[cfg(not(target_os = "android"))]
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use uuid::Uuid;
 
@@ -93,10 +94,14 @@ pub(super) fn block_exit(app: &AppHandle) -> bool {
         return false;
     }
     if let Some(window) = app.get_webview_window("main") {
+        #[cfg(not(target_os = "android"))]
         let _ = window.show();
+        #[cfg(not(target_os = "android"))]
         let _ = window.set_focus();
         let _ = window.emit("storage-verification-exit-blocked", WARNING);
-    } else {
+    }
+    #[cfg(not(target_os = "android"))]
+    if app.get_webview_window("main").is_none() {
         app.dialog()
             .message(WARNING)
             .title("暂时无法退出 Islune")

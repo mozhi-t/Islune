@@ -4,23 +4,23 @@ import type { Location } from 'react-router';
 const retentionTime = 10 * 60_000;
 export const maxPluginPages = 5;
 
-interface PluginVisit {
+interface PluginVisit<T> {
   key: string;
   pluginId: string;
-  location: Location;
+  location: T;
 }
 
-interface RetainedVisit extends PluginVisit {
+interface RetainedVisit<T> extends PluginVisit<T> {
   expiresAt: number;
 }
 
-export function useRetainedPluginPages(
+export function useRetainedPluginPages<T = Location>(
   enabled: boolean,
-  active: PluginVisit | undefined,
+  active: PluginVisit<T> | undefined,
   available: ReadonlySet<string>,
   limit: number,
 ) {
-  const [state, setState] = useState<{ active?: PluginVisit; recent: RetainedVisit[] }>({
+  const [state, setState] = useState<{ active?: PluginVisit<T>; recent: RetainedVisit<T>[] }>({
     active,
     recent: [],
   });

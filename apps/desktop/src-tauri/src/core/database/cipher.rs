@@ -215,7 +215,6 @@ pub(crate) fn publish(file: tempfile::NamedTempFile, path: &Path, replace: bool)
     sync_parent(path)
 }
 
-#[cfg(not(target_os = "android"))]
 pub(crate) fn replace_path(source: &Path, destination: &Path) -> CoreResult<()> {
     #[cfg(windows)]
     move_file(source, destination, true)?;

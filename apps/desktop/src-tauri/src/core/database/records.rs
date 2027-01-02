@@ -231,10 +231,11 @@ pub(super) fn purge_plugin_data(connection: &rusqlite::Connection, id: &str) -> 
 
 fn dashboard_images(layout: &Value) -> std::collections::HashSet<&str> {
     let mut ids = std::collections::HashSet::new();
-    let Some(tiles) = layout["board"].as_array() else {
-        return ids;
-    };
-    for tile in tiles {
+    for tile in ["board", "portrait", "landscape"]
+        .iter()
+        .filter_map(|key| layout[*key].as_array())
+        .flatten()
+    {
         if tile["pluginId"] == "system" && tile["widgetId"] == "photo" {
             let settings = &tile["settings"];
             if let Some(images) = settings["images"].as_array() {
@@ -292,7 +293,10 @@ impl Database {
             .optional()?;
         let time = now();
         let mut paths = Vec::new();
-        if layout["board"].is_array() {
+        if ["board", "portrait", "landscape"]
+            .iter()
+            .any(|key| layout[*key].is_array())
+        {
             let previous = existing
                 .as_ref()
                 .map(|(_, _, raw)| serde_json::from_str::<Value>(raw))
@@ -302,7 +306,25 @@ impl Database {
             // Also cover imports removed during editing before the first save.
             candidates.extend(discarded_images.iter().map(String::as_str));
             let live = dashboard_images(&layout);
-            for image in candidates.difference(&live) {
+            candidates.retain(|image| !live.contains(image));
+            // A photo can be reused across orientations or dashboard IDs.
+            // Check all surviving layouts in this transaction before reclaiming it.
+            if !candidates.is_empty() {
+                let mut statement = transaction.prepare(
+                    "SELECT layouts FROM core_dashboards WHERE id<>?1 AND deleted_at IS NULL",
+                )?;
+                let rows = statement.query_map([id], |row| row.get::<_, String>(0))?;
+                for row in rows {
+                    let other: Value = serde_json::from_str(&row?)?;
+                    for image in dashboard_images(&other) {
+                        candidates.remove(image);
+                    }
+                    if candidates.is_empty() {
+                        break;
+                    }
+                }
+            }
+            for image in candidates {
                 let path: Option<String> = transaction.query_row(
                     "UPDATE core_attachments SET deleted_at=?2
                      WHERE id=?1 AND plugin_id='core.dashboard' AND deleted_at IS NULL RETURNING path",

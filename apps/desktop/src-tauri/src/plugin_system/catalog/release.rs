@@ -22,6 +22,11 @@ struct CatalogEntry {
     // Early v2 releases predate the plugin system declaration. Recognize them
     // for diagnostics, but never guess a version or offer their packages.
     system_version: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "crate::core::plugin::manifest::deserialize_platforms"
+    )]
+    platforms: Option<Vec<crate::core::plugin::manifest::Platform>>,
     description: String,
     minimum_host_version: Version,
 }
@@ -117,6 +122,7 @@ fn with_catalog(manifest: ReleaseManifest, catalog: Option<&[u8]>) -> CoreResult
             id: entry.id,
             name: entry.name,
             version: entry.version,
+            platforms: entry.platforms,
             system_version: entry.system_version.ok_or_else(|| {
                 failure("当前发布的插件未声明插件系统版本，暂时无法安装。请等待兼容版本发布。")
             })?,
@@ -195,6 +201,45 @@ mod tests {
         assert!(bounded.supports_host(&Version::parse("0.1.1-beta.1").unwrap()));
         assert!(bounded.supports_host(&Version::new(0, 1, 1)));
         assert_eq!(bounded.changes_en.as_ref().unwrap().added, ["Added"]);
+    }
+
+    #[test]
+    fn signed_catalog_platforms_must_match_and_filter_each_device() {
+        let (mut manifest, catalog) = batch();
+        let mut catalog: Value = serde_json::from_slice(&catalog).unwrap();
+        let parse = |mut manifest: Value, catalog: &Value| {
+            let bytes = serde_json::to_vec(catalog).unwrap();
+            manifest["officialCatalogSha256"] = json!(hex::encode(Sha256::digest(&bytes)));
+            parse_manifest(manifest, Some(&bytes), None)
+        };
+        manifest["plugins"][0]["platforms"] = json!(["desktop"]);
+        assert!(parse(manifest.clone(), &catalog).is_err());
+        for doc in [&mut manifest, &mut catalog] {
+            doc["plugins"][0]["platforms"] = json!(["desktop"]);
+            doc["plugins"][1]["platforms"] = json!(["mobile"]);
+        }
+        let packages = parse(manifest.clone(), &catalog).unwrap().plugins;
+        let host = Version::new(1, 0, 0);
+        assert_eq!(
+            packages[0].supports_host(&host),
+            !cfg!(target_os = "android")
+        );
+        assert_eq!(
+            packages[1].supports_host(&host),
+            cfg!(target_os = "android")
+        );
+        assert!(packages[2].supports_host(&host));
+        for invalid in [
+            Value::Null,
+            json!([]),
+            json!(["mobile", "mobile"]),
+            json!(["tablet"]),
+        ] {
+            for doc in [&mut manifest, &mut catalog] {
+                doc["plugins"][0]["platforms"] = invalid.clone();
+            }
+            assert!(parse(manifest.clone(), &catalog).is_err());
+        }
     }
 
     #[test]

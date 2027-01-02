@@ -7,6 +7,7 @@ mod frontend_assets;
 #[path = "../../installed-storage.rs"]
 mod installed_storage;
 mod notification_disturb;
+mod notification_message;
 mod plugin_system;
 use plugin_system::{catalog as catalog_plugin_updates, surface as plugin_webview};
 mod privacy_password;
@@ -348,7 +349,7 @@ pub fn run() {
                 commands::plugins::plugin_data_decide,
                 commands::plugins::plugin_market_open,
                 commands::plugins::plugin_market_catalog,
-                commands::plugins::plugin_catalog_restore,
+                catalog_plugin_updates::plugin_catalog_restore,
                 catalog_plugin_updates::plugin_catalog_browse,
                 catalog_plugin_updates::onboarding_catalog,
                 catalog_plugin_updates::onboarding_install_plugin,

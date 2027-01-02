@@ -378,6 +378,14 @@ pub(super) fn allows(app: &AppHandle, command: &str) -> bool {
         )
 }
 
+#[cfg(target_os = "android")]
+fn notify_locked(app: &AppHandle, status: Status, _reveal: bool) -> CoreResult<()> {
+    crate::android::plugins::close_invalid_windows(app);
+    app.emit_to("main", "privacy-password-locked", status)
+        .map_err(|_| unavailable())
+}
+
+#[cfg(not(target_os = "android"))]
 fn notify_locked(app: &AppHandle, status: Status, reveal: bool) -> CoreResult<()> {
     let handle = app.clone();
     app.run_on_main_thread(move || {

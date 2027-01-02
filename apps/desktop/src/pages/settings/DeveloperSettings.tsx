@@ -1,4 +1,6 @@
 import { toast } from '../../services/feedback';
+import { PLUGIN_SYSTEM } from '@islune/plugin-protocol/system';
+import { settingCopy } from './setting-copy';
 import { lazy, Suspense, useCallback, useState } from 'react';
 import { getVersion } from '@tauri-apps/api/app';
 import { isTauri } from '@tauri-apps/api/core';
@@ -90,11 +92,7 @@ export function DeveloperSettings() {
     <>
       <QueryError retryVariant="outline" error={preference.error} retry={preference.refetch} />
       <SettingGroup title="常规">
-        <SettingRow
-          id="setting-developer-mode"
-          title="开发者模式"
-          description="开启后可使用下方选项，官方插件可使用正式签名或开发签名。关闭时会停用开发签名插件，保留其数据。"
-        >
+        <SettingRow id="setting-developer-mode" {...settingCopy.developerMode}>
           <Toggle
             checked={enabled}
             disabled={!desktop || !preference.isSuccess || save.isPending}
@@ -223,6 +221,11 @@ export function DeveloperSettings() {
           <Button variant="outline" disabled={disabled} onClick={() => void copyEnvironment()}>
             <Copy size={14} aria-hidden="true" /> 复制信息
           </Button>
+        </SettingRow>
+        <SettingRow id="setting-plugin-system" title="插件系统">
+          <span>
+            {PLUGIN_SYSTEM.name} {PLUGIN_SYSTEM.version}
+          </span>
         </SettingRow>
       </SettingGroup>
     </>

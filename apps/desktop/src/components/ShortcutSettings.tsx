@@ -27,10 +27,19 @@ const editingShortcuts = ['CommandOrControl+Z', 'CommandOrControl+Shift+Z', 'Com
 type ShortcutChange = { id: ShortcutId; accelerator: string | null };
 type ShortcutIssue = ShortcutChange & { message: string };
 
-export function ShortcutSettings() {
+type LocalShortcuts = {
+  queryKey: readonly string[];
+  queryFn: () => Promise<StoredShortcuts | null>;
+  value: typeof shortcutValue;
+  save: (change: ShortcutChange) => Promise<StoredShortcuts>;
+};
+
+export function ShortcutSettings({ local }: { local?: LocalShortcuts } = {}) {
+  const value = local?.value ?? shortcutValue;
+  const queryKey = local?.queryKey ?? shortcutsQueryKey;
   const query = useQuery({
-    queryKey: shortcutsQueryKey,
-    queryFn: () => settings.get<StoredShortcuts>('ui.shortcuts'),
+    queryKey,
+    queryFn: local?.queryFn ?? (() => settings.get<StoredShortcuts>('ui.shortcuts')),
   });
   const client = useQueryClient();
   const [editing, setEditing] = useState<ShortcutId | null>(null);
@@ -40,11 +49,12 @@ export function ShortcutSettings() {
   const recording = editing !== null;
   const mutation = useMutation({
     mutationKey: shortcutMutationKey,
-    mutationFn: (args: ShortcutChange) => call<StoredShortcuts>('shortcut_set', args),
-    onMutate: () => client.cancelQueries({ queryKey: shortcutsQueryKey }),
+    mutationFn:
+      local?.save ?? ((args: ShortcutChange) => call<StoredShortcuts>('shortcut_set', args)),
+    onMutate: () => client.cancelQueries({ queryKey }),
     onSuccess: async (values, { accelerator }) => {
-      await client.cancelQueries({ queryKey: shortcutsQueryKey });
-      client.setQueryData(shortcutsQueryKey, values);
+      await client.cancelQueries({ queryKey });
+      client.setQueryData(queryKey, values);
       setEditing(null);
       toast.success(accelerator === null ? '已恢复默认快捷键' : '快捷键设置成功');
     },
@@ -62,12 +72,10 @@ export function ShortcutSettings() {
     if (reset) setEditing(null);
     const matches = (binding: string) =>
       binding.toLowerCase() === target.toLowerCase() || (event && matchesShortcut(event, binding));
-    const conflict = shortcutIds.find(
-      (other) => other !== id && matches(shortcutValue(other, query.data)),
-    );
+    const conflict = shortcutIds.find((other) => other !== id && matches(value(other, query.data)));
     const occupiedBy = conflict
       ? shortcutDefinitions[conflict].label
-      : matches(captureShortcutValue(query.data))
+      : !local && matches(captureShortcutValue(query.data))
         ? '快速收集'
         : editingShortcuts.some(matches)
           ? '撤销 / 重做'
@@ -90,7 +98,7 @@ export function ShortcutSettings() {
   const recordGlobalShortcut = useEffectEvent(() => record(captureShortcutValue(query.data)));
 
   useEffect(() => {
-    if (!isTauri()) return;
+    if (local || !isTauri()) return;
     // The OS can dispatch the registered binding before the webview receives a keydown.
     const listener = listen('record-global-shortcut', () => recordGlobalShortcut(), {
       target: 'main',
@@ -98,7 +106,7 @@ export function ShortcutSettings() {
     return () => {
       void listener.then((unlisten) => unlisten()).catch(console.error);
     };
-  }, []);
+  }, [local]);
 
   useEffect(() => {
     if (!recording) return;
@@ -118,14 +126,14 @@ export function ShortcutSettings() {
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('blur', cancel);
 
-    const native = isTauri();
+    const native = !local && isTauri();
     if (native) void call('shortcut_recording', { active: true }).catch(console.error);
     return () => {
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('blur', cancel);
       if (native) void call('shortcut_recording', { active: false }).catch(console.error);
     };
-  }, [recording]);
+  }, [recording, local]);
 
   const prompt = isSaving ? '正在保存…' : '请按下快捷键';
   return (
@@ -141,7 +149,7 @@ export function ShortcutSettings() {
               ? formatShortcut(issue.accelerator)
               : active
                 ? prompt
-                : formatShortcut(shortcutValue(id, query.data));
+                : formatShortcut(value(id, query.data));
             const statusId = `shortcut-status-${id}`;
             return (
               <div className="setting-row shortcut-row" key={id} id={`setting-shortcut-${id}`}>

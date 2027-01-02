@@ -11,32 +11,18 @@ import brandIcon from '../../brand.svg';
 import { call } from '../../services/core';
 import { displayDesktopVersion } from '../../services/desktop-version';
 import darkBrandIcon from './about-brand-dark.svg';
+import {
+  author,
+  authorSite,
+  repository,
+  projectLicense,
+  fontLicense,
+  dependencies,
+} from './about-links';
 
-const author = 'https://github.com/mozhi-t';
 const githubAvatar = `${author}.png?size=96`;
-const authorSite = 'http://blog.mozhix.top/';
-const repository = 'https://github.com/mozhi-t/Islune';
-const projectLicense = 'https://www.apache.org/licenses/LICENSE-2.0';
-const fontLicense =
-  'https://developer.huawei.com/consumer/cn/doc/doccenter-ux-design/font-0000001828772001';
-
 export const developerAvatarQueryKey = ['about', 'developer-avatar'] as const;
 const avatarRefreshInterval = 5 * 60_000;
-
-const dependencies = [
-  ['Tauri', 'MIT / Apache-2.0', 'https://github.com/tauri-apps/tauri'],
-  ['React', 'MIT', 'https://github.com/facebook/react'],
-  ['HeroUI', 'MIT', 'https://github.com/heroui-inc/heroui'],
-  ['Motion', 'MIT', 'https://github.com/motiondivision/motion'],
-  ['Lucide', 'ISC', 'https://github.com/lucide-icons/lucide'],
-  ['Tiptap', 'MIT', 'https://github.com/ueberdosis/tiptap'],
-  ['Excalidraw', 'MIT', 'https://github.com/excalidraw/excalidraw'],
-  ['Recharts', 'MIT', 'https://github.com/recharts/recharts'],
-  ['SQLCipher', 'BSD-3-Clause', 'https://github.com/sqlcipher/sqlcipher'],
-  ['OpenSSL', 'Apache-2.0', 'https://github.com/openssl/openssl'],
-  ['AndroidLiquidGlass', 'Apache-2.0', 'https://github.com/Kyant0/AndroidLiquidGlass'],
-  ['Octicons', 'MIT', 'https://github.com/primer/octicons'],
-] as const;
 
 function openAboutLink(url: string) {
   if (isTauri()) {
@@ -183,7 +169,6 @@ function DeveloperAvatar() {
 }
 
 export function AboutSettings() {
-  const reducedMotion = useReducedUiMotion();
   const { data: version = appConfig.version } = useQuery({
     queryKey: ['about', 'app-version'],
     queryFn: () => getVersion().catch(() => appConfig.version),
@@ -191,6 +176,11 @@ export function AboutSettings() {
     staleTime: Infinity,
   });
 
+  return <AboutContent version={displayDesktopVersion(version)} avatar={<DeveloperAvatar />} />;
+}
+
+export function AboutContent({ version, avatar }: { version: string; avatar?: ReactNode }) {
+  const reducedMotion = useReducedUiMotion();
   return (
     <>
       <SettingGroup id="setting-app-info" title="应用信息" padded>
@@ -211,14 +201,20 @@ export function AboutSettings() {
             用插件，打造一款属于自己的All in One 软件
           </p>
           <p className="about-version" data-settings-snapshot-motion>
-            版本 {displayDesktopVersion(version)}
+            版本 {version}
           </p>
         </div>
       </SettingGroup>
 
       <SettingGroup id="setting-about-developer" title="开发者" padded>
         <div className="about-developer">
-          <DeveloperAvatar />
+          {avatar ?? (
+            <Avatar className="about-avatar" size="lg" aria-hidden="true">
+              <Avatar.Fallback>
+                <UserRound size={22} aria-hidden="true" />
+              </Avatar.Fallback>
+            </Avatar>
+          )}
           <strong>MoZhi</strong>
           <div className="about-developer-actions">
             <Button variant="outline" onClick={() => openAboutLink(author)}>

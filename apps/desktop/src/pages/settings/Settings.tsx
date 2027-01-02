@@ -1,4 +1,5 @@
 import { toast } from '../../services/feedback';
+import { settingCopy } from './setting-copy';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -6,18 +7,15 @@ import { isTauri } from '@tauri-apps/api/core';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { ArrowDown, ArrowUp, ChevronRight, Download, FolderOpen, Upload } from 'lucide-react';
 import {
-  AccentChoice,
   AlertDialog,
   AnimatedHeadingText,
   Button,
   confirmDialog,
   PageHeader,
-  Select,
   Slider,
   SettingRow,
   SettingGroup,
   SettingChildren,
-  ThemeChoices,
   Toggle,
   useReducedUiMotion,
 } from '@islune/ui';
@@ -45,16 +43,13 @@ import { RootKeySettings } from './RootKeySettings';
 import { PrivacySettings } from './PrivacySettings';
 import { DeveloperSettings } from './DeveloperSettings';
 import { AboutSettings, developerAvatarQueryKey } from './AboutSettings';
+import { AppearanceSettings } from './AppearanceSettings';
 import { GeneralSettings } from './GeneralSettings';
 import { UpdateSettings } from './UpdateSettings';
 import { NotificationSettings } from './NotificationSettings';
 import { ShortcutSettings } from '../../components/ShortcutSettings';
 import Plugins from '../plugins/Plugins';
-import {
-  startupAnimation,
-  useDesktopPreferences,
-  useSetDesktopPreferences,
-} from '../../shell/appearance';
+import { useDesktopPreferences, useSetDesktopPreferences } from '../../shell/appearance';
 import {
   previewWindowsTint,
   useWindowMaterialReady,
@@ -482,134 +477,66 @@ export default function SettingsPage() {
               {section === 'general' && <GeneralSettings />}
               {section === 'update' && <UpdateSettings />}
               {section === 'appearance' && (
-                <>
-                  <SettingGroup id="setting-theme" title="界面主题">
-                    <ThemeChoices
-                      value={preferences.data?.theme}
-                      disabled={!preferences.isSuccess}
-                      onChange={(theme) => void setPreference({ theme })}
+                <AppearanceSettings
+                  value={preferences.data}
+                  ready={preferences.isSuccess}
+                  onChange={setPreference}
+                >
+                  <SettingRow
+                    id="setting-mica"
+                    title="启用 Windows 云母材质"
+                    description={
+                      windowMaterial.supported
+                        ? '为标题栏和侧边栏添加柔和的壁纸色彩'
+                        : '仅 Windows 11 桌面版支持云母材质'
+                    }
+                  >
+                    <Toggle
+                      checked={micaOpen}
+                      aria-expanded={micaOpen}
+                      aria-controls={micaChildrenId}
+                      disabled={!windowMaterial.supported || preferences.isPending}
+                      onChange={(value) => {
+                        setAnimateMica(true);
+                        setWaitForMaterial(value);
+                        return setPreference({ windowsBackdrop: value });
+                      }}
                     />
-                    <SettingRow id="setting-accent-color" title="主题色">
-                      <AccentChoice
-                        value={preferences.data?.accentColor}
-                        disabled={!preferences.isSuccess}
-                        onChange={(accentColor) => void setPreference({ accentColor })}
-                      />
-                    </SettingRow>
-                  </SettingGroup>
-                  <SettingGroup title="界面与材质">
+                  </SettingRow>
+                  <SettingChildren
+                    open={showMicaTint}
+                    animated={animateMica}
+                    id={micaChildrenId}
+                    label="云母材质子设置"
+                  >
                     <SettingRow
-                      id="setting-startup-animation"
-                      title="开屏动画样式"
-                      description="选择加载完成后进入首屏的动效"
+                      id="setting-mica-tint"
+                      title="着色程度"
+                      description="调节壁纸色彩的显示强度"
                     >
-                      <Select
-                        className="general-setting-select"
-                        aria-label="开屏动画样式"
-                        value={startupAnimation(preferences.data)}
-                        disabled={!preferences.isSuccess}
-                        onChange={({ target }) =>
-                          void setPreference({
-                            startupAnimation: target.value === 'particles' ? 'particles' : 'vivid',
-                          })
-                        }
-                      >
-                        <option value="vivid">绚丽</option>
-                        <option value="particles">粒子</option>
-                      </Select>
+                      <div className="setting-slider-control">
+                        <Slider
+                          aria-label="云母材质着色程度"
+                          min={0}
+                          max={100}
+                          step={1}
+                          value={micaTint}
+                          aria-valuetext={`${Math.round(micaTint)}%`}
+                          onChange={(event) => changeMicaTint(event.currentTarget.valueAsNumber)}
+                          onValueCommit={(value) =>
+                            void setPreference({ windowsBackdropTint: Math.round(value) })
+                          }
+                        />
+                        <output aria-hidden="true">{Math.round(micaTint)}%</output>
+                      </div>
                     </SettingRow>
-                    <SettingRow
-                      id="setting-mica"
-                      title="启用 Windows 云母材质"
-                      description={
-                        windowMaterial.supported
-                          ? '为标题栏和侧边栏添加柔和的壁纸色彩'
-                          : '仅 Windows 11 桌面版支持云母材质'
-                      }
-                    >
-                      <Toggle
-                        checked={micaOpen}
-                        aria-expanded={micaOpen}
-                        aria-controls={micaChildrenId}
-                        disabled={!windowMaterial.supported || preferences.isPending}
-                        onChange={(value) => {
-                          setAnimateMica(true);
-                          setWaitForMaterial(value);
-                          return setPreference({ windowsBackdrop: value });
-                        }}
-                      />
-                    </SettingRow>
-                    <SettingChildren
-                      open={showMicaTint}
-                      animated={animateMica}
-                      id={micaChildrenId}
-                      label="云母材质子设置"
-                    >
-                      <SettingRow
-                        id="setting-mica-tint"
-                        title="着色程度"
-                        description="调节壁纸色彩的显示强度"
-                      >
-                        <div className="setting-slider-control">
-                          <Slider
-                            aria-label="云母材质着色程度"
-                            min={0}
-                            max={100}
-                            step={1}
-                            value={micaTint}
-                            aria-valuetext={`${Math.round(micaTint)}%`}
-                            onChange={(event) => changeMicaTint(event.currentTarget.valueAsNumber)}
-                            onValueCommit={(value) =>
-                              void setPreference({ windowsBackdropTint: Math.round(value) })
-                            }
-                          />
-                          <output aria-hidden="true">{Math.round(micaTint)}%</output>
-                        </div>
-                      </SettingRow>
-                    </SettingChildren>
-                  </SettingGroup>
-                  <SettingGroup title="辅助功能">
-                    <SettingRow
-                      id="setting-reduce-motion"
-                      title="减少动态效果"
-                      description="关闭复杂动画，保留即时操作反馈"
-                    >
-                      <Toggle
-                        checked={!!preferences.data?.reduceMotion}
-                        onChange={(v) => setPreference({ reduceMotion: v })}
-                      />
-                    </SettingRow>
-                    <SettingRow
-                      id="setting-reduce-transparency"
-                      title="减少透明效果"
-                      description="为窗口框架使用实色背景"
-                    >
-                      <Toggle
-                        checked={!!preferences.data?.reduceTransparency}
-                        onChange={(v) => setPreference({ reduceTransparency: v })}
-                      />
-                    </SettingRow>
-                    <SettingRow
-                      id="setting-high-contrast"
-                      title="高对比度"
-                      description="增强边界与辅助文字的可读性"
-                    >
-                      <Toggle
-                        checked={!!preferences.data?.highContrast}
-                        onChange={(v) => setPreference({ highContrast: v })}
-                      />
-                    </SettingRow>
-                  </SettingGroup>
-                </>
+                  </SettingChildren>
+                </AppearanceSettings>
               )}
               {section === 'home-navigation' && (
                 <>
                   <SettingGroup title="主页">
-                    <SettingRow
-                      id="setting-remove-home"
-                      title="移除主页"
-                      description="从侧栏移除主页入口并跳过主页，已保存的主页布局不会删除"
-                    >
+                    <SettingRow id="setting-remove-home" {...settingCopy.removeHome}>
                       <Toggle
                         checked={preferences.data?.removeHome === true}
                         onChange={(value) => setPreference({ removeHome: value })}
@@ -723,13 +650,13 @@ export default function SettingsPage() {
                   <SettingGroup title="维护与清理">
                     <SettingRow
                       id="setting-integrity"
-                      title="数据完整性检查"
+                      title={settingCopy.integrity.title}
                       description={
                         integrity
                           ? integrity.ok
                             ? '检查通过，数据完整'
                             : '检查发现问题，请保留备份并检查日志'
-                          : '检查 SQLite 数据库及外键关系'
+                          : settingCopy.integrity.description
                       }
                     >
                       <Button
@@ -750,11 +677,7 @@ export default function SettingsPage() {
                         立即检查
                       </Button>
                     </SettingRow>
-                    <SettingRow
-                      id="setting-clear-cache"
-                      title="清理缓存"
-                      description="仅清理当前应用缓存，不删除个人数据和附件"
-                    >
+                    <SettingRow id="setting-clear-cache" {...settingCopy.clearCache}>
                       <Button
                         variant="outline"
                         onClick={async () => {
@@ -774,11 +697,7 @@ export default function SettingsPage() {
                     <AttachmentCleanup />
                   </SettingGroup>
                   <SettingGroup title="导出与恢复">
-                    <SettingRow
-                      id="setting-export-backup"
-                      title="导出完整加密备份"
-                      description="包含数据库、附件、主页布局和插件结构。插件专属文件夹需单独备份"
-                    >
+                    <SettingRow id="setting-export-backup" {...settingCopy.exportBackup}>
                       <Button
                         variant="outline"
                         busy={dataAction === 'export'}
@@ -789,11 +708,7 @@ export default function SettingsPage() {
                         导出
                       </Button>
                     </SettingRow>
-                    <SettingRow
-                      id="setting-restore-backup"
-                      title="恢复备份"
-                      description="先保存当前数据的安全快照，再用对应的根秘钥恢复备份。"
-                    >
+                    <SettingRow id="setting-restore-backup" {...settingCopy.restoreBackup}>
                       <Button
                         variant="outline"
                         busy={!!backupRestore.task}
@@ -820,7 +735,7 @@ export default function SettingsPage() {
                   <SettingGroup title="高级">
                     <SettingRow
                       id="setting-developer-options"
-                      title="开发者选项"
+                      title={settingCopy.developerOptions.title}
                       description="管理开发者模式、预演设置动效和查看运行环境"
                     >
                       <Button

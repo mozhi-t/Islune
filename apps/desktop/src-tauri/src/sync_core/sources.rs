@@ -198,7 +198,6 @@ impl SyncConfig {
     }
 }
 
-#[cfg(not(target_os = "android"))]
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RemoteRecovery {
@@ -208,7 +207,6 @@ pub(crate) struct RemoteRecovery {
     secret_key: String,
 }
 
-#[cfg(not(target_os = "android"))]
 impl From<RemoteRecovery> for super::ConfigureSync {
     fn from(value: RemoteRecovery) -> Self {
         Self {

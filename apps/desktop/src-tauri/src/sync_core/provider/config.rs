@@ -52,7 +52,6 @@ impl ConfigureSync {
 
     // Unlock runs before the workspace (and therefore its saved preferences)
     // exists. Use the supplied credentials without writing to the keyring.
-    #[cfg(not(target_os = "android"))]
     pub(in crate::core::sync_core) async fn recovery_provider(
         &self,
     ) -> CoreResult<Box<dyn StorageProvider>> {
@@ -150,7 +149,6 @@ impl ProviderConfig {
         }
     }
 
-    #[cfg(any(test, not(target_os = "android")))]
     pub(in crate::core::sync_core) async fn probe(
         &self,
         provider: &dyn StorageProvider,

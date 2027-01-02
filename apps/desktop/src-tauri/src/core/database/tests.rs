@@ -610,7 +610,6 @@ fn concurrent_edits_keep_both_payloads() {
     );
 }
 
-#[cfg(not(target_os = "android"))]
 #[test]
 fn setup_finds_synced_widgets_without_records_and_maps_legacy_ids() {
     let temp = TempDir::new().unwrap();
@@ -627,13 +626,29 @@ fn setup_finds_synced_widgets_without_records_and_maps_legacy_ids() {
             ]}),
         )
         .unwrap();
+    first
+        .save_dashboard(
+            "mobile",
+            json!({
+                "gridVersion":2,
+                "portrait":[{"pluginId":"com.example.portrait","widgetId":"portrait"}],
+                "landscape":[{"pluginId":"com.example.wide","widgetId":"wide"}],
+                "ignored":[{"pluginId":"com.example.ignore"}]
+            }),
+        )
+        .unwrap();
     assert!(first.synced_plugin_ids().unwrap().is_empty());
     for change in first.pending_sync_changes().unwrap() {
         second.apply_remote_change(&change).unwrap();
     }
     assert_eq!(
         second.synced_plugin_ids().unwrap(),
-        ["official.fragments", "official.task-list"]
+        [
+            "com.example.portrait",
+            "com.example.wide",
+            "official.fragments",
+            "official.task-list"
+        ]
     );
 }
 
@@ -756,8 +771,7 @@ fn removing_an_overlapping_plugin_namespace_keeps_developer_options() {
         .unwrap();
     assert_eq!(db.get_setting("ui.developer.color").unwrap(), Value::Null);
     assert_eq!(db.get_setting(DEVELOPER_MODE).unwrap(), true);
-    // The setting survives removal, but Android always disables developer mode.
-    assert_eq!(db.developer_mode().unwrap(), !cfg!(target_os = "android"));
+    assert!(db.developer_mode().unwrap());
     assert_eq!(db.get_setting(DEVELOPER_PREVIEW).unwrap(), true);
 }
 
@@ -982,6 +996,36 @@ fn large_dashboard_round_trips_through_sync() {
         RemoteApplyOutcome::Applied
     );
     assert_eq!(second.load_dashboard("default").unwrap(), layout);
+}
+
+#[test]
+fn concurrent_phone_and_desktop_layout_edits_sync_without_replacing_each_other() {
+    let temp = TempDir::new().unwrap();
+    let desktop = seeded(&temp.path().join("desktop"));
+    let phone = seeded(&temp.path().join("phone"));
+    let wide = json!({"board":[{"instanceId":"clock","x":10,"y":0,"w":2,"h":2}]});
+    let mobile = json!({
+        "gridVersion": 2,
+        "portrait": [],
+        "landscape": [{"instanceId":"clock","x":6,"y":0,"w":2,"h":2}]
+    });
+    // Each user edits the same widget locally before the next sync.
+    desktop.save_dashboard("default", wide.clone()).unwrap();
+    phone.save_dashboard("mobile", mobile.clone()).unwrap();
+    let desktop_edit = desktop.pending_sync_changes().unwrap().remove(0);
+    let phone_edit = phone.pending_sync_changes().unwrap().remove(0);
+    assert_eq!(
+        desktop.apply_remote_change(&phone_edit).unwrap(),
+        RemoteApplyOutcome::Applied
+    );
+    assert_eq!(
+        phone.apply_remote_change(&desktop_edit).unwrap(),
+        RemoteApplyOutcome::Applied
+    );
+    for db in [&desktop, &phone] {
+        assert_eq!(db.load_dashboard("default").unwrap(), wide);
+        assert_eq!(db.load_dashboard("mobile").unwrap(), mobile);
+    }
 }
 
 #[test]

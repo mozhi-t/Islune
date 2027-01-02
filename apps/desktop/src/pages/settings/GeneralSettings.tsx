@@ -1,4 +1,5 @@
 import { toast } from '../../services/feedback';
+import { settingCopy } from './setting-copy';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isTauri } from '@tauri-apps/api/core';
 import { Badge, Select, SettingGroup, SettingRow, Toggle } from '@islune/ui';
@@ -87,7 +88,7 @@ export function GeneralSettings() {
   return (
     <>
       <SettingGroup title="语言与地区">
-        <SettingRow id="setting-language" title="界面语言" description="当前提供简体中文界面">
+        <SettingRow id="setting-language" {...settingCopy.language}>
           <Badge color="gray">简体中文</Badge>
         </SettingRow>
       </SettingGroup>
@@ -99,14 +100,10 @@ export function GeneralSettings() {
             onChange={(enabled) => updateAutostart.mutate(enabled)}
           />
         </SettingRow>
-        <SettingRow
-          id="setting-restore-session"
-          title="启动时打开"
-          description="选择 Islune 启动后首先显示的页面"
-        >
+        <SettingRow id="setting-restore-session" {...settingCopy.startup}>
           <Select
             className="general-setting-select"
-            aria-label="启动时打开"
+            aria-label={settingCopy.startup.title}
             value={selectedPage}
             disabled={disabled}
             onChange={(event) => update.mutate({ key: 'startupPage', value: event.target.value })}
@@ -193,11 +190,9 @@ export function GeneralSettings() {
         </SettingRow>
         <SettingRow
           id="setting-retain-plugin-pages"
-          title="保留插件页面"
+          title={settingCopy.pageCache.title}
           description={
-            <span id="retain-plugin-pages-description">
-              前后台合计最多保留 5 个插件，切走 10 分钟未打开会释放。
-            </span>
+            <span id="retain-plugin-pages-description">{settingCopy.pageCache.description}</span>
           }
         >
           <Toggle

@@ -1,10 +1,9 @@
-use crate::{
-    core::{
-        database::{Database, now, settings},
-        error::CoreResult,
-    },
-    desktop_preferences::CloseMode,
+use crate::core::{
+    database::{Database, now, settings},
+    error::CoreResult,
 };
+#[cfg(not(target_os = "android"))]
+use crate::desktop_preferences::CloseMode;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -21,7 +20,15 @@ enum Theme {
 pub(crate) struct FirstRun {
     theme: Theme,
     reduce_motion: bool,
+    #[cfg(not(target_os = "android"))]
     close_mode: CloseMode,
+    // The shared device-pairing dialog also serializes the desktop choice.
+    #[cfg(target_os = "android")]
+    #[serde(default, rename = "closeMode")]
+    _desktop_close_mode: Option<serde::de::IgnoredAny>,
+    #[cfg(target_os = "android")]
+    #[serde(default)]
+    high_contrast: bool,
 }
 
 impl FirstRun {
@@ -32,10 +39,17 @@ impl FirstRun {
         let tx = connection.transaction()?;
         let at = now();
         for (key, value) in [
+            #[cfg(target_os = "android")]
+            (
+                "ui.mobilePreferences",
+                json!({"theme": self.theme, "reduceMotion": self.reduce_motion, "highContrast":self.high_contrast}),
+            ),
+            #[cfg(not(target_os = "android"))]
             (
                 "ui.preferences",
                 json!({"theme": self.theme, "reduceMotion": self.reduce_motion}),
             ),
+            #[cfg(not(target_os = "android"))]
             ("general.preferences", json!({"closeMode": self.close_mode})),
             ("onboarding.step", json!(step)),
             ("onboarding.completed", json!(false)),
@@ -47,7 +61,7 @@ impl FirstRun {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_os = "android")))]
 #[test]
 fn only_explicit_setup_marks_a_new_workspace_and_persists_choices() {
     let dir = tempfile::tempdir().unwrap();

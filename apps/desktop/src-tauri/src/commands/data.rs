@@ -54,6 +54,7 @@ pub async fn database_request(
     }
     result
 }
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub async fn setting_get(
     _activity: crate::storage_maintenance::Activity,
@@ -63,6 +64,7 @@ pub async fn setting_get(
     let db = state.database.clone();
     super::blocking(move || db.get_setting(&key)).await
 }
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub async fn setting_set(
     _activity: crate::storage_maintenance::Activity,
@@ -129,6 +131,7 @@ pub async fn dashboard_image(
     })
     .await
 }
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub async fn dashboard_load(
     _activity: crate::storage_maintenance::Activity,
@@ -137,6 +140,7 @@ pub async fn dashboard_load(
     let db = state.database.clone();
     super::blocking(move || db.load_dashboard("default")).await
 }
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub async fn dashboard_save(
     _activity: crate::storage_maintenance::Activity,
@@ -249,6 +253,7 @@ pub async fn service_request(
     }
     result
 }
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub async fn attachment_import(
     _activity: crate::storage_maintenance::Activity,
@@ -288,7 +293,7 @@ fn safe_file(path: &str) -> CoreResult<PathBuf> {
     }
     Ok(path)
 }
-fn file_import_impl(path: String) -> CoreResult<Value> {
+pub(crate) fn file_import_impl(path: String) -> CoreResult<Value> {
     let path = safe_file(&path)?;
     if !path.is_file() || fs::metadata(&path)?.len() > 20 * 1024 * 1024 {
         return Err(CoreError::new("LIMIT_EXCEEDED", "只支持20MB以内的文本文件"));
@@ -305,7 +310,7 @@ fn file_import_impl(path: String) -> CoreResult<Value> {
         json!({"name":path.file_name().and_then(|s|s.to_str()).unwrap_or("导入文件"),"content":fs::read_to_string(&path)?}),
     )
 }
-fn file_export_impl(
+pub(crate) fn file_export_impl(
     path: String,
     content: Option<String>,
     base64: Option<String>,
@@ -332,6 +337,7 @@ fn file_export_impl(
         .map_err(|e| CoreError::new("STORAGE_ERROR", format!("无法保存文件：{}", e.error)))?;
     Ok(())
 }
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub async fn file_import(
     plugin_id: String,
@@ -342,6 +348,7 @@ pub async fn file_import(
     permissions::require(&state.database, &plugin_id, "files.select")?;
     super::blocking(move || file_import_impl(path)).await
 }
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub async fn file_export(
     plugin_id: String,
@@ -354,6 +361,7 @@ pub async fn file_export(
     permissions::require(&state.database, &plugin_id, "files.select")?;
     super::blocking(move || file_export_impl(path, content, base64)).await
 }
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub async fn markdown_export(
     plugin_id: String,
@@ -481,9 +489,13 @@ pub async fn notification_delete(
         Ok((result, ids))
     })
     .await?;
+    #[cfg(not(target_os = "android"))]
     crate::desktop_notifications::dismiss(&app, ids).await;
+    #[cfg(target_os = "android")]
+    crate::android::dismiss_notifications(&app, ids).await;
     Ok(result)
 }
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub async fn data_info(
     _activity: crate::storage_maintenance::Activity,
@@ -500,6 +512,7 @@ pub async fn data_storage_analysis(
     let services = state.services.clone();
     super::blocking(move || services.storage_analysis()).await
 }
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub async fn data_integrity(
     _activity: crate::storage_maintenance::Activity,

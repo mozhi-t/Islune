@@ -6,6 +6,7 @@ import {
 } from '@tauri-apps/plugin-dialog';
 import { call, type PluginInfo } from '../services/core';
 import { useAppStore } from '../stores/app';
+import { holidayCalendar } from './holidays';
 import { isExchangeRateRequest, latestExchangeRates } from './exchange-rates';
 
 const commandsWithPlugin = new Set(['database_request', 'service_request', 'attachment_read']);
@@ -28,6 +29,11 @@ export function createSurfaceBridge(
   owner: () => PluginInfo | undefined,
   granted: (permission: string) => boolean,
   send: (input: unknown) => void,
+  dialogs?: {
+    open: (multiple: boolean, images: boolean) => Promise<string | string[] | null>;
+    save: (name: string) => Promise<string | null>;
+    openUrl: (url: unknown) => Promise<void>;
+  },
 ) {
   let listening = true;
   const chosenInputs = new Map<string, number>();
@@ -123,10 +129,36 @@ export function createSurfaceBridge(
         });
       return;
     }
-    if (command === 'dialog_open')
-      return allowPath(await open(args as OpenDialogOptions), chosenInputs);
+    if (command === 'dialog_open') {
+      const extensions = Array.isArray(args.filters)
+        ? args.filters.flatMap((filter) =>
+            Array.isArray(filter?.extensions) ? filter.extensions : [],
+          )
+        : [];
+      const images =
+        extensions.length > 0 &&
+        extensions.every(
+          (extension) =>
+            typeof extension === 'string' && /^(?:png|jpe?g|gif|webp)$/i.test(extension),
+        );
+      return allowPath(
+        await (dialogs
+          ? dialogs.open(args.multiple === true, images)
+          : open(args as OpenDialogOptions)),
+        chosenInputs,
+      );
+    }
     if (command === 'dialog_save')
-      return allowPath(await save(args as SaveDialogOptions), chosenOutputs);
+      return allowPath(
+        await (dialogs
+          ? dialogs.save(typeof args.defaultPath === 'string' ? args.defaultPath : '')
+          : save(args as SaveDialogOptions)),
+        chosenOutputs,
+      );
+    if (command === 'service_request' && args.operation === 'holidays.china') {
+      if (!granted('storage.own')) throw new Error('插件无权读取节假日安排');
+      return holidayCalendar(args.payload);
+    }
     if (isExchangeRateRequest(command, args)) {
       if (!granted('storage.own')) throw new Error('插件无权读取参考汇率');
       return latestExchangeRates();
@@ -145,7 +177,8 @@ export function createSurfaceBridge(
     }
     if (command === 'setting_set' && granted('storage.own') && isOwnSetting(namespace, args.key))
       return call(command, args);
-    if (command === 'external_open') return call(command, { url: args.url });
+    if (command === 'external_open')
+      return dialogs ? dialogs.openUrl(args.url) : call(command, { url: args.url });
     if (command === 'attachment_import_clipboard_image')
       return call(command, { ...args, pluginId: id });
     if (inputCommands.has(command) || outputCommands.has(command)) {

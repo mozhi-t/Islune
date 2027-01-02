@@ -416,6 +416,25 @@ fn dashboard_images_are_not_owned_by_plugins() {
 }
 
 #[test]
+fn dashboard_photo_must_outlive_all_phone_orientations_and_desktop_references() {
+    let (dir, db, services) = workspace();
+    let photo = services.import_dashboard_image(b"RIFF5555WEBP").unwrap();
+    let id = photo["id"].as_str().unwrap();
+    let item = json!({"pluginId":"system","widgetId":"photo","settings":{"images":[{"id":id}]}});
+    let save = |key: &str, layout: Value| {
+        db.write_dashboard(key, layout, Some(dir.path()), vec![])
+            .unwrap()
+    };
+    save("default", json!({"board":[item]}));
+    save("mobile", json!({"portrait":[item],"landscape":[item]}));
+    save("mobile", json!({"portrait":[],"landscape":[item]}));
+    save("default", json!({"board":[]}));
+    assert!(services.read_dashboard_image(id).is_ok());
+    save("mobile", json!({"portrait":[],"landscape":[]}));
+    assert!(services.read_dashboard_image(id).is_err());
+}
+
+#[test]
 fn dashboard_photos_reclaim_only_unreferenced_owned_files_after_save() {
     let (dir, db, services) = workspace();
     let legacy = services.import_dashboard_image(b"RIFF0000WEBP").unwrap();
@@ -500,5 +519,16 @@ fn third_party_notifications_follow_current_records_and_grants() {
     assert_eq!(jobs.len(), 1);
     assert_eq!(jobs[0]["body"], "Novel");
     assert_eq!(jobs[0]["resourceRef"]["resourceId"], "0");
+    let later = (chrono::Utc::now() + chrono::Duration::hours(3)).to_rfc3339();
+    db.dispatch(id,"insert",json!({"table":"loans","values":{"id":"later","book":"Private","due":later,"returned":0,"lead":1}})).unwrap();
     assert!(services.due_notifications().unwrap().is_empty());
+    let times = services.pending_notification_times().unwrap();
+    assert_eq!(times.len(), 1);
+    assert_eq!(
+        times[0].1,
+        chrono::DateTime::parse_from_rfc3339(&later).unwrap() - chrono::Duration::hours(1)
+    );
+    db.register_plugin_with_grants(&manifest, &schema, &["storage.own".into()], None)
+        .unwrap();
+    assert!(services.pending_notification_times().unwrap().is_empty());
 }

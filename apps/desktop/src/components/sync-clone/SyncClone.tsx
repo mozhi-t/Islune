@@ -90,10 +90,10 @@ export function SyncClone({
 
 // Keep the invite out of URLs, global stores, browser history and query caches.
 // A link only fills the dialog. The user explicitly starts the network request.
-export function IncomingClone() {
+export function useIncomingClone(enabled = true) {
   const [link, setLink] = useState('');
   useEffect(() => {
-    if (!isTauri()) return;
+    if (!enabled || !isTauri()) return;
     let live = true;
     async function read() {
       if (!live || document.querySelector('.clone-roles, .clone-panel')) return;
@@ -113,6 +113,11 @@ export function IncomingClone() {
       window.clearTimeout(timer);
       void unlisten.then((remove) => remove()).catch(() => {});
     };
-  }, []);
-  return link ? <JoinDialog initialLink={link} onClose={() => setLink('')} /> : null;
+  }, [enabled]);
+  return [link, () => setLink('')] as const;
+}
+
+export function IncomingClone() {
+  const [link, dismiss] = useIncomingClone();
+  return link ? <JoinDialog initialLink={link} onClose={dismiss} /> : null;
 }

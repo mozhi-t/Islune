@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Button,
   Dialog,
@@ -23,12 +23,14 @@ import { AutomaticDisturbSettings } from './AutomaticDisturbSettings';
 const pausePresets = [1, 3, 6, 12];
 
 export function NotificationSettings({
+  channel,
   value,
   disturb,
   pending,
   saving,
   onChange,
 }: {
+  channel?: ReactNode;
   value?: NotificationPreferences | null;
   disturb: NotificationSettingsSnapshot['disturb'];
   pending: boolean;
@@ -88,7 +90,7 @@ export function NotificationSettings({
         <SettingRow
           id="setting-system-notifications"
           title="通知提醒"
-          description="前台使用轻提示，关闭提醒后仍保留长期通知"
+          description="收到新通知时显示提醒，关闭后仍可在通知中心查看长期通知"
         >
           <Toggle
             checked={value?.enabled !== false}
@@ -96,26 +98,28 @@ export function NotificationSettings({
             onChange={(enabled) => onChange({ enabled })}
           />
         </SettingRow>
-        <SettingRow
-          id="setting-notification-channel"
-          title="通知渠道"
-          description="窗口在后台或托盘时，选择桌面右下角提醒的显示方式"
-        >
-          <Select
-            className="notification-setting-select"
-            aria-label="通知渠道"
-            disabled={pending || saving}
-            value={value?.channel === 'application' ? 'application' : 'windows'}
-            onChange={(event) =>
-              void onChange({
-                channel: event.target.value === 'application' ? 'application' : 'windows',
-              })
-            }
+        {channel ?? (
+          <SettingRow
+            id="setting-notification-channel"
+            title="通知渠道"
+            description="窗口在后台或托盘时，选择桌面右下角提醒的显示方式"
           >
-            <option value="application">应用样式</option>
-            <option value="windows">Windows 通知</option>
-          </Select>
-        </SettingRow>
+            <Select
+              className="notification-setting-select"
+              aria-label="通知渠道"
+              disabled={pending || saving}
+              value={value?.channel === 'application' ? 'application' : 'windows'}
+              onChange={(event) =>
+                void onChange({
+                  channel: event.target.value === 'application' ? 'application' : 'windows',
+                })
+              }
+            >
+              <option value="application">应用样式</option>
+              <option value="windows">Windows 通知</option>
+            </Select>
+          </SettingRow>
+        )}
       </SettingGroup>
       <SettingGroup title="暂停与勿扰">
         <SettingRow
@@ -143,7 +147,9 @@ export function NotificationSettings({
               ? paused
                 ? '勿扰期间继续计时，无法调整'
                 : '勿扰期间无法设置临时静音。'
-              : '暂停弹出桌面提醒，通知仍会进入通知中心。'
+              : channel
+                ? '暂停弹出提醒，通知仍会进入通知中心。'
+                : '暂停弹出桌面提醒，通知仍会进入通知中心。'
           }
         >
           {paused ? (

@@ -72,7 +72,7 @@ pub async fn attachment_import_clipboard_image(
             }
             let mut bytes = Vec::new();
             file.take(MAX_IMAGE_BYTES + 1).read_to_end(&mut bytes)?;
-            if bytes.len() as u64 > MAX_IMAGE_BYTES || !supported_image(&bytes) {
+            if bytes.len() as u64 > MAX_IMAGE_BYTES || !markdown::supported_image(&bytes) {
                 return Err(CoreError::new(
                     "INVALID_FILE",
                     "剪贴板中的图片格式或大小不受支持",
@@ -168,7 +168,7 @@ fn import_markdown_with(
             if total > MAX_TOTAL_IMAGE_BYTES {
                 return Err(CoreError::new("LIMIT_EXCEEDED", "图片总大小最多 64 MiB"));
             }
-            if !supported_image(&bytes) {
+            if !markdown::supported_image(&bytes) {
                 return Err(CoreError::new(
                     "INVALID_FILE",
                     "Markdown 图片仅支持 PNG、JPEG、GIF 和 WebP",
@@ -315,14 +315,6 @@ fn read_bounded(directory: &Dir, relative: &Path, maximum: u64) -> CoreResult<Ve
         ));
     }
     Ok(bytes)
-}
-
-fn supported_image(bytes: &[u8]) -> bool {
-    bytes.starts_with(b"\x89PNG\r\n\x1a\n")
-        || bytes.starts_with(b"\xff\xd8\xff")
-        || bytes.starts_with(b"GIF87a")
-        || bytes.starts_with(b"GIF89a")
-        || (bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP")
 }
 
 #[cfg(test)]

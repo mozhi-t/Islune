@@ -4,6 +4,7 @@ import { Button, Dialog, DialogFooter } from '@islune/ui';
 import { call } from '../../services/core';
 import { useAppStore } from '../../stores/app';
 import { formatStorageSize, storageAnalysisKey } from './StorageAnalysis';
+import { settingCopy } from './setting-copy';
 
 interface CleanupReport {
   dryRun: boolean;
@@ -54,8 +55,8 @@ export function AttachmentCleanup() {
     <>
       <div className="setting-row" id="setting-clean-attachments">
         <div>
-          <strong>清理遗留附件</strong>
-          <p>仅清理超过 7 天且没有附件记录的遗留文件。已有附件、回收站和历史备份所需内容会保留。</p>
+          <strong>{settingCopy.attachments.title}</strong>
+          <p>{settingCopy.attachments.description}</p>
           {result && (
             <p role="status">
               上次清理 {result.deletedFiles} 个文件，释放 {formatStorageSize(result.deletedBytes)}。
@@ -82,8 +83,9 @@ export function AttachmentCleanup() {
               。
             </p>
             <p className="muted">
-              已保留 {preview.protectedFiles} 个有记录或历史保护的文件、{preview.recentFiles}{' '}
-              个保护期内文件，检查了 {preview.retainedSnapshots} 份恢复快照。
+              已保留 {preview.protectedFiles} 个有记录或历史保护的文件、{preview.recentFiles} 个仍在{' '}
+              {preview.gracePeriodDays} 天保护期内的文件，检查了 {preview.retainedSnapshots}{' '}
+              份恢复快照。
             </p>
             {preview.warnings.map((warning) => (
               <p className="muted" key={warning}>

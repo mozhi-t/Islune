@@ -802,8 +802,9 @@ const themeShapes = {
 };
 
 function ThemeWidget({ preview }: { preview: boolean }) {
-  const preferences = useDesktopPreferences(false);
-  const setPreference = useSetDesktopPreferences();
+  const mobile = document.documentElement.dataset.isluneDevice === 'mobile';
+  const preferences = useDesktopPreferences(false, mobile);
+  const setPreference = useSetDesktopPreferences(mobile);
   const mode = themeMode(preferences.data?.theme);
   const shape = themeShapes[mode];
   const current = modes.findIndex((m) => m.id === mode);

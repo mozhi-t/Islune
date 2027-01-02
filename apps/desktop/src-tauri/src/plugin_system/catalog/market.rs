@@ -28,6 +28,22 @@ pub(super) fn listings(
 }
 
 #[tauri::command]
+pub async fn plugin_catalog_restore(
+    _activity: crate::storage_maintenance::Activity,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    password: Option<String>,
+) -> CoreResult<()> {
+    crate::privacy_password::authorize_plugin_install(&app, &state, password)?;
+    let plugins = state.plugins.clone();
+    crate::commands::blocking(move || plugins.restore_catalog(&id)).await?;
+    crate::commands::plugins::close_invalid_windows(&app);
+    let _ = app.emit("plugins-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn plugin_catalog_browse(
     _activity: Activity,
     app: AppHandle,
@@ -131,20 +147,8 @@ pub(crate) fn install_onboarding_package(
 ) -> CoreResult<()> {
     // A download can outlive its setup page. Never install after the user has left.
     require_setup(database)?;
-    if !plugins.install_catalog_package(
-        file,
-        &package.id,
-        &package.version.to_string(),
-        &package.sha256,
-        &package.system_version,
-        |_| {},
-    )? {
+    if !plugins.install_catalog_package(file, package.expected(), |_| {})? {
         return Err(failure("插件状态已更改，请刷新列表"));
-    }
-    // Registration already queued retries. Materialize the first batch now
-    // so records are available when the user lands on the dashboard.
-    if let Err(error) = database.replay_deferred_changes() {
-        log::warn!("Deferred changes will retry during sync: {error}");
     }
     Ok(())
 }
@@ -164,13 +168,7 @@ pub async fn plugin_catalog_inspect(
     let db = state.database.clone();
     let (file, value) = crate::commands::blocking(move || {
         let inspection = plugins.inspect(file.path())?;
-        let manifest = &inspection.manifest;
-        if !inspection.managed
-            || manifest.id != id
-            || manifest.version != package.version.to_string()
-            || manifest.system_version != package.system_version
-            || inspection.sha256 != package.sha256
-        {
+        if !inspection.managed || !package.expected().matches(&inspection) {
             return Err(failure("插件安装包与签名目录不符"));
         }
         let mut value = serde_json::to_value(inspection)?;

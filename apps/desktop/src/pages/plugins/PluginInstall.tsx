@@ -9,7 +9,8 @@ import { PermissionChoices, PluginIcon } from './PluginControls';
 import type { InstalledPlugin, PluginPackage, CatalogOffer } from './plugin-management';
 import { usePluginInstallProtection } from './usePluginInstallProtection';
 
-interface Inspection {
+export interface PluginInspection {
+  managed: boolean;
   manifest: PluginPackage['manifest'];
   sha256: string;
   signature: string;
@@ -17,6 +18,60 @@ interface Inspection {
   expandedBytes: number;
   warnings: string[];
   previousPermissions?: string[];
+}
+
+export function initialPluginPermissions(result: PluginInspection, plugins: InstalledPlugin[]) {
+  const previous =
+    result.previousPermissions ??
+    plugins.find((plugin) => plugin.id === result.manifest.id)?.grantedPermissions;
+  return result.manifest.permissions.filter((permission) =>
+    previous ? previous.includes(permission) : permission === 'storage.own',
+  );
+}
+
+export function PluginPackageSummary({
+  result,
+  previousVersion,
+}: {
+  result: PluginInspection;
+  previousVersion?: string;
+}) {
+  return (
+    <>
+      <div className="plugin-install-summary">
+        <PluginIcon plugin={result.manifest} />
+        <div>
+          <h3>{result.manifest.name}</h3>
+          <p>
+            {previousVersion ? `v${previousVersion} → ` : ''}v{result.manifest.version} ·{' '}
+            {result.manifest.author ?? '未提供作者'}
+          </p>
+          <code>{result.manifest.id}</code>
+        </div>
+      </div>
+      <p className="muted">{result.manifest.description}</p>
+      <div className={`plugin-signature ${result.signature === 'unsigned' ? 'unsigned' : ''}`}>
+        <ShieldCheck size={16} />
+        <span>
+          {result.signature === 'unsigned'
+            ? result.warnings?.join(' ') || '此插件没有数字签名，请确认来源。'
+            : `签名验证通过 · ${result.signature.replace('verified:', '')}`}
+        </span>
+      </div>
+    </>
+  );
+}
+
+export function PluginPackageDetails({ result }: { result: PluginInspection }) {
+  return (
+    <details className="plugin-package-details">
+      <summary>安装包详情</summary>
+      <p>
+        {result.files} 个文件 · {(result.expandedBytes / 1024 / 1024).toFixed(1)} MiB
+      </p>
+      <code>SHA-256 {result.sha256}</code>
+    </details>
+  );
 }
 
 export function usePluginInstall(
@@ -27,7 +82,9 @@ export function usePluginInstall(
   const client = useQueryClient();
   const notify = useAppStore((state) => state.notify);
   const [busy, setBusy] = useState<'inspect' | 'install' | null>(null);
-  const [inspection, setInspection] = useState<{ path?: string; result: Inspection } | null>(null);
+  const [inspection, setInspection] = useState<{ path?: string; result: PluginInspection } | null>(
+    null,
+  );
   const [grants, setGrants] = useState<string[]>([]);
   const [unsignedAccepted, setUnsignedAccepted] = useState(false);
   const protection = usePluginInstallProtection();
@@ -50,15 +107,12 @@ export function usePluginInstall(
             });
       if (!offer && typeof path !== 'string') return;
       const result = offer
-        ? await call<Inspection>('plugin_catalog_inspect', { id: offer.id, sha256: offer.sha256 })
-        : await call<Inspection>('plugin_inspect', { path });
-      const installed = plugins.find((plugin) => plugin.id === result.manifest.id);
-      const previous = result.previousPermissions ?? installed?.grantedPermissions;
-      setGrants(
-        result.manifest.permissions.filter((permission) =>
-          previous ? previous.includes(permission) : permission === 'storage.own',
-        ),
-      );
+        ? await call<PluginInspection>('plugin_catalog_inspect', {
+            id: offer.id,
+            sha256: offer.sha256,
+          })
+        : await call<PluginInspection>('plugin_inspect', { path });
+      setGrants(initialPluginPermissions(result, plugins));
       setUnsignedAccepted(false);
       setInspection({ path: path ?? undefined, result });
     } catch (error) {
@@ -105,28 +159,7 @@ export function usePluginInstall(
     >
       {inspection && (
         <>
-          <div className="plugin-install-summary">
-            <PluginIcon plugin={inspection.result.manifest} />
-            <div>
-              <h3>{inspection.result.manifest.name}</h3>
-              <p>
-                {existing ? `v${existing.version} → ` : ''}v{inspection.result.manifest.version} ·{' '}
-                {inspection.result.manifest.author ?? '未提供作者'}
-              </p>
-              <code>{inspection.result.manifest.id}</code>
-            </div>
-          </div>
-          <p className="muted">{inspection.result.manifest.description}</p>
-          <div
-            className={`plugin-signature ${inspection.result.signature === 'unsigned' ? 'unsigned' : ''}`}
-          >
-            <ShieldCheck size={16} />
-            <span>
-              {inspection.result.signature === 'unsigned'
-                ? '此插件没有数字签名，请确认来源。'
-                : `签名验证通过 · ${inspection.result.signature.replace('verified:', '')}`}
-            </span>
-          </div>
+          <PluginPackageSummary result={inspection.result} previousVersion={existing?.version} />
           <h3 className="plugin-dialog-subtitle">允许使用的能力</h3>
           <PermissionChoices
             requested={inspection.result.manifest.permissions ?? []}
@@ -145,14 +178,7 @@ export function usePluginInstall(
               <span>我了解此插件未签名，并信任它的来源</span>
             </label>
           )}
-          <details className="plugin-package-details">
-            <summary>安装包详情</summary>
-            <p>
-              {inspection.result.files} 个文件 ·{' '}
-              {(inspection.result.expandedBytes / 1024 / 1024).toFixed(1)} MiB
-            </p>
-            <code>SHA-256 {inspection.result.sha256}</code>
-          </details>
+          <PluginPackageDetails result={inspection.result} />
           <DialogFooter>
             <Button
               variant={buttonVariant}

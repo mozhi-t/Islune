@@ -1,4 +1,3 @@
-#[cfg(not(target_os = "android"))]
 pub(super) mod passphrase;
 
 use super::provider::StorageProvider;
@@ -12,7 +11,6 @@ use sha2::{Digest, Sha256};
 use std::fs;
 use zeroize::Zeroizing;
 
-#[cfg(not(target_os = "android"))]
 pub(crate) async fn load_recovery_envelope(
     root: &std::path::Path,
     request: Option<&mut super::ConfigureSync>,
@@ -222,7 +220,6 @@ impl SyncCore {
         )
     }
 
-    #[cfg(any(test, not(target_os = "android")))]
     pub(crate) fn export_root_key(&self) -> CoreResult<String> {
         let json = Zeroizing::new(self.export_recovery_key(None)?);
         encryption::display_root_key(&json)
@@ -281,7 +278,6 @@ impl SyncCore {
         Ok(!self.recovery_published(config, &read_local_envelope(&self.data_dir)?)?)
     }
 
-    #[cfg(not(target_os = "android"))]
     pub(crate) async fn set_cloud_key_backup(
         &self,
         vault_id: &str,
@@ -312,7 +308,6 @@ impl SyncCore {
             .await
     }
 
-    #[cfg(not(target_os = "android"))]
     pub(super) async fn set_verified_recovery_passphrase(
         &self,
         passphrase: String,
@@ -321,7 +316,6 @@ impl SyncCore {
             .await
     }
 
-    #[cfg(not(target_os = "android"))]
     pub(crate) async fn set_vault_passphrase(
         &self,
         vault_id: &str,
@@ -511,7 +505,6 @@ impl SyncCore {
         self.mark_recovery_published(&config, encoded)
     }
 
-    #[cfg(not(target_os = "android"))]
     pub(super) async fn finish_first_key_backup(
         &self,
         config: &SyncConfig,

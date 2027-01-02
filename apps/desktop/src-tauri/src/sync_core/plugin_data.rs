@@ -568,7 +568,6 @@ impl Remote<'_> {
 impl SyncCore {
     // A first-sync prompt can outlive the sync that discovered this folder.
     // Wait for the current round without holding any database or UI lock.
-    #[cfg(not(target_os = "android"))]
     pub(crate) async fn download_plugin_folder(&self, id: &str) -> CoreResult<()> {
         let _guard = self.operation_gate.lock().await;
         let config = self.current_config()?;

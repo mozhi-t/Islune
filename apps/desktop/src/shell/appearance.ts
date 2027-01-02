@@ -29,10 +29,11 @@ export function startupAnimation(preferences?: DesktopPreferences | null): Start
   return preferences?.startupAnimation === 'particles' ? 'particles' : 'vivid';
 }
 
-export function useDesktopPreferences(enabled = true) {
+export function useDesktopPreferences(enabled = true, mobile = false) {
   return useQuery({
-    queryKey: ['preferences'],
-    queryFn: () => settings.get<DesktopPreferences>('ui.preferences'),
+    queryKey: [mobile ? 'ui.mobilePreferences' : 'preferences'],
+    queryFn: () =>
+      settings.get<DesktopPreferences>(mobile ? 'ui.mobilePreferences' : 'ui.preferences'),
     networkMode: 'always',
     enabled,
   });
@@ -47,7 +48,7 @@ const settingWrites = new Map<
   }
 >();
 
-export function useSetDesktopPreferences() {
+export function useSetDesktopPreferences(mobile = false) {
   const client = useQueryClient();
   const notify = useAppStore((s) => s.notify);
   async function writeSetting(key: string, queryKey: string, values: Record<string, unknown>) {
@@ -84,7 +85,9 @@ export function useSetDesktopPreferences() {
     }
   }
   return function setPreference(values: Partial<DesktopPreferences>) {
-    return writeSetting('ui.preferences', 'preferences', { ...values });
+    return mobile
+      ? writeSetting('ui.mobilePreferences', 'ui.mobilePreferences', { ...values })
+      : writeSetting('ui.preferences', 'preferences', { ...values });
   };
 }
 

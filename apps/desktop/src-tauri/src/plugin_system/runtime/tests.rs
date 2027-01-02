@@ -1,5 +1,8 @@
 use super::{
-    installer::InstallJournal, manager::PluginManager, registry::ContributionRegistry,
+    installer::InstallJournal,
+    manager::{ExpectedPackage, PluginManager},
+    manifest::Platform,
+    registry::ContributionRegistry,
     runtime::HostBridge,
 };
 use crate::core::database::Database;
@@ -39,6 +42,40 @@ fn setup() -> (tempfile::TempDir, Arc<Database>, PluginManager) {
     let db = Arc::new(Database::open(&temp.path().join("app.db")).unwrap());
     let manager = PluginManager::new(temp.path().join("plugins"), db.clone()).unwrap();
     (temp, db, manager)
+}
+
+#[test]
+fn local_package_shows_synced_records_immediately_after_installation() {
+    let (temp, target, manager) = setup();
+    let source = Database::open(&temp.path().join("source.db")).unwrap();
+    let manifest = manifest("1.0.0");
+    let schema = schema(1);
+    source.register_plugin(&manifest, &schema).unwrap();
+    let id = "com.example.test";
+    source
+        .dispatch(
+            id,
+            "insert",
+            json!({"table":"items","values":{"title":"before install"}}),
+        )
+        .unwrap();
+    let change = source.pending_sync_changes().unwrap().remove(0);
+    target.apply_remote_change(&change).unwrap();
+    assert_eq!(
+        target
+            .replay_pending_plugin(Some("com.example.other"))
+            .unwrap(),
+        0
+    );
+    let path = package(temp.path(), &manifest, &schema);
+    manager
+        .install(&path, &["storage.own".into()], true)
+        .unwrap();
+    let rows = target
+        .dispatch(id, "select", json!({"table":"items"}))
+        .unwrap();
+    assert_eq!(rows[0]["title"], "before install");
+    assert_eq!(target.replay_deferred_changes().unwrap(), 0);
 }
 
 #[test]
@@ -1402,12 +1439,9 @@ fn developer_mode_limits_catalog_signatures_to_the_official_source() {
 }
 
 // A CLI-signed empty WASM module. Only the public signature is needed in CI.
-#[cfg(not(target_os = "android"))]
 const DEV_MANIFEST: &[u8] = br#"{"id":"official.development-test","name":"Signing Test","version":"1.0.0","apiVersion":"1.x","systemVersion":"1.0","dbNamespace":"signing_test","entrypoints":{"wasm":"engine.wasm"},"permissions":[],"contributes":{}}"#;
-#[cfg(not(target_os = "android"))]
 const DEV_SIGNATURE: &str =
     "COqx0nLLcyQ2GC5eTgGmoSbmC57c7vbpnVcDQ1rvtgWfDAJeYXd9+f0xZfMHRyrAKy/nsMuTvWnUqMvcOVkwCQ==";
-#[cfg(not(target_os = "android"))]
 fn development_package(directory: &Path, key_id: &str, signature: &str) -> PathBuf {
     use sha2::{Digest, Sha256};
     let wasm = b"\0asm\x01\0\0\0";
@@ -1435,11 +1469,10 @@ fn development_package(directory: &Path, key_id: &str, signature: &str) -> PathB
     path
 }
 
-#[cfg(not(target_os = "android"))]
 #[test]
 fn onboarding_installs_a_matching_signed_package_only_during_setup() {
     use super::publisher::DEVELOPMENT_KEY_ID;
-    use crate::plugin_system::catalog::{Package, install_onboarding_package};
+    use crate::catalog_plugin_updates::{Package, install_onboarding_package};
     let (dir, db, manager) = setup();
     let path = development_package(dir.path(), DEVELOPMENT_KEY_ID, DEV_SIGNATURE);
     manager.set_developer_mode(true).unwrap();
@@ -1467,7 +1500,6 @@ fn onboarding_installs_a_matching_signed_package_only_during_setup() {
     assert_eq!(install().unwrap_err().code, "PERMISSION_DENIED");
 }
 
-#[cfg(not(target_os = "android"))]
 #[test]
 fn developer_mode_rechecks_install_update_activation_and_offline_restore() {
     use super::publisher::{DEVELOPMENT_KEY_ID, DEVELOPMENT_PUBLIC_KEY, SOURCE};
@@ -1528,8 +1560,24 @@ fn developer_mode_rechecks_install_update_activation_and_offline_restore() {
         },
     )
     .unwrap();
-    let install =
-        || manager.install_catalog_package(&path, id, "1.0.0", &inspected.sha256, "1.0", |_| {});
+    let expected = ExpectedPackage {
+        id,
+        version: &semver::Version::new(1, 0, 0),
+        digest: &inspected.sha256,
+        system: "1.0",
+        platforms: Some(&[Platform::Mobile, Platform::Desktop]),
+    };
+    assert!(expected.matches(&inspected));
+    let different = ExpectedPackage {
+        platforms: Some(&[Platform::Desktop]),
+        ..expected
+    };
+    assert!(
+        manager
+            .install_catalog_package(&path, different, |_| {})
+            .is_err()
+    );
+    let install = || manager.install_catalog_package(&path, expected, |_| {});
     manager.set_developer_mode(false).unwrap();
     assert_eq!(manager.list().unwrap()[0]["enabled"], true);
     assert!(install().is_err());
@@ -1614,7 +1662,14 @@ fn trusted_feed_is_bound_to_the_installed_signer_and_requires_opt_in() {
     assert!(manager.matches_source(id, &source).unwrap());
     let file = signed("1.1.0");
     let hash = manager.inspect(&file).unwrap().sha256;
-    let install = || manager.install_release(&file, &source, (id, "1.1.0", &hash, "1.0"), |_| {});
+    let expected = ExpectedPackage {
+        id,
+        version: &semver::Version::new(1, 1, 0),
+        digest: &hash,
+        system: "1.0",
+        platforms: None,
+    };
+    let install = || manager.install_release(&file, &source, expected, |_| {});
     configure(&super::publisher::SOURCE.prefix);
     assert!(manager.update_sources().is_err());
     assert!(install().is_err());

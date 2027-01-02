@@ -18,6 +18,7 @@ export type StoragePreview = 'empty' | 'existing';
 export interface SetupPreferences {
   theme: ThemeMode;
   reduceMotion: boolean;
+  highContrast?: boolean;
   closeMode: CloseMode;
 }
 export const defaults: SetupPreferences = {

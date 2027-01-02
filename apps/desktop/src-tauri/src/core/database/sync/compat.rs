@@ -137,7 +137,6 @@ pub(super) fn already_resolved(
     Ok(false)
 }
 
-#[cfg(not(target_os = "android"))]
 pub(super) fn pending_for_record(
     c: &Connection,
     plugin: &str,

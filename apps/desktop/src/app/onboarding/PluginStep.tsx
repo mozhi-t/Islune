@@ -70,7 +70,7 @@ export function PluginStep({
     }
   }
   async function advance(skip = false) {
-    if (running.current || loading) return;
+    if (running.current || (loading && !skip)) return;
     running.current = true;
     setError('');
     let current = '';
@@ -140,6 +140,9 @@ export function PluginStep({
         <div className="setup-loading" role="status">
           <Spinner size="sm" />
           正在获取官方插件目录…
+          <Button variant="ghost" onClick={() => void advance(true)}>
+            稍后安装
+          </Button>
         </div>
       ) : (
         <>

@@ -1,4 +1,3 @@
-#[cfg(not(target_os = "android"))]
 use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -15,9 +14,7 @@ use crate::core::{
     sync_core::{RemoteApplyOutcome, SyncChange},
 };
 
-#[cfg(not(target_os = "android"))]
 mod adoption;
-#[cfg(not(target_os = "android"))]
 mod bootstrap;
 mod compat;
 use compat::{Route, route};
@@ -484,7 +481,6 @@ impl Database {
 
     // New devices may have no plugin tables yet. Their authenticated changes
     // are waiting in the inbox until the matching package registers its schema.
-    #[cfg(not(target_os = "android"))]
     pub(crate) fn synced_plugin_ids(&self) -> CoreResult<Vec<String>> {
         let connection = self.lock()?;
         let mut statement = connection.prepare(
@@ -497,8 +493,10 @@ impl Database {
                     FROM core_dashboards d
                     JOIN core_record_heads h ON h.table_name='core_dashboards' AND h.record_id=d.id
                     JOIN core_sync_changes c ON c.new_revision=h.revision
-                    CROSS JOIN json_each(CASE WHEN json_valid(d.layouts) THEN d.layouts END,'$.board') tile
-                    WHERE d.deleted_at IS NULL AND c.synced_at IS NOT NULL
+                    CROSS JOIN json_each(CASE WHEN json_valid(d.layouts) THEN d.layouts END) layout
+                    CROSS JOIN json_each(CASE WHEN layout.type='array' THEN layout.value END) tile
+                    WHERE layout.key IN ('board','portrait','landscape')
+                    AND d.deleted_at IS NULL AND c.synced_at IS NOT NULL
             )
             SELECT DISTINCT coalesce(aliases.value->>1, owners.id)
             FROM owners LEFT JOIN json_each(?1) aliases ON aliases.value->>0=owners.id
@@ -510,13 +508,28 @@ impl Database {
             .collect::<Result<Vec<_>, _>>()?)
     }
 
+    #[cfg(test)]
     pub fn replay_deferred_changes(&self) -> CoreResult<usize> {
+        self.replay_pending_plugin(None)
+    }
+
+    // Other missing plugins must not occupy the entire first batch. The
+    // scheduled retry queue retains the rest if the device has a large inbox.
+    pub(crate) fn replay_pending_plugin(&self, plugin: Option<&str>) -> CoreResult<usize> {
         let changes = {
             let connection = self.lock()?;
-            let mut statement = connection
-                .prepare("SELECT payload FROM core_sync_inbox ORDER BY received_at LIMIT 1000")?;
+            let mut statement = connection.prepare(
+                "SELECT payload FROM core_sync_inbox
+                 WHERE ?1 IS NULL OR
+                     json_extract(CASE WHEN json_valid(payload) THEN payload END,'$.plugin_id') IN (
+                         SELECT ?1 UNION SELECT value->>0 FROM json_each(?2) WHERE value->>1=?1
+                     )
+                 ORDER BY received_at,operation_id LIMIT 1000",
+            )?;
             statement
-                .query_map([], |row| row.get::<_, String>(0))?
+                .query_map(params![plugin, compat::LEGACY_IDENTITIES], |row| {
+                    row.get::<_, String>(0)
+                })?
                 .collect::<Result<Vec<_>, _>>()?
         };
         let mut applied = 0;

@@ -2,13 +2,11 @@
 //! recovery lifecycle for a workspace. Host code only drives these operations.
 mod attachments;
 mod backup;
-#[cfg(not(target_os = "android"))]
 mod bootstrap;
 mod configuration;
 pub(crate) mod encryption;
 mod engine;
 mod maintenance;
-#[cfg(not(target_os = "android"))]
 pub(crate) mod pairing;
 mod plugin_data;
 mod provider;
@@ -18,9 +16,7 @@ mod sources;
 #[cfg(test)]
 mod tests;
 mod types;
-#[cfg(not(target_os = "android"))]
 mod verification;
-#[cfg(not(target_os = "android"))]
 pub(crate) use verification::{StorageVerificationRequest, VerificationOutcome};
 
 use super::credentials::SecretStore;
@@ -35,12 +31,12 @@ use configuration::{decode_sync_config, validate_config};
 #[cfg(not(target_os = "android"))]
 pub use maintenance::AttachmentCleanupReport;
 pub(crate) use maintenance::remove_deleted_attachment_file;
-pub use provider::StorageProvider;
+pub use provider::ProviderConfig;
 #[cfg(any(test, not(target_os = "android")))]
-pub use provider::{ProviderConfig, S3Config};
+pub use provider::S3Config;
+pub use provider::StorageProvider;
 #[cfg(not(target_os = "android"))]
 pub(crate) use recovery::load_recovery_envelope;
-#[cfg(not(target_os = "android"))]
 pub(crate) use recovery::passphrase::{PassphraseChange, PassphraseVerification};
 use rusqlite::{OptionalExtension, params};
 #[cfg(not(target_os = "android"))]
@@ -59,11 +55,8 @@ use zeroize::Zeroizing;
 #[derive(Default)]
 struct RuntimeState {
     phase: String,
-    #[cfg(not(target_os = "android"))]
     snapshot_check_after: Option<std::time::Instant>,
-    #[cfg(not(target_os = "android"))]
     verified_key_backup_signature: Option<String>,
-    #[cfg(not(target_os = "android"))]
     passphrase_authorization: Option<recovery::passphrase::Authorization>,
     sync: OperationState,
     local_backup: OperationState,

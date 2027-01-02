@@ -4,6 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Dialog, DialogFooter, ProgressBar, useReducedUiMotion } from '@islune/ui';
 import { ChevronDown } from 'lucide-react';
+import { notificationsQuery } from '../../components/NotificationCenter';
 import { UpdateDigits } from '../../components/StorageDigits';
 import { call, settings } from '../../services/core';
 import { flushAll } from '../../services/autosave';
@@ -39,6 +40,7 @@ interface Batch {
 }
 
 const candidatesKey = ['catalog-plugin-updates'];
+const checkInterval = 6 * 60 * 60 * 1000;
 const statusKey = ['catalog-plugin-update-status'];
 const promptEvent = 'islune-applied-catalog-plugin-check';
 const deferKey = 'islune.officialPluginUpdateDeferred';
@@ -56,7 +58,7 @@ export function useCatalogPluginUpdates() {
       (await call<CatalogUpdate[]>('catalog_plugin_updates_check', { manual: false })) ?? [],
     enabled: native && preferences.isSuccess && preferences.data?.autoCheckUpdates !== false,
     staleTime: 10 * 60 * 1000,
-    refetchInterval: 6 * 60 * 60 * 1000,
+    refetchInterval: checkInterval,
     retry: false,
   });
 }
@@ -352,16 +354,35 @@ function UpdateDialog({
 
 export function CatalogPluginUpdateController() {
   const muted = useAppStore((s) => s.notificationsMuted);
+  const query = useQueryClient();
   const { data, error: checkError } = useCatalogPluginUpdates();
   useEffect(() => {
-    if (checkError)
-      useAppStore.getState().notify('自动检查目录插件更新失败', 'error', {
-        temporary: false,
-        description: checkError.message,
+    if (!checkError) return;
+    let cancelled = false;
+    const title = '自动检查目录插件更新失败';
+    const description = checkError.message;
+    // App restarts reset the query timer. Reuse the local inbox to avoid
+    // reporting the same failure again during one automatic check interval.
+    void query
+      .fetchQuery({ ...notificationsQuery, retry: false })
+      .catch(() => [])
+      .then((notices) => {
+        if (cancelled) return;
+        const now = Date.now();
+        const duplicate = notices?.some((notice) => {
+          if (notice.source !== 'Islune' || notice.title !== title || notice.body !== description)
+            return false;
+          const age = now - Date.parse(notice.createdAt);
+          return age >= 0 && age < checkInterval;
+        });
+        if (!duplicate)
+          useAppStore.getState().notify(title, 'error', { temporary: false, description });
       });
-  }, [checkError]);
+    return () => {
+      cancelled = true;
+    };
+  }, [checkError, query]);
   const native = isTauri();
-  const query = useQueryClient();
   const status = useQuery({
     queryKey: statusKey,
     queryFn: () => call<Batch | null>('catalog_plugin_update_status'),
