@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Channel } from '@tauri-apps/api/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Select, SettingGroup, SettingRow, Switch } from '@islune/ui';
+import { Button, SettingGroup, SettingRow, Switch } from '@islune/ui';
+import { displayDesktopVersion } from '../../desktop/src/services/desktop-version';
+import type { ReleaseNotes } from '../../desktop/src/shell/SoftwareUpdate';
 import {
-  ReleaseNotes,
-  UpdateProgress,
-  releaseDateLabel,
-} from '../../desktop/src/shell/SoftwareUpdate';
+  AvailableUpdate,
+  UpdateSourceSettings,
+  VersionSettings,
+} from '../../desktop/src/pages/settings/UpdateControls';
 import { call, getSetting, HostError, localId, setSetting, type Notify } from './api';
 
 type Preferences = { includeBeta: boolean; onStart: boolean };
@@ -22,13 +24,16 @@ type Offer = {
 };
 
 const key = 'ui.mobileUpdates';
-const defaults: Preferences = { includeBeta: false, onStart: false };
+const defaults: Preferences = { includeBeta: false, onStart: true };
 function usePreferences() {
   return useQuery({
     queryKey: [key],
     queryFn: async () => {
-      const value = await getSetting<Preferences>(key);
-      return { includeBeta: value?.includeBeta === true, onStart: value?.onStart === true };
+      const value = await getSetting<Partial<Preferences>>(key);
+      return {
+        includeBeta: value?.includeBeta === true,
+        onStart: value?.onStart ?? defaults.onStart,
+      };
     },
     staleTime: Infinity,
   });
@@ -54,7 +59,11 @@ export function useStartupUpdateCheck(started: boolean, notify: Notify) {
         .fetchQuery(check(preferences.data.includeBeta))
         .then((update) => {
           if (update)
-            notify('发现 Android 新版本 ' + update.version + '，可在「设置 → 软件更新」查看。');
+            notify(
+              '发现 Android 新版本 ' +
+                displayDesktopVersion(update.version) +
+                '，可在「设置 → 软件更新」查看。',
+            );
         })
         .catch(() => {});
     }
@@ -65,6 +74,10 @@ export function useMobileAppInfo() {
   return useQuery({
     queryKey: ['mobile-app-info'],
     queryFn: () => call<{ versionName: string; separateInstall: boolean }>('mobile_app_info'),
+    select: ({ versionName, separateInstall }) => ({
+      version: displayDesktopVersion(versionName),
+      separateInstall,
+    }),
     staleTime: Infinity,
   });
 }
@@ -139,68 +152,31 @@ export function MobileUpdates({ notify }: { notify: Notify }) {
 
   return (
     <>
-      <SettingGroup title="软件版本">
-        <SettingRow
-          id="setting-version"
-          title={app.data?.versionName ? '当前版本 ' + app.data.versionName : '当前版本'}
-          description={
-            <>
-              {message ? <span role="status">{message}</span> : '从 GitHub 检查 Android 安装包'}
-              {app.data?.separateInstall && (
-                <>
-                  <br />
-                  发布版会单独安装，无法覆盖此版本。
-                </>
-              )}
-            </>
-          }
-        >
-          <Button
-            variant="outline"
-            outlineTone="accent"
-            busy={result.isFetching}
-            disabled={busy || !preferences.isSuccess}
-            onClick={() => void result.refetch()}
-          >
-            检查更新
-          </Button>
-        </SettingRow>
-      </SettingGroup>
+      <VersionSettings
+        mobile
+        version={app.data?.version}
+        description={
+          <>
+            {message ? <span role="status">{message}</span> : '从 GitHub 检查 Android 安装包'}
+            {app.data?.separateInstall && (
+              <>
+                <br />
+                发布版会单独安装，无法覆盖此版本。
+              </>
+            )}
+          </>
+        }
+        checking={result.isFetching}
+        disabled={busy || !preferences.isSuccess}
+        check={() => void result.refetch()}
+      />
       <SettingGroup title="更新偏好">
-        <SettingRow id="setting-update-source" title="更新检查源">
-          <Select
-            aria-label="更新检查源"
-            className="software-update-select"
-            value="github"
-            disabled
-          >
-            <option value="github">GitHub</option>
-          </Select>
-        </SettingRow>
-        <SettingRow id="setting-download-source" title="安装包下载源">
-          <Select
-            aria-label="安装包下载源"
-            className="software-update-select"
-            value="github"
-            disabled
-          >
-            <option value="github">GitHub</option>
-          </Select>
-        </SettingRow>
-        <SettingRow id="setting-update-channel" title="接收的更新类型">
-          <Select
-            aria-label="接收的更新类型"
-            className="software-update-select"
-            disabled={busy || !preferences.isSuccess}
-            value={options.includeBeta ? 'beta' : 'stable'}
-            onChange={(event) =>
-              save.mutate({ ...options, includeBeta: event.target.value === 'beta' })
-            }
-          >
-            <option value="stable">仅正式版</option>
-            <option value="beta">正式版和 beta 版</option>
-          </Select>
-        </SettingRow>
+        <UpdateSourceSettings
+          mobile
+          disabled={busy || !preferences.isSuccess}
+          channel={options.includeBeta ? 'beta' : 'stable'}
+          changeChannel={(channel) => save.mutate({ ...options, includeBeta: channel === 'beta' })}
+        />
         <SettingRow
           id="setting-update-startup"
           title="启动时检查更新"
@@ -216,13 +192,32 @@ export function MobileUpdates({ notify }: { notify: Notify }) {
         {preferences.isError && <p role="alert">{preferences.error.message}</p>}
       </SettingGroup>
       {update && (
-        <SettingGroup title="更新说明" padded>
+        <AvailableUpdate
+          version={displayDesktopVersion(update.version)}
+          update={update}
+          progress={transfer.isPending && !update.ready ? progress : null}
+          action={
+            transfer.isPending && !update.ready ? (
+              <Button
+                onClick={() =>
+                  void cancel()?.catch((error: Error) => notify(error.message, 'error'))
+                }
+              >
+                取消下载
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                busy={transfer.isPending}
+                disabled={busy}
+                onClick={() => transfer.mutate(update)}
+              >
+                {update.ready ? '保存安装包' : '下载安装包'}
+              </Button>
+            )
+          }
+        >
           <section className="mobile-release" aria-label="可用更新">
-            <h3>Islune {update.version}</h3>
-            {update.releaseDate && (
-              <time dateTime={update.releaseDate}>{releaseDateLabel(update.releaseDate)}</time>
-            )}
-            <ReleaseNotes changes={update.changes} />
             <p>
               {update.name} · {(update.size / 1024 / 1024).toFixed(1)} MiB
             </p>
@@ -231,34 +226,11 @@ export function MobileUpdates({ notify }: { notify: Notify }) {
                 {transfer.error.message}
               </div>
             )}
-            {transfer.isPending && !update.ready ? (
-              <>
-                <UpdateProgress value={progress} />
-                <Button
-                  onClick={() =>
-                    void cancel()?.catch((error: Error) => notify(error.message, 'error'))
-                  }
-                >
-                  取消下载
-                </Button>
-              </>
-            ) : (
-              <>
-                {update.ready && (
-                  <p role="status">安装包已通过签名校验。保存后可在系统文件管理器中打开。</p>
-                )}
-                <Button
-                  variant="primary"
-                  busy={transfer.isPending}
-                  disabled={busy}
-                  onClick={() => transfer.mutate(update)}
-                >
-                  {update.ready ? '保存安装包' : '下载安装包'}
-                </Button>
-              </>
+            {update.ready && (
+              <p role="status">安装包已通过签名校验。保存后可在系统文件管理器中打开。</p>
             )}
           </section>
-        </SettingGroup>
+        </AvailableUpdate>
       )}
     </>
   );

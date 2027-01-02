@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { appVersion } from '../fixtures/about';
 import { start } from './workspace-fixture';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -332,13 +333,12 @@ test('phone settings search focuses a matching panel and omits desktop-only acti
   await start(page);
   await page.setViewportSize({ width: 360, height: 670 });
   await button(page, '设置').click();
-  await button(page, '搜索设置').click();
-  const field = page.getByRole('textbox', { name: '输入设置关键词' });
+  const field = page.getByRole('searchbox', { name: '搜索设置' });
   await field.fill('托盘');
   await expect(page.getByText('没有找到相关设置')).toBeVisible();
   await field.fill('截图');
   await page
-    .getByRole('dialog')
+    .getByRole('navigation', { name: '设置搜索结果' })
     .getByRole('button', { name: /防截屏/ })
     .click();
   const hit = page.locator('#setting-capture');
@@ -346,11 +346,10 @@ test('phone settings search focuses a matching panel and omits desktop-only acti
   await expect(hit).toBeInViewport();
   await expect(page.getByText('本地数据库加密', { exact: true })).toBeVisible();
   await button(page, '返回设置').click();
-  await button(page, '搜索设置').click();
   await expect(field).toHaveValue('');
   await field.fill('扫码');
   await page
-    .getByRole('dialog')
+    .getByRole('navigation', { name: '设置搜索结果' })
     .getByRole('button', { name: /克隆同步配置/ })
     .click();
   const clone = page.locator('#setting-sync-clone');
@@ -433,6 +432,9 @@ test('hiding home preserves the grid and keeps search, capture and the inbox in 
   await expect(page.locator('.mobile-dashboard')).toHaveCount(0);
   const search = button(page, '搜索');
   await search.click();
+  const field = page.getByRole('searchbox', { name: '搜索内容与命令' });
+  await expect(field).toBeVisible();
+  await expect(field).not.toBeFocused();
   await expect(page.getByRole('button', { name: /新建阅读记录/ })).toBeVisible();
   await button(page, '快速新建').click();
   await expect(page.getByRole('textbox', { name: '收集内容' })).toBeVisible();
@@ -511,8 +513,7 @@ test('mobile settings search indexes shared providers, licenses and notification
   await start(page);
   await page.setViewportSize({ width: 320, height: 568 });
   await button(page, '设置').click();
-  await button(page, '搜索设置').click();
-  const term = page.getByRole('textbox', { name: '输入设置关键词' });
+  const term = page.getByRole('searchbox', { name: '搜索设置' });
   for (const [query, label] of [
     ['Cloudflare', '存储源设置'],
     ['自动勿扰', '按时段开启'],
@@ -541,15 +542,18 @@ test('Android updates respect the channel, cancellation and verification before 
   await button(page, '设置').click();
   await page.locator('[data-settings-row="update"]').click();
   const latest = button(page, '检查更新');
-  await expect(page.getByText('当前版本 0.1.0-preview')).toBeVisible();
+  await expect(page.getByText('当前版本 v' + appVersion)).toBeVisible();
   await expect(page.getByText('发布版会单独安装，无法覆盖此版本。')).toBeVisible();
   await expect(latest).toBeEnabled();
-  await expect(root).not.toHaveAttribute('data-update-checks');
+  await expect(root).toHaveAttribute('data-update-checks', '1');
+  await expect(root).toHaveAttribute('data-update-channel', 'stable');
+  await expect(root).not.toHaveAttribute('data-downloads');
+  await expect(page.getByRole('switch', { name: '启动时检查更新' })).toBeChecked();
   await latest.click();
   await expect(page.getByText('当前通道没有适用于此设备的新版本。')).toBeVisible();
   await expect(root).toHaveAttribute('data-update-channel', 'stable');
   await page.locator('#setting-update-channel .select__trigger').click();
-  await page.getByRole('option', { name: '正式版和 beta 版' }).click();
+  await page.getByRole('option', { name: '正式版+beta版' }).click();
   await expect(root).toHaveAttribute('data-preferences', /"includeBeta":true/);
   await latest.click();
   await expect(root).toHaveAttribute('data-update-channel', 'beta');
@@ -589,7 +593,33 @@ test('Android updates respect the channel, cancellation and verification before 
   await page.locator('#setting-update-channel .select__trigger').click();
   await page.getByRole('option', { name: '仅正式版' }).click();
   await expect(download).toHaveCount(0);
-  await expect(root).toHaveAttribute('data-update-checks', '2');
+  await expect(root).toHaveAttribute('data-update-checks', '3');
+});
+
+test('a saved opt-out survives relaunch and still allows a manual update check', async ({
+  page,
+}) => {
+  await start(page);
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-update-checks', '1');
+  const showUpdates = async () => {
+    await button(page, '设置').tap();
+    await page.locator('[data-settings-row="update"]').tap();
+    await expect(button(page, '检查更新')).toBeEnabled();
+  };
+  await showUpdates();
+  const auto = page.getByRole('switch', { name: '启动时检查更新' });
+  await expect(auto).toBeChecked();
+  await page.locator('#setting-update-startup [data-slot="switch-control"]').tap();
+  await expect(auto).not.toBeChecked();
+  await expect(root).toHaveAttribute('data-preferences', /"onStart":false/);
+  await page.reload();
+  await showUpdates();
+  await expect(auto).not.toBeChecked();
+  await expect(root).not.toHaveAttribute('data-update-checks');
+  await button(page, '检查更新').tap();
+  await expect(root).toHaveAttribute('data-update-checks', '1');
+  await expect(root).not.toHaveAttribute('data-downloads');
 });
 
 test('startup checks the saved Android update channel without downloading an APK', async ({
@@ -616,7 +646,29 @@ test('shared storage and key links scroll to the matching phone settings', async
   await expect(usage).toBeInViewport();
   await button(page, '返回设置').click();
   await page.locator('[data-settings-row="sync"]').click();
-  await page.getByRole('link', { name: '未设置保护口令' }).click();
+  const backup = page.locator('#setting-cloud-key-backup');
+  const setup = backup.getByRole('link', { name: '去设置保护口令', exact: true });
+  await expect(backup.locator('p > a:last-child')).toHaveText('去设置保护口令');
+  await expect(backup.getByRole('switch', { name: '云端秘钥备份' })).toBeDisabled();
+  for (const width of [320, 360, 412]) {
+    await page.setViewportSize({ width, height: 570 });
+    const inline = await setup.evaluate((link) => {
+      const text = link.parentElement!.getBoundingClientRect();
+      const target = link.getBoundingClientRect();
+      const controls = link
+        .closest('.setting-row')!
+        .querySelector('.key-protection-control')!
+        .getBoundingClientRect();
+      return (
+        text.right <= controls.left &&
+        target.left >= text.left - 1 &&
+        target.right <= text.right + 1 &&
+        target.bottom <= text.bottom + 1
+      );
+    });
+    expect(inline).toBe(true);
+  }
+  await setup.tap();
   const passphrase = page.locator('#setting-protection-passphrase');
   await expect(passphrase).toHaveAttribute('data-search-hit', '');
   await expect(passphrase).toBeInViewport();
@@ -632,7 +684,7 @@ test('plugins without a web page can open and save shared settings from search a
   await page.setViewportSize({ width: 320, height: 624 });
   await start(page, 'options');
   await button(page, '全局搜索').click();
-  await page.getByRole('textbox', { name: '搜索应用和内容' }).fill('离线读物设置');
+  await page.getByRole('searchbox', { name: '搜索内容与命令' }).fill('离线读物设置');
   await button(page, '离线读物设置').click();
   const panel = page.getByRole('dialog', { name: '离线读物设置' });
   const field = panel.getByRole('textbox', { name: '默认分组名称' });
@@ -983,7 +1035,7 @@ test('a failed plugin startup keeps the command pending until a successful retry
   await page.evaluate(() => window.dispatchEvent(new Event('outdated-webview')));
   await button(page, '全局搜索').click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('textbox').fill('新建');
+  await dialog.getByRole('searchbox').fill('新建');
   await dialog.getByRole('button', { name: /新建阅读记录/ }).click();
   const root = page.locator('html');
   await expect(page.getByRole('alert')).toContainText('请更新 Android System WebView');
@@ -1001,7 +1053,7 @@ test('the Android search panel lists recent content and dispatches only enabled 
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByText('上次阅读')).toBeVisible();
   await expect(dialog).not.toContainText('桌面命令');
-  await dialog.getByRole('textbox').fill('新建');
+  await dialog.getByRole('searchbox').fill('新建');
   await dialog.getByRole('button', { name: /新建阅读记录/ }).click();
   const root = page.locator('html');
   await expect(root).toHaveAttribute(
@@ -1021,7 +1073,7 @@ test('search forwards a selected provider payload and excludes desktop-only resu
   await start(page, 'tools');
   await button(page, '全局搜索').click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('textbox').fill('一段');
+  await dialog.getByRole('searchbox').fill('一段');
   const result = dialog.getByRole('button', { name: /一段内容/ });
   await expect(result).toBeVisible();
   await expect(dialog).not.toContainText('隐藏内容');

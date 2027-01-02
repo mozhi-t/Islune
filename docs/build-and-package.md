@@ -62,7 +62,7 @@ pnpm build:desktop
 - 发行程序：`target/release/islune.exe`
 - 安装程序：仓库根目录的 `dist/Islune_0.1.0_x64-setup.exe`
 
-安装文件名会随应用版本变化。版本配置位于 `apps/desktop/src-tauri/tauri.conf.json`，发行时应同步维护根 `package.json`、Rust 包及相关锁文件。
+桌面端、Android 和桌面安装器共用 `apps/desktop/src-tauri/tauri.conf.json` 的 `version` 字段。正式版使用 `X.Y.Z`，测试版使用 `X.Y.Z-beta.N`。更新版本时同样修改仓库根目录、`apps/desktop` 和 `apps/mobile` 的 `package.json` 及根 `Cargo.toml` 的工作区版本，更新 `Cargo.lock` 后运行 `pnpm test` 检查一致性。
 
 `pnpm bundle:desktop` 仅打包已经构建的 release 程序。修改源码或前端后，应重新执行 `pnpm build:desktop`。两条打包命令都会将本次生成的安装程序发布到仓库根目录的 `dist/`。
 

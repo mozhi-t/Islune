@@ -20,6 +20,8 @@ it('grants each Android IPC command only to the main WebView', () => {
       'mobile_update_download',
       'mobile_update_cancel',
       'mobile_update_export',
+      'onboarding_inspect_plugin',
+      'onboarding_install_plugin',
       'plugin_catalog_restore',
       'plugin_cached_list',
       'capture_targets',

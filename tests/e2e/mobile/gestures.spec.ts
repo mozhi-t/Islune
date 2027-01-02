@@ -43,11 +43,13 @@ test('swipes move one tab at a time without also triggering the tab under the fi
   await swipe(page, 90, 0);
   await expect(dock(page)).toHaveAttribute('data-section', 'home');
   await swipe(page, 5, -126, 0.8);
-  await expect(page.getByRole('textbox', { name: '搜索应用和内容' })).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: '搜索内容与命令' })).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: '搜索内容与命令' })).not.toBeFocused();
   await page.keyboard.press('Escape');
   await button(page, '编辑主页').tap();
   await swipe(page, 0, -99);
-  await expect(page.getByRole('textbox', { name: '搜索应用和内容' })).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: '搜索内容与命令' })).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: '搜索内容与命令' })).not.toBeFocused();
   await page.keyboard.press('Escape');
   await expect(button(page, '取消编辑')).toBeVisible();
   await button(page, '取消编辑').tap();
@@ -98,7 +100,8 @@ test('hidden home removes that gesture destination and leaves compact search tap
   await expect(page.getByRole('option', { name: '主页' })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await dock(page).getByRole('button', { name: /搜索/ }).tap();
-  await expect(page.getByRole('textbox', { name: '搜索应用和内容' })).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: '搜索内容与命令' })).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: '搜索内容与命令' })).not.toBeFocused();
 });
 
 test('mobile outlines apply only to actions, leaving navigation and setting links plain', async ({
@@ -117,7 +120,8 @@ test('mobile outlines apply only to actions, leaving navigation and setting link
   await button(page, '设置').tap();
   const categories = page.getByRole('navigation', { name: '设置分类' });
   await expect(categories.locator('.settings-link.button--ghost')).toHaveCount(11);
-  await expect(button(page, '搜索设置')).toHaveClass(/button--ghost/);
+  await expect(page.getByRole('searchbox', { name: '搜索设置' })).toBeEditable();
+  await expect(button(page, '搜索设置')).toHaveCount(0);
   await expect(button(page, '快捷手势')).toHaveCSS('box-shadow', 'none');
   await button(page, '快捷手势').tap();
   await expect(button(page, '返回设置')).toHaveClass(/button--ghost/);
@@ -125,10 +129,10 @@ test('mobile outlines apply only to actions, leaving navigation and setting link
   await expect(button(page, '恢复默认手势')).toHaveClass(/button--outline/);
   await button(page, '返回设置').tap();
   await button(page, '外观').tap();
-  await expect(button(page, '预览')).toHaveCount(0);
+  await expect(button(page, '预演开屏')).toHaveCount(0);
   await button(page, '返回设置').tap();
   await button(page, '关于').tap();
   await button(page, '进入开发者选项').tap();
-  await expect(button(page, '预览')).toHaveClass(/button--outline/);
-  await expect(button(page, '预览')).toHaveCSS('border-style', 'solid');
+  await expect(button(page, '预演开屏')).toHaveClass(/button--outline/);
+  await expect(button(page, '预演开屏')).toHaveCSS('border-style', 'solid');
 });

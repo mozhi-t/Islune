@@ -132,10 +132,10 @@ test('deleting a notification dissolves visible ink and preserves the other mess
 }) => {
   await start(page, 'notices');
   await button(page, '通知中心').tap();
-  await button(page, '删除阅读提醒').tap();
+  await button(page, '删除通知 阅读提醒').tap();
   await button(page, '删除').tap();
-  await expectParticles(page, '.mobile-notices canvas.notice-overlay');
+  await expectParticles(page, '.notice-panel canvas.notice-overlay');
   await expect(page.locator('[data-notice-id=sample]')).toHaveCount(0);
   await expect(page.locator('[data-notice-id=keep]')).toBeVisible();
-  await expect(page.locator('.mobile-notices .notice-overlay')).toHaveCount(0);
+  await expect(page.locator('.notice-panel .notice-overlay')).toHaveCount(0);
 });

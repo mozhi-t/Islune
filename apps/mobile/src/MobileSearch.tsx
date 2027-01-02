@@ -1,4 +1,5 @@
-import { Button, Dialog, IconButton, Input, Loading, QueryError } from '@islune/ui';
+import { Button, IconButton, QueryError } from '@islune/ui';
+import { Box, resolveIcon } from '@islune/ui/icons';
 import type { PluginContribution, SearchResponse, SearchResult } from '@islune/plugin-protocol';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, BellDot, Command, LayoutGrid, Plus, Search, Settings2 } from 'lucide-react';
@@ -12,7 +13,7 @@ import {
   type OpenResource,
   type PluginPage,
 } from './api';
-import { PluginIcon } from './Navigation';
+import { CommandDialog, CommandGroup, CommandRow } from '../../desktop/src/shell/CommandDialog';
 
 const normalize = (value: string) => value.normalize('NFKC').trim().toLocaleLowerCase();
 
@@ -139,21 +140,17 @@ export function MobileSearch({
       .replace(/(?:^|\s)\[\]$/, '')
       .trim();
     return (
-      <Button
+      <CommandRow
         key={JSON.stringify([row.pluginId, row.providerId, row.resourceType, row.id, row.pageId])}
-        variant="ghost"
+        icon={resolveIcon(page?.icon) ?? Box}
+        title={row.title || '未命名'}
+        description={query ? excerpt || page?.title : undefined}
         disabled={!!busy}
         onClick={() => {
           close();
           openResource(row.pluginId, row.id, row.pageId, row.payload);
         }}
-      >
-        <PluginIcon name={page?.icon} size={18} />
-        <span>
-          <strong>{row.title || '未命名'}</strong>
-          <small>{excerpt || page?.title}</small>
-        </span>
-      </Button>
+      />
     );
   }
 
@@ -177,129 +174,129 @@ export function MobileSearch({
           <Search size={20} />
         </IconButton>
       )}
-      <Dialog
+      <CommandDialog
         open={open}
-        title="全局搜索"
-        onOpenChange={(v) => {
-          if (!v && !busy) close();
+        search={text}
+        onSearchChange={setText}
+        maxLength={512}
+        autoFocusSearch={false}
+        busy={!!busy}
+        onOpenChange={(value) => {
+          if (!value && !busy) close();
         }}
       >
-        <Input
-          autoFocus
-          aria-label="搜索应用和内容"
-          placeholder="搜索应用、内容和命令"
-          maxLength={512}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-        />
-        <div className="mobile-results mobile-search-results">
-          {!!actionsInDock.length && (
-            <div className="mobile-search-shortcuts">
-              {actionsInDock.map(({ label, icon: Icon, run }) => (
-                <Button
-                  key={label}
-                  disabled={!!busy}
-                  onClick={() => {
-                    close();
-                    run();
-                  }}
-                >
-                  <Icon size={18} />
-                  {label}
-                </Button>
-              ))}
-            </div>
-          )}
-          {error && (
-            <p className="mobile-error" role="alert">
-              {error}
-            </p>
-          )}
-          {query && (query !== term || results.isFetching) && <Loading />}
-          {query && query === term && <QueryError error={results.error} retry={results.refetch} />}
-          {!!hits.length && (
-            <>
-              <h3>{query ? '相关内容' : '最近访问'}</h3>
-              {hits.map(renderHit)}
-            </>
-          )}
-          {failures.map((row) => (
-            <p key={row.pluginId + row.providerId} role="alert">
-              {row.message}
-            </p>
-          ))}
-          {!!applications.length && <h3>应用</h3>}
-          {applications.map((item) => (
-            <Button
-              key={item.key}
-              variant="ghost"
-              disabled={!!busy}
-              onClick={() => {
-                close();
-                openResource(item.pluginId, undefined, item.id);
-              }}
-            >
-              <PluginIcon name={item.icon} size={18} />
-              {item.title}
-            </Button>
-          ))}
-          {!!actions.length && <h3>插件命令</h3>}
-          {actions.map((command) => {
-            const id = command.pluginId + ':' + command.id;
-            return (
-              <Button
-                key={id}
-                variant="ghost"
+        {error && (
+          <p className="command-status mobile-error" role="alert">
+            {error}
+          </p>
+        )}
+        {!!actionsInDock.length && (
+          <CommandGroup title="快捷操作">
+            {actionsInDock.map(({ label, icon, run }) => (
+              <CommandRow
+                key={label}
+                icon={icon}
+                title={label}
                 disabled={!!busy}
-                busy={busy === id}
-                onClick={() => void execute(command)}
-              >
-                <Command size={18} />
-                <span>
-                  <strong>{command.name}</strong>
-                  <small>{providers.get(command.pluginId)?.name}</small>
-                </span>
-              </Button>
-            );
-          })}
-          {(showManagement || !!settings.length) && <h3>插件设置</h3>}
-          {showManagement && (
-            <Button
-              variant="ghost"
-              disabled={!!busy}
-              onClick={() => {
-                close();
-                manage();
-              }}
-            >
-              <LayoutGrid size={18} />
-              插件管理
-            </Button>
+                onClick={() => {
+                  close();
+                  run();
+                }}
+              />
+            ))}
+          </CommandGroup>
+        )}
+        {!!hits.length && (
+          <CommandGroup title={query ? '相关内容' : '最近访问'}>{hits.map(renderHit)}</CommandGroup>
+        )}
+        {!!applications.length && (
+          <CommandGroup title="应用">
+            {applications.map((item) => (
+              <CommandRow
+                key={item.key}
+                icon={resolveIcon(item.icon) ?? Box}
+                title={item.title}
+                disabled={!!busy}
+                onClick={() => {
+                  close();
+                  openResource(item.pluginId, undefined, item.id);
+                }}
+              />
+            ))}
+          </CommandGroup>
+        )}
+        {!!actions.length && (
+          <CommandGroup title="插件命令">
+            {actions.map((command) => {
+              const id = command.pluginId + ':' + command.id;
+              return (
+                <CommandRow
+                  key={id}
+                  icon={resolveIcon(command.icon) ?? Command}
+                  title={command.name}
+                  description={
+                    busy === id
+                      ? '正在执行…'
+                      : command.description || providers.get(command.pluginId)?.name
+                  }
+                  disabled={!!busy}
+                  onClick={() => void execute(command)}
+                />
+              );
+            })}
+          </CommandGroup>
+        )}
+        {(showManagement || !!settings.length) && (
+          <CommandGroup title="插件设置">
+            {showManagement && (
+              <CommandRow
+                icon={LayoutGrid}
+                title="插件管理"
+                disabled={!!busy}
+                onClick={() => {
+                  close();
+                  manage();
+                }}
+              />
+            )}
+            {settings.map((plugin) => (
+              <CommandRow
+                key={plugin.id}
+                icon={Settings2}
+                title={plugin.name + '设置'}
+                disabled={!!busy}
+                onClick={() => {
+                  close();
+                  openConfiguration(plugin);
+                }}
+              />
+            ))}
+          </CommandGroup>
+        )}
+        {query && (query !== term || results.isFetching) && (
+          <p className="command-status" role="status">
+            正在搜索…
+          </p>
+        )}
+        {query && query === term && <QueryError error={results.error} retry={results.refetch} />}
+        {failures.map((row) => (
+          <p className="command-status" key={row.pluginId + row.providerId} role="alert">
+            {row.message}
+          </p>
+        ))}
+        {data &&
+          !showManagement &&
+          !settings.length &&
+          !applications.length &&
+          !actions.length &&
+          !actionsInDock.length &&
+          !hits.length &&
+          !failures.length && (
+            <p className="command-status" role="status">
+              没有找到相关内容
+            </p>
           )}
-          {settings.map((plugin) => (
-            <Button
-              key={plugin.id}
-              variant="ghost"
-              disabled={!!busy}
-              onClick={() => {
-                close();
-                openConfiguration(plugin);
-              }}
-            >
-              <Settings2 size={18} />
-              {plugin.name}设置
-            </Button>
-          ))}
-          {data &&
-            !showManagement &&
-            !settings.length &&
-            !applications.length &&
-            !actions.length &&
-            !actionsInDock.length &&
-            !hits.length &&
-            !failures.length && <p className="mobile-secondary">没有找到相关内容</p>}
-        </div>
-      </Dialog>
+      </CommandDialog>
     </>
   );
 }

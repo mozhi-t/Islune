@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { settingsSections } from '../../../apps/desktop/src/services/settings-sections';
 import { settingCopy } from '../../../apps/desktop/src/pages/settings/setting-copy';
+import { appVersion, expectAboutEntrance } from '../fixtures/about';
 import { start } from './workspace-fixture';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -37,6 +38,28 @@ test('mobile uses the desktop category list, setting panels and default accent',
     await expect(page.getByRole('heading', { name: title, exact: true, level: 1 })).toBeVisible();
     await expect(panel.locator('.setting-group-panel').first()).toBeVisible();
     await expect(nav).toBeHidden();
+    await page.setViewportSize({ width: 320, height: 568 });
+    const clipped = await panel.evaluate((root) => {
+      const edge = root.getBoundingClientRect();
+      return [
+        ...root.querySelectorAll<HTMLElement>(
+          '.setting-row,.setting-group-panel,button,[role="combobox"]',
+        ),
+      ]
+        .filter((item) => {
+          const box = item.getBoundingClientRect();
+          return (
+            box.width > 0 &&
+            box.height > 0 &&
+            (box.left < edge.left - 1 ||
+              box.right > edge.right + 1 ||
+              item.scrollWidth > item.clientWidth + 2)
+          );
+        })
+        .map((item) => item.id || item.getAttribute('aria-label') || item.innerText.slice(0, 24));
+    });
+    expect(clipped, title + '的窄屏布局').toEqual([]);
+    await page.setViewportSize({ width: 390, height: 844 });
     if (id === 'appearance') {
       await expect(panel.locator('#setting-accent-color')).toContainText('蓝色');
       await expect(panel.locator('.setting-group-title')).toHaveText([
@@ -48,7 +71,9 @@ test('mobile uses the desktop category list, setting panels and default accent',
       await expect(panel.locator('#setting-startup-preview')).toHaveCount(0);
     }
     if (id === 'about') {
-      await expect(panel.locator('.about-version')).toContainText('0.1.0-preview');
+      await expect(panel.locator('.about-version')).toHaveText('版本 v' + appVersion);
+      await expect(panel.locator('.about-hero')).toHaveAttribute('data-motion', 'reduced');
+      await expect(panel.locator('.about-mark')).toHaveCSS('animation-name', 'none');
       await expect(panel.getByRole('button', { name: '检查更新' })).toHaveCount(0);
     }
     if (id === 'update') {
@@ -142,10 +167,9 @@ test('old search terms find the current Android setting title and row', async ({
     ['导出加密备份', '导出完整加密备份', 'export-backup'],
     ['目录插件更新', '手动更新插件', 'catalog-plugin-updates'],
   ]) {
-    await button(page, '搜索设置').tap();
-    const dialog = page.getByRole('dialog', { name: '搜索设置' });
-    await dialog.getByRole('textbox').fill(query);
-    await dialog.getByText(label, { exact: true }).tap();
+    await page.getByRole('searchbox', { name: '搜索设置' }).fill(query);
+    const matches = page.getByRole('navigation', { name: '设置搜索结果' });
+    await matches.getByText(label, { exact: true }).tap();
     const row = page.locator('#setting-' + id);
     await expect(row).toHaveAttribute('data-search-hit', '');
     await expect(row.locator('strong').first()).toHaveText(label);
@@ -244,6 +268,8 @@ test('narrow settings fit the viewport and About stacks its mark over the name',
     [320, 640],
     [390, 844],
     [844, 390],
+    [740, 320],
+    [568, 255],
     [360, 650],
   ]) {
     await page.setViewportSize({ width, height });
@@ -252,12 +278,11 @@ test('narrow settings fit the viewport and About stacks its mark over the name',
     const text = await hero.locator('.about-name').boundingBox();
     expect(mark).not.toBeNull();
     expect(text).not.toBeNull();
-    if (width < 500) {
-      expect(mark!.y + mark!.height).toBeLessThan(text!.y);
-      expect(mark!.x + mark!.width / 2).toBeCloseTo(text!.x + text!.width / 2, 0);
-    } else {
-      expect(mark!.x + mark!.width).toBeLessThan(text!.x);
-    }
+    expect(mark!.y + mark!.height).toBeLessThan(text!.y);
+    expect(mark!.x + mark!.width / 2).toBeCloseTo(text!.x + text!.width / 2, 0);
+    const version = await hero.locator('.about-version').boundingBox();
+    const dock = await page.locator('.mobile-dock').boundingBox();
+    expect(Math.max(text!.y + text!.height, version!.y + version!.height)).toBeLessThan(dock!.y);
     expect(await hero.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   }
   await button(page, '进入开发者选项').tap();
@@ -353,10 +378,9 @@ test('mobile settings search routes to the split sections including nested devel
     ['预览开屏动画', '开发者选项', 'startup-preview'],
     ['插件系统', '开发者选项', 'plugin-system'],
   ]) {
-    await button(page, '搜索设置').tap();
-    const dialog = page.getByRole('dialog', { name: '搜索设置' });
-    await dialog.getByRole('textbox').fill(query);
-    await dialog.getByRole('button').filter({ hasText: title }).first().tap();
+    await page.getByRole('searchbox', { name: '搜索设置' }).fill(query);
+    const matches = page.getByRole('navigation', { name: '设置搜索结果' });
+    await matches.getByRole('button').filter({ hasText: title }).first().tap();
     await expect(page.getByRole('heading', { name: title, level: 1, exact: true })).toBeVisible();
     await expect(page.locator('#setting-' + anchor)).toHaveAttribute('data-search-hit', '');
     await expect(page.locator('#setting-' + anchor)).toBeInViewport();
@@ -386,6 +410,30 @@ async function expectGradualTravel(element: Locator) {
 
 test.describe('Android settings navigation motion', () => {
   test.use({ reducedMotion: 'no-preference' });
+
+  test('About moves the mark up and the unclipped two-line name down on each visit', async ({
+    page,
+  }) => {
+    await start(page);
+    await button(page, '设置').tap();
+    for (const [width, height] of [
+      [390, 844],
+      [740, 320],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await select(page, 'about');
+      await idle(page);
+      await expectAboutEntrance(page, 'vertical');
+      await expect(page.locator('.about-name-window')).toHaveCSS('overflow-y', 'visible');
+      const brand = page.locator('.about-lockup');
+      const logo = await brand.locator('.about-mark').boundingBox();
+      const name = await brand.locator('.about-name').boundingBox();
+      expect(logo!.y + logo!.height).toBeLessThan(name!.y);
+      await back(page);
+      await idle(page);
+      await expect(brand).toHaveCount(0);
+    }
+  });
 
   test('opening and returning slide the entire page with a shared edge, including a reversal', async ({
     page,
@@ -520,11 +568,14 @@ test.describe('Android settings navigation motion', () => {
     await page.locator('#setting-reduce-motion [data-slot=switch-control]').tap();
     await expect(page.locator('.mobile-dock')).toHaveAttribute('data-reduced', 'true');
     await back(page);
-    await select(page, 'general');
+    await select(page, 'about');
     await idle(page);
     expect(
       await page.locator('.settings-track').evaluate((node) => node.getAnimations().length),
     ).toBe(0);
+    await expect(page.locator('.about-hero')).toHaveAttribute('data-motion', 'reduced');
+    await expect(page.locator('.about-name')).toHaveCSS('animation-name', 'none');
+    await expect(page.locator('.about-version')).toHaveCSS('opacity', '1');
     await button(page, '主页').tap();
     await expect(page.locator('.mobile-dock-indicator')).toHaveCSS('transition-duration', '0s');
     await expect(button(page, '主页')).toHaveAttribute('aria-current', 'page');
@@ -551,7 +602,7 @@ test('the mobile shortcut recorder saves, resolves conflicts and resets without 
     /"ui.mobileShortcuts":\{"search":"CommandOrControl\+K"/,
   );
   await page.keyboard.press('Control+k');
-  const query = page.getByRole('textbox', { name: '搜索应用和内容' });
+  const query = page.getByRole('searchbox', { name: '搜索内容与命令' });
   await expect(query).toBeVisible();
   await query.fill('阅读');
   await page.keyboard.press('Control+Alt+s');

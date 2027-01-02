@@ -49,8 +49,11 @@ export type InstalledPlugin = PluginManifest & {
   grantedPermissions: string[];
 };
 
+export const declaresPluginSettings = (plugin: InstalledPlugin) =>
+  !!(plugin.settings?.groups?.length || plugin.contributes?.settings?.length);
+
 export const hasPluginSettings = (plugin: InstalledPlugin) =>
-  plugin.enabled && !!(plugin.settings?.groups?.length || plugin.contributes?.settings?.length);
+  plugin.enabled && declaresPluginSettings(plugin);
 
 type Contribution<T> = T & { pluginId: string; title?: string };
 type Contributes = PluginManifest['contributes'];

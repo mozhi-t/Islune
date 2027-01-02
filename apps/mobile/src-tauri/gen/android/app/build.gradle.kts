@@ -14,8 +14,11 @@ val tauriProperties = Properties().apply {
         propFile.inputStream().use { load(it) }
     }
 }
-val tauriConfig = JsonSlurper().parse(file("../../../tauri.conf.json")) as Map<*, *>
-val appVersion = tauriConfig["version"] as String
+// Resolve Tauri's version file in standalone Gradle builds, just as the CLI does.
+fun configuredVersion(config: File) = (JsonSlurper().parse(config) as Map<*, *>)["version"] as String
+val tauriConfig = file("../../../tauri.conf.json")
+val versionFile = tauriConfig.resolveSibling(configuredVersion(tauriConfig))
+val appVersion = configuredVersion(versionFile)
 val versionParts = appVersion.substringBefore('-').substringBefore('+').split('.').map(String::toInt)
 val appVersionCode = (versionParts[0] * 1_000_000 + versionParts[1] * 1_000 + versionParts[2]).coerceAtLeast(1)
 
@@ -28,8 +31,11 @@ android {
         applicationId = "io.github.mozhit.islune.mobile"
         minSdk = 29
         targetSdk = 37
-        versionCode = tauriProperties.getProperty("tauri.android.versionCode")?.toInt() ?: appVersionCode
-        versionName = tauriProperties.getProperty("tauri.android.versionName", appVersion)
+        // A previous CLI run can leave tauri.properties behind for a different version.
+        versionName = appVersion
+        versionCode = tauriProperties
+            .takeIf { it.getProperty("tauri.android.versionName") == appVersion }
+            ?.getProperty("tauri.android.versionCode")?.toInt() ?: appVersionCode
     }
     buildTypes {
         getByName("debug") {

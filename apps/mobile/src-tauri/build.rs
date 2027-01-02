@@ -1,5 +1,6 @@
 fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
+        println!("cargo:rerun-if-changed=../../desktop/src-tauri/tauri.conf.json");
         tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
             tauri_build::AppManifest::new().commands(&[
                 "mobile_app_info",
@@ -61,6 +62,7 @@ fn main() {
                 "privacy_password_activity",
                 "privacy_password_disable",
                 "onboarding_catalog",
+                "onboarding_inspect_plugin",
                 "onboarding_install_plugin",
                 "plugin_catalog_browse",
                 "plugin_catalog_inspect",

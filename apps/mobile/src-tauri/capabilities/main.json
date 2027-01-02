@@ -64,6 +64,7 @@
     "allow-privacy-password-activity",
     "allow-privacy-password-disable",
     "allow-onboarding-catalog",
+    "allow-onboarding-inspect-plugin",
     "allow-onboarding-install-plugin",
     "allow-plugin-catalog-browse",
     "allow-plugin-catalog-inspect",

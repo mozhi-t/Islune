@@ -831,6 +831,7 @@ function Shell({
     plugins: installed,
     pages,
     openSync: () => visit('settings', 'sync'),
+    openUpdates: () => visit('settings', 'update'),
     openResource,
     commands: inventory.data?.contributions.commands ?? [],
     openConfiguration,

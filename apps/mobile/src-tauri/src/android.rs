@@ -439,6 +439,7 @@ pub(super) fn run() {
                 privacy::privacy_password_activity,
                 privacy::privacy_password_disable,
                 catalog::onboarding_catalog,
+                catalog::onboarding_inspect_plugin,
                 catalog::onboarding_install_plugin,
                 catalog::plugin_catalog_browse,
                 catalog::plugin_catalog_inspect,

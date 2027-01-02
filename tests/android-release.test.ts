@@ -92,6 +92,27 @@ function workspace() {
   };
 }
 
+it('uses the desktop release version for Android, setup and workspace packages', () => {
+  const readVersion = (path: string) => JSON.parse(readFileSync(path, 'utf8')).version as string;
+  const config = resolve('apps/desktop/src-tauri/tauri.conf.json');
+  const version = readVersion(config);
+  expect(version).toMatch(/^\d+\.\d+\.\d+(?:-beta\.[1-9]\d*)?$/);
+  for (const directory of ['apps/mobile/src-tauri', 'apps/desktop/setup/src-tauri']) {
+    const source = readVersion(join(directory, 'tauri.conf.json'));
+    expect(resolve(directory, source)).toBe(config);
+  }
+  for (const dir of ['.', 'apps/desktop', 'apps/mobile']) {
+    expect(readVersion(join(dir, 'package.json'))).toBe(version);
+  }
+  const cargo = readFileSync('Cargo.toml', 'utf8');
+  expect(cargo.match(/\[workspace\.package\][^[]*?version\s*=\s*"([^"]+)"/)?.[1]).toBe(version);
+  for (const dir of ['apps/desktop', 'apps/mobile', 'apps/desktop/setup']) {
+    expect(readFileSync(join(dir, 'src-tauri/Cargo.toml'), 'utf8')).toMatch(
+      /^version\.workspace = true$/m,
+    );
+  }
+});
+
 it('keeps Android installers opt-in for desktop release drafts', () => {
   const { prepare, command, dispose } = workspace();
   try {

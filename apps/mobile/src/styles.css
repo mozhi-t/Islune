@@ -557,18 +557,17 @@ body {
   margin-bottom: 14px;
   gap: 16px;
 }
-.settings-directory .settings-search-trigger {
+.settings-directory .settings-search {
   width: 100%;
-  min-height: 44px;
-  background: var(--search-field-background);
-  box-shadow: var(--search-field-shadow);
-  color: var(--muted);
-  border-radius: var(--radius);
-  justify-content: flex-start;
-  gap: 8px;
-  font-size: 14px;
-  font-weight: 400;
-  padding-inline: 14px;
+  min-width: 0;
+}
+.settings-directory:has(.mobile-setting-results) .mobile-page-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-block: 6px;
+  margin-block: -6px 8px;
+  background: var(--background);
 }
 .settings-index {
   display: grid;

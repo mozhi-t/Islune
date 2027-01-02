@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import type { StorageReport } from '../../../apps/desktop/src/pages/settings/StorageAnalysis';
+import { appVersion } from '../fixtures/about';
 
 export async function start(
   page: Page,
@@ -22,14 +23,21 @@ export async function start(
     | 'options'
     | 'cache'
     | 'cache-off'
+    | 'install'
+    | 'reinstall'
+    | 'setup-install'
+    | 'many-notices'
     | 'late-bars' = 'existing',
 ) {
-  await page.addInitScript((mode) => {
+  const options = { mode, versionName: appVersion };
+  await page.addInitScript(({ mode, versionName }) => {
     let fresh = mode === 'new';
     let notifications = false;
     let alarm = false;
     const values: Record<string, unknown> =
-      mode === 'resume' ? { 'onboarding.completed': false, 'onboarding.step': 'plugins' } : {};
+      mode === 'resume' || mode === 'setup-install'
+        ? { 'onboarding.completed': false, 'onboarding.step': 'plugins' }
+        : {};
     if (mode === 'no-home' || mode === 'start-in-settings')
       values['ui.mobilePreferences'] = { removeHome: true };
     if (mode === 'cache-off') values['ui.mobilePreferences'] = { retainPluginPages: false };
@@ -65,6 +73,17 @@ export async function start(
           ]
         : [];
     if (mode === 'updates') values['ui.mobileUpdates'] = { includeBeta: true, onStart: true };
+    if (mode === 'many-notices') {
+      notices = Array.from({ length: 18 }, (_, i) => ({
+        id: 'notice-' + i,
+        title: '消息' + (i + 1),
+        body: '这是一条供窄屏阅读的提醒。' + (i === 0 ? 'a'.repeat(52) : ''),
+        source: 'local',
+        createdAt: new Date(Date.now() - i * 60000).toISOString(),
+        read: i % 2 === 1,
+        ...(i === 0 ? { action: 'sync' } : {}),
+      }));
+    }
     const cached = {
       id: 'org.example.offline',
       name: '离线读物',
@@ -103,6 +122,9 @@ export async function start(
         ],
       }),
     );
+    window.addEventListener('test-reminder', (event) =>
+      emit('mobile-reminder', (event as CustomEvent).detail),
+    );
     window.addEventListener('android-back', () => emit('mobile-back', {}));
     window.addEventListener('open-inbox', () => emit('mobile-inbox', {}));
     window.addEventListener('refresh-plugins', () => emit('plugins-changed', {}));
@@ -127,24 +149,29 @@ export async function start(
       isTauri: true,
       __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
       __TAURI_INTERNALS__: {
-        ...(mode === 'catalog-error' && { metadata: { currentWindow: { label: 'main' } } }),
+        metadata: { currentWindow: { label: 'main' } },
         transformCallback: (fn: (event: unknown) => void) => callbacks.push(fn) - 1,
         async invoke(command: string, args: Record<string, unknown> = {}) {
           const root = document.documentElement;
+          if (root.dataset.holdCommand === command) {
+            await new Promise((resolve) =>
+              window.addEventListener('release-command', resolve, { once: true }),
+            );
+          }
           switch (command) {
             case 'catalog_plugin_update_restart':
               root.dataset.restart = String(Number(root.dataset.restart ?? 0) + 1);
               return null;
             case 'mobile_app_info':
-              return { versionName: '0.1.0-preview', separateInstall: mode !== 'updates' };
+              return { versionName, separateInstall: mode !== 'updates' };
             case 'mobile_update_check':
               root.dataset.updateChecks = String(Number(root.dataset.updateChecks ?? 0) + 1);
               root.dataset.updateChannel = args.includeBeta ? 'beta' : 'stable';
               if (!args.includeBeta) return null;
               return {
                 id: 'verified-offer',
-                version: '0.2.0-beta.1',
-                name: 'Islune-v0.2.0-beta.1-android-arm64-setup.apk',
+                version: '1.1.0-beta.1',
+                name: 'Islune-v1.1.0-beta.1-android-arm64-setup.apk',
                 size: 96468992,
                 beta: true,
                 releaseDate: '2026-12-31',
@@ -209,10 +236,15 @@ export async function start(
               }
               return true;
             case 'setting_set':
+              if (args.key === 'ui.mobileUpdates')
+                localStorage.setItem(args.key, JSON.stringify(args.value));
               values[String(args.key)] = args.value;
               root.dataset.preferences = JSON.stringify(values);
               return null;
             case 'setting_get':
+              if (args.key === 'ui.mobileUpdates' && localStorage.getItem(args.key)) {
+                return JSON.parse(localStorage.getItem(args.key)!);
+              }
               if (mode === 'start-in-settings' && args.key === 'ui.mobileStartup') {
                 root.dataset.landingPending = 'true';
                 await new Promise((done) =>
@@ -253,23 +285,72 @@ export async function start(
             case 'dashboard_save':
               localStorage.setItem('layout', JSON.stringify(args.layouts));
               return null;
+            case 'attachment_cleanup': {
+              const dryRun = !!args.dryRun;
+              root.dataset.cleanup = (root.dataset.cleanup ?? '') + (dryRun ? 'scan ' : 'clean ');
+              return {
+                dryRun,
+                gracePeriodDays: 7,
+                scannedFiles: 12,
+                protectedFiles: 7,
+                recentFiles: 2,
+                unsafeEntries: 0,
+                candidateFiles: 3,
+                candidateBytes: 2048,
+                deletedFiles: dryRun ? 0 : 3,
+                deletedBytes: dryRun ? 0 : 2048,
+                retainedSnapshots: 4,
+                warnings: [],
+              };
+            }
+            case 'plugin_catalog_browse':
+              root.dataset.catalogLoads = String(Number(root.dataset.catalogLoads ?? 0) + 1);
+              return [
+                {
+                  ...cached,
+                  id: 'org.example.market',
+                  name: '手机记事',
+                  sha256: 'ab'.repeat(32),
+                },
+              ];
+            case 'plugin_catalog_inspect':
+              return {
+                manifest: {
+                  ...cached,
+                  id: args.id,
+                  name: '手机记事',
+                  permissions: ['storage.own', 'notifications.send'],
+                },
+                managed: true,
+                files: 5,
+                expandedBytes: 1048576,
+                signature: 'verified:demo',
+                warnings: [],
+                sha256: args.sha256,
+              };
+            case 'plugin_catalog_install':
+              root.dataset.catalogGrants = JSON.stringify(args.permissions);
+              emit('plugins-changed', null);
+              return true;
             case 'plugin_inspect': {
               const id = 'staged-' + (Number(root.dataset.inspections ?? 0) + 1);
               root.dataset.inspections = id.split('-')[1];
               return {
                 id,
                 inspection: {
+                  previousPermissions: mode === 'reinstall' ? [] : undefined,
                   manifest: {
                     ...cached,
                     version: '1.3.0',
                     description: '离线阅读和通知',
                     permissions: ['storage.own', 'notifications.send'],
                   },
-                  managed: false,
+                  managed: mode === 'install' || mode === 'reinstall',
                   files: 5,
                   expandedBytes: 1048576,
-                  signature: 'unsigned',
-                  warnings: ['未签名的本地包'],
+                  signature:
+                    mode === 'install' || mode === 'reinstall' ? 'verified:demo' : 'unsigned',
+                  warnings: mode === 'install' || mode === 'reinstall' ? [] : ['未签名的本地包'],
                   sha256: 'ab'.repeat(32),
                 },
               };
@@ -332,7 +413,11 @@ export async function start(
                     },
                     contributes: {
                       settings: [
-                        { id: 'reading-settings', name: '阅读统计', entrypoint: 'render_settings' },
+                        {
+                          id: 'reading-settings',
+                          name: '阅读统计',
+                          entrypoint: 'render_settings',
+                        },
                       ],
                     },
                   },
@@ -524,7 +609,23 @@ export async function start(
             case 'notification_settings_get':
               return { preferences: {}, disturb: 'off' };
             case 'onboarding_catalog':
+              if (mode === 'setup-install')
+                return {
+                  remote: [],
+                  offers: [{ id: 'official.demo', name: '手机记事', sha256: 'digest' }],
+                };
               return { remote: [], offers: [], error: '当前离线' };
+            case 'onboarding_inspect_plugin':
+              return {
+                manifest: {
+                  id: args.id,
+                  name: '手机记事',
+                  permissions: ['storage.own', 'notifications.send'],
+                },
+              };
+            case 'onboarding_install_plugin':
+              root.dataset.setupGrants = JSON.stringify(args.permissions);
+              return null;
             case 'sync_status':
               return {
                 configured: false,
@@ -577,8 +678,16 @@ export async function start(
               }
               return false;
             }
+            case 'notification_read':
+              root.dataset.noticeReads = String(Number(root.dataset.noticeReads ?? 0) + 1);
+              notices = notices.map((item) =>
+                args.id && args.id !== item.id ? item : { ...item, read: true },
+              );
+              return true;
             case 'notification_delete':
-              notices = notices.filter(({ id }) => !(args.ids as string[]).includes(id));
+              notices = notices.filter(
+                ({ id }) => !((args.ids as string[]) ?? [args.id]).includes(id),
+              );
               return true;
             case 'catalog_plugin_updates_check':
               if (mode === 'catalog-error') {
@@ -602,6 +711,6 @@ export async function start(
         },
       },
     });
-  }, mode);
+  }, options);
   await page.goto('/');
 }

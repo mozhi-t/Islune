@@ -1,6 +1,6 @@
-import { Button, Dialog, Input } from '@islune/ui';
-import { Search } from 'lucide-react';
-import { useEffect, useState, type RefObject } from 'react';
+import { Button, SearchField } from '@islune/ui';
+import { ChevronRight } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { gestures } from './gestures';
 import type { SettingsSection } from './Settings';
 import { storageProviders } from '../../desktop/src/pages/settings/storage-providers';
@@ -133,9 +133,14 @@ const entries: Entry[] = [
   ['about', 'releases', '发布记录', '查看所有版本'],
   ['about', 'feedback', '反馈问题', 'GitHub Issues'],
   ['developer', 'developer', settingCopy.developerMode.title, '测试包 开发签名'],
-  ['developer', 'startup-preview', '预览开屏动画', '启动 转场 绚丽 粒子 预览开屏样式'],
+  [
+    'developer',
+    'startup-preview',
+    settingCopy.startupPreview.title,
+    '启动 转场 绚丽 粒子 预览开屏样式 预览开屏动画 预演开屏',
+  ],
   ['developer', 'tour', '新手教程', '引导 重新体验 重播'],
-  ['developer', 'runtime', '运行环境', 'Android Tauri SQLCipher'],
+  ['developer', 'runtime', '运行环境', 'Android Tauri SQLCipher 复制信息 WebView'],
   ['developer', 'plugin-system', '插件系统', 'Islune Plugin System 版本 运行诊断'],
 ];
 
@@ -143,18 +148,20 @@ const normalize = (term: string) => term.normalize('NFKC').trim().toLowerCase();
 
 export function SettingsSearch({
   category,
+  children,
   select,
   anchor,
   moving,
   detail,
 }: {
+  children: ReactNode;
   category: (section: SettingsSection) => string;
   select: (section: SettingsSection, anchor: string) => void;
   anchor?: string;
   moving: boolean;
   detail: RefObject<HTMLDivElement | null>;
 }) {
-  const [open, setOpen] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState('');
   // Dashboard widgets and links from shared panels use the same anchors as search.
   useEffect(() => {
@@ -196,60 +203,97 @@ export function SettingsSearch({
       clear();
     };
   }, [detail, anchor, moving]);
-  const terms = normalize(text).split(/\s+/);
-  const results = entries.filter(([section, , title, keywords]) => {
-    const full = normalize([category(section), title, keywords].join(' '));
-    return terms.every((term) => full.includes(term));
-  });
-  function close() {
-    setOpen(false);
+  const query = normalize(text);
+  const terms = query.split(/\s+/);
+  const results = query
+    ? entries.filter(([section, , title, keywords]) => {
+        const full = normalize([category(section), title, keywords].join(' '));
+        return terms.every((term) => full.includes(term));
+      })
+    : [];
+
+  function clearSearch() {
     setText('');
+    input.current?.blur();
+  }
+  useEffect(() => {
+    if (!query) return;
+    const back = (event: Event) => {
+      if (
+        !input.current?.closest('.mobile-route[data-active="true"]') ||
+        input.current.closest('[inert], [hidden]')
+      )
+        return;
+      event.preventDefault();
+      clearSearch();
+    };
+    window.addEventListener('islune-back', back);
+    return () => window.removeEventListener('islune-back', back);
+  }, [query]);
+
+  function openResult([section, id]: Entry) {
+    clearSearch();
+    select(section, 'setting-' + id);
   }
   return (
     <>
-      <Button
-        className="settings-search-trigger"
-        variant="ghost"
-        aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
-      >
-        <Search size={17} aria-hidden="true" />
-        搜索设置
-      </Button>
-      <Dialog
-        title="搜索设置"
-        open={open}
-        onOpenChange={(value) => {
-          if (!value) close();
-        }}
-      >
-        <Input
-          autoFocus
-          aria-label="输入设置关键词"
-          placeholder="搜索设置"
+      <header className="mobile-page-heading">
+        <h1>设置</h1>
+        <SearchField
+          aria-label="搜索设置"
+          className="settings-search"
           value={text}
-          maxLength={80}
-          onChange={(event) => setText(event.target.value)}
-        />
-        <div className="mobile-results mobile-setting-results">
-          {results.length === 0 && <p role="status">没有找到相关设置</p>}
+          onChange={(value) => {
+            setText(value);
+            input.current?.closest('.settings-directory')?.scrollTo(0, 0);
+          }}
+        >
+          <SearchField.Group>
+            <SearchField.SearchIcon />
+            <SearchField.Input
+              ref={input}
+              placeholder="搜索设置"
+              maxLength={80}
+              enterKeyHint="search"
+              onKeyDownCapture={(event) => {
+                if (event.nativeEvent.isComposing) return;
+                if (event.key === 'Enter' && results.length === 1) {
+                  event.preventDefault();
+                  openResult(results[0]);
+                } else if (event.key === 'Escape') {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  clearSearch();
+                }
+              }}
+            />
+            <SearchField.ClearButton aria-label="清空搜索" />
+          </SearchField.Group>
+        </SearchField>
+      </header>
+      {!query ? (
+        children
+      ) : (
+        <nav className="mobile-setting-results" aria-label="设置搜索结果">
+          <p className="mobile-secondary" role="status">
+            {results.length ? results.length + ' 项匹配的设置' : '没有找到相关设置'}
+          </p>
           {results.map((entry) => (
             <Button
+              className="settings-result"
               variant="ghost"
               key={entry[1]}
-              onClick={() => {
-                close();
-                select(entry[0], 'setting-' + entry[1]);
-              }}
+              onClick={() => openResult(entry)}
             >
               <span>
                 <strong>{entry[2]}</strong>
                 <small>{category(entry[0])}</small>
               </span>
+              <ChevronRight size={17} aria-hidden="true" />
             </Button>
           ))}
-        </div>
-      </Dialog>
+        </nav>
+      )}
     </>
   );
 }
