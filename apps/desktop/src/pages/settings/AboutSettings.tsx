@@ -141,22 +141,22 @@ function AboutLicenseCard({
 }
 
 function DeveloperAvatar() {
-  const desktop = isTauri();
+  const native = isTauri();
   const { data: cached } = useQuery({
     queryKey: [...developerAvatarQueryKey, 'cache'],
     queryFn: () => call<string | null>('developer_avatar', { refresh: false }),
-    enabled: desktop,
+    enabled: native,
     networkMode: 'always',
     retry: false,
   });
   const { data: latest } = useQuery({
     queryKey: [...developerAvatarQueryKey, 'refresh'],
     queryFn: () => call<string | null>('developer_avatar', { refresh: true }),
-    enabled: desktop,
+    enabled: native,
     refetchInterval: avatarRefreshInterval,
     retry: false,
   });
-  const src = desktop ? (latest ?? cached ?? undefined) : githubAvatar;
+  const src = native ? (latest ?? cached ?? undefined) : githubAvatar;
 
   return (
     <Avatar className="about-avatar" size="lg" aria-hidden="true">
@@ -176,10 +176,10 @@ export function AboutSettings() {
     staleTime: Infinity,
   });
 
-  return <AboutContent version={displayDesktopVersion(version)} avatar={<DeveloperAvatar />} />;
+  return <AboutContent version={displayDesktopVersion(version)} />;
 }
 
-export function AboutContent({ version, avatar }: { version: string; avatar?: ReactNode }) {
+export function AboutContent({ version, mobile = false }: { version: string; mobile?: boolean }) {
   const reducedMotion = useReducedUiMotion();
   return (
     <>
@@ -208,22 +208,26 @@ export function AboutContent({ version, avatar }: { version: string; avatar?: Re
 
       <SettingGroup id="setting-about-developer" title="开发者" padded>
         <div className="about-developer">
-          {avatar ?? (
-            <Avatar className="about-avatar" size="lg" aria-hidden="true">
-              <Avatar.Fallback>
-                <UserRound size={22} aria-hidden="true" />
-              </Avatar.Fallback>
-            </Avatar>
-          )}
+          <DeveloperAvatar />
           <strong>MoZhi</strong>
           <div className="about-developer-actions">
-            <Button variant="outline" onClick={() => openAboutLink(author)}>
+            <Button
+              variant="outline"
+              aria-label="GitHub"
+              isIconOnly={mobile}
+              onClick={() => openAboutLink(author)}
+            >
               <span className="about-github-mark" aria-hidden="true" />
-              GitHub
+              {!mobile && 'GitHub'}
             </Button>
-            <Button variant="outline" onClick={() => openAboutLink(authorSite)}>
-              <Globe size={16} aria-hidden="true" />
-              作者网站
+            <Button
+              variant="outline"
+              aria-label="作者网站"
+              isIconOnly={mobile}
+              onClick={() => openAboutLink(authorSite)}
+            >
+              <Globe size={mobile ? 19 : 16} aria-hidden="true" />
+              {!mobile && '作者网站'}
             </Button>
           </div>
         </div>

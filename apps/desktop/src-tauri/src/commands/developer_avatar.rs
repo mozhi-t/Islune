@@ -50,7 +50,11 @@ async fn load_avatar(
 }
 
 async fn download_avatar() -> Option<Vec<u8>> {
-    let client = reqwest::Client::builder()
+    #[cfg(target_os = "android")]
+    let builder = crate::android::network::client().ok()?;
+    #[cfg(not(target_os = "android"))]
+    let builder = reqwest::Client::builder();
+    let client = builder
         .timeout(Duration::from_secs(6))
         .https_only(true)
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
@@ -85,7 +89,7 @@ async fn download_avatar() -> Option<Vec<u8>> {
 }
 
 fn read_avatar(data_dir: &Path) -> CoreResult<Option<Vec<u8>>> {
-    let Some(cache) = super::application::cache_directory(data_dir)? else {
+    let Some(cache) = super::cache::directory(data_dir)? else {
         return Ok(None);
     };
     let path = cache.join(CACHE_FILE);
@@ -107,7 +111,7 @@ fn read_avatar(data_dir: &Path) -> CoreResult<Option<Vec<u8>>> {
 
 fn save_avatar(data_dir: &Path, avatar: &[u8]) -> CoreResult<()> {
     fs::create_dir_all(data_dir.join("cache"))?;
-    let cache = super::application::cache_directory(data_dir)?.ok_or_else(|| {
+    let cache = super::cache::directory(data_dir)?.ok_or_else(|| {
         io::Error::new(io::ErrorKind::NotFound, "Avatar cache directory is missing")
     })?;
     let mut temporary = tempfile::NamedTempFile::new_in(&cache)?;
@@ -178,6 +182,8 @@ mod tests {
                 fresh
             );
             assert_eq!(read_avatar(&path).unwrap(), Some(updated));
+            super::super::cache::clear(&path).unwrap();
+            assert_eq!(load_avatar(path, false, ready(None)).await, None);
         });
     }
 }

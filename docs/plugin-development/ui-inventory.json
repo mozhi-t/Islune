@@ -893,9 +893,15 @@
       "note": "单行保留实际文字，溢出时由共享 CSS 淡出末尾，悬停和键盘聚焦时滚动。重复文本对辅助技术隐藏。"
     },
     "apps/desktop/src/pages/settings/AboutSettings.tsx#AboutContent": {
-      "presentation": ["Avatar", "Button", "SettingGroup", "AboutLink", "AboutLicenseCard"],
+      "presentation": [
+        "DeveloperAvatar",
+        "Button",
+        "SettingGroup",
+        "AboutLink",
+        "AboutLicenseCard"
+      ],
       "styles": "./ui/recipes.css",
-      "note": "两端共用应用信息、开发者、项目与社区和许可卡片。宿主提供版本号及可选的开发者头像。"
+      "note": "两端共用开发者头像及应用信息、项目与社区和许可卡片。手机端使用带读屏名称的图标按钮打开作者链接。"
     },
     "apps/desktop/src/pages/settings/AboutSettings.tsx#AboutLicenseCard": {
       "presentation": ["AboutLink"],
@@ -908,9 +914,9 @@
       "note": "外链保留原生链接语义，桌面宿主通过系统浏览器打开。"
     },
     "apps/desktop/src/pages/settings/AboutSettings.tsx#AboutSettings": {
-      "presentation": ["AboutContent", "DeveloperAvatar"],
+      "presentation": ["AboutContent"],
       "styles": "./ui/recipes.css",
-      "note": "桌面端读取应用版本和开发者头像，交给共用的关于页展示。"
+      "note": "桌面端读取应用版本，交给共用的关于页展示。"
     },
     "apps/desktop/src/pages/settings/AboutSettings.tsx#DeveloperAvatar": {
       "presentation": ["Avatar"],
@@ -1420,7 +1426,7 @@
     "apps/desktop/src/plugin-system/PluginSurface.tsx": "a320b73f5a07cfb07ee9ddf4e4fbafcad31663f0c6cf0ee9d6e099e6066818f3",
     "apps/desktop/src/pages/plugins/PluginMarketplace.tsx": "5f35362563ac3913a2e1e225b439cee5c1048a724995dcbce16096e5493640db",
     "apps/desktop/src/pages/plugins/PluginSettingsPanel.tsx": "aaae0d74eb9cd65509e3c9a4e75de53256bb8a9bf4fc09ba893fa2fcb645b8f6",
-    "apps/desktop/src/pages/settings/AboutSettings.tsx": "563a8f55395670dba1d929ba83a39b668a5156a0352d491f5af6a75cbc0bba80",
+    "apps/desktop/src/pages/settings/AboutSettings.tsx": "9cb81a639ffff358fb13afe988962f4b060fb008c338d94261c6ad643c67058d",
     "apps/desktop/src/pages/settings/AppearanceSettings.tsx": "65fe72dbd2199c7ca0878a412d4ad6afe796dc613a9f8acec43329cda6c1dc9b",
     "apps/desktop/src/pages/settings/AttachmentCleanup.tsx": "9d7af9ba832506c8121eed6d0a00d76ff41fff27a4a2d2b2bdc87bfbb40c0680",
     "apps/desktop/src/pages/settings/AutomaticDisturbSettings.tsx": "62fc08beaee453090f2012243e956b6a09f1f91dea23854dcf32ef78e8a45c1f",
